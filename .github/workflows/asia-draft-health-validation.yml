@@ -1,0 +1,26 @@
+name: Metele - health draft isolated validation
+on:
+  push:
+    branches: ['draft/health-ingestion']
+    paths: ['staging/source/V11.42-INTEGRACION/**','.github/workflows/asia-draft-health-validation.yml']
+permissions:
+  contents: read
+jobs:
+  health:
+    if: github.repository == 'CabreraFelipe/asia-2027' && github.ref == 'refs/heads/draft/health-ingestion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Validate isolated health contracts and encrypted fixture
+        run: |
+          node staging/source/V11.42-INTEGRACION/tests/health-sources.test.mjs
+          node staging/source/V11.42-INTEGRACION/tests/health-source-view.test.mjs
+          node staging/source/V11.42-INTEGRACION/tests/health-daily-adapter-v12.test.mjs
+          node staging/source/V11.42-INTEGRACION/tests/health-ingestion-v12.test.mjs
+          node staging/source/V11.42-INTEGRACION/tests/health-repository-v12.test.mjs
