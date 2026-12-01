@@ -9,6 +9,7 @@ import {hashBytes} from '../dist/server/staging/source/V11.38-INTEGRACION/src/la
 import {generateAccountSecret} from '../src/account-key1150.mjs';
 import {createCoachQuota1186} from '../dist/server/staging/source/V11.42-INTEGRACION/src/coach-quota1186.mjs';
 import {createCoachRoute1186} from '../dist/server/staging/source/V11.42-INTEGRACION/src/coach-route1186.mjs';
+import {createCoachGrantReaderV12} from '../dist/server/staging/source/V11.42-INTEGRACION/src/coach-grants-v12.mjs';
 import {encrypt84,decrypt84} from '../../../../model84.mjs';
 const root=process.env.ASIA_MINIFLARE_ROOT;assert.ok(root);
 const require=createRequire(join(root,'package.json'));
@@ -17,7 +18,7 @@ const {Miniflare}=require('miniflare');
 const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('synthetic')}}",d1Databases:{STAGING_DB:'asia-ci-local-d1'},r2Buckets:{STAGING_SYNC_OBJECTS:'asia-ci-local-r2'}});
 try{
  const db=await mf.getD1Database('STAGING_DB'),bucket=await mf.getR2Bucket('STAGING_SYNC_OBJECTS');
- const files=['0001_staging.sql','0006_identity_oidc.sql','0007_synthetic_journal_v115.sql','0009_large_sync.sql'].map(n=>new URL('../dist/migrations/'+n,import.meta.url).pathname).concat(['0010_managed_keys.proposed.sql','0011_remote_rekey.proposed.sql','0012_coach_quota.proposed.sql'].map(n=>new URL('../migrations/'+n,import.meta.url).pathname));
+ const files=['0001_staging.sql','0006_identity_oidc.sql','0007_synthetic_journal_v115.sql','0009_large_sync.sql'].map(n=>new URL('../dist/migrations/'+n,import.meta.url).pathname).concat(['0010_managed_keys.proposed.sql','0011_remote_rekey.proposed.sql','0012_coach_quota.proposed.sql','0017_coach_grants.proposed.sql'].map(n=>new URL('../migrations/'+n,import.meta.url).pathname));
  // SQLite's own complete_statement handles triggers, quoted semicolons and comments.
  const split="import sqlite3,sys,json\na=[]\nfor path in sys.argv[1:]:\n s=''\n for line in open(path):\n  if not s.strip() and line.lstrip().startswith('--'): continue\n  s+=line\n  if sqlite3.complete_statement(s): a.append(s.strip());s=''\n if s.strip() and not all(x.strip().startswith('--') or not x.strip() for x in s.splitlines()): raise ValueError('Incomplete SQL')\nprint(json.dumps(a))";
  const statements=JSON.parse(execFileSync('python3',['-c',split,...files],{encoding:'utf8'}));
@@ -40,12 +41,18 @@ try{
  clock+=86400001;assert.equal(await quota(id,duplicate),false);assert.equal(await quota(other,reqId()),true);
  assert.equal(await quota('acct_'+'f'.repeat(32),reqId()),false);
  const session={ok:true,syntheticOnly:false,accountId:id,csrf:'fixture-csrf-token-long-123'},input={version:1,question:'Prueba sintética',goal:'Fuerza',routine:[{name:'Press banca con barra',sets:3,min:8,max:10,rest:90}],availableMinutes:60,scope:'once',choices:[]},reply={kind:'advice',answer:'Respuesta inyectada de prueba',questions:[],operations:[]};
- let auth=session,upstream=0;const setup={origin,authenticate:async()=>auth,db,now:()=>clock,apiKey:'fixture-not-real-secret-123456',model:'test-model',limits:{perMinute:2,perDay:3,globalPerDay:4},fetchImpl:async()=>{upstream++;return new Response(JSON.stringify({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(reply)}]}]}),{headers:{'Content-Type':'application/json'}})}};
+ const authorize=createCoachGrantReaderV12({db,now:()=>clock});
+ assert.equal(await authorize(id),false);assert.equal(await authorize(other),false);
+ await run('INSERT INTO coach_grants_v12(account_id,granted_ms,expires_ms) VALUES(?,?,?)',id,clock,clock+60000);
+ assert.equal(await authorize(id),true);assert.equal(await authorize(other),false);
+ let auth=session,upstream=0;const setup={origin,authenticate:async()=>auth,authorize,db,now:()=>clock,apiKey:'fixture-not-real-secret-123456',model:'test-model',limits:{perMinute:2,perDay:3,globalPerDay:4},fetchImpl:async()=>{upstream++;return new Response(JSON.stringify({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(reply)}]}]}),{headers:{'Content-Type':'application/json'}})}};
  assert.throws(()=>createCoachRoute1186(setup));const route=createCoachRoute1186({...setup,enabled:true}),request=reqId();
  const ask=()=>new Request(origin+'/coach/v1/suggest',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Asia-CSRF':session.csrf,'X-Asia-Coach-Consent':'reviewed-v1','X-Asia-Coach-Request':request},body:JSON.stringify(input)});
  auth={...session,syntheticOnly:true};assert.equal((await route.fetch(ask())).status,401);assert.equal(upstream,0);
  auth=session;const calls=await Promise.all([route.fetch(ask()),route.fetch(ask())]);assert.deepEqual(calls.map(x=>x.status).sort(),[200,429]);assert.equal(upstream,1);
  assert.deepEqual(await calls.find(x=>x.status===200).json(),{ok:true,reply});
+ await run('UPDATE coach_grants_v12 SET revoked_ms=? WHERE account_id=?',clock,id);assert.equal(await authorize(id),false);assert.equal((await route.fetch(ask())).status,401);assert.equal(upstream,1);
+ await run('INSERT INTO coach_grants_v12(account_id,granted_ms,expires_ms) VALUES(?,?,?)',other,clock-60000,clock);assert.equal(await authorize(other),false);
  assert.equal((await worker.fetch(ask(),env)).status,405); // production composition NOT mounted in pilot
  const [a,b,c]=sessions,phrase='frase sintética runtime D1';
  const plain={format:'asia-v1136-sync-v1',accountId:id,payload:{entries:[['asia2027-v1',JSON.stringify({body:{'2026-11-26':{weight:81}},diet:{},work:{},settings:{},photos:{}})]],modules:{}}};

@@ -1,0 +1,2 @@
+# Coach — permisos durables, candidato
+Reparación del test D1/R2 que omitió authorize al cambiar el contrato de ruta en 20773fd. Nueva tabla propuesta y lector de solo lectura por cuenta, vencimiento y revocación. Pruebas D1 verifican ausencia, autorización, separación, revocación, caducidad y no montaje en piloto. Sin migración real ni endpoint de alta, sin activación del proveedor, sin datos reales. La gestión de permisos y presupuesto reales sigue pendiente. CI debe pasar antes de integrar otros cambios.
