@@ -267,7 +267,8 @@ try{
   await wait(()=>diaryB.getElementById('programList102').textContent.includes('Mi próximo programa')&&el('status1140').textContent.includes('saved'),'Programa personal no guardado');
   // Real form -> coordinated encrypted local commit, then edit and cancel. Use
   // relative future dates to avoid time-dependent CI, retain other diary fields.
-  const vacRead=()=>JSON.parse(w.localStorage.getItem('asia2027-v1')),vacBefore=vacRead(),vacSet=(id,value)=>{const field=diaryB.getElementById(id);field.value=value;field.dispatchEvent(new w.Event('input',{bubbles:true}))};
+  const readFixtureDiary=()=>{const raw=globalThis.__asiaCandidateFixture?.storage?.getItem('asia2027-v1');if(typeof raw!=='string'||w.localStorage.getItem('asia2027-v1')!==null||localStorage.getItem('asia2027-v1')!==null)throw Error('Frontera cifrada de diario no verificada');const diary=JSON.parse(raw);if(!diary?.settings||!diary?.diet||!diary?.work)throw Error('Diario sintético no disponible');return raw;};
+  const vacRead=()=>JSON.parse(readFixtureDiary()),vacBefore=vacRead(),vacSet=(id,value)=>{const field=diaryB.getElementById(id);field.value=value;field.dispatchEvent(new w.Event('input',{bubbles:true}))};
   const vacReview=async()=>{diaryB.getElementById('vacReviewV12').click();await wait(()=>!!diaryB.getElementById('vacApplyV12'),'No revisó vacaciones: '+diaryB.getElementById('vacationStatusV12').textContent);};
   const vacSave=async()=>{diaryB.getElementById('vacApplyV12').click();await wait(()=>diaryB.getElementById('vacationStatusV12').textContent==='Período guardado en este dispositivo.'&&el('status1140').textContent.includes('saved'),'Vacaciones no guardadas: '+diaryB.getElementById('vacationStatusV12').textContent);};
   diaryB.getElementById('vacCreateV12').click();vacSet('vacTitleV12','Viaje sintético B');await vacReview();
@@ -306,9 +307,9 @@ try{
   diaryB.getElementById('ci11991-answer-0').value='5 km ficticios';diaryB.getElementById('ci11991-answer-1').value='3 días ficticios';ciGet('Continue').click();
   diaryB.getElementById('ci11991-consent').checked=true;ciGet('Sample').click();
   await wait(()=>!!ciGet('Transfer')&&ci.getAttribute('aria-busy')==='false','Meta inicial ausente');
-  const intakeBefore=w.localStorage.getItem('asia2027-v1');
+  const intakeBefore=readFixtureDiary();
   try{w.confirm=()=>true;ciGet('Transfer').click()}finally{w.confirm=originalConfirm}
-  if(ob('title').value!=='Preparar 10K de prueba'||ob('mode').value!=='Solo meta'||w.localStorage.getItem('asia2027-v1')!==intakeBefore)throw Error('Traspaso inicial no fue solo borrador');
+  if(ob('title').value!=='Preparar 10K de prueba'||ob('mode').value!=='Solo meta'||readFixtureDiary()!==intakeBefore)throw Error('Traspaso inicial no fue solo borrador');
   ci.open=false;
   for(const [k,v] of Object.entries({title:'Plan manual B',kind:'Running',target:'5K',start:obStart,end:obEnd,mode:'Híbrido',strengthName:'Fuerza manual B',distance:'5',weekly:'80',longest:'35',level:'Habitual',surface:'Exterior',available:'35',symptoms:'Sin síntomas preocupantes',nutritionAction:'Guardar',kcal:'2400',protein:'120',fat:'70',share0:'20',share1:'30',share2:'20',share3:'30'}))ob(k).value=v;
   ob('objective').value='Bienestar general';ob('equipment').value='Mancuernas y banco';ob('strengthMinutes').value='45';ob('nutKind').value='Mantenimiento';for(const d of [1,4])ob('sd'+d).checked=true;for(const d of [3,6])ob('rd'+d).checked=true;
