@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
+import {runInNewContext,createContext,runInContext} from 'node:vm';
 import {vacationDayV12} from '../src/personal-vacations-v12.mjs';
 const root=new URL('../dist/assets/v11.42/diary/',import.meta.url),read=n=>readFileSync(new URL(n,root),'utf8');
 const d='2027-02-01',p={id:'vac-'+'a'.repeat(32),title:'Viaje',start:d,end:'2027-02-02',approach:'rest',disciplines:[],minutes:20,daysPerWeek:0,equipment:[],nutrition:'flexible',cancelled:false};
@@ -14,7 +14,17 @@ const record={intakeKcal:1300,proteinG:80,intakeComplete:true},goals={calories:2
 assert.equal(evaluate(d,d,record,goals).mode,'vacation');assert.equal(evaluate(d,d,record,goals).compare,false);assert.equal(evaluate(d,d,record,goals).kcal,1300);
 assert.equal(evaluate('2027-02-03','2027-02-03',record,goals).compare,true);
 data.personalVacationsV12.periods[0].nutrition='unchanged';assert.equal(evaluate(d,d,record,goals).compare,true);data.personalVacationsV12.periods[0].nutrition='flexible';assert.equal(JSON.stringify(data),before);
-const module={exports:{}};runInNewContext(read('nutrition817.js'),{module});const N=module.exports;
+const rulesContext=createContext({});runInContext(read('core105.js'),rulesContext);runInContext(read('nutrition817.js'),rulesContext);const N=rulesContext.asiaNutrition817;
 assert.equal(typeof N.closeWithoutTarget,'function');
+const food={name:'Comida de prueba',basis:'Porción',kcal:1300,protein:80};
+const open={foods52:[food],intakeKcal:1300,proteinG:80,intakeComplete:false},original=JSON.stringify(open),form=N.saved(open);
+const flexible=N.closeWithoutTarget(open,form,true);
+assert.equal(flexible.patch.intakeComplete,true);assert.equal(flexible.patch.ad,'vac');assert.equal(flexible.patch.nutritionGoal880,null);
+assert.equal(N.closeWithoutTarget(open,form,false).patch.ad,'');
+assert.throws(()=>N.closeWithoutTarget(open,{...form,intakeKcal:1200},true));
+const historic={...open,...N.close(open,form,goals,false).patch};
+const old=JSON.stringify(historic);assert.equal(N.closeWithoutTarget(historic,N.saved(historic),true).already,true);
+assert.equal(JSON.stringify(historic),old);assert.equal(JSON.stringify(open),original);
+
 assert.ok(read('nutrition52.js').includes('rules817.closeWithoutTarget(r,form817(),flexible)'));
 console.log('Packaged vacation nutrition summary: flexible comparison, saved totals, habitual nutrition and return PASS');
