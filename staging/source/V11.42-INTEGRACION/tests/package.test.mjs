@@ -19,6 +19,7 @@ const publicIndex=await (await req(prefix+'index.html')).text();
 assert.ok(publicIndex.includes('<title>Asia 2027 · V11.99.3</title>'),'Versión exacta del título');
 assert.ok(publicIndex.includes('<p>V11.99.3 · Pruebas privadas. Solo datos sintéticos.</p>'),'Versión visible exacta');
 assert.equal(m.id,prefix);
+assert.match(publicIndex,/class="access-layout"/);assert.match(publicIndex,/id="googleLogin"[^>]*href="\/v11\.11\/auth\/start"/);assert.match(publicIndex,/id="entryStatus" role="status" aria-live="polite"/);assert.match(publicIndex,/id="unlock"[^>]*hidden/);assert.equal((await req(prefix+'shell.css')).status,200);
 
 const originalHtml=readFileSync('index.html','utf8'),packagedHtml=readFileSync(root+prefix+'diary/index.html','utf8');
 const scriptBlocks=html=>[...html.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)].map(m=>m[0]);

@@ -84,6 +84,10 @@ try{
  const evalJS=async(expression,awaitPromise=false)=>(await cmd('Runtime.evaluate',{expression,awaitPromise,returnByValue:true})).result.value;
  async function ready(expr){for(let i=0;i<200;i++){try{if(await evalJS(expr))return}catch{}await sleep(100)}throw Error('Página no disponible: '+expr)}
  await ready("location.href==="+JSON.stringify(home)+"&&document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'");
+ // Check the actual anonymous layout at phone width before testing the same auth flow.
+ await cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ assert.equal(await evalJS("(()=>{const a=document.getElementById('googleLogin'),r=a.getBoundingClientRect();return !a.hidden&&r.width>0&&r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('unlock').hidden&&document.getElementById('accessStatus').dataset.state==='ready'})()"),true,'Login móvil sin desborde y acceso visible');
+ await cmd('Emulation.clearDeviceMetricsOverride');
  const result=await evalJS('('+async function(){
   const check=(x,m)=>{if(!x)throw Error(m)},el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m+' | '+(el('message1140')?.textContent||'sin mensaje')+' | '+(el('status1140')?.textContent||'sin estado'))};
   const phrase='frase sintética paquete completo';

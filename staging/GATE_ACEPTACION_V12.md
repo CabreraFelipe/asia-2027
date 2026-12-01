@@ -43,3 +43,6 @@ El propietario quiere invitar amigos con sus datos reales y todas las funciones;
 
 ## Bloque nutrición personal — candidato 1/12/2026
 Distinguir metas explícitas de referencias técnicas originales. Presentación neutral de energía/proteína/pasos, campos vacíos al inicio, sin ajuste de porciones ni evaluación de adherencia a metas inexistentes, cierre manual sin snapshot inventado, historial de primera estrategia con par anterior null/null (validación conjunta, registros anteriores intactos). Mantener funciones numéricas internas del Coach mientras se revisan contratos y contexto para activación real; aún no garantizar ausencia de defaults en todas las vistas ni proveedores. Verificar pruebas de cierre, primera aplicación, restauración, paridad y Chrome antes de publicar.
+
+## Rediseño del acceso — candidato 1/12/2026
+Pantalla deportiva minimalista, botón Google principal, presentación adaptativa, estados de acceso accesibles (loading/ready/error), recuperación avanzada separada y reducción de movimiento. Ocultar presentación al montar shell, mantener aviso sintético y estado, no cambiar rutas, OIDC, cifrado, recuperación ni servicios. Validación anónima a 390 px y pruebas existentes de autenticación/recuperación. No confundir cambios en código con publicación ni verificación física. Nutrición en validación; no habilitar datos reales.
