@@ -47,7 +47,7 @@ export function patchPlanning1173(web){
  ]);
  edit('planner820.js',[
  ["p=schedule.programmeAt(date,data?.settings)?'active':phase(date)","p=schedule.programmeAt(date,data?.settings)?'active':!schedule.referenceAt(date,data?.settings)?'outside':phase(date)"],
- ["control:i===0&&date>START&&date<=END","control:i===0&&(!schedule.referenceAt(date,data?.settings)||date>START&&date<=END)"],
+ ["control:i===0&&date>START&&date<=END","control:i===0&&(schedule.referenceAt(date,data?.settings)?date>START&&date<=END:data?.settings?.reminders821?.enabled?.weekly===true||data?.settings?.reminders821?.cloudEnabled?.weekly===true)"],
  ["if(g)info.append(make('p',`Metas vigentes hoy (referencia, no histórico ni previsión): ${g.calories} kcal · ${g.protein} g proteína · ${g.steps} pasos. En vacaciones no son obligatorias; fuera del plan no se prescriben metas.`,'tiny'));","if(g){const x=window.asiaExtras830,parts=[];if(x.configuredNutritionV12(data.settings))parts.push(g.calories+' kcal',g.protein+' g proteína');if(x.configuredStepsV12(data.settings))parts.push(g.steps+' pasos');info.append(make('p',parts.length?'Metas configuradas hoy (no históricas): '+parts.join(' · ')+'.':'Sin objetivos de nutrición o pasos configurados.','tiny'));}"]
  ]);
  edit('v42.js',[
