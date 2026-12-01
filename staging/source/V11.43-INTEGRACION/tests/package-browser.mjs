@@ -120,6 +120,14 @@ try{
   const profile=d.getElementById('profile100'),welcome=d.getElementById('pilotWelcome1146');
   check(welcome&&!welcome.hidden,'Cuenta nueva sin invitación a personalizar nombre');
   const avatar=d.getElementById('meteleProfileV12');check(avatar?.tagName==='BUTTON'&&avatar.type==='button'&&avatar.getAttribute('aria-controls')==='profile100'&&avatar.dataset.named==='false'&&avatar.querySelector('.metele-avatar-initials').textContent==='', 'Avatar neutral o acceso accesible ausente');
+  const newsBell=d.getElementById('meteleNewsV12'),newsPanel=d.getElementById('meteleNewsPanelV12');
+  check(newsBell?.type==='button'&&newsPanel?.hidden&&newsBell.getAttribute('aria-label')==='Novedades, 1 sin leer','Campana inicial incorrecta');
+  const nativeBefore=d.defaultView.localStorage.getItem('asia2027-v1');
+  newsBell.click();check(!newsPanel.hidden&&newsPanel.textContent.includes('Tu centro de novedades')&&!newsPanel.textContent.includes('Actualización verificada.'),'Panel de novedades incorrecto');
+  newsPanel.dispatchEvent(new d.defaultView.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));check(newsPanel.hidden&&d.activeElement===newsBell,'Escape no cerró campana');
+  newsBell.click();const markNews=Array.from(newsPanel.querySelectorAll('button')).find(x=>x.textContent==='Marcar como leída');check(markNews&&!markNews.disabled,'Lectura no disponible');markNews.click();
+  await wait(()=>newsBell.getAttribute('aria-label')==='Novedades, 0 sin leer'&&newsPanel.textContent.includes('Estado de lectura guardado.'),'Lectura no confirmada');
+  check(d.defaultView.localStorage.getItem('asia2027-v1')===nativeBefore,'Novedades escribió almacenamiento nativo');newsBell.click();
   avatar.click();check(profile.open&&d.activeElement===d.getElementById('profile100-displayName'),'Acceso directo desde el avatar no funcional');
   const brand=d.querySelector('.metele-name-v12'),goalLabel=d.getElementById('goalBrand101').textContent;check(brand?.textContent==='metele'&&brand.querySelector('.metele-dot-v12'),'Identidad separada del nombre ausente');
   const name=d.getElementById('profile100-displayName'),form=d.getElementById('profileForm100');
@@ -196,6 +204,7 @@ try{
   if(document.querySelector('iframe').contentDocument.getElementById('height').value!=='1.86')throw Error('Registro perdido tras reinicio');
   if(document.querySelector('iframe').contentDocument.querySelector('header .brand h1').textContent!=='Usuario A')throw Error('Nombre perdido al reabrir');
   const diaryA=document.querySelector('iframe').contentDocument;
+  check(diaryA.getElementById('meteleNewsV12')?.getAttribute('aria-label')==='Novedades, 0 sin leer','Lectura perdida al reabrir A');
   if(diaryA.getElementById('meteleProfileV12')?.dataset.named!=='true'||diaryA.querySelector('.metele-avatar-initials')?.textContent!=='UA')throw Error('Iniciales no restauradas al reabrir');
   if(diaryA.getElementById('meteleProfileV12')?.dataset.preset!=='true'||diaryA.getElementById('meteleProfileV12')?.dataset.tone!=='cloud')throw Error('Avatar no restaurado al reabrir');
   if(!diaryA.getElementById('pilotWelcome1146').hidden)throw Error('Invitación reaparece con perfil persistente');
@@ -235,6 +244,7 @@ try{
   if(document.querySelector('iframe').contentDocument.getElementById('height').value==='1.86')throw Error('Datos cruzados');
   if(document.querySelector('iframe').contentDocument.querySelector('header .brand h1').textContent!=='Mi progreso')throw Error('Nombre cruzado entre cuentas');
   const diaryB=document.querySelector('iframe').contentDocument;
+  check(diaryB.getElementById('meteleNewsV12')?.getAttribute('aria-label')==='Novedades, 1 sin leer','Lectura cruzada entre cuentas');
   if(diaryB.getElementById('meteleProfileV12')?.dataset.named!=='false'||diaryB.getElementById('meteleProfileV12')?.dataset.preset||diaryB.querySelector('.metele-avatar-initials')?.textContent!=='')throw Error('Avatar o iniciales cruzados entre cuentas');
   if(diaryB.getElementById('pilotWelcome1146').hidden)throw Error('Cuenta B hereda personalización de A');
   diaryB.getElementById('meteleProfileV12').click();const profileB=diaryB.getElementById('profile100');if(!profileB.open||!diaryB.getElementById('firstGoal100').hidden||diaryB.getElementById('profileSummary100').textContent.includes('2000 kcal')||diaryB.getElementById('profileSummary100').textContent.includes('2.000 kcal'))throw Error('Perfil nuevo hereda referencia o metas nutricionales');profileB.open=false;

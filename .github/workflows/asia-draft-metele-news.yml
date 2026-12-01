@@ -26,3 +26,5 @@ jobs:
       - run: node staging/source/V11.40-INTEGRACION/tests/patch-candidate.mjs
       - run: node staging/source/V11.42-INTEGRACION/tests/build.mjs
       - run: node staging/source/V11.42-INTEGRACION/tests/metele-news-package.test.mjs
+      - run: node staging/source/V11.42-INTEGRACION/tests/package.test.mjs
+      - run: node staging/source/V11.43-INTEGRACION/tests/package-browser.mjs

@@ -34,3 +34,17 @@ check(await adapter.commitRead({expectedRevision:prior.revision,state:{version:1
 check(writes===1&&adapter.readSnapshot().state.read.length===2);
 const updated=JSON.parse(snap.diary);delete updated.meteleNewsReadV12;assert.deepEqual(updated,original);n++;
 console.log('News package schema and encrypted portable roundtrip:',n,'checks passed');
+
+import {METELE_NEWS_CATALOG_V12,calculateNewsReadV12} from '../dist/assets/v11.42/staging/source/V11.42-INTEGRACION/src/metele-news-catalog-v12.mjs';
+import {createCoachCommit1184} from '../dist/assets/v11.42/staging/source/V11.42-INTEGRACION/src/coach-commit1184.mjs';
+import {seedGym} from '../dist/assets/v11.42/gym84.mjs';
+const command={selected:[METELE_NEWS_CATALOG_V12[0].id],view:{version:1,read:[METELE_NEWS_CATALOG_V12[0].id]}};
+const beforeTyped=JSON.stringify(original);let typed={accountId,revision:1,proRevision:0,diary:beforeTyped},typedWrites=0;
+const typedController=createCoachCommit1184({editing:{coachSnapshot:async()=>structuredClone(typed),moduleStore:{read:async()=>({revision:0,payload:seedGym()})},commitCoachDiary:async(s,diary)=>{assert.deepEqual(s,typed);typedWrites++;typed={...s,revision:s.revision+1,diary};return structuredClone(typed)}},verify:async()=>{},today:()=> '2026-12-01',canUse:()=>true});
+await typedController.review('newsRead',command,beforeTyped);assert.equal(typedWrites,0);
+await assert.rejects(()=>typedController.apply('newsRead',{...command,view:{version:1,read:[]}},beforeTyped));assert.equal(typedWrites,0);
+await typedController.review('newsRead',command,beforeTyped);const saved=await typedController.apply('newsRead',command,beforeTyped);
+assert.equal(typedWrites,1);assert.deepEqual(JSON.parse(saved.diary),calculateNewsReadV12(original,command));
+await assert.rejects(()=>typedController.review('newsRead',command,saved.diary));
+await assert.rejects(()=>typedController.review('newsRead',{selected:['news-unknown'],view:{version:1,read:['news-unknown']}},saved.diary));
+console.log('News typed shared CAS: explicit review, tamper and duplicate guards PASS');

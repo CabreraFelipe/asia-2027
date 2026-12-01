@@ -1,3 +1,4 @@
+import {calculateNewsReadV12} from './metele-news-catalog-v12.mjs';
 import '../../../../migration88.mjs';
 import '../../../../training1184.js';
 import '../../../../nutrition1184.js';
@@ -14,6 +15,7 @@ function calculate(data,kind,proposal,today){
  check(day(today),'Fecha inválida');let next,dates,sportRows=null,qualityRows=null;const x=api();
  if(kind==='strength'){next=x.A.apply(data,proposal,today,x);dates=proposal.view.dates;}
  else if(kind==='bundle'){next=globalThis.asiaCoachBundle1180.apply(data,proposal,today,x,current(data));dates=proposal.view.affectedDates;sportRows=proposal.view.sport?.after??null;qualityRows=proposal.view.running?.after?.filter(x.R.isQuality)??null;}
+ else if(kind==='newsRead'){next=calculateNewsReadV12(data,proposal);dates=[];}
  else if(kind==='documentDiet'){
   next={...data,importedDietV12:globalThis.asiaImportedDiet.applyDietPlan(data.importedDietV12,proposal,today,{confirmed:true})};dates=[];
  }
