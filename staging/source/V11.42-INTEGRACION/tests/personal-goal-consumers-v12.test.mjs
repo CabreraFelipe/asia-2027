@@ -23,3 +23,17 @@ const milestones=features.milestones({settings:no,body:{'2027-05-09':{weight:83}
 assert.ok(milestones.some(x=>x.title==='Primer pesaje'&&x.date==='2027-05-09'));assert.ok(!milestones.some(x=>/viaje|Regreso al programa|72 kg/.test(x.title)));
 const sim=readFileSync(new URL('simulator825.js',dir),'utf8');assert.match(sim,/goal:p\.weight\.kg/);assert.ok(!sim.includes('Explorá escenarios hipotéticos hacia los 72 kg'));assert.ok(!sim.includes('chart(out,h,r,today);'));
 console.log('Personal goals: account-specific targets, dates, weekly validation and recorded milestones PASS');
+
+const readCoach=readFileSync(new URL('coach.js',dir),'utf8');
+assert.ok(!readCoach.includes('target_kg:72'));assert.match(readCoach,/goalPolicy\.weight\?\.kg/);assert.match(readCoach,/legacyScenario\)return \{ok:false/);
+const emptyGoals=policy.coachGoals(no,{calories:2000,protein:150,steps:8000,training:'maintain'},{configuredNutritionV12:()=>false,configuredStepsV12:()=>false});
+assert.equal(emptyGoals.calories,null);assert.equal(emptyGoals.protein,null);assert.equal(emptyGoals.steps,null);
+ctx.module={exports:{}};runInNewContext(readFileSync(new URL('coach89.js',dir),'utf8'),ctx);
+const guidance=ctx.module.exports.guidance;const ownGuidance=guidance({today:'2027-05-10',reference:false,slot:4,routine:'Fuerza personal'});
+assert.match(ownGuidance.training,/Fuerza personal: sesión prevista/);assert.ok(!ownGuidance.training.includes('fecha final'));
+const winter=guidance({today:'2026-12-27',reference:false,slot:4,routine:'Rutina propia'});assert.match(winter.training,/Rutina propia/);assert.ok(!winter.training.includes('Vacaciones'));
+const original=guidance({today:'2026-12-27',slot:0,routine:'Rutina anterior'});assert.match(original.training,/Vacaciones/);
+ctx.module={exports:{}};runInNewContext(readFileSync(new URL('adaptive823.js',dir),'utf8'),ctx);
+const ownNutrition=ctx.module.exports.nutrition({settings:no,body:{},diet:{}},day,emptyGoals);
+assert.equal(ownNutrition.target,null);assert.equal(ownNutrition.sufficient,false);assert.equal(ownNutrition.recent.adherent,null);
+console.log('Personal Coach: explicit nutrition, own weight target, daily guidance and descriptive nutrition PASS');

@@ -126,4 +126,116 @@ const changes={
   ]
  ]
 };
+Object.assign(changes,{
+ "coach.js": [
+  [
+   "forecast:'Progreso hacia el viaje'",
+   "forecast:'Progreso hacia tu meta'"
+  ],
+  [
+   "vacation=d=>window.asiaVacation44(d)",
+   "vacation=d=>window.asiaSchedule829.referenceAt(d,data.settings)&&window.asiaVacation44(d)"
+  ],
+  [
+   "const trajectory=window.asiaProgress818.trajectory887(data.body,mode==='weekly'?control:today,end);const projection=trajectory.slope!==undefined&&!trajectory.unsteady?",
+   "const goalPolicy=window.asiaPersonalGoalPolicyV12.policy(data.settings,window.asiaExtras830.goals101,today),trajectory=goalPolicy.legacyScenario?window.asiaProgress818.trajectory887(data.body,mode==='weekly'?control:today,end):window.asiaProgress818.trajectoryPersonalV12(data.body,mode==='weekly'?control:today,end);const projection=goalPolicy.legacyScenario&&trajectory.slope!==undefined&&!trajectory.unsteady?"
+  ],
+  [
+   "goals:goals(),vacation:window.asiaVacationContext44()",
+   "goals:window.asiaPersonalGoalPolicyV12.coachGoals(data.settings,goals(),window.asiaExtras830),vacation:window.asiaVacationContext44()"
+  ],
+  [
+   "weight_goal_tracking:{target_kg:72,mean_7_kg:round(trajectory.mean7),difference_kg:round(trajectory.gap),n:trajectory.count7}",
+   "weight_goal_tracking:{target_kg:goalPolicy.weight?.kg??null,mean_7_kg:round(trajectory.mean7),difference_kg:goalPolicy.weight&&num(trajectory.mean7)?round(trajectory.mean7-goalPolicy.weight.kg):null,n:trajectory.count7}"
+  ],
+  [
+   "Nutrición: solo evaluaciones completas del programa; estados antiguos se conservan aparte.",
+   "Nutrición: evaluaciones guardadas y completas; estados antiguos se conservan aparte. Sin meta configurada no proponer objetivos numéricos como si estuvieran vigentes."
+  ],
+  [
+   "const g=goals(),kind=p.kind",
+   "if(!window.asiaPersonalGoalPolicyV12.policy(data.settings,window.asiaExtras830.goals101,date()).legacyScenario)return {ok:false,reason:'Los ajustes del motor original no se aplican a una meta personal. Revisá tus objetivos desde la configuración.'};const g=goals(),kind=p.kind"
+  ],
+  [
+   "¿Confirmás aplicar este ajuste a las metas de Asia 2027?",
+   "¿Confirmás aplicar este ajuste a tus metas?"
+  ]
+ ],
+ "coach89.js": [
+  [
+   "trajectory=null,stall=null})",
+   "trajectory=null,stall=null,reference=true})"
+  ],
+  [
+   "vac=today>='2026-12-26'&&today<='2027-01-07',active=today>='2026-11-23'&&today<'2027-03-08'&&!vac",
+   "vac=reference&&today>='2026-12-26'&&today<='2027-01-07',active=!reference||today>='2026-11-23'&&today<'2027-03-08'&&!vac"
+  ],
+  [
+   "vac?'Vacaciones: actividad opcional, sin compensar descansos.':today<'2026-11-23'",
+   "vac?'Vacaciones: actividad opcional, sin compensar descansos.':reference&&today<'2026-11-23'"
+  ],
+  [
+   "':today>='2027-03-08'?'El programa llegó a su fecha final.'",
+   "':reference&&today>='2027-03-08'?'El programa llegó a su fecha final.'"
+  ],
+  [
+   "if(flags.length&&!planned&&today<'2027-03-08')",
+   "if(flags.length&&!planned&&(!reference||today<'2027-03-08'))"
+  ],
+  [
+   "const t=guidance({today:now,diary:data.diet,goals:personalGoals,slot",
+   "const t=guidance({today:now,diary:data.diet,goals:personalGoals,reference:historical,slot"
+  ],
+  [
+   "trajectory:historical?window.asiaProgress818?.trajectory887(data.body,now):null,stall",
+   "trajectory:historical?window.asiaProgress818?.trajectory887(data.body,now):window.asiaProgress818?.trajectoryPersonalV12(data.body,now),stall"
+  ],
+  [
+   "${trajectory.count7}/7 pesajes",
+   "${trajectory.count7}/7 pesajes"
+  ],
+  [
+   "stallText.textContent='Todavía no hay datos suficientes para analizar una meseta real.';",
+   "stallText.textContent=historical?'Todavía no hay datos suficientes para analizar una meseta real.':'Revisá la tendencia registrada en Progreso. No aplicamos los criterios de estancamiento del programa original a tus metas personales.';"
+  ]
+ ],
+ "adaptive823.js": [
+  [
+   "if(!active(d)||sleep===null",
+   "if(!(data.settings?.goals101?.version===2?globalThis.asiaSchedule829?.planned(d,data.settings)===ri:active(d))||sleep===null"
+  ],
+  [
+   "if(!day(d)||!core105.recordedTarget(goals))throw Error('Fecha o metas inválidas.');",
+   "const personal=data.settings?.goals101?.version!==1&&data.settings!==undefined,configured=core105.recordedTarget(goals);if(!day(d)||!configured&&!personal)throw Error('Fecha o metas inválidas.');"
+  ],
+  [
+   "if(!active(date))vacation++;",
+   "if(!personal&&!active(date))vacation++;"
+  ],
+  [
+   "if(Math.abs(r.intakeKcal-goals.calories)<=150)adherent++;",
+   "if(!personal&&Math.abs(r.intakeKcal-goals.calories)<=150)adherent++;"
+  ],
+  [
+   "complete:cal.length,adherent,vacation",
+   "complete:cal.length,adherent:personal?null:adherent,vacation"
+  ],
+  [
+   "const sufficient=active(d)&&",
+   "const sufficient=!personal&&configured&&active(d)&&"
+  ],
+  [
+   "if(!sufficient)return result;",
+   "if(personal){result.reason='Comparación de registros cerrados. No se recalifican ingestas con la meta actual ni se sugieren ajustes del programa original.';return result;}if(!sufficient)return result;"
+  ],
+  [
+   "function read(){const g=window.asiaGoals50();return {g,r:nutrition(data,date(),g)};}",
+   "function read(){const g=window.asiaPersonalGoalPolicyV12.coachGoals(data.settings,window.asiaGoals50(),window.asiaExtras830);return {g,r:nutrition(data,date(),g)};}"
+  ],
+  [
+   "if(r.recent.protein!==null&&r.recent.protein<g.protein)",
+   "if(data.settings?.goals101?.version===1&&g.protein!==null&&r.recent.protein!==null&&r.recent.protein<g.protein)"
+  ]
+ ]
+});
 export function patchPersonalGoalConsumersV12(web){for(const [name,rows] of Object.entries(changes)){const path=web+'/diary/'+name;let s=readFileSync(path,'utf8');for(const [a,b] of rows){if(s.split(a).length!==2)throw Error('Marcador personalización: '+name+' '+a.slice(0,100));s=s.replace(a,()=>b)}writeFileSync(path,s);execFileSync(process.execPath,['--check',path],{stdio:'inherit'})}}

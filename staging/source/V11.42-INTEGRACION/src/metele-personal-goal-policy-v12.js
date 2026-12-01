@@ -10,5 +10,6 @@
  }
  function reviewWeek(control,today){return day(control)&&day(today)&&control<=today&&new Date(control+'T00:00:00Z').getUTCDay()===1}
  function historicNutrition(record,core){const g=record?.nutritionGoal880;return record?.intakeComplete===true&&['yes','partial','no'].includes(record.ad)&&g&&core?.recordedTarget(g)&&g.kcal===record.intakeKcal&&g.proteinG===record.proteinG&&g.ad===record.ad?record.ad:null}
- const api=Object.freeze({policy,reviewWeek,historicNutrition});root.asiaPersonalGoalPolicyV12=api;
+ function coachGoals(settings,goals,extras){const configured=extras.configuredNutritionV12(settings),steps=extras.configuredStepsV12(settings);return {...goals,...(!configured?{calories:null,protein:null}:{}),...(!steps?{steps:null}:{})};}
+ const api=Object.freeze({policy,reviewWeek,historicNutrition,coachGoals});root.asiaPersonalGoalPolicyV12=api;
 })(globalThis);
