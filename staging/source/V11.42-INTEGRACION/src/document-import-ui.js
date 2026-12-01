@@ -87,8 +87,12 @@ function mount(kind,host){
   }
   const config={start:date(),end:date(),dayMap:Array(7).fill(null)};
   if(kind==='diet'){
-   field(editor,'Inicio',config.start,v=>config.start=v,'date');field(editor,'Fin',config.end,v=>config.end=v,'date');
-   for(let w=0;w<7;w++){const ix=d.days.findIndex(x=>x.weekday===w);config.dayMap[w]=ix<0?null:ix;select(editor,labels[w],[['','Sin plan'],...d.days.map((x,i)=>[String(i),x.label])],ix<0?'':String(ix),v=>config.dayMap[w]=v===''?null:Number(v))}
+   const coverage=n('p');coverage.id='documentDietCoverageV12';coverage.setAttribute('role','status');
+   const showCoverage=()=>{try{const x=D.dietScheduleCoverage(config.start,config.end,config.dayMap);coverage.textContent=x.missingWeekdays.length?'Revisá las fechas: no hay '+x.missingWeekdays.map(w=>labels[w]).join(', ')+' en el período.':x.scheduledDays+' días con dieta prevista. '+(x.scheduledDays?'El resto queda sin plan.':'Asigná los días que correspondan.');}catch(e){coverage.textContent=e.message}};
+   field(editor,'Inicio',config.start,v=>{config.start=v;showCoverage()},'date');field(editor,'Fin',config.end,v=>{config.end=v;showCoverage()},'date');
+   const maps=[];for(let w=0;w<7;w++){const ix=d.days.findIndex(x=>x.weekday===w);config.dayMap[w]=ix<0?null:ix;maps.push(select(editor,labels[w],[['','Sin plan'],...d.days.map((x,i)=>[String(i),x.label])],ix<0?'':String(ix),v=>{config.dayMap[w]=v===''?null:Number(v);showCoverage()}))}
+   if(d.days.length===1&&d.days[0].weekday===null)button(editor,'Usar este día tipo los siete días',()=>{config.dayMap.fill(0);for(const m of maps)m.value='0';showCoverage()});
+   editor.append(coverage);showCoverage();
   }
   const api={Gym,S:window.asiaSchedule829,T:window.asiaTraining102,R:window.asiaRunning1174,Sport:window.asiaSport1177};
   let scheduleRoutine=false;
@@ -119,8 +123,14 @@ function render(){
  content.replaceChildren();try{current();const today=date(),d=D.dietDay(data.importedDietV12,dateInput.value);if(!d){content.append(n('p','No hay dieta importada para esta fecha.'));return}
  content.append(n('h3',d.name));if(d.notes)content.append(n('p',d.notes));
  for(const meal of d.meals){const box=n('div');box.append(n('h4',meal.label));for(const [i,a] of meal.alternatives.entries())box.append(n('p',a.label+': '+a.items.map(x=>x.name+' · '+(x.quantity??'cantidad no indicada')).join(' + ')));
- let choice=meal.log?.choice??0,state=meal.log?.status??'followed';select(box,'Alternativa',meal.alternatives.map((a,i)=>[String(i),a.label]),String(choice),v=>choice=Number(v));select(box,'Cumplimiento',Object.entries(statusLabels),state,v=>state=v);
- button(box,'Registrar cumplimiento',async()=>{if(busy)return;busy=true;try{current();const b=D.validateDietPlanBook(data.importedDietV12),entry={planId:d.planId,day:d.day,meal:meal.index,choice:state==='skipped'?null:choice,status:state},nextBook=D.recordDietMeal(b,entry,date(),{confirmed:true}),p={basis:JSON.stringify(b),entry,view:D.dietDay(nextBook,d.day)};await save('documentDietLog',p,{...data,importedDietV12:nextBook});status.textContent='Cumplimiento guardado. No se registró una ingesta automáticamente.';render()}catch(e){status.textContent=e.message}finally{busy=false}});
+ if(d.day<=today){
+  let choice=meal.log?.choice??(meal.alternatives.length===1?0:null),state=meal.log?.status??'';
+  const choiceInput=select(box,'Alternativa consumida',[['','Elegí la alternativa'],...meal.alternatives.map((a,i)=>[String(i),a.label])],choice===null?'':String(choice),v=>{choice=v===''?null:Number(v);updateMeal()});
+  select(box,'¿Cómo fue esta comida?',[['','Elegí un estado'],...Object.entries(statusLabels)],state,v=>{state=v;updateMeal()});
+  const saveMeal=button(box,meal.log?'Actualizar registro':'Registrar cumplimiento',async()=>{if(busy)return;busy=true;try{current();const b=D.validateDietPlanBook(data.importedDietV12),entry=D.reviewDietMealEntry(meal,d.planId,d.day,choice,state),nextBook=D.recordDietMeal(b,entry,date(),{confirmed:true}),p={basis:JSON.stringify(b),entry,view:D.dietDay(nextBook,d.day)};await save('documentDietLog',p,{...data,importedDietV12:nextBook});status.textContent='Cumplimiento guardado. No se registró una ingesta automáticamente.';render()}catch(e){status.textContent=e.message}finally{busy=false}});
+  function updateMeal(){choiceInput.disabled=state==='skipped';try{D.reviewDietMealEntry(meal,d.planId,d.day,choice,state);saveMeal.disabled=false}catch{saveMeal.disabled=true}}
+  updateMeal();
+ }else box.append(n('p','Comida prevista. Podrás registrar lo realizado cuando llegue el día.'));
  if(meal.log)box.append(n('p','Registrado: '+statusLabels[meal.log.status]));content.append(box)
  }
  if(d.day<=today){const r=D.dietAdherence(data.importedDietV12,d.day,d.day,today);content.append(n('p','Registradas: '+r.recorded+'/'+r.scheduled+' · Cumplidas: '+r.followed+' · Parciales: '+r.partial+' · No realizadas: '+r.skipped))}
