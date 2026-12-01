@@ -70,3 +70,12 @@ const invalid=structuredClone(final);invalid.goalHistoryV12.entries.push(invalid
 const immutable=structuredClone(final);immutable.body[today].weight=79;inspectLegacy88(immutable);assert.deepEqual(immutable.goalHistoryV12,final.goalHistoryV12);
 const restoredHistory=await readPortable88(await makePortable88(final,pair,phrase),phrase);assert.deepEqual(restoredHistory.legacy,final);
 console.log('Goal history: exact CAS, extension, immutable closure snapshot, stale/duplicate rejection and encrypted backup PASS');
+
+const legacyGoal=apis.goals.validate({version:1,primary:'asia-2027',items:[{id:'asia-2027',title:'Asia 2027',kind:'Peso corporal',target:'72 kg',motivation:'',start:'2026-11-16',deadline:'2027-03-08',status:'Activa',closedOn:'',result:''}]});
+const legacy={body:{},work:{},diet:{},settings:{goals101:legacyGoal}};
+const legacyApis={...apis,profile:()=>({motivation:'Motivación de prueba'})};
+const legacyView=prepareGoalReviewV12({diary:legacy,goalId:'asia-2027',today,action:close,apis:legacyApis});
+const legacyCommand={id:'goal-event-'+'d'.repeat(32),goalId:'asia-2027',action:close,include:[],includeWeight:false,view:legacyView};
+const legacyClosed=calculateGoalCommitV12(legacy,legacyCommand,today,legacyApis,undefined);
+assert.equal(legacyClosed.goalHistoryV12.entries[0].report.goal.motivation,'Motivación de prueba');inspectLegacy88(legacyClosed);
+console.log('Goal lifecycle: legacy motivation preserved without duplicating active profile data PASS');

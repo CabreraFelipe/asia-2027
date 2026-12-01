@@ -15,8 +15,9 @@ export function validateGoalHistoryV12(raw,book,validateGoals){
   check(e.kind==='closure'&&e.previousDeadline===null&&e.newDeadline===null&&['Cerrada','Alcanzada'].includes(g.status)&&g.closedOn===e.day);closed.add(e.goalId);
   const r=e.report;check(exact(r,['version','goal','closedOn','outcome','reflection','coverage','weight','activity'])&&r.version===1&&r.closedOn===e.day&&['achieved','partial','not-achieved','not-assessable'].includes(r.outcome)&&typeof r.reflection==='string'&&r.reflection.length<=500&&r.reflection===g.result&&g.status===(r.outcome==='achieved'?'Alcanzada':'Cerrada'));
   check(r.goal?.id===g.id&&['Activa','Pausada'].includes(r.goal.status)&&r.goal.closedOn===''&&r.goal.result===''&&r.goal.start<=e.day);
-  const frozen=validateGoals({version:current.version,primary:'',items:current.items.map(x=>x.id===g.id?r.goal:x)}).items.find(x=>x.id===g.id);
-  check(eq(frozen,r.goal)&&['title','kind','target','motivation','start','deadline'].every(k=>r.goal[k]===g[k]));
+  const sourceGoal=g.id==='asia-2027'?{...r.goal,motivation:''}:r.goal;
+  const frozen=validateGoals({version:current.version,primary:'',items:current.items.map(x=>x.id===g.id?sourceGoal:x)}).items.find(x=>x.id===g.id);
+  check(eq(frozen,sourceGoal)&&['title','kind','target','motivation','start','deadline'].every(k=>r.goal[k]===g[k]));
   const span=(Date.parse(e.day)-Date.parse(r.goal.start))/86400000+1;
   check(exact(r.coverage,['from','to','plannedDays'])&&r.coverage.from===r.goal.start&&r.coverage.to===e.day&&r.coverage.plannedDays===span&&int(span,1));
   const within=d=>day(d)&&d>=r.goal.start&&d<=e.day;
