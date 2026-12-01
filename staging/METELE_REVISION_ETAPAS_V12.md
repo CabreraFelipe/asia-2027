@@ -1,0 +1,8 @@
+# Metele — revisión previa de transición entre etapas
+Rama aislada desde candidato 211. No integra vacaciones ni elude bloqueo previo. Motor puro previewStageTransitionV12, NO montaje, escritura, importación, autorización ni cambio de esquema.
+1. Fecha civil válida no pasada y referencia explícita v1; libro implícito o personal requiere revisión separada, nunca se reconstruye automáticamente.
+2. Verifica contexto declarado y revisiones PRO; desconocido, activo o inconsistente bloquea, no confundir declaración con prueba de captura.
+3. Identifica registros guardados desde corte (diario/fotos/notas/Running/deporte/PRO), programas futuros, filas efectivas, eventos y reprogramaciones que cruzan fecha. Usa motores reales. Extensiones posteriores a 211 no se ignoran, bloquean hasta integración con su validador.
+4. Enumera impacto sobre sesiones y vacaciones del calendario de referencia, distingue afectados de conflictos. Nunca cancela, cierra o aplica nada. Mantiene identificadores de meta y estado.
+5. Devuelve inventario y motivos de revisión, siempre canApply=false y migrationAuthorized=false. Pruebas sintéticas con v1/v2/ausente, corte dentro/fuera de vacaciones, sesión activa, PRO, Running/deporte y reprogramación, fechas inválidas y preservación exacta.
+Pendiente: CI, nuevo esquema común y política temporal para lectores, comparación de copia real, UI, CAS, pruebas navegador/recuperación. No datos reales ni despliegue.
