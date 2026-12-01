@@ -35,3 +35,43 @@ export function previewVacation(period,context){
  const descriptions={strength:p.equipment.includes("gym")?"Fuerza breve con ejercicios conocidos y carga cómoda":p.equipment.includes("bands")||p.equipment.includes("dumbbells")?"Fuerza con material disponible, sin llegar al fallo":"Fuerza con peso corporal, movimientos conocidos",running:p.equipment.includes("safe-running-route")?"Trote conversacional o caminata según experiencia":"Caminata si hay entorno seguro",sport:"Técnica y coordinación del deporte, sin esfuerzos máximos",mobility:"Movilidad suave"};
  return {options:p.disciplines.filter(d=>active.includes(d)).map(d=>({discipline:d,minutes:p.minutes,description:descriptions[d]})),unmatched:p.disciplines.filter(d=>!active.includes(d)),daysPerWeek:p.daysPerWeek,optional:true,changesOriginal:false,requiresReview:true};
 }
+
+export function vacationCalendarPreview(period,diary,apis,today){
+ const p=vacationBook({version:1,periods:[period]}).periods[0];
+ const day=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ if(!day(today)||!diary||!apis||typeof apis.strength?.planned!=="function"||typeof apis.running?.planned!=="function"||typeof apis.sport?.planned!=="function"||typeof apis.sport?.eventsOn!=="function")throw Error("Contexto de calendario incompleto");
+ const add=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+ const planned=d=>({strength:apis.strength.planned(d,diary.settings),running:apis.running.planned(diary.running1174,d),sport:apis.sport.planned(diary.sport1177,d)});
+ const events=d=>apis.sport.eventsOn(diary.sport1177,d);
+ const logged=d=>Object.keys(diary.work??{}).some(k=>k.slice(0,10)===d)||[diary.running1174?.sessions,diary.sport1177?.sessions].some(s=>Object.values(s??{}).some(r=>r?.day===d||r?.date===d));
+ const available=[],protectedDays=[],originalDays=[];
+ if(p.cancelled)return {suggestions:[],protectedDays,originalDays,changesOriginal:false,requiresReview:true};
+ for(let d=p.start;d<=p.end;d=add(d,1)){
+  const slots=planned(d),disciplines=Object.keys(slots).filter(k=>slots[k]!==null&&slots[k]!==undefined);
+  if(disciplines.length)originalDays.push({day:d,disciplines});
+  if(d<today||logged(d)||[-1,0,1].some(n=>events(add(d,n)).length)){protectedDays.push({day:d,reason:d<today?"historical":logged(d)?"recorded":"sport-event"});continue;}
+  if(p.approach==="rest")continue;
+  // Preview lighter alternatives only to existing single-discipline sessions, never add load on a free day.
+  if(disciplines.length!==1||!p.disciplines.includes(disciplines[0]))continue;
+  const discipline=disciplines[0],slot=slots[discipline];
+  if(discipline==="sport"){
+   const profile=diary.sport1177?.profiles?.[slot.profileId];
+   if(!profile?.safeSpace||profile.symptoms!=="Sin síntomas preocupantes"){protectedDays.push({day:d,reason:"sport-profile-review"});continue;}
+  }
+  const minutes=discipline==="strength"?p.minutes:Math.min(p.minutes,Math.floor(slot.minutes/2));
+  if(!Number.isInteger(minutes)||minutes<10)continue;
+  const option=previewVacation(p,{disciplines:[discipline]}).options[0];
+  if(!option)continue;
+  available.push({day:d,discipline,minutes,description:option.description});
+ }
+ const suggestions=[];
+ for(let offset=0;offset<=89;offset+=7){
+  const first=add(p.start,offset),last=add(first,6);
+  for(const row of available.filter(r=>r.day>=first&&r.day<=last)){
+   if(suggestions.filter(r=>r.day>=first&&r.day<=last).length>=p.daysPerWeek)break;
+   if(suggestions.some(r=>r.day===add(row.day,-1)))continue;
+   suggestions.push(row);
+  }
+ }
+ return {suggestions,protectedDays,originalDays,changesOriginal:false,requiresReview:true};
+}

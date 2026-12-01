@@ -1,4 +1,4 @@
-import {inventoryLegacyVacation,vacationBook,previewVacation} from '../src/personal-vacations-v12.mjs';
+import {inventoryLegacyVacation,vacationBook,previewVacation,vacationCalendarPreview} from '../src/personal-vacations-v12.mjs';
 function runTests(){
  let n=0;const check=v=>{if(!v)throw Error("Case "+(n+1));n++};const reject=f=>{let failed=false;try{f()}catch{failed=true}check(failed)};
  const p={id:"vac-"+"a".repeat(32),title:"Viaje",start:"2027-02-01",end:"2027-02-07",approach:"maintain",disciplines:["strength","running"],minutes:20,daysPerWeek:3,equipment:[],nutrition:"flexible",cancelled:false};const b=(periods,opts)=>vacationBook({version:1,periods},opts);
@@ -7,3 +7,12 @@ function runTests(){
  const result=previewVacation(p,{disciplines:["running"]});check(result.options.length===1&&result.unmatched[0]==="strength");check(result.options[0].description.includes("Caminata")&&!result.changesOriginal);check(previewVacation({...p,approach:"rest",daysPerWeek:0},{disciplines:["running"]}).options.length===0);check(previewVacation({...p,equipment:["safe-running-route"]},{disciplines:["running"]}).options[0].description.includes("Trote"));return n;
 }
 console.log('Vacation draft:',runTests(),'checks passed');
+
+function calendarTests(){
+ const p={id:"vac-"+"b".repeat(32),title:"Descanso",start:"2027-02-01",end:"2027-02-07",approach:"maintain",disciplines:["strength","running","sport"],minutes:25,daysPerWeek:2,equipment:["safe-running-route"],nutrition:"flexible",cancelled:false};
+ const diary={settings:{},work:{"2027-02-01_0":{}},running1174:{sessions:{}},sport1177:{profiles:{p:{safeSpace:true,symptoms:"Sin síntomas preocupantes"}},sessions:{}}};
+ const apis={strength:{planned:d=>d==="2027-02-01"||d==="2027-02-05"?0:null},running:{planned:(_,d)=>d==="2027-02-02"?{minutes:40}:d==="2027-02-06"?{minutes:30}:null},sport:{planned:(_,d)=>d==="2027-02-03"?{minutes:30,profileId:"p"}:null,eventsOn:(_,d)=>d==="2027-02-04"?[{}]:[]}};
+ let count=0;const check=v=>{if(!v)throw Error("Calendar case "+(count+1));count++};const before=JSON.stringify(diary);const result=vacationCalendarPreview(p,diary,apis,"2027-02-01");
+ check(result.originalDays.length===5);check(result.protectedDays.some(x=>x.day==="2027-02-01"&&x.reason==="recorded"));check(result.protectedDays.some(x=>x.day==="2027-02-03"&&x.reason==="sport-event"));check(result.suggestions.length===2&&result.suggestions[0].day==="2027-02-02"&&result.suggestions[0].minutes===20);check(result.suggestions[1].day==="2027-02-06"&&result.suggestions[1].minutes===15);check(!result.changesOriginal&&result.requiresReview);check(JSON.stringify(diary)===before);check(vacationCalendarPreview({...p,approach:"rest",daysPerWeek:0},diary,apis,"2027-02-01").suggestions.length===0);check(vacationCalendarPreview(p,diary,apis,"2027-02-07").suggestions.length===0);check(vacationCalendarPreview({...p,cancelled:true},diary,apis,"2027-02-01").suggestions.length===0);check(vacationCalendarPreview({...p,daysPerWeek:1},diary,apis,"2027-02-01").suggestions.length===1);return count;
+}
+console.log("Vacation calendar:",calendarTests(),"checks passed");
