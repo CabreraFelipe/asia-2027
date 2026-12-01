@@ -57,7 +57,7 @@ const pureDiet='(function(){\nconst {validateExtractedPlan}=globalThis.asiaDocum
 const vacationSource=readFileSync(base+'/src/personal-vacations-v12.mjs','utf8');
 const vacationStart=vacationSource.indexOf('export function vacationBook('),vacationEnd=vacationSource.indexOf('export function previewVacation(');
 if(vacationStart<0||vacationEnd<=vacationStart)throw Error('Marcadores vacaciones');
-const pureVacations='(function(){\n'+vacationSource.slice(vacationStart,vacationEnd).replace(/^export /gm,'')+'\nglobalThis.asiaVacationBookV12=vacationBook;})();\n';
+const pureVacations='(function(){\n'+vacationSource.slice(vacationStart,vacationEnd).replace(/^export /gm,'')+'\nglobalThis.asiaVacationBookV12=vacationBook;globalThis.asiaVacationDayV12=vacationDayV12;})();\n';
 extras1148=readFileSync(base+'/src/coach-actions1179.js','utf8')+'\n'+readFileSync(base+'/src/sport1177.js','utf8')+'\n'+readFileSync(base+'/src/running1174.js','utf8')+'\n'+pureImports+pureDiet+pureVacations+extras1148;
 writeFileSync(web+'/diary/extras830.js',extras1148);
 execFileSync(process.execPath,['--check',web+'/diary/extras830.js'],{stdio:'inherit'});

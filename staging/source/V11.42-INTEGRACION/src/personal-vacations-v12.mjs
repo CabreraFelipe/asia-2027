@@ -28,6 +28,16 @@ export function vacationBook(raw,{legacy=false}={}){
  if(legacy)check(!active.some(p=>p.start<="2027-01-07"&&p.end>="2026-12-26"),"No duplicar vacaciones originales");
  return {version:1,periods};
 }
+// Daily read-only projection: no calendar, nutrition or history mutations.
+export function vacationDayV12(raw,day,{legacy=false}={}){
+ if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||day<'1900-01-01'||day>'2199-12-31'||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)throw Error('Fecha de vacaciones inválida');
+ const periods=vacationBook(raw,{legacy}).periods.filter(p=>!p.cancelled);
+ const active=periods.find(p=>p.start<=day&&day<=p.end);
+ const previous=periods.find(p=>new Date(Date.parse(p.end)+86400000).toISOString().slice(0,10)===day);
+ const p=active??previous;
+ if(!p)return null;
+ return {id:p.id,title:p.title,start:p.start,end:p.end,resume:new Date(Date.parse(p.end)+86400000).toISOString().slice(0,10),phase:active?'active':'return',rest:!!active&&p.approach==='rest',nutritionFlexible:!!active&&p.nutrition==='flexible',optionalTraining:!!active,changesOriginal:false};
+}
 export function previewVacation(period,context){
  const p=vacationBook({version:1,periods:[period]}).periods[0];
  if(p.cancelled||p.approach==="rest")return {options:[],daysPerWeek:0,optional:true,changesOriginal:false};
