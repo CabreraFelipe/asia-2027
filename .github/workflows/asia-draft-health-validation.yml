@@ -24,3 +24,4 @@ jobs:
           node staging/source/V11.42-INTEGRACION/tests/health-daily-adapter-v12.test.mjs
           node staging/source/V11.42-INTEGRACION/tests/health-ingestion-v12.test.mjs
           node staging/source/V11.42-INTEGRACION/tests/health-repository-v12.test.mjs
+          node staging/source/V11.42-INTEGRACION/tests/health-file-preview-v12.test.mjs
