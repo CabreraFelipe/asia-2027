@@ -19,7 +19,13 @@ assert.throws(()=>O.apply(next,p,today,api,current));assert.throws(()=>O.apply(o
 assert.throws(()=>O.apply({...original,settings:{...original.settings,other:1}},p,today,api,current));
 assert.throws(()=>O.review(original,{...raw,running:{...raw.running,days:[1,4]}},ids,today,api,current));
 assert.throws(()=>O.review(original,{...raw,running:{...raw.running,profile:{...raw.running.profile,symptoms:'Sí / no estoy seguro'}}},ids,today,api,current));
-assert.throws(()=>O.review({...original,settings:{}},raw,ids,today,api,current));
+// Missing book now means unconfigured, not the historical Asia plan.
+const unconfigured={...original,settings:{}},unconfiguredBefore=JSON.stringify(unconfigured);
+const fresh=plain(O.apply(unconfigured,O.review(unconfigured,raw,ids,today,api,current),today,api,current));
+assert.equal(JSON.stringify(unconfigured),unconfiguredBefore);assert.equal(fresh.settings.goals101.version,2);assert.equal(fresh.settings.goals101.items.length,1);assert.equal(fresh.settings.goals101.primary,ids.goal);
+assert.equal(fresh.settings.personalCalendar1173,today);assert.deepEqual(fresh.body,original.body);
+const explicitLegacy={version:1,primary:'asia-2027',items:[{id:'asia-2027',title:'Asia 2027',kind:'Peso corporal',target:'72 kg',motivation:'',start:'2026-11-16',deadline:'2027-03-08',status:'Activa',closedOn:'',result:''}]};
+assert.throws(()=>O.review({...original,settings:{goals101:explicitLegacy}},raw,ids,today,api,current),/libro de metas propio/);
 assert.throws(()=>O.review({...original,work:{[today+'_0']:{ex:{}}}},raw,ids,today,api,current));
 inspectLegacy88(next);
 const pair={preferences:{revision:0,payload:{}},gym:{revision:0,payload:{}}},phrase='frase sintetica onboarding';
