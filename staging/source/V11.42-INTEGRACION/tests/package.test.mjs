@@ -162,7 +162,7 @@ await import('./remote-rekey1157.test.mjs');
 await import('./rekey-transport1159.test.mjs');
 
 await import('./recovery-review1161.test.mjs');
-await import('./metele-migration-integrity-v12.test.mjs');
+runIsolated1174(process.execPath,[new URL('./metele-migration-integrity-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 
 await import('./recovery-apply1162.test.mjs');
 
