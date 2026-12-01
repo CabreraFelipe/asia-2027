@@ -2,8 +2,8 @@
 const once=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Marcador de recordatorio inesperado');return s.replace(a,()=>b)};
 export function personalReminders(source){
  const a=" if(inPeriod&&(!vac||generic))add('weight'";
- const branch=` if(data?.settings?.goals101?.version===2){
-  const start=data.settings.personalCalendar1173,own=dateOK(start)&&day>=start;
+ const branch=` if(data?.settings?.goals101?.version!==1){
+  const start=data?.settings?.personalCalendar1173,own=dateOK(start)&&day>=start;
   const routine=own?a.routine:null;
   add('weight',a.weight,'Revisá el registro de peso.');
   add('diet',a.dietComplete,'Revisá el diario nutricional.');
@@ -19,5 +19,5 @@ export function personalReminders(source){
  return once(source,a,branch+a);
 }
 export function personalAgenda(source){
- return once(once(once(source,"const start=planner.localClock(now).day,events=[];","const start=planner.localClock(now).day,events=[],personal=source?.settings?.goals101?.version===2;"),"(extended&&includeWeight?115:14)","(!personal&&extended&&includeWeight?115:14)"),"if(day>'2027-03-08')break;","if(!personal&&day>'2027-03-08')break;");
+ return once(once(once(source,"const start=planner.localClock(now).day,events=[];","const start=planner.localClock(now).day,events=[],personal=source?.settings?.goals101?.version!==1;"),"(extended&&includeWeight?115:14)","(!personal&&extended&&includeWeight?115:14)"),"if(day>'2027-03-08')break;","if(!personal&&day>'2027-03-08')break;");
 }

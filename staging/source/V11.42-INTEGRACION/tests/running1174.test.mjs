@@ -18,7 +18,7 @@ const c=plain(R.addSession(b,{...row,id:'run-'+'d'.repeat(32),time:'09:00',mode:
 assert.equal(R.metrics(l,today).distanceM,5000);assert.equal(R.metrics(l,today).byMode.Cinta.sessions,0);
 const input={goalId:id,start:today,end:'2027-01-06',days:[3,6],weeklyMinutes:90,longestMinutes:40};
 assert.throws(()=>R.draft({...input,weeklyMinutes:NaN},l,goals,settings,today,S));
-assert.throws(()=>R.draft({...input,days:[1,4]},l,goals,{},today,S));
+assert.throws(()=>R.draft({...input,days:[1,4]},l,goals,{goals101:{version:1}},today,S));assert.doesNotThrow(()=>R.draft({...input,days:[1,4]},l,goals,{},today,S));
 const p=plain(R.draft(input,l,goals,settings,today,S));assert.ok(p.rows.length>0&&p.rows.every(r=>r.minutes<=40));assert.throws(()=>R.activate(l,{...p,rows:[]},'runplan-'+'e'.repeat(32),goals,settings,today,S));
 const next=plain(R.activate(l,p,'runplan-'+'e'.repeat(32),goals,settings,today,S));assert.ok(R.planned(next,p.rows[0].day));assert.deepEqual(next.sessions,l.sessions);
 const novice=R.draft({...input,weeklyMinutes:0,longestMinutes:0},b,goals,settings,today,S);assert.ok(novice.rows.every(r=>r.type==='Caminar/correr'));

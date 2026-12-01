@@ -12,14 +12,14 @@ const account={settings:{goals101:{version:2},personalCalendar1173:'2027-05-01',
 const ids=(d,c={})=>next.plan(d,t,c).items.map(x=>x.id).join(',');
 assert.equal(ids(account),'weight,diet,gym,checkin');
 assert.equal(ids(account,{cloud:true}),'weight,diet,gym');
-assert.equal(ids({settings:{goals101:{version:2}}}),'');
+assert.equal(ids({settings:{goals101:{version:2}}}),'');assert.equal(ids({settings:{reminders821:prefs}}),'weight,diet,checkin');
 assert.equal(ids({settings:{...account.settings,personalCalendar1173:'2027-06-01'}}),'weight,diet,checkin');
 const queue=newQueue.build(account,t,true,next,true);
 assert.ok(queue.length>0&&queue.length<=42);
 assert.ok(queue.every(e=>e.due>t.getTime()&&e.due<=t.getTime()+14*86400000));
 assert.ok(queue.every(e=>['weight','gym','diet'].includes(e.kind)));
 assert.ok(newQueue.build(account,t,false,next,true).every(e=>e.kind!=='weight'));
-const legacy={settings:{reminders821:prefs}},historical=new Date('2026-12-01T15:00:00Z');
+const legacy={settings:{goals101:{version:1},reminders821:prefs}},historical=new Date('2026-12-01T15:00:00Z');
 assert.equal(JSON.stringify(next.plan(legacy,historical)),JSON.stringify(old.plan(legacy,historical)));
 assert.equal(JSON.stringify(newQueue.build(legacy,historical,true,next,true)),JSON.stringify(oldQueue.build(legacy,historical,true,old,true)));
 assert.throws(()=>personalReminders(''));
