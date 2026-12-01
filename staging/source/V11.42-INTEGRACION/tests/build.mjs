@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {runInNewContext} from 'node:vm';
 import {patchPlanning1173} from './patch-planning1173.mjs';
+import {patchPersonalNutritionV12} from './personal-nutrition-patch.mjs';
 import {patchRoutine1190} from './patch-routine1190.mjs';
 const base='staging/source/V11.42-INTEGRACION',out=base+'/dist',web=out+'/assets/v11.42',candidate='staging/source/V11.29-INTEGRACION/tests/candidate';
 if(existsSync(out))throw Error('Build debe ser nuevo');
@@ -29,6 +30,9 @@ writeFileSync(releaseFile,releaseText.replace(catchMarker,`catch(e){const m=Stri
 const extrasSource=readFileSync('extras830.js','utf8');
 let extras1148=extrasSource;
 function replaceExtras(from,to){if(extras1148.split(from).length!==2)throw Error('Marcador de metas no único: '+from);extras1148=extras1148.replace(from,to)}
+replaceExtras('const target103=core105.manualTarget;',"const target103=core105.manualTarget;const configuredNutritionV12=s=>{const historical=s?.goals101?.version===1;const calories=s?.coachKcal50??(historical?core105.defaults.calories:null),protein=s?.coachProtein50??(historical?core105.defaults.protein:null);return target103({calories,protein});};const configuredStepsV12=s=>s?.goals101?.version===1||(Number.isInteger(s?.stepsGoal42)&&s.stepsGoal42>=1000&&s.stepsGoal42<=30000);");
+replaceExtras('const api={nutrition103,','const api={configuredNutritionV12,configuredStepsV12,nutrition103,');
+replaceExtras('target103({calories:h.previousCalories,protein:h.previousProtein})','(h.previousCalories===null&&h.previousProtein===null||target103({calories:h.previousCalories,protein:h.previousProtein}))');
 replaceExtras('function goals101(raw){','function emptyGoals1148(){return {version:2,primary:"",items:[]};}function goals101(raw){');
 replaceExtras("if(raw===undefined)return {version:1,primary:'asia-2027',items:[{id:'asia-2027',title:'Asia 2027',kind:'Peso corporal',target:'72 kg',motivation:'',start:'2026-11-16',deadline:'2027-03-08',status:'Activa',closedOn:'',result:''}]};",'if(raw===undefined)return emptyGoals1148();');
 replaceExtras('raw.version===1&&typeof raw.primary', '[1,2].includes(raw.version)&&typeof raw.primary');
@@ -120,6 +124,7 @@ dependencies(web+'/staging/source/V11.42-INTEGRACION/src/rekey-client1159.mjs');
 dependencies(web+'/staging/source/V11.42-INTEGRACION/src/recovery-review1161.mjs');
 dependencies(web+'/staging/source/V11.42-INTEGRACION/src/recovery-apply1162.mjs');
 const schedule1173=patchPlanning1173(web);
+patchPersonalNutritionV12(web);
 patchRoutine1190(web);
 // Catalog discovery generated from pinned metadata and immutable original/sports IDs.
 const legacyCatalog=runInNewContext(readFileSync('gym84_catalog.mjs','utf8').replace('export const catalog','const catalog')+'\n;catalog;');
