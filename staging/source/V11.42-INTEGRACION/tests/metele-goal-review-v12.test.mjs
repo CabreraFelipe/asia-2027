@@ -104,3 +104,7 @@ assert.match(displayed,/Lo que te propusiste/);assert.match(displayed,/Lo que te
 const weeklySource=await (await import('node:fs/promises')).readFile(new URL('../dist/assets/v11.42/diary/v4.js',import.meta.url),'utf8');
 assert.match(weeklySource,/weeklyReportV12/);assert.ok(!weeklySource.includes('Asia 2027 · Informe semanal'));assert.ok(!weeklySource.includes('Diferencia respecto a 72 kg'));assert.match(weeklySource,/Referencia actual \(no histórica\)/);
 console.log('Metele report design hierarchy and personal weekly reference PASS');
+
+// Weekly report runs during the early classic refresh, before goals101.js mounts its UI.
+assert.match(weeklySource,/book=window\.asiaExtras830\.goals101\(data\.settings\?\.goals101\)/);
+assert.ok(!weeklySource.includes('book=window.asiaGoals101.validate'));
