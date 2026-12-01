@@ -1,0 +1,7 @@
+# Auditoría de metas y personalización — V12
+Base exacta candidato 211 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe. Rama independiente de auditoría solicitada por el usuario; no integra Vacaciones ni cambia main/candidato activo; no migración.
+- Simulador: usa meta principal activa de peso numérica y fecha propia; sin meta se bloquea. No simula ganancia. Escenario personal supone todos los días, aviso explícito de que no modela vacaciones ni agenda todavía. API legado conserva constantes históricas por compatibilidad; interfaz no las usa como fallback.
+- Hitos: ambas implementaciones features896 y v44; fechas/hitos de viaje/retorno/umbrales originales restringidos al libro explícito v1; v2 usa registros. Pasos personales solo de días registrados, sin doble suma.
+- Revisión semanal: interfaz permite lunes no futuros, esquema acepta lunes válidos hasta 2199; deja intactos registros previos, no obliga a cerrar metas en marzo. Resumen nutricional personal usa snapshots históricos coherentes y distingue días sin evaluación. Todavía no incorpora vacaciones personalizadas.
+- Informe semanal en rama informes ya retiró meta de 72 kg y título antiguo, debe recibir evaluación personal de esta rama tras CI verde.
+- Pendiente audit exhaustiva de Coach y recomendaciones adaptativas, calendario/alertas, catálogo y planes de entrenamiento, nutrición, importación, salud, otras exportaciones, reconciliación, transición explícita desde legado (nunca asumir nueva cuenta por ausencia de nombre). Validación UI positiva en cuentas sintéticas y migración íntegra pendientes.
