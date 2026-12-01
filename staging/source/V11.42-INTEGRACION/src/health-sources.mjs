@@ -12,13 +12,15 @@ export function projectHealthSources({sources,records,preferred={},from,to,today
  const map=new Map();
  for(const s of sources){check(exact(s,['id','provider','status','metrics','label'])&&sourceId(s.id)&&!map.has(s.id)&&providers.includes(s.provider)&&['active','revoked'].includes(s.status)&&typeof s.label==='string'&&s.label.trim()===s.label&&s.label.length>=1&&s.label.length<=80&&Array.isArray(s.metrics)&&s.metrics.length<=Object.keys(spec).length&&s.metrics.every(metric)&&new Set(s.metrics).size===s.metrics.length,'Fuente inválida');map.set(s.id,s)}
  check(preferred&&typeof preferred==='object'&&!Array.isArray(preferred)&&Object.entries(preferred).every(([k,v])=>metric(k)&&map.has(v)),'Preferencias inválidas');
- const latest=new Map();
+ const latest=new Map(),seenRevisions=new Map();
  for(const r of records){
-  check(exact(r,['sourceId','day','metric','qty','units','revision','updatedAt'])&&map.has(r.sourceId)&&day(r.day)&&r.day<=today&&metric(r.metric)&&r.units===spec[r.metric][0]&&typeof r.qty==='number'&&Number.isFinite(r.qty)&&r.qty>=0&&r.qty<=spec[r.metric][1]&&integer(r.revision)&&integer(r.updatedAt),'Registro de salud inválido');
+  check(exact(r,['sourceId','day','metric','qty','units','revision','updatedAt'])&&map.has(r.sourceId)&&day(r.day)&&r.day<=today&&metric(r.metric)&&r.units===spec[r.metric][0]&&typeof r.qty==='number'&&Number.isFinite(r.qty)&&r.qty>=0&&r.qty<=spec[r.metric][1]&&integer(r.revision)&&integer(r.updatedAt)&&r.updatedAt<=8640000000000000,'Registro de salud inválido');
   if(r.metric==='step_count')check(Number.isInteger(r.qty),'Pasos no enteros');
   const s=map.get(r.sourceId);if(s.status!=='active'||!s.metrics.includes(r.metric)||r.day<from||r.day>to)continue;
   const k=JSON.stringify([r.sourceId,r.day,r.metric]),old=latest.get(k);
-  if(old&&old.revision===r.revision)check(old.qty===r.qty&&old.updatedAt===r.updatedAt,'Revisión de salud contradictoria');
+  const revisionKey=JSON.stringify([k,r.revision]),seen=seenRevisions.get(revisionKey);
+  if(seen)check(seen.qty===r.qty&&seen.updatedAt===r.updatedAt,'Revisión de salud contradictoria');
+  else seenRevisions.set(revisionKey,r);
   if(!old||old.revision<r.revision)latest.set(k,r);
  }
  const groups=new Map();

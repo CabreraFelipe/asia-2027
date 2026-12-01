@@ -19,4 +19,10 @@ assert.throws(()=>project({preferred:{step_count:'health_'+'d'.repeat(32)}}));
 assert.throws(()=>project({records:[{...records[0],accountId:'foreign'}]}));
 assert.throws(()=>project({records:[row(B,'step_count',.5,'count')]}));
 assert.throws(()=>project({from:'2025-01-01'}));
+// Reject contradictions regardless of arrival order, even for an older revision.
+const staleConflict=[row(A,'step_count',7000,'count',2),row(A,'step_count',6000,'count'),row(A,'step_count',6500,'count')];
+assert.throws(()=>project({records:staleConflict}));assert.throws(()=>project({records:[...staleConflict].reverse()}));
+assert.deepEqual(project({records:[...records].reverse()}),project({}));
+assert.deepEqual(project({records:[...records,records[0]]}),project({}));
+assert.throws(()=>project({records:[{...records[0],updatedAt:Number.MAX_SAFE_INTEGER}]}));
 console.log('Health source projection: explicit preference, revisions, unknown vs zero, revoked source, Apple-only compatibility PASS');
