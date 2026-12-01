@@ -6,3 +6,6 @@ Nuevos usuarios: períodos propios, disciplinas activas, disponibilidad, equipo,
 
 ## Segundo bloque (borrador)
 Vista previa de calendario con adaptadores de fuerza, Running y deporte existentes; no altera sesiones, no añade entrenamientos en días libres, protege días con registros, eventos deportivos y sus días adyacentes, omite perfiles deportivos no aptos, limita frecuencia y evita días consecutivos. Las sugerencias siguen siendo opciones de revisión, no rutinas ejecutables ni ajuste nutricional. Pendiente validar adaptadores reales, Gym PRO, intensidad, perfiles y material, conexión UI y persistencia cifrada. Los límites de duración y frecuencia son provisionales.
+
+## Tercer bloque
+Comprobación con las APIs nativas, planes sintéticos de Running y fútbol generados por los motores originales y calendario de candidato. Las sugerencias de fuerza requieren duración conocida del programa; no estimar duraciones ausentes. Verificación de restauración de vacaciones original (fechas, meta y valores true/false/ausentes) aún no sustituye el control integral de migración ni prueba el comportamiento de UI. Pendiente ejecutar test Node sobre paquete real, integrar almacenamiento y revisar PRO.

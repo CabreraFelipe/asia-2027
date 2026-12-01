@@ -58,7 +58,9 @@ export function vacationCalendarPreview(period,diary,apis,today){
    const profile=diary.sport1177?.profiles?.[slot.profileId];
    if(!profile?.safeSpace||profile.symptoms!=="Sin síntomas preocupantes"){protectedDays.push({day:d,reason:"sport-profile-review"});continue;}
   }
-  const minutes=discipline==="strength"?p.minutes:Math.min(p.minutes,Math.floor(slot.minutes/2));
+  const originalMinutes=discipline==="strength"?apis.strength.programmeAt?.(d,diary.settings)?.minutes:slot.minutes;
+  // Without a known original duration we cannot guarantee a reduction.
+  const minutes=Number.isInteger(originalMinutes)?Math.min(p.minutes,Math.floor(originalMinutes/2)):0;
   if(!Number.isInteger(minutes)||minutes<10)continue;
   const option=previewVacation(p,{disciplines:[discipline]}).options[0];
   if(!option)continue;
@@ -74,4 +76,12 @@ export function vacationCalendarPreview(period,diary,apis,today){
   }
  }
  return {suggestions,protectedDays,originalDays,changesOriginal:false,requiresReview:true};
+}
+
+export function verifyLegacyVacationRestore(before,after,core){
+ const original=inventoryLegacyVacation(before,core),restored=inventoryLegacyVacation(after,core);
+ if(JSON.stringify(original)!==JSON.stringify(restored))throw Error("Cambió el historial de vacaciones");
+ if(after.settings?.goals101?.version!==1||!after.settings.goals101.items?.some(g=>g.id==="asia-2027"))throw Error("Meta original no restaurada");
+ if(!core.vacation(original.start)||!core.vacation(original.end)||core.vacation(original.resume))throw Error("Límites de vacaciones alterados");
+ return {matches:true,activityCount:original.activity.length,requiresBehaviorReview:true};
 }
