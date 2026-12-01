@@ -245,7 +245,11 @@ try{
   if(document.querySelector('iframe').contentDocument.getElementById('height').value==='1.86')throw Error('Datos cruzados');
   if(document.querySelector('iframe').contentDocument.querySelector('header .brand h1').textContent!=='Mi progreso')throw Error('Nombre cruzado entre cuentas');
   const diaryB=document.querySelector('iframe').contentDocument;
-  if(diaryB.getElementById('meteleNewsV12')?.getAttribute('aria-label')!=='Novedades, 1 sin leer')throw Error('Lectura cruzada entre cuentas');
+  await wait(()=>!!diaryB.getElementById('meteleNewsV12'),'Campana B no montada');
+  const bellB=diaryB.getElementById('meteleNewsV12'),panelB=diaryB.getElementById('meteleNewsPanelV12');
+  const rawNewsB=globalThis.__asiaCandidateFixture?.storage?.getItem('asia2027-v1');
+  if(rawNewsB!==null||diaryB.defaultView.localStorage.getItem('asia2027-v1')!==null||localStorage.getItem('asia2027-v1')!==null||bellB.getAttribute('aria-label')!=='Novedades, 1 sin leer')throw Error('Cuenta B vacía no aislada: '+bellB.getAttribute('aria-label')+' / diario '+(rawNewsB===null?'ausente':'presente'));
+  bellB.click();if(panelB.hidden||!panelB.textContent.includes('Guardá primero tus datos personales')||!Array.from(panelB.querySelectorAll('button')).find(b=>b.textContent==='Marcar como leída')?.disabled)throw Error('Cuenta vacía no tiene guía o habilita guardado prematuro');bellB.click();
   if(diaryB.getElementById('meteleProfileV12')?.dataset.named!=='false'||diaryB.getElementById('meteleProfileV12')?.dataset.preset||diaryB.querySelector('.metele-avatar-initials')?.textContent!=='')throw Error('Avatar o iniciales cruzados entre cuentas');
   if(diaryB.getElementById('pilotWelcome1146').hidden)throw Error('Cuenta B hereda personalización de A');
   diaryB.getElementById('meteleProfileV12').click();const profileB=diaryB.getElementById('profile100');if(!profileB.open||!diaryB.getElementById('firstGoal100').hidden||diaryB.getElementById('profileSummary100').textContent.includes('2000 kcal')||diaryB.getElementById('profileSummary100').textContent.includes('2.000 kcal'))throw Error('Perfil nuevo hereda referencia o metas nutricionales');profileB.open=false;
@@ -261,6 +265,10 @@ try{
   const unconfigured=w.asiaNutritionDay871('2026-12-01','2026-12-01',{intakeKcal:1000,proteinG:50},{calories:2000,protein:150});if(unconfigured.compare||unconfigured.calories!==null||unconfigured.proteinGoal!==null||unconfigured.kcal!==1000||unconfigured.protein!==50)throw Error('Metas nutricionales de referencia filtradas o ingesta alterada');
   const oldConfirm=w.confirm;try{w.confirm=()=>false;own.click();if(setup.hidden||diaryB.getElementById('goalBrand101').textContent!=='Sin meta principal'||!diaryB.getElementById('countdown').hidden)throw Error('Cancelar modificó las metas');w.confirm=()=>true;own.click()}finally{w.confirm=oldConfirm}
   await wait(()=>setup.hidden&&diaryB.getElementById('goalBrand101').textContent==='Sin meta principal'&&el('status1140').textContent.includes('saved'),'Libro vacío no guardado');
+  bellB.click();const markB=Array.from(panelB.querySelectorAll('button')).find(b=>b.textContent==='Marcar como leída');
+  if(!markB||markB.disabled||bellB.getAttribute('aria-label')!=='Novedades, 1 sin leer'||panelB.textContent.includes('Guardá primero tus datos personales'))throw Error('Lectura B no disponible tras configurar su diario');
+  const savedB=JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1'));
+  if(savedB.meteleNewsReadV12!==undefined)throw Error('Lectura de A aparece en diario B');bellB.click();
   for(const [k,v] of Object.entries({title:'Mi meta B',kind:'Fuerza',target:'5 dominadas',motivation:'Constancia',deadline:'2027-08-01'}))diaryB.getElementById('goal101-'+k).value=v;
   diaryB.getElementById('goalForm101').requestSubmit();await wait(()=>diaryB.getElementById('goalBrand101').textContent==='Meta principal · Mi meta B'&&!diaryB.getElementById('countdown').hidden&&el('status1140').textContent.includes('saved'),'Primera meta propia no guardada o sin cuenta regresiva');
   const training=diaryB.getElementById('training102');training.open=true;diaryB.getElementById('goalPlanning1173').click();await wait(()=>!diaryB.getElementById('personalPlanning1173').hidden,'Calendario personal no disponible');

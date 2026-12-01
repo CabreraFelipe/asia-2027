@@ -1,4 +1,16 @@
 import {meteleNewsV12,markMeteleNewsV12,safeUpdateV12} from './metele-news-v12.mjs';
+// Account-local revision tracker. A verified absent diary is not an unknown state.
+export function createNewsDiarySnapshotV12({catalog,readDiary}){
+ if(typeof readDiary!=='function')throw Error('Diario no disponible');
+ let basis,sequence=0,revision=null;
+ return ()=>{
+  const d=readDiary();
+  if(!d||!(d.raw===null||typeof d.raw==='string'))throw Error('Diario no verificado');
+  if(d.raw===null&&d.state!==undefined)throw Error('Diario vacío con lecturas');
+  if(revision===null||basis!==d.raw){basis=d.raw;revision='news-local-'+(++sequence)}
+  return {revision,state:meteleNewsV12(catalog,d.state).state,writable:d.raw!==null};
+ };
+}
 // Explicit mount only; no storage or service-worker mutation.
 export function createMeteleNewsControllerV12({catalog,readSnapshot,commitRead,readUpdateState}={}){
  if(![readSnapshot,commitRead,readUpdateState].every(x=>typeof x==="function"))throw Error("Novedades no disponibles");
@@ -9,16 +21,17 @@ export function createMeteleNewsControllerV12({catalog,readSnapshot,commitRead,r
   if(closed)throw Error("Sesión cerrada");
   const s=readSnapshot();
   if(!s||typeof s.revision!=="string"||s.revision.length<1||s.revision.length>256)throw Error("Estado no verificado");
-  return {revision:s.revision,state:meteleNewsV12(entries,s.state).state};
+  if(s.writable!==undefined&&typeof s.writable!=='boolean')throw Error('Disponibilidad no verificada');
+  return {revision:s.revision,state:meteleNewsV12(entries,s.state).state,writable:s.writable!==false};
  };
- function view(s){const update=safeUpdateV12(readUpdateState());return {...meteleNewsV12(entries,s.state),update:busy&&update.ready?{ready:false,reason:"busy"}:update}}
+ function view(s){const update=safeUpdateV12(readUpdateState());return {...meteleNewsV12(entries,s.state),writable:s.writable,update:busy&&update.ready?{ready:false,reason:"busy"}:update}}
  function read(){return view(snapshot())}
  async function mark(selected){
   if(closed||busy)throw Error("Operación no disponible");
   busy=true;
   let s,next,changed=false;
   try{
-   s=snapshot();next=markMeteleNewsV12(entries,s.state,selected);
+   s=snapshot();if(!s.writable)throw Error('Guardá primero tus datos personales');next=markMeteleNewsV12(entries,s.state,selected);
    changed=JSON.stringify(next)!==JSON.stringify(s.state);
    if(changed){
     if(await commitRead({expectedRevision:s.revision,state:next})!==true)throw Error("Cambios sin confirmar");
@@ -50,10 +63,11 @@ export function mountMeteleNewsV12({header,controller,doc=document}={}){
   count.textContent=v.unread>99?"99+":String(v.unread);count.hidden=v.unread===0;bell.setAttribute("aria-label","Novedades, "+v.unread+" sin leer");list.replaceChildren();buttons.length=0;
   for(const e of v.entries){
    const item=n("article"),meta=n("p",e.version+" · "+e.date+" · "+({release:"Versión",notice:"Aviso",guide:"Guía"}[e.kind]));
-   item.append(n("h3",e.title),meta,n("p",e.body));if(!e.read){const mark=n("button","Marcar como leída");mark.type="button";mark.onclick=()=>markRead([e.id]);mark.disabled=busy;buttons.push(mark);item.append(mark)}list.append(item);
+   item.append(n("h3",e.title),meta,n("p",e.body));if(!e.read){const mark=n("button","Marcar como leída");mark.type="button";mark.onclick=()=>markRead([e.id]);mark.disabled=busy||!v.writable;buttons.push(mark);item.append(mark)}list.append(item);
   }
   if(!v.entries.length)list.append(n("p","Todavía no hay novedades."));
-  all.disabled=busy||!v.unread;all.onclick=()=>markRead(v.entries.filter(x=>!x.read).map(x=>x.id));
+  all.disabled=busy||!v.unread||!v.writable;all.onclick=()=>markRead(v.entries.filter(x=>!x.read).map(x=>x.id));
+  if(!v.writable)status.textContent='Podés consultar los avisos. Guardá primero tus datos personales para registrar la lectura.';else if(status.textContent.startsWith('Podés consultar los avisos.'))status.textContent='';
   update.textContent=v.update.ready?"Actualización verificada. Guardá y cerrá la aplicación antes de volver a abrirla.":v.update.reason==="busy"?"Terminá de guardar o entrenar antes de actualizar.":"No hay una actualización verificada lista.";
  }
  function guardedRender(){if(!active)return;try{render();if(stateError&&status.textContent==="No se pudo verificar el estado.")status.textContent="";stateError=false}catch{stateError=true;count.hidden=true;bell.setAttribute("aria-label","Novedades no disponibles");list.replaceChildren();update.textContent="";all.disabled=true;status.textContent="No se pudo verificar el estado."}}

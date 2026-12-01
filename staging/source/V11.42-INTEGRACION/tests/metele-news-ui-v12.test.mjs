@@ -1,4 +1,4 @@
-import {createMeteleNewsControllerV12} from '../src/metele-news-ui-v12.mjs';
+import {createMeteleNewsControllerV12,createNewsDiarySnapshotV12} from '../src/metele-news-ui-v12.mjs';
 async function cases(){
  let n=0;const check=v=>{if(!v)throw Error("News UI case "+(n+1));n++};const reject=async f=>{let failed=false;try{await f()}catch{failed=true}check(failed)};
  const a={id:"news-a",date:"2026-12-01",version:"V12.0",kind:"release",title:"Una mejora",body:"Texto"};let state={version:1,read:[]},revision="1",commits=0,fail=false;
@@ -39,3 +39,17 @@ async function lifecycleCases(){
  return n;
 }
 console.log("News lifecycle and confirmation:",await lifecycleCases(),"checks passed");
+
+const catalog=[{id:'news-guide',date:'2026-12-01',version:'V11.42',kind:'guide',title:'Guía',body:'Texto'}];
+let raw=null,state,verified=true,calls=0;
+const readSnapshot=createNewsDiarySnapshotV12({catalog,readDiary:()=>{if(!verified)throw Error('Sin permiso');return {raw,state}}});
+const fresh=createMeteleNewsControllerV12({catalog,readSnapshot,readUpdateState:()=>null,commitRead:async()=>{calls++;state={version:1,read:['news-guide']};raw=JSON.stringify(state);return true}});
+let count=0;const check=x=>{if(!x)throw Error('Fresh news '+(count+1));count++},reject=async f=>{let failed=false;try{await f()}catch{failed=true}check(failed)};
+const initial=readSnapshot();check(typeof initial.revision==='string'&&!initial.writable&&fresh.read().unread===1&&!fresh.read().writable);
+check(readSnapshot().revision===initial.revision);await reject(()=>fresh.mark(['news-guide']));check(calls===0);
+raw='{"body":{},"settings":{}}';check(readSnapshot().revision!==initial.revision&&fresh.read().writable&&fresh.read().unread===1);
+check((await fresh.mark(['news-guide'])).unread===0&&calls===1);
+verified=false;await reject(async()=>fresh.read());verified=true;
+raw=null;await reject(async()=>fresh.read());state=undefined;check(fresh.read().unread===1&&!fresh.read().writable);
+fresh.close();await reject(async()=>fresh.read());
+console.log('News fresh account and verified revision:',count,'checks passed');
