@@ -180,6 +180,8 @@ await import('./planning1173.test.mjs');
 const {execFileSync:runIsolated1174}=await import('node:child_process');
 runIsolated1174(process.execPath,[new URL('./running1174.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./calendar1198.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./personal-vacations-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./personal-vacations-native.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 
 runIsolated1174(process.execPath,[new URL('./onboard1176.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 

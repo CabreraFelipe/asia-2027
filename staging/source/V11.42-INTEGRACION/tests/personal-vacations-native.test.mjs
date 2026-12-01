@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {vacationCalendarPreview,verifyLegacyVacationRestore} from '../src/personal-vacations-v12.mjs';
 const dir=new URL('../dist/assets/v11.42/diary/',import.meta.url),ctx=createContext({module:{exports:{}}});
-for(const n of ['core105.js','schedule829.js','running1174.js','sport1177.js'])runInContext(readFileSync(new URL(n,dir),'utf8'),ctx,{filename:n});
+for(const n of ['core105.js','extras830.js','gym826.js','schedule829.js'])runInContext(readFileSync(new URL(n,dir),'utf8'),ctx,{filename:n});
 function nativeCases(C,S,R,A){
  let n=0;const check=v=>{if(!v)throw Error('Native case '+(n+1));n++};const reject=f=>{let bad=false;try{f()}catch{bad=true}check(bad)};
  const today='2026-11-26',rg='goal-'+'a'.repeat(32),sg='goal-'+'b'.repeat(32),pid='sportprofile-'+'c'.repeat(32);
@@ -18,7 +18,7 @@ function nativeCases(C,S,R,A){
  sport=A.activate(sport,sp,'sportplan-'+'f'.repeat(32),goals,settings,running,today,S,R);
  const diary={settings,work:{},diet:{},body:{},running1174:running,sport1177:sport},before=JSON.stringify(diary);
  const period={id:'vac-'+'1'.repeat(32),title:'Viaje',start:'2026-12-01',end:'2026-12-14',approach:'maintain',disciplines:['running','sport','strength'],minutes:25,daysPerWeek:3,equipment:['safe-running-route'],nutrition:'flexible',cancelled:false};
- const result=vacationCalendarPreview(period,diary,{strength:S,running:R,sport:A},today);
+ const result=vacationCalendarPreview(period,diary,{strength:S,running:R,sport:A},today,{safeSportSpace:true});
  check(result.suggestions.length>0);check(result.suggestions.every(x=>{const slot=x.discipline==='running'?R.planned(running,x.day):A.planned(sport,x.day);return slot&&x.minutes<=Math.floor(slot.minutes/2)}));
  check(result.protectedDays.some(x=>x.day==='2026-12-06'&&x.reason==='sport-event'));check(result.suggestions.every(x=>!['2026-12-05','2026-12-06','2026-12-07'].includes(x.day)));
  check(JSON.stringify(diary)===before);check(!result.changesOriginal&&result.requiresReview);check(S.planned('2026-12-28',settings)===null);

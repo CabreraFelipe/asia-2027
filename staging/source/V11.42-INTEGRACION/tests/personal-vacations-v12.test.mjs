@@ -16,3 +16,19 @@ function calendarTests(){
  check(result.originalDays.length===5);check(result.protectedDays.some(x=>x.day==="2027-02-01"&&x.reason==="recorded"));check(result.protectedDays.some(x=>x.day==="2027-02-03"&&x.reason==="sport-event"));check(result.suggestions.length===2&&result.suggestions[0].day==="2027-02-02"&&result.suggestions[0].minutes===20);check(result.suggestions[1].day==="2027-02-06"&&result.suggestions[1].minutes===15);check(!result.changesOriginal&&result.requiresReview);check(JSON.stringify(diary)===before);check(vacationCalendarPreview({...p,approach:"rest",daysPerWeek:0},diary,apis,"2027-02-01").suggestions.length===0);check(vacationCalendarPreview(p,diary,apis,"2027-02-07").suggestions.length===0);check(vacationCalendarPreview({...p,cancelled:true},diary,apis,"2027-02-01").suggestions.length===0);check(vacationCalendarPreview({...p,daysPerWeek:1},diary,apis,"2027-02-01").suggestions.length===1);return count;
 }
 console.log("Vacation calendar:",calendarTests(),"checks passed");
+
+function travelCases(){
+ const p={id:'vac-'+'c'.repeat(32),title:'Viaje',start:'2027-02-01',end:'2027-02-07',approach:'maintain',disciplines:['running','sport'],minutes:20,daysPerWeek:3,equipment:['safe-running-route'],nutrition:'flexible',cancelled:false};
+ const diary={settings:{goals101:{version:2}},work:{},sport1177:{profiles:{p:{safeSpace:true,symptoms:'Sin síntomas preocupantes'}}}};
+ const api={strength:{planned:()=>null},running:{planned:(_,d)=>d===p.start?{minutes:40}:null},sport:{planned:(_,d)=>d==='2027-02-03'?{minutes:40,profileId:'p'}:null,eventsOn:()=>[]}};
+ let n=0;const check=v=>{if(!v)throw Error('Travel case '+(n+1));n++};const reject=f=>{let bad=false;try{f()}catch{bad=true}check(bad)};
+ const run=(period=p,travel={},d=diary)=>vacationCalendarPreview(period,d,api,p.start,travel);
+ check(run().suggestions.length===1);check(run().protectedDays.some(x=>x.reason==='travel-space-review'));
+ check(run(p,{safeSportSpace:true}).suggestions.length===2);
+ check(run({...p,equipment:[]}).suggestions.length===0);
+ check(run({...p,equipment:[]}).protectedDays.some(x=>x.reason==='travel-route-review'));
+ for(const gym of [{active:{date:p.start},sessions:[],planned:[]},{sessions:[{date:p.start}],planned:[]},{sessions:[],planned:[{date:p.start}]}]){check(run(p,{gym}).suggestions.length===0);check(run(p,{gym}).protectedDays.some(x=>x.reason==='gym-pro'))}
+ reject(()=>run(p,{gym:{}}));reject(()=>run({...p,start:'2026-12-26',end:'2027-01-07'},{},{...diary,settings:{goals101:{version:1}}}));
+ return n;
+}
+console.log('Travel safeguards:',travelCases(),'checks passed');
