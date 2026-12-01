@@ -141,3 +141,51 @@ export function vacationTodayV12(diary,apis,today,travel={}){
  const suggestion=model.suggestions.find(x=>x.day===today)??null;
  return {...result,capacity,state:suggestion?'optional':'no-alternative',suggestion};
 }
+
+// Read-only, reduced alternatives for an already reviewed original slot.
+// Only exact known exercises with confirmed materials; no guessed substitutions.
+export function vacationRoutineV12(diary,apis,day,travel={}){
+ const guidance=vacationTodayV12(diary,apis,day,travel);
+ const empty=reason=>({state:'unavailable',reason,steps:[],changesOriginal:false});
+ if(guidance.state!=='optional')return empty(guidance.reason??guidance.state);
+ if(travel.familiarAndSafe!==true)return empty('review-technique-space');
+ const p=vacationBook(diary.personalVacationsV12,{legacy:diary.settings?.goals101?.version===1}).periods.find(x=>x.id===guidance.period.id);
+ const confirmed=travel.confirmedEquipment;
+ if(!Array.isArray(confirmed)||new Set(confirmed).size!==confirmed.length||confirmed.some(x=>!p.equipment.includes(x)))return empty('review-equipment');
+ const {discipline,minutes}=guidance.suggestion;
+ const steps=[];let remaining=minutes*60-360;
+ const add=(step,seconds)=>{if(Number.isSafeInteger(seconds)&&seconds>0&&seconds<=remaining){steps.push({...step,budgetSeconds:seconds});remaining-=seconds;}};
+ if(discipline==='running'){
+  if(!confirmed.includes('safe-running-route'))return empty('review-equipment');
+  add({id:'vac-walk',name:'Caminata a ritmo conversacional',equipment:['safe-running-route'],sets:1,value:remaining,unit:'seconds',rest:0,technique:'Ritmo cómodo; sin objetivos de distancia o velocidad.'},remaining);
+ }else if(discipline==='sport'){
+  const slot=apis.sport.planned(diary.sport1177,day);
+  if(!slot||!Array.isArray(slot.drills)||typeof apis.sport.find!=='function'||travel.safeSportSpace!==true)return empty('review-technique-space');
+  const map={'Bandas':'bands','Mancuernas':'dumbbells','Conos':'cones'};
+  for(const drill of slot.drills){
+   const e=apis.sport.find(drill.exerciseId);
+   if(!e||e.impact!=='baja'||!Array.isArray(e.equipment)||!e.equipment.every(x=>map[x]&&confirmed.includes(map[x]))||!['seconds','seconds-per-side','reps','reps-per-side'].includes(e.unit)||drill.unit!==e.unit||drill.value!==e.value||drill.sets!==e.sets||drill.rest!==e.rest||e.id==='sport-interval'&&!confirmed.includes('safe-running-route')||e.id==='sport-walk'&&!confirmed.includes('safe-running-route'))continue;
+   if(!Number.isSafeInteger(e.value)||e.value<2||!Number.isSafeInteger(e.sets)||e.sets<2||!Number.isSafeInteger(e.rest)||e.rest<15)continue;
+   const value=Math.floor(e.value/2),sets=1,rest=e.rest,side=e.unit.endsWith('side')?2:1,seconds=value*side*(e.unit.startsWith('seconds')?1:4)+rest+45;
+   const equipment=e.equipment.map(x=>map[x]);if(e.id==='sport-interval'||e.id==='sport-walk')equipment.push('safe-running-route');
+   add({id:e.id,name:e.name,equipment,sets,value,unit:e.unit,rest,technique:e.technique},seconds);
+  }
+ }else if(discipline==='strength'){
+  const slot=apis.strength.planned(day,diary.settings);
+  if(!Number.isInteger(slot)||slot<4||typeof apis.gym?.templates!=='function'||typeof apis.gym?.nativeRows!=='function')return empty('review-original-exercises');
+  const template=apis.gym.templates(diary.settings)[slot-4],native=apis.gym.nativeRows(diary.settings)[slot-4];
+  if(!template||!native||!Array.isArray(template.entries)||!Array.isArray(native.ex))return empty('review-original-exercises');
+  // Exact native names, known single equipment. A generic gym preference does
+  // not prove a bench, machine, barbell or anchor is available.
+  const materials={'Curl de bíceps con mancuernas':'dumbbells','Elevaciones laterales':'dumbbells','Peso muerto rumano con mancuernas':'dumbbells','Sentadilla goblet':'dumbbells','Pájaros con mancuernas':'dumbbells'};
+  for(const [i,e] of template.entries.entries()){
+   const required=Object.hasOwn(materials,e.exercise)?materials[e.exercise]:null,row=native.ex[i];
+   if(!required||!confirmed.includes(required)||row?.[0]!==e.exercise||typeof row[4]!=='string'||!Number.isSafeInteger(e.sets)||e.sets<2||!Number.isSafeInteger(e.min)||e.min<2||!Number.isSafeInteger(e.rest)||e.rest<15)continue;
+   const value=Math.min(6,Math.floor(e.min/2)),rest=e.rest;
+   add({id:'native-slot-'+slot+'-'+i,name:e.exercise,equipment:[required],sets:1,value,unit:'reps',rest,technique:row[4]},value*5+rest+60);
+  }
+ }else return empty('review-original-exercises');
+ if(!steps.length)return empty('review-original-exercises');
+ const budgetSeconds=steps.reduce((sum,s)=>sum+s.budgetSeconds,360);
+ return {state:'preview',day,periodId:p.id,discipline,minutes,budgetSeconds,steps,warmupSeconds:180,cooldownSeconds:180,changesOriginal:false,requiresReview:true};
+}

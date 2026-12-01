@@ -1,5 +1,5 @@
 // Candidate-only replacement inside the existing Home vacation card.
-import {vacationBook,vacationCalendarPreview,vacationDayV12,vacationTodayV12} from './personal-vacations-v12.mjs';
+import {vacationBook,vacationCalendarPreview,vacationDayV12,vacationTodayV12,vacationRoutineV12} from './personal-vacations-v12.mjs';
 import {calculateVacationChangeV12} from './vacation-persistence-v12.mjs';
 const host=document.getElementById('vacation44'),legacy=document.getElementById('vacationLegacy44'),persist=window.asiaCoachPersist1184;
 if(host&&legacy&&persist&&!document.getElementById('vacationEditorV12')){
@@ -22,10 +22,17 @@ if(host&&legacy&&persist&&!document.getElementById('vacationEditorV12')){
   result.id='vacationDailyResultV12';result.setAttribute('role','status');space.id='vacationSafeSpaceV12';space.type='checkbox';space.style.width='auto';label.prepend(space);
   dailyPanel.append(n('strong',(future?'Vista previa · ':'Orientación · ')+day),n('p','Lectura puntual, no sustituye ni ejecuta tu planificación. Revisá nuevamente antes de entrenar.'));
   if(p.approach==='maintain'&&p.disciplines.includes('sport'))dailyPanel.append(label);
-  space.onchange=()=>{dailyGeneration++;result.textContent='Revisá nuevamente con el contexto actualizado.';};
+  const details=n('div');details.id='vacationRoutineV12';
+  const familiar=n('input'),familiarLabel=n('label','Confirmo que conozco la técnica, tengo un espacio seguro y puedo realizar actividad suave sin síntomas preocupantes');familiar.type='checkbox';familiar.id='vacationFamiliarV12';familiar.style.width='auto';familiarLabel.prepend(familiar);
+  const materialFields=[];if(p.approach==='maintain'){dailyPanel.append(familiarLabel);const materials=n('fieldset');materials.append(n('legend','Material efectivamente disponible hoy'));
+   for(const [key,title] of [['bands','Bandas'],['dumbbells','Mancuernas'],['gym','Gimnasio'],['cones','Conos'],['safe-running-route','Ruta segura']])if(p.equipment.includes(key)){const input=n('input'),l=n('label',title);input.type='checkbox';input.style.width='auto';input.id='vacationMaterial-'+key;l.prepend(input);materials.append(l);materialFields.push([key,input])}
+   if(materialFields.length)dailyPanel.append(materials);
+  }
+  const resetDetails=()=>{dailyGeneration++;details.replaceChildren();result.textContent='Revisá nuevamente con el contexto actualizado.';};
+  space.onchange=familiar.onchange=resetDetails;for(const [,input] of materialFields)input.onchange=resetDetails;
   const reviewDay=btn(dailyPanel,'vacationDailyReviewV12','Revisar orientación',async()=>{
    if(!active()||dailyBasis!==dailyContext()){clearDaily();return;}
-   const mark=++dailyGeneration,before=dailyContext(),safeSportSpace=space.checked;result.textContent='Revisando actividad…';
+   const mark=++dailyGeneration,before=dailyContext(),safeSportSpace=space.checked,familiarAndSafe=familiar.checked,confirmedEquipment=materialFields.filter(([,input])=>input.checked).map(([key])=>key);details.replaceChildren();result.textContent='Revisando actividad…';
    try{const projection=vacationDayV12(data.personalVacationsV12,day,{legacy:data.settings?.goals101?.version===1});
     if(!projection||projection.id!==p.id)throw Error('Período cambió');
     let gym;
@@ -35,9 +42,13 @@ if(host&&legacy&&persist&&!document.getElementById('vacationEditorV12')){
     const labels={rest:'Descanso programado. Conservá tu planificación habitual.',return:'Regreso: retomá tu planificación habitual sin compensar sesiones omitidas.',outside:'No hay período aplicable.',protected:'Día protegido. '+(reasons[guidance.reason]??'No hay alternativa verificada.'),'no-alternative':'No hay alternativa compatible verificada.'};
     const summary=guidance.state==='optional'?'Actividad opcional · '+guidance.suggestion.minutes+' min · '+guidance.suggestion.description:labels[guidance.state];
     result.textContent=summary+(guidance.capacity?' · Días previos reservados: '+guidance.capacity.reservedDays+'/'+guidance.capacity.weeklyLimit+'.':'');
+    if(guidance.state==='optional'){const routine=vacationRoutineV12(data,{strength:window.asiaSchedule829,running:window.asiaRunning1174,sport:window.asiaSport1177,gym:window.asiaGym826},day,{gym,safeSportSpace,familiarAndSafe,confirmedEquipment});
+     if(routine.state==='preview'){details.append(n('h3','Alternativa para revisar'),n('p','Hasta '+Math.ceil(routine.budgetSeconds/60)+' min · actividad suave y opcional. No se inicia una sesión ni se guarda actividad.'),n('p','3 min de entrada en calor suave'));const units={'seconds':'s','seconds-per-side':'s por lado','reps':'repeticiones','reps-per-side':'repeticiones por lado'};for(const step of routine.steps)details.append(n('p',step.name+' · '+step.sets+' × '+step.value+' '+units[step.unit]+' · descanso '+step.rest+' s'+(step.equipment.length?' · '+step.equipment.map(x=>({'bands':'Bandas','dumbbells':'Mancuernas','cones':'Conos','safe-running-route':'Ruta segura'}[x]??x)).join(', '):' · sin material')),n('p',step.technique));details.append(n('p','3 min de vuelta a la calma. No busques el fallo ni compenses sesiones omitidas. Suspendé si aparece dolor o malestar.'));}
+     else details.append(n('p','No hay una rutina compatible verificada con el material y las condiciones confirmadas. No se genera una alternativa por defecto.'));
+    }
    }catch{if(mark===dailyGeneration&&active()&&before===dailyContext())result.textContent='No se pudo verificar la orientación. No se propone actividad.';else if(mark===dailyGeneration)clearDaily();}
   });
-  btn(dailyPanel,'vacationDailyCloseV12','Cerrar orientación',clearDaily);dailyPanel.append(result);reviewDay.className='secondary';
+  btn(dailyPanel,'vacationDailyCloseV12','Cerrar orientación',clearDaily);dailyPanel.append(result,details);reviewDay.className='secondary';
  }
  function renderRows(force=false){if(disposed)return;if(dailyBasis&&dailyBasis!==dailyContext())clearDaily();const book=currentBook(),today=date(),basis=JSON.stringify([book,today,legacy.hidden]);if(!force&&basis===renderBasis)return;renderBasis=basis;rows.replaceChildren();
   const periods=[...book.periods].sort((a,b)=>a.start.localeCompare(b.start));if(!periods.length&&legacy.hidden)rows.append(n('p','No tenés vacaciones configuradas.'));

@@ -10,3 +10,6 @@
 - Orientación en tarjeta existente; revisión explícita, lectura puntual de Gym PRO, confirmación temporal de espacio seguro y descarte de respuesta si cambian diario/fecha/sesión. Para períodos futuros se etiqueta como vista previa del primer día; no hay ejecución ni registro automático.
 - Se conservan pruebas de calendario, nutrición, persistencia y controles plegables. Prueba Chrome añadida sobre período sintético guardado, consulta de descanso, cierre, cancelación y ausencia de escrituras.
 - Pendiente CI de este nuevo SHA y aceptación física; rutina alternativa ejecutable y registro real aún pendientes.
+
+## Rutina reducida — siguiente bloque
+- CI anterior 46732077446 verde. Vista previa estructurada de solo lectura, ligada a la sesión original; running caminata conversacional, deporte solo ejercicios originales de bajo impacto y dosis reducida, fuerza clásica subconjunto exacto de nombres con material individual conocido. No presupone máquinas, bancos, anclajes ni sustituciones. Confirmación actual de material/espacio/técnica; presupuesto de tiempo incluye entrada en calor, descansos y vuelta a la calma. No ejecuta ni registra aún. Pruebas nuevas de dominio incorporadas a paquete, CI pendiente; cobertura Chrome de alternativa con actividad y pruebas nativas específicas aún necesarias.
