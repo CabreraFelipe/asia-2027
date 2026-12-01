@@ -14,7 +14,7 @@ mkdirSync(web,{recursive:true});cpSync(base+'/web',web,{recursive:true});
 const rootFiles=readdirSync('.').filter(n=>/\.(mjs|js)$/.test(n)&&n!=='sw.js'&&statSync(n).isFile());
 for(const n of rootFiles)if(n==='accounts106.js'||n.endsWith('.mjs'))cpSync(n,web+'/'+n);
 for(const n of ['asia-icon-v4-192.png','asia-icon-v4-512.png','asia-icon-v4-180.png'])cpSync(n,web+'/'+n);
-const manifest=JSON.parse(readFileSync('manifest.json','utf8'));manifest.id='/v11.42/';manifest.start_url='/v11.42/index.html';manifest.scope='/v11.42/';manifest.name='Asia 2027 · Pruebas V11.42';manifest.short_name='Asia prueba';delete manifest.shortcuts;writeFileSync(web+'/manifest.json',JSON.stringify(manifest));
+const manifest=JSON.parse(readFileSync('manifest.json','utf8'));manifest.id='/v11.42/';manifest.start_url='/v11.42/index.html';manifest.scope='/v11.42/';manifest.name='Metele · Pruebas privadas';manifest.short_name='Metele';delete manifest.shortcuts;writeFileSync(web+'/manifest.json',JSON.stringify(manifest));
 cpSync(candidate,web+'/diary',{recursive:true});
 const origin='asia-v1142-candidate-staging';
 for(const n of ['candidate-preload.js','candidate-store.mjs']){const p=web+'/diary/'+n,s=readFileSync(p,'utf8');if(!s.includes("location.hostname!=='127.0.0.1'"))throw Error('Preload inesperado');writeFileSync(p,s.replace("location.hostname!=='127.0.0.1'","!/^asia-v1142-candidate-staging\\.[a-z0-9-]+\\.workers\\.dev$/.test(location.hostname)"))}
@@ -125,6 +125,14 @@ dependencies(web+'/staging/source/V11.42-INTEGRACION/src/recovery-review1161.mjs
 dependencies(web+'/staging/source/V11.42-INTEGRACION/src/recovery-apply1162.mjs');
 const schedule1173=patchPlanning1173(web);
 patchPersonalNutritionV12(web);
+// Product wordmark and independent personal heading. Keep the original app icon until approved assets are ready.
+const meteleV4=web+'/diary/v4.js';let meteleHeader=readFileSync(meteleV4,'utf8');
+const meteleReplace=(a,b)=>{if(meteleHeader.split(a).length!==2)throw Error('Marcador Metele: '+a);meteleHeader=meteleHeader.replace(a,()=>b)};
+meteleReplace('<img src="asia-icon-v4-180.png" alt="Asia 2027"><div><small>PROYECTO PERSONAL · V10.6</small>', '<span class="metele-profile-placeholder" aria-hidden="true">m<span class="metele-dot-v12"></span></span><div><small class="metele-name-v12">metele<span class="metele-dot-v12" aria-hidden="true"></span></small>');
+meteleReplace("if(document.getElementById('release831'))document.querySelector('header .brand small').textContent='PROYECTO PERSONAL · V10.6';","// Preserve product identity in the candidate header.");
+writeFileSync(meteleV4,meteleHeader);execFileSync(process.execPath,['--check',meteleV4],{stdio:'inherit'});
+const meteleCSS=web+'/diary/v4.css';writeFileSync(meteleCSS,readFileSync(meteleCSS,'utf8')+'\n'+'.metele-name-v12,.metele-profile-placeholder{display:inline-flex;align-items:flex-end;gap:.09em;white-space:nowrap;font-family:system-ui,sans-serif;font-weight:900;font-style:italic;letter-spacing:-.06em;color:#f2f5fa}.metele-name-v12{font-size:20px!important;line-height:1.1}.metele-profile-placeholder{flex:none;width:56px;height:56px;justify-content:center;align-items:center;background:#f2f5fa;color:#0b1422;border-radius:16px;font-size:30px;line-height:1}.metele-dot-v12{display:inline-block;flex:none;width:.15em;height:.15em;background:#ffb037;border-radius:50%;margin-bottom:.12em}.metele-profile-placeholder .metele-dot-v12{align-self:center;transform:translateY(.27em)}header .brand{min-width:0}header .brand>div{min-width:0}header .brand h1{font-size:clamp(22px,5vw,30px);line-height:1.15;margin:4px 0}header .brand #goalBrand101{font-size:13px;overflow-wrap:anywhere} #home42 .experienceDay902 h2{letter-spacing:-.02em} #home42 .experienceDay902 .metric{box-shadow:none} #home42 .homeActions857>button:not(:first-child){background:var(--panel,#152235);border:1px solid var(--edge,#2c3c52)}\n');
+
 patchRoutine1190(web);
 // Catalog discovery generated from pinned metadata and immutable original/sports IDs.
 const legacyCatalog=runInNewContext(readFileSync('gym84_catalog.mjs','utf8').replace('export const catalog','const catalog')+'\n;catalog;');

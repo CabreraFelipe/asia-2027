@@ -3,6 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 const changes={
   "v42.js": [
+    ["window.asiaNutritionDay871=nutritionDay871;","window.asiaNutritionDay871=nutritionDay871;window.asiaNutritionConfigurationV12=()=>({configured:window.asiaExtras830.configuredNutritionV12(data.settings),reference:data.settings?.goals101?.version===1,explicitEnergy:Object.hasOwn(data.settings||{},'coachKcal50'),explicitProtein:Object.hasOwn(data.settings||{},'coachProtein50')});"],
     [
       "const g=goals||{},calories=",
       "const configured=window.asiaExtras830.configuredNutritionV12(data.settings),g=goals||{},calories="
@@ -25,7 +26,7 @@ const changes={
     ],
     [
       "put('homeKcalGoal600','Meta vigente: '+show(goals.calories)+' kcal');put('homeProteinGoal600','Meta vigente: '+show(goals.protein)+' g');",
-      "put('homeKcalGoal600',nutrition.compare?'Meta vigente: '+show(goals.calories)+' kcal':'Sin meta aplicable');put('homeProteinGoal600',nutrition.compare?'Meta vigente: '+show(goals.protein)+' g':'Sin meta aplicable');"
+      "put('homeKcalGoal600',window.asiaExtras830.configuredNutritionV12(data.settings)&&nutrition.compare?'Meta vigente: '+show(goals.calories)+' kcal':'Sin meta aplicable');put('homeProteinGoal600',window.asiaExtras830.configuredNutritionV12(data.settings)&&nutrition.compare?'Meta vigente: '+show(goals.protein)+' g':'Sin meta aplicable');"
     ],
     [
       "(num(v)?Math.min(100,Math.max(0,v/goal*100)):0)",

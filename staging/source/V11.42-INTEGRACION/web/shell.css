@@ -10,3 +10,6 @@ main:has(#shell1140) .access-layout{min-height:0;display:block;padding:0 0 8px}m
 
 /* Login palette follows v4.css and ultimate84.css. Google retains its light branded action. */
 .access-card button{background:#ffb037;color:#171b25;border-color:#ffb037}.access-card #freshPilotProfile{background:#263952;color:#e8effa;border-color:#40516a}
+
+/* Metele: lettering and point laid out separately; no overlaid glyphs. */
+.metele-word{display:inline-flex;align-items:baseline;gap:.085em;font:italic 900 clamp(2rem,5vw,3.25rem)/1 system-ui,sans-serif;letter-spacing:-.065em;color:#f2f5fa;white-space:nowrap}.metele-dot{display:inline-block;flex:none;width:.14em;height:.14em;background:#ffb037;border-radius:50%;margin-left:.015em;align-self:flex-end;margin-bottom:.12em}.access-intro>.access-motto{font-weight:700;color:#ffb037!important}.access-heading h1{font-size:clamp(1.4rem,4vw,1.85rem)}
