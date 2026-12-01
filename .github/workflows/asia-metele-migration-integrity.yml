@@ -22,4 +22,5 @@ jobs:
       - run: node staging/source/V11.40-INTEGRACION/tests/patch-candidate.mjs
       - run: node staging/source/V11.42-INTEGRACION/tests/build.mjs
       - run: node staging/source/V11.42-INTEGRACION/tests/metele-migration-integrity-v12.test.mjs
+      - run: node staging/source/V11.42-INTEGRACION/tests/metele-stage-model-v12.test.mjs
       - run: node staging/source/V11.42-INTEGRACION/tests/package.test.mjs
