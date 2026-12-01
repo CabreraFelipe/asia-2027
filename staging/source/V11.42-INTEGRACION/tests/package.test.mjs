@@ -55,7 +55,8 @@ assert.equal(directive(shellCsp,'img-src'),"img-src 'self' data: blob:");
 assert.equal(directive(diaryCsp,'connect-src'),"connect-src 'none'");
 assert.equal(directive(diaryCsp,'worker-src'),"worker-src 'none'");
 assert.equal(readFileSync(root+prefix+'diary/gym571.js','utf8'),readFileSync('gym571.js','utf8'),'Gym original no debe modificarse');
-for(const n of ['push.js','rest533.js','gym53.js'])assert.equal(readFileSync(root+prefix+'diary/'+n,'utf8'),readFileSync(n,'utf8'),'Regresión de notificaciones: '+n);
+for(const n of ['push.js','rest533.js'])assert.equal(readFileSync(root+prefix+'diary/'+n,'utf8'),readFileSync(n,'utf8'),'Regresión de notificaciones: '+n);
+const {patchCardioGymV12}=await import('./patch-cardio-order-v12.mjs');assert.equal(readFileSync(root+prefix+'diary/gym53.js','utf8'),patchCardioGymV12(readFileSync('gym53.js','utf8')),'Regresión fuera de cambios de cardio autorizados');
 // Only the two explicitly approved product-header substitutions may differ.
 // The rest of v4.js, including timers, notifications and shortcuts, remains byte-identical.
 let expectedV4=readFileSync('v4.js','utf8');
@@ -178,6 +179,7 @@ await import('./planning1173.test.mjs');
 // import original V10.6 and server classic modules that share global names.
 // Never reassign production validators or skip actual recovery verification.
 const {execFileSync:runIsolated1174}=await import('node:child_process');
+runIsolated1174(process.execPath,[new URL('./metele-cardio-order-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./running1174.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./calendar1198.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 

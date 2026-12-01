@@ -150,7 +150,8 @@ try{
    check(clock('restClock')==='00:00'&&d.getElementById('toast').textContent==='Descanso terminado','No avisó fin de descanso clásico');
    d.querySelector('#timerBlock button[data-rest="60"]').click();click('stopRest');
    check(restCalls.at(-1)===0&&clock('restClock')==='00:00','Cancelación clásica no propagada');
-   click('gymStart53');click('gymBegin53');
+   click('gymStart53');click('gymBegin53');check(!w.asiaGymHasSession532(),'Inició sin elegir cardio');
+   d.getElementById('gymCardioOrderV12').value='after';click('gymBegin53');
    check(w.asiaGymHasSession532(),'Gym PRO no inició');
    check(w.asiaGymRest532(30)&&restCalls.at(-1)>w.Date.now(),'Gym PRO no programó descanso');
    click('gymPause53');check(restCalls.at(-1)===0&&clock('gymPause53')==='Reanudar','Pausa PRO no canceló aviso');
@@ -162,6 +163,21 @@ try{
    check(clock('gymRestClock53')==='00:00'&&d.getElementById('toast').textContent==='Descanso terminado','No avisó fin de descanso PRO');
    click('gymDiscard53');check(!w.asiaGymHasSession532()&&restCalls.at(-1)===0,'Sesión descartada conserva aviso');
    if(!d.getElementById('gymExit53').hidden)click('gymExit53');
+   // Before: one real timer, no finish until returning to strength.
+   click('gymStart53');d.getElementById('gymCardioOrderV12').value='before';click('gymBegin53');
+   check(!d.getElementById('gymCardio901').hidden&&d.getElementById('gymExerciseSlot571').hidden&&d.getElementById('gymFinish53').hidden,'Cardio previo no abrió primero');
+   click('gymCardioToggle904');advance(65000);click('gymCardioContinueV12');check(d.getElementById('gymExerciseSlot571').hidden,'Continuó con reloj activo');
+   click('gymCardioToggle904');click('gymCardioUse904');check(d.getElementById('cardioMin').value==='1','Minutos reales no copiables');click('gymCardioContinueV12');
+   check(!d.getElementById('gymExerciseSlot571').hidden,'No pasó de cardio a fuerza');
+   const raw=()=>JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')),workKeyV12=d.getElementById('trainDay').value+'_'+d.getElementById('routine').value;
+   check(raw().work[workKeyV12].cardioOrderV12==='before'&&raw().work[workKeyV12].cardioMin==='1','Registro de cardio previo no persistió');
+   click('gymExit53');click('gymStart53');check(!d.getElementById('gymExerciseSlot571').hidden,'Retomar cambió fase fuerza');
+   click('gymToCardio904');check(!d.getElementById('gymFinish53').hidden&&d.getElementById('gymCardioClockBox904').hidden,'Cierre previo reabrió temporizador');
+   click('gymDiscard53');check(!w.asiaGymHasSession532(),'No descartó cardio previo');if(!d.getElementById('gymExit53').hidden)click('gymExit53');
+   // None: never creates synthetic zero, nor alters existing cardio history.
+   click('gymStart53');d.getElementById('gymCardioOrderV12').value='none';click('gymBegin53');check(w.asiaGymHasSession532()&&!d.getElementById('gymExerciseSlot571').hidden,'Sin cardio no inició fuerza');
+   click('gymToCardio904');check(!d.getElementById('gymFinish53').hidden&&d.getElementById('cardioMin').closest('.grid').hidden&&d.getElementById('gymCardioClockBox904').hidden,'Sin cardio muestra reloj/campos o impide finalizar');
+   click('gymDiscard53');if(!d.getElementById('gymExit53').hidden)click('gymExit53');
   }finally{w.Date.now=realNow;w.confirm=realConfirm;w.asiaRestWatch533=realHook}
   await wait(()=>el('status1140').textContent.includes('saved'),'Temporizadores no se guardaron');
   check(d.getElementById('reminders821')&&d.getElementById('reminderConfig821')&&d.getElementById('pushReminders845'),'Paneles originales de recordatorios ausentes');
