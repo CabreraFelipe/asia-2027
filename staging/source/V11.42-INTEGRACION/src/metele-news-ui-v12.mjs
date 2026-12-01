@@ -11,17 +11,24 @@ export function createMeteleNewsControllerV12({catalog,readSnapshot,commitRead,r
   if(!s||typeof s.revision!=="string"||s.revision.length<1||s.revision.length>256)throw Error("Estado no verificado");
   return {revision:s.revision,state:meteleNewsV12(entries,s.state).state};
  };
- function read(){const s=snapshot();return {...meteleNewsV12(entries,s.state),update:safeUpdateV12(readUpdateState())}}
+ function view(s){const update=safeUpdateV12(readUpdateState());return {...meteleNewsV12(entries,s.state),update:busy&&update.ready?{ready:false,reason:"busy"}:update}}
+ function read(){return view(snapshot())}
  async function mark(selected){
   if(closed||busy)throw Error("Operación no disponible");
   busy=true;
+  let s,next,changed=false;
   try{
-   const s=snapshot(),next=markMeteleNewsV12(entries,s.state,selected);
-   if(JSON.stringify(next)!==JSON.stringify(s.state)){
+   s=snapshot();next=markMeteleNewsV12(entries,s.state,selected);
+   changed=JSON.stringify(next)!==JSON.stringify(s.state);
+   if(changed){
     if(await commitRead({expectedRevision:s.revision,state:next})!==true)throw Error("Cambios sin confirmar");
    }
-   return read();
+   // The account-bound adapter must reject obsolete revisions; a receipt alone
+   // does not establish that the read state is visible or belongs to this session.
+   const verified=snapshot();
+   if((changed&&verified.revision===s.revision)||next.read.some(id=>!verified.state.read.includes(id)))throw Error("Lectura no confirmada");
   }finally{busy=false}
+  return read();
  }
  return Object.freeze({read,mark,close(){closed=true}});
 }
@@ -36,7 +43,7 @@ export function mountMeteleNewsV12({header,controller,doc=document}={}){
  count.className="metele-news-count";count.setAttribute("aria-hidden","true");bell.append(svg,count);
  panel.id="meteleNewsPanelV12";panel.className="metele-news-panel";panel.hidden=true;panel.setAttribute("aria-label","Centro de novedades");status.setAttribute("role","status");close.type=all.type="button";
  panel.append(n("h2","Novedades"),close,update,list,all,status);brand.append(bell);brand.after(panel);
- let active=true,busy=false;
+ let active=true,busy=false,stateError=false;
  const buttons=[];
  function render(){
   if(!active)return;const v=controller.read();
@@ -49,11 +56,11 @@ export function mountMeteleNewsV12({header,controller,doc=document}={}){
   all.disabled=busy||!v.unread;all.onclick=()=>markRead(v.entries.filter(x=>!x.read).map(x=>x.id));
   update.textContent=v.update.ready?"Actualización verificada. Guardá y cerrá la aplicación antes de volver a abrirla.":v.update.reason==="busy"?"Terminá de guardar o entrenar antes de actualizar.":"No hay una actualización verificada lista.";
  }
- function guardedRender(){try{render()}catch{count.hidden=true;bell.setAttribute("aria-label","Novedades no disponibles");list.replaceChildren();update.textContent="";all.disabled=true;status.textContent="No se pudo verificar el estado."}}
- async function markRead(ids){if(busy||!active)return;busy=true;all.disabled=true;for(const b of buttons)b.disabled=true;try{await controller.mark(ids);if(active)status.textContent="Estado de lectura guardado."}catch{if(active)status.textContent="No se confirmó el guardado. Volvé a consultar."}finally{busy=false;guardedRender()}}
- function hide(){panel.hidden=true;bell.setAttribute("aria-expanded","false");bell.focus()}
+ function guardedRender(){if(!active)return;try{render();if(stateError&&status.textContent==="No se pudo verificar el estado.")status.textContent="";stateError=false}catch{stateError=true;count.hidden=true;bell.setAttribute("aria-label","Novedades no disponibles");list.replaceChildren();update.textContent="";all.disabled=true;status.textContent="No se pudo verificar el estado."}}
+ async function markRead(ids){if(busy||!active)return;busy=true;all.disabled=true;for(const b of buttons)b.disabled=true;update.textContent="Terminá de guardar antes de actualizar.";status.textContent="Guardando…";try{await controller.mark(ids);if(active)status.textContent="Estado de lectura guardado."}catch{if(active)status.textContent="No se confirmó el guardado. Volvé a consultar."}finally{busy=false;guardedRender()}}
+ function hide(){if(!active)return;panel.hidden=true;bell.setAttribute("aria-expanded","false");bell.focus()}
  bell.onclick=()=>{if(!active)return;if(!panel.hidden){hide();return}guardedRender();panel.hidden=false;bell.setAttribute("aria-expanded","true");close.focus()};
  close.onclick=hide;panel.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();hide()}});
  guardedRender();
- return Object.freeze({refresh:guardedRender,dispose(){active=false;controller.close();bell.remove();panel.remove()}});
+ return Object.freeze({refresh:guardedRender,dispose(){if(!active)return;active=false;controller.close();bell.remove();panel.remove()}});
 }
