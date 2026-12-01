@@ -120,6 +120,15 @@ try{
   const profile=d.getElementById('profile100'),welcome=d.getElementById('pilotWelcome1146');
   check(welcome&&!welcome.hidden,'Cuenta nueva sin invitación a personalizar nombre');
   const avatar=d.getElementById('meteleProfileV12');check(avatar?.tagName==='BUTTON'&&avatar.type==='button'&&avatar.getAttribute('aria-controls')==='profile100'&&avatar.dataset.named==='false'&&avatar.querySelector('.metele-avatar-initials').textContent==='', 'Avatar neutral o acceso accesible ausente');
+  const newsBell=d.getElementById('meteleNewsV12'),newsPanel=d.getElementById('meteleNewsPanelV12');
+  check(newsBell?.type==='button'&&newsPanel?.hidden&&newsBell.getAttribute('aria-label')==='Novedades, 1 sin leer','Campana inicial incorrecta');
+  const readNewsDiary=()=>{const raw=globalThis.__asiaCandidateFixture?.storage?.getItem('asia2027-v1');check(typeof raw==='string'&&d.defaultView.localStorage.getItem('asia2027-v1')===null&&localStorage.getItem('asia2027-v1')===null,'Frontera de almacenamiento de Novedades no verificada');return JSON.parse(raw)};
+  const newsBefore=readNewsDiary();
+  newsBell.click();check(!newsPanel.hidden&&newsPanel.textContent.includes('Tu centro de novedades')&&!newsPanel.textContent.includes('Actualización verificada.'),'Panel de novedades incorrecto');
+  newsPanel.dispatchEvent(new d.defaultView.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));check(newsPanel.hidden&&d.activeElement===newsBell,'Escape no cerró campana');
+  newsBell.click();const markNews=Array.from(newsPanel.querySelectorAll('button')).find(x=>x.textContent==='Marcar como leída');check(markNews&&!markNews.disabled,'Lectura no disponible');markNews.click();
+  await wait(()=>newsBell.getAttribute('aria-label')==='Novedades, 0 sin leer'&&newsPanel.textContent.includes('Estado de lectura guardado.'),'Lectura no confirmada');
+  const newsAfter=readNewsDiary();check(JSON.stringify(newsAfter.meteleNewsReadV12)===JSON.stringify({version:1,read:['news-private-news-guide']}),'Lectura no guardada en diario de cuenta');delete newsAfter.meteleNewsReadV12;check(JSON.stringify(newsAfter)===JSON.stringify(newsBefore),'Novedades modificó otros campos del diario');newsBell.click();
   avatar.click();check(profile.open&&d.activeElement===d.getElementById('profile100-displayName'),'Acceso directo desde el avatar no funcional');
   const brand=d.querySelector('.metele-name-v12'),goalLabel=d.getElementById('goalBrand101').textContent;check(brand?.textContent==='metele'&&brand.querySelector('.metele-dot-v12'),'Identidad separada del nombre ausente');
   const name=d.getElementById('profile100-displayName'),form=d.getElementById('profileForm100');
@@ -196,6 +205,7 @@ try{
   if(document.querySelector('iframe').contentDocument.getElementById('height').value!=='1.86')throw Error('Registro perdido tras reinicio');
   if(document.querySelector('iframe').contentDocument.querySelector('header .brand h1').textContent!=='Usuario A')throw Error('Nombre perdido al reabrir');
   const diaryA=document.querySelector('iframe').contentDocument;
+  if(diaryA.getElementById('meteleNewsV12')?.getAttribute('aria-label')!=='Novedades, 0 sin leer')throw Error('Lectura perdida al reabrir A');
   if(diaryA.getElementById('meteleProfileV12')?.dataset.named!=='true'||diaryA.querySelector('.metele-avatar-initials')?.textContent!=='UA')throw Error('Iniciales no restauradas al reabrir');
   if(diaryA.getElementById('meteleProfileV12')?.dataset.preset!=='true'||diaryA.getElementById('meteleProfileV12')?.dataset.tone!=='cloud')throw Error('Avatar no restaurado al reabrir');
   if(!diaryA.getElementById('pilotWelcome1146').hidden)throw Error('Invitación reaparece con perfil persistente');
@@ -235,6 +245,11 @@ try{
   if(document.querySelector('iframe').contentDocument.getElementById('height').value==='1.86')throw Error('Datos cruzados');
   if(document.querySelector('iframe').contentDocument.querySelector('header .brand h1').textContent!=='Mi progreso')throw Error('Nombre cruzado entre cuentas');
   const diaryB=document.querySelector('iframe').contentDocument;
+  await wait(()=>!!diaryB.getElementById('meteleNewsV12'),'Campana B no montada');
+  const bellB=diaryB.getElementById('meteleNewsV12'),panelB=diaryB.getElementById('meteleNewsPanelV12');
+  const rawNewsB=globalThis.__asiaCandidateFixture?.storage?.getItem('asia2027-v1');
+  if(rawNewsB!==null||diaryB.defaultView.localStorage.getItem('asia2027-v1')!==null||localStorage.getItem('asia2027-v1')!==null||bellB.getAttribute('aria-label')!=='Novedades, 1 sin leer')throw Error('Cuenta B vacía no aislada: '+bellB.getAttribute('aria-label')+' / diario '+(rawNewsB===null?'ausente':'presente'));
+  bellB.click();if(panelB.hidden||!panelB.textContent.includes('Guardá primero tus datos personales')||!Array.from(panelB.querySelectorAll('button')).find(b=>b.textContent==='Marcar como leída')?.disabled)throw Error('Cuenta vacía no tiene guía o habilita guardado prematuro');bellB.click();
   if(diaryB.getElementById('meteleProfileV12')?.dataset.named!=='false'||diaryB.getElementById('meteleProfileV12')?.dataset.preset||diaryB.querySelector('.metele-avatar-initials')?.textContent!=='')throw Error('Avatar o iniciales cruzados entre cuentas');
   if(diaryB.getElementById('pilotWelcome1146').hidden)throw Error('Cuenta B hereda personalización de A');
   diaryB.getElementById('meteleProfileV12').click();const profileB=diaryB.getElementById('profile100');if(!profileB.open||!diaryB.getElementById('firstGoal100').hidden||diaryB.getElementById('profileSummary100').textContent.includes('2000 kcal')||diaryB.getElementById('profileSummary100').textContent.includes('2.000 kcal'))throw Error('Perfil nuevo hereda referencia o metas nutricionales');profileB.open=false;
@@ -250,6 +265,10 @@ try{
   const unconfigured=w.asiaNutritionDay871('2026-12-01','2026-12-01',{intakeKcal:1000,proteinG:50},{calories:2000,protein:150});if(unconfigured.compare||unconfigured.calories!==null||unconfigured.proteinGoal!==null||unconfigured.kcal!==1000||unconfigured.protein!==50)throw Error('Metas nutricionales de referencia filtradas o ingesta alterada');
   const oldConfirm=w.confirm;try{w.confirm=()=>false;own.click();if(setup.hidden||diaryB.getElementById('goalBrand101').textContent!=='Sin meta principal'||!diaryB.getElementById('countdown').hidden)throw Error('Cancelar modificó las metas');w.confirm=()=>true;own.click()}finally{w.confirm=oldConfirm}
   await wait(()=>setup.hidden&&diaryB.getElementById('goalBrand101').textContent==='Sin meta principal'&&el('status1140').textContent.includes('saved'),'Libro vacío no guardado');
+  bellB.click();const markB=Array.from(panelB.querySelectorAll('button')).find(b=>b.textContent==='Marcar como leída');
+  if(!markB||markB.disabled||bellB.getAttribute('aria-label')!=='Novedades, 1 sin leer'||panelB.textContent.includes('Guardá primero tus datos personales'))throw Error('Lectura B no disponible tras configurar su diario');
+  const savedB=JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1'));
+  if(savedB.meteleNewsReadV12!==undefined)throw Error('Lectura de A aparece en diario B');bellB.click();
   for(const [k,v] of Object.entries({title:'Mi meta B',kind:'Fuerza',target:'5 dominadas',motivation:'Constancia',deadline:'2027-08-01'}))diaryB.getElementById('goal101-'+k).value=v;
   diaryB.getElementById('goalForm101').requestSubmit();await wait(()=>diaryB.getElementById('goalBrand101').textContent==='Meta principal · Mi meta B'&&!diaryB.getElementById('countdown').hidden&&el('status1140').textContent.includes('saved'),'Primera meta propia no guardada o sin cuenta regresiva');
   const training=diaryB.getElementById('training102');training.open=true;diaryB.getElementById('goalPlanning1173').click();await wait(()=>!diaryB.getElementById('personalPlanning1173').hidden,'Calendario personal no disponible');
