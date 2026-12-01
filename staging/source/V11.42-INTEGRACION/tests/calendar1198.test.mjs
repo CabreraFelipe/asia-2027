@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {vacationDayV12} from '../src/personal-vacations-v12.mjs';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 const ctx=createContext({});for(const n of ['running1174.js','sport1177.js','calendar1198.js'])runInContext(readFileSync(new URL('../src/'+n,import.meta.url),'utf8'),ctx);
@@ -20,3 +21,26 @@ assert.equal(C.project(data,{revision:1,payload:{planned:[{date:'bad'}],sessions
 assert.equal(C.project(data,{revision:0,payload:{}},today,today,api).proKnown,true);
 assert.throws(()=>C.project(data,gym,'bad',today,api));assert.throws(()=>C.project(data,gym,today,today,api,43));assert.equal(JSON.stringify(data),original);
 console.log('Integrated read-only calendar: sources, historical records, collisions, adjacent recovery, unknown PRO and immutability PASS');
+
+const travel={id:'vac-'+'9'.repeat(32),title:'Viaje de prueba',start:'2026-12-14',end:'2026-12-16',approach:'rest',disciplines:[],minutes:20,daysPerWeek:0,equipment:[],nutrition:'flexible',cancelled:false};
+const book={version:1,periods:[travel]},source={...data,personalVacationsV12:book},travelApi={...api,vacationDay:vacationDayV12},before=JSON.stringify(source);
+const projected=plain(C.project(source,gym,'2026-12-13',today,travelApi));
+assert.equal(projected.rows[0].vacation,undefined);
+assert.equal(projected.rows[1].vacation.phase,'active');assert.equal(projected.rows[1].vacation.rest,true);assert.equal(projected.rows[1].vacation.nutritionFlexible,true);
+assert.equal(projected.rows[1].planned.length,3);assert.ok(projected.rows[1].warnings.some(x=>x.includes('no se ha cancelado')));
+assert.equal(projected.rows[2].events[0].label,'Partido');
+assert.equal(projected.rows[3].vacation.phase,'active');
+assert.equal(projected.rows[4].vacation.phase,'return');assert.equal(projected.rows[4].vacation.nutritionFlexible,false);assert.equal(projected.rows[4].vacation.optionalTraining,false);
+assert.equal(projected.rows[5].vacation,undefined);
+assert.equal(JSON.stringify(source),before);
+assert.throws(()=>C.project(source,gym,'2026-12-13',today,api));
+const cancelled={version:1,periods:[{...travel,cancelled:true}]};assert.equal(vacationDayV12(cancelled,travel.start),null);assert.equal(vacationDayV12(cancelled,'2026-12-17'),null);
+assert.equal(vacationDayV12(book,'2026-12-14').changesOriginal,false);
+assert.equal(vacationDayV12({version:1,periods:[{...travel,nutrition:'unchanged'}]},travel.start).nutritionFlexible,false);
+const consecutive={...travel,id:'vac-'+'8'.repeat(32),start:'2026-12-17',end:'2026-12-18',approach:'maintain',disciplines:['mobility'],daysPerWeek:1};
+assert.equal(vacationDayV12({version:1,periods:[travel,consecutive]},'2026-12-17').id,consecutive.id);
+assert.equal(vacationDayV12({version:1,periods:[travel,consecutive]},'2026-12-19').phase,'return');
+assert.equal(vacationDayV12(undefined,'2026-12-30'),null);
+assert.throws(()=>vacationDayV12(book,'2026-02-30'));
+assert.throws(()=>vacationDayV12({version:1,periods:[{...travel,start:'2026-12-26',end:'2027-01-07'}]},'2026-12-30',{legacy:true}));
+console.log('Vacation calendar projection: dates, return, rest, flexible nutrition preference, cancelled, consecutive, original sessions/events, account isolation and immutability PASS');

@@ -82,7 +82,7 @@ const changes={
   "nutrition817.js": [
     [
       "const api={compose92,",
-      "function closeWithoutTarget(record,form){const t=total(record?.foods52??[]),official=saved(record);if(t.kcal===null||t.protein===null||!same(official,t)||!same(official,form)||official.intakeComplete!==form.intakeComplete)throw Error('Revisá que el detalle y los totales guardados coincidan.');const old=snapshot(record);if(old)return {already:true,patch:null,goals:old};if(official.intakeComplete&&record?.ad===''&&record?.nutritionGoal880==null)return {already:true,patch:null,goals:null};return {already:false,goals:null,patch:{intakeComplete:true,ad:'',nutritionGoal880:null}};}\nconst api={closeWithoutTarget,compose92,"
+      "function closeWithoutTarget(record,form,vacation=false){const t=total(record?.foods52??[]),official=saved(record);if(t.kcal===null||t.protein===null||!same(official,t)||!same(official,form)||official.intakeComplete!==form.intakeComplete)throw Error('Revisá que el detalle y los totales guardados coincidan.');const old=snapshot(record);if(old)return {already:true,patch:null,goals:old};if(official.intakeComplete&&record?.ad===(vacation?'vac':'')&&record?.nutritionGoal880==null)return {already:true,patch:null,goals:null};return {already:false,goals:null,patch:{intakeComplete:true,ad:vacation?'vac':'',nutritionGoal880:null}};}\nconst api={closeWithoutTarget,compose92,"
     ]
   ],
   "nutrition52.js": [
@@ -91,8 +91,16 @@ const changes={
       "menuBox.replaceChildren();if(data.settings?.goals101?.version!==1)return;if(!dayOK(d)"
     ],
     [
+      "ad:window.asiaVacation44?.(d)?'vac':''",
+      "ad:window.asiaVacationNutritionV12?.(d)?'vac':''"
+    ],
+    [
+      "el('ad').value=window.asiaVacation44?.(d)?'vac':''",
+      "el('ad').value=window.asiaVacationNutritionV12?.(d)?'vac':''"
+    ],
+    [
       "function budget889(){const d=selected();if(d!==date()",
-      "function budget889(){const d=selected();if(!window.asiaExtras830.configuredNutritionV12(data.settings)||d!==date()"
+      "function budget889(){const d=selected();if(window.asiaVacationNutritionV12?.(d)||!window.asiaExtras830.configuredNutritionV12(data.settings)||d!==date()"
     ],
     [
       "const historic=goalSnapshot880(r),g=historic||window.asiaGoals50?.()",
@@ -100,19 +108,19 @@ const changes={
     ],
     [
       "root.replaceChildren();if(!t)return;const a=node('p',meal880+",
-      "root.replaceChildren();if(!historic&&!window.asiaExtras830.configuredNutritionV12(data.settings)){root.append(node('p','Sin objetivo nutricional configurado. Registrá tus cantidades reales.'));return;}if(!t)return;const a=node('p',meal880+"
+      "root.replaceChildren();if(!historic&&window.asiaVacationNutritionV12?.(d)&&!window.asiaVacation44?.(d)){root.append(node('p','Vacaciones flexibles: registrá cantidades reales sin comparar metas.'));return;}if(!historic&&!window.asiaExtras830.configuredNutritionV12(data.settings)){root.append(node('p','Sin objetivo nutricional configurado. Registrá tus cantidades reales.'));return;}if(!t)return;const a=node('p',meal880+"
     ],
     [
       "const ref=plate[1];if(d!==date()",
-      "const ref=plate[1];if(!window.asiaExtras830.configuredNutritionV12(data.settings)||d!==date()"
+      "const ref=plate[1];if(window.asiaVacationNutritionV12?.(d)||!window.asiaExtras830.configuredNutritionV12(data.settings)||d!==date()"
     ],
     [
       "return rules817.classify(r,g,Boolean(window.asiaVacation44?.(d)))",
-      "return rules817.classify(r,window.asiaExtras830.configuredNutritionV12(data.settings)?g:null,Boolean(data.settings?.goals101?.version===1&&window.asiaVacation44?.(d)))"
+      "return rules817.classify(r,window.asiaExtras830.configuredNutritionV12(data.settings)?g:null,Boolean(window.asiaVacationNutritionV12?.(d)))"
     ],
     [
       "raw817();const result=rules817.close(r,form817(),d===date()?g:{calories:g.calories,protein:g.protein},Boolean(window.asiaVacation44?.(d)));",
-      "raw817();const configured=window.asiaExtras830.configuredNutritionV12(data.settings);const result=configured?rules817.close(r,form817(),d===date()?g:{calories:g.calories,protein:g.protein},Boolean(data.settings?.goals101?.version===1&&window.asiaVacation44?.(d))):rules817.closeWithoutTarget(r,form817());"
+      "raw817();const flexible=window.asiaVacationNutritionV12?.(d)===true,legacyFlexible=window.asiaVacation44?.(d)===true,configured=window.asiaExtras830.configuredNutritionV12(data.settings)&&(!flexible||legacyFlexible);const result=configured?rules817.close(r,form817(),d===date()?g:{calories:g.calories,protein:g.protein},legacyFlexible):rules817.closeWithoutTarget(r,form817(),flexible);"
     ],
     [
       "if(!confirm(historical+'¿Registraste todo lo que comiste, incluyendo bebidas, aceite y extras? Se evalúa con '+g.calories+' kcal / '+g.protein+' g.'))return;",

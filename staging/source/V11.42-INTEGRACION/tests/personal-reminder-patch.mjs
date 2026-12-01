@@ -2,7 +2,20 @@
 const once=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Marcador de recordatorio inesperado');return s.replace(a,()=>b)};
 export function personalReminders(source){
  const a=" if(inPeriod&&(!vac||generic))add('weight'";
- const branch=` if(data?.settings?.goals101?.version!==1){
+ const branch=` if(data?.personalVacationsV12!==undefined){
+  if(typeof globalThis.asiaVacationDayV12!=='function')throw Error('Vacaciones no verificadas');
+  const travel=globalThis.asiaVacationDayV12(data.personalVacationsV12,day,{legacy:data.settings?.goals101?.version===1});
+  if(travel?.phase==='active'){
+   if(!travel.nutritionFlexible)add('diet',a.dietComplete,'Revisá tu diario nutricional si lo deseás.');
+   if(!context.cloud){
+    add('weight',a.weight,'Pesaje opcional durante las vacaciones.',true);
+    const c=data?.diet?.[day]?.checkin89,answered=['energy','hunger','rest','stress','soreness'].filter(k=>Number.isInteger(c?.[k])&&c[k]>=1&&c[k]<=5).length;
+    add('checkin',answered>0,'Bienestar opcional durante las vacaciones.',true);
+   }
+   return {day,time,phase:'vacation',items,routine:null,generic:true,settings:p};
+  }
+ }
+ if(data?.settings?.goals101?.version!==1){
   const start=data?.settings?.personalCalendar1173,own=dateOK(start)&&day>=start;
   const routine=own?a.routine:null;
   add('weight',a.weight,'Revisá el registro de peso.');

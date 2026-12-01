@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import {vacationDayV12} from '../src/personal-vacations-v12.mjs';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {personalReminders,personalAgenda} from './personal-reminder-patch.mjs';
 const original=readFileSync('reminders821.js','utf8'),agenda=readFileSync('reminders845.js','utf8');
 const consent=original.replace("cloudKeys.includes(k)?raw?.enabled?.[k]!==false:raw?.enabled?.[k]===true","raw?.enabled?.[k]===true").replace("typeof raw?.cloudEnabled?.[k]==='boolean'?raw.cloudEnabled[k]:raw?.enabled?.[k]!==false","typeof raw?.cloudEnabled?.[k]==='boolean'?raw.cloudEnabled[k]:raw?.enabled?.[k]===true");
 const planner={agenda:(data,day)=>({days:[{date:day,phase:'active',routine:2,matching:false,weight:false,dietComplete:false,control:true}]})};
-function load(s,dependency){const module={exports:{}};runInNewContext(s,{module,require:()=>dependency,Date,Intl});return module.exports}
+function load(s,dependency){const module={exports:{}};runInNewContext(s,{module,require:()=>dependency,Date,Intl,asiaVacationDayV12:vacationDayV12});return module.exports}
 const old=load(consent,planner),next=load(personalReminders(consent),planner),oldQueue=load(agenda,old),newQueue=load(personalAgenda(agenda),next);
 const t=new Date('2027-05-10T15:00:00Z'),prefs={enabled:{weight:true,diet:true,gym:true,weekly:true,checkin:true},cloudEnabled:{weight:true,diet:true,gym:true,weekly:true}};
 const account={settings:{goals101:{version:2},personalCalendar1173:'2027-05-01',reminders821:prefs}};
@@ -25,3 +26,16 @@ assert.equal(JSON.stringify(newQueue.build(legacy,historical,true,next,true)),JS
 assert.throws(()=>personalReminders(''));
 assert.throws(()=>personalAgenda(''));
 console.log('Personal reminders: opted-in local and rolling agenda; original legacy output preserved PASS');
+
+const vacation={id:'vac-'+'e'.repeat(32),title:'Viaje',start:'2027-05-10',end:'2027-05-12',approach:'rest',disciplines:[],minutes:20,daysPerWeek:0,equipment:[],nutrition:'flexible',cancelled:false};
+const travel={...account,personalVacationsV12:{version:1,periods:[vacation]}},before=JSON.stringify(travel);
+assert.equal(ids(travel),'weight,checkin');assert.equal(ids(travel,{cloud:true}),'');
+assert.ok(next.plan(travel,t).items.every(i=>i.status==='optional'));
+assert.equal(next.plan(travel,t).routine,null);assert.equal(next.plan(travel,t).phase,'vacation');
+const flexibleQueue=newQueue.build(travel,t,true,next,true);
+assert.ok(flexibleQueue.every(e=>e.due>=Date.parse('2027-05-13T00:00:00-03:00')));
+const normal={...travel,personalVacationsV12:{version:1,periods:[{...vacation,nutrition:'unchanged'}]}};
+assert.equal(ids(normal,{cloud:true}),'diet');
+assert.equal(next.plan(travel,new Date('2027-05-13T15:00:00Z')).phase,'active');
+assert.equal(JSON.stringify(travel),before);
+console.log('Vacation reminder projection: local opt-in, no flexible gym/diet/weight cloud draft, return and unchanged prefs PASS');

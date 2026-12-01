@@ -5,6 +5,7 @@ function project(data,gym,start,today,api,count=14){
  check(day(start)&&day(today)&&Number.isInteger(count)&&count>=1&&count<=42&&day(add(start,count)),'Período de agenda inválido');
  const {R,S,Sport,G}=api,g=G(data.settings?.goals101),run=R.validate(data.running1174,g),sport=Sport.validate(data.sport1177,g);
  const running=R.effectiveRows(run),sports=Sport.effective(sport),plans=[],records=[];
+ if(data.personalVacationsV12!==undefined)check(typeof api.vacationDay==='function','Vacaciones no verificadas');
  let proKnown=false,proActive=false;
  if(gym&&Number.isSafeInteger(gym.revision)&&gym.revision>=0){
   if(gym.revision===0){proKnown=true;}
@@ -26,12 +27,15 @@ function project(data,gym,start,today,api,count=14){
   for(const [kind,rows] of [['Running',Object.values(run.sessions)],['Deporte',Object.values(sport.sessions)],['Gym PRO',records.map(x=>({day:x.date}))]]){
    const n=rows.filter(x=>x.day===d).length;if(n)actual.push({kind,count:n});
   }
-  out.push({day:d,planned,events,actual});
+  const vacation=typeof api.vacationDay==='function'?api.vacationDay(data.personalVacationsV12,d,{legacy:g?.version===1}):null;
+  out.push({day:d,planned,events,actual,...(vacation?{vacation}:{})});
  }
  return {start,today,proKnown,proActive,rows:out.slice(1,-1).map((r,i)=>{
   const neighbors=[out[i],out[i+2]],warnings=[];
   if(new Set([...r.planned,...r.events].map(x=>x.kind)).size>1)warnings.push('Coincidencia de actividades previstas o declaradas');
   if(r.planned.some(x=>x.quality)&&neighbors.some(x=>x.planned.length||x.events.length||x.actual.length))warnings.push('Revisar recuperación alrededor de trabajo de calidad o impacto moderado');
+  if(r.vacation?.phase==='active'&&r.planned.length)warnings.push('Vacaciones: planificación original visible, actividad opcional; no se ha cancelado ni sustituido ninguna sesión');
+  if(r.vacation?.phase==='return')warnings.push('Regreso: retomá el plan habitual sin compensar sesiones omitidas');
   if(!proKnown)warnings.push('Agenda PRO no verificada');
   return {...r,warnings,empty:r.planned.length===0&&r.events.length===0&&r.actual.length===0};
  })};

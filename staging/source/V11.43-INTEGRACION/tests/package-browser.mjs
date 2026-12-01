@@ -276,6 +276,19 @@ try{
   await vacSave();const vacation=vacRead().personalVacationsV12.periods[0];
   if(vacation.title!=='Viaje sintético B'||vacation.cancelled||!diaryB.getElementById('vacationPeriodsV12').textContent.includes('Programadas'))throw Error('Período no creado');
   const unchanged=vacRead();delete unchanged.personalVacationsV12;if(JSON.stringify(unchanged)!==JSON.stringify(vacBefore))throw Error('Vacaciones cambiaron diario original');
+  // Cross-module acceptance: same saved period must appear in the real calendar,
+  // and display-only queries must leave the encrypted diary byte-identical.
+  const beforeCalendar=readFixtureDiary(),calendar=diaryB.getElementById('calendar1198'),calendarStart=diaryB.getElementById('calendarStart1198');
+  if(!calendar||!calendarStart)throw Error('Agenda integral no disponible');
+  calendarStart.value=vacation.start;calendarStart.dispatchEvent(new w.Event('change',{bubbles:true}));
+  diaryB.getElementById('calendarRefresh1198').click();
+  await wait(()=>diaryB.getElementById('calendarRows1198').textContent.includes('Vacaciones · Viaje sintético B'),'Período guardado no aparece en la agenda integral');
+  if(!diaryB.getElementById('calendarRows1198').textContent.includes('Regreso · Viaje sintético B'))throw Error('Regreso no visible en calendario');
+  const activeVacation=w.asiaVacationDayV12(vacRead().personalVacationsV12,vacation.start);
+  if(activeVacation?.phase!=='active'||!activeVacation.rest||!activeVacation.nutritionFlexible)throw Error('Preferencias activas no proyectadas');
+  const actualIntake={intakeKcal:1300,proteinG:80,intakeComplete:true},flexSummary=w.asiaNutritionDay871(vacation.start,vacation.start,actualIntake,{calories:2000,protein:150});
+  if(flexSummary.mode!=='vacation'||flexSummary.compare||flexSummary.kcal!==1300||flexSummary.protein!==80)throw Error('Nutrición flexible no conserva totales');
+  if(readFixtureDiary()!==beforeCalendar)throw Error('Consulta de agenda modificó el diario');
   diaryB.getElementById('vacEdit-'+vacation.id).click();vacSet('vacTitleV12','Viaje editado B');await vacReview();
   vacSet('vacTitleV12','Viaje editado B final');if(diaryB.getElementById('vacApplyV12'))throw Error('Edición no invalida revisión de vacaciones');
   await vacReview();await vacSave();if(vacRead().personalVacationsV12.periods[0].title!=='Viaje editado B final')throw Error('Edición de vacaciones perdida');
