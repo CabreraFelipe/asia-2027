@@ -74,6 +74,7 @@ const gymChanges=[
   "if(!current()||orderV12()==='before'&&phase904==='cardio')return;if(a.cardioStart904)return notify('Detené el reloj de cardio antes de finalizar.');"
  ]
 ];
+gymChanges.push(["if(next==='cardio'&&running()&&(a.end||a.paused!=null)){if(!confirm('¿Terminar el descanso actual y pasar a cardio?'))return;","if(next!=='strength'&&running()&&(a.end||a.paused!=null)){if(!confirm('¿Terminar el descanso actual y continuar?'))return;"]);
 const htmlChanges=[
  [
   "<h3>Cardio posterior</h3>",
@@ -90,4 +91,5 @@ const htmlChanges=[
 ];
 const apply=(s,changes)=>{for(const [a,b] of changes){if(s.split(a).length!==2)throw Error('Marcador cardio: '+a.slice(0,110));s=s.replace(a,()=>b)}return s};
 export const patchCardioGymV12=s=>apply(s,gymChanges);
-export function patchCardioOrderV12(web){const gym=web+'/diary/gym53.js',html=web+'/diary/index.html';writeFileSync(gym,patchCardioGymV12(readFileSync(gym,'utf8')));execFileSync(process.execPath,['--check',gym],{stdio:'inherit'});writeFileSync(html,apply(readFileSync(html,'utf8'),htmlChanges));}
+export const patchCardioHTMLV12=s=>apply(s,htmlChanges);
+export function patchCardioOrderV12(web){const gym=web+'/diary/gym53.js',html=web+'/diary/index.html';writeFileSync(gym,patchCardioGymV12(readFileSync(gym,'utf8')));execFileSync(process.execPath,['--check',gym],{stdio:'inherit'});writeFileSync(html,patchCardioHTMLV12(readFileSync(html,'utf8')));}

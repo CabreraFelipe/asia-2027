@@ -10,3 +10,5 @@ const root=readFileSync('gym53.js','utf8'),compiled=readFileSync(new URL('../dis
 assert.equal(compiled,patchCardioGymV12(root));assert.match(compiled,/phaseSaveV12/);assert.match(compiled,/a.cardioPhaseV12=phase904/);
 const h=readFileSync(new URL('../dist/assets/v11.42/diary/index.html',import.meta.url),'utf8');assert.ok(!h.includes('<h3>Cardio posterior</h3>'));assert.match(h,/w.cardioOrderV12=cardioOrder/);
 console.log('Cardio order: optional legacy-compatible schema, exact candidate patch and preserved historic records PASS');
+
+assert.match(compiled,/if\(next!=='strength'&&running\(\)&&\(a.end\|\|a.paused!=null\)\)/,'Cerrar sin cardio debe gestionar descanso pendiente');

@@ -24,9 +24,10 @@ assert.match(publicIndex,/class="access-layout"/);assert.match(publicIndex,/id="
 const originalHtml=readFileSync('index.html','utf8'),packagedHtml=readFileSync(root+prefix+'diary/index.html','utf8');
 const scriptBlocks=html=>[...html.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)].map(m=>m[0]);
 const visibleMarkup=html=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link rel="manifest" href="manifest.json">/,'');
-const expectedPersonalHtml=personalBodyHTML(originalHtml);
+const {patchCardioHTMLV12,patchCardioGymV12}=await import('./patch-cardio-order-v12.mjs');
+const expectedPersonalHtml=patchCardioHTMLV12(personalBodyHTML(originalHtml));
 assert.notEqual(expectedPersonalHtml,originalHtml,'Personalización corporal ausente');
-assert.equal(visibleMarkup(packagedHtml),visibleMarkup(expectedPersonalHtml),'Conservar HTML y CSS salvo cambios corporales explícitos');
+assert.equal(visibleMarkup(packagedHtml),visibleMarkup(expectedPersonalHtml),'Conservar HTML y CSS salvo cambios corporales y de cardio explícitos');
 assert.ok(visibleMarkup(packagedHtml).includes('id="bodyControlV12"'));
 assert.ok(visibleMarkup(packagedHtml).includes('id="bodyGoalV12"'));
 const originalBlocks=scriptBlocks(expectedPersonalHtml),packagedBlocks=scriptBlocks(packagedHtml);
@@ -56,7 +57,7 @@ assert.equal(directive(diaryCsp,'connect-src'),"connect-src 'none'");
 assert.equal(directive(diaryCsp,'worker-src'),"worker-src 'none'");
 assert.equal(readFileSync(root+prefix+'diary/gym571.js','utf8'),readFileSync('gym571.js','utf8'),'Gym original no debe modificarse');
 for(const n of ['push.js','rest533.js'])assert.equal(readFileSync(root+prefix+'diary/'+n,'utf8'),readFileSync(n,'utf8'),'Regresión de notificaciones: '+n);
-const {patchCardioGymV12}=await import('./patch-cardio-order-v12.mjs');assert.equal(readFileSync(root+prefix+'diary/gym53.js','utf8'),patchCardioGymV12(readFileSync('gym53.js','utf8')),'Regresión fuera de cambios de cardio autorizados');
+assert.equal(readFileSync(root+prefix+'diary/gym53.js','utf8'),patchCardioGymV12(readFileSync('gym53.js','utf8')),'Regresión fuera de cambios de cardio autorizados');
 // Only the two explicitly approved product-header substitutions may differ.
 // The rest of v4.js, including timers, notifications and shortcuts, remains byte-identical.
 let expectedV4=readFileSync('v4.js','utf8');
