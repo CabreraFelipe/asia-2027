@@ -162,6 +162,7 @@ await import('./remote-rekey1157.test.mjs');
 await import('./rekey-transport1159.test.mjs');
 
 await import('./recovery-review1161.test.mjs');
+await import('./metele-migration-integrity-v12.test.mjs');
 
 await import('./recovery-apply1162.test.mjs');
 
