@@ -1,0 +1,6 @@
+# Persistencia de vacaciones — contrato auxiliar
+- Depende del validador de dominio vacationBook y del inspector real del diario; pruebas aisladas usan dobles sintéticos, no el paquete.
+- Campo propuesto personalVacationsV12, versión 1. Guardar únicamente el libro, no ejecutar una propuesta ni cambiar calendarios, nutrición, sesiones, avisos o datos históricos.
+- Crear, editar y cancelar únicamente períodos futuros; cancelar conserva el registro. Edición de vacaciones en curso queda pendiente de contrato específico.
+- Revisión y confirmación separadas, cuenta fija, fecha local, revisión del diario y de PRO; invalidar ante cambio de sesión, revisión o borrador. Reusar commitCoachDiary y el fence coordinado, sin almacenar datos por fuera de la bóveda existente. Confirmación local no equivale a sincronización remota.
+- Antes de montar: conectar validador real, incorporar campo a validación compilada/recuperación/exportación/restauración, probar A/B, CAS, cierre de sesión y flujos DOM. No migrar ni activar la app instalada.
