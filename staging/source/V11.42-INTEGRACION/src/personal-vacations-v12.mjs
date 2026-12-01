@@ -1,0 +1,100 @@
+// Draft only, no persistence or calendar mutation.
+export function inventoryLegacyVacation(legacy,core){
+ if(!legacy||typeof legacy!=="object"||!legacy.diet||typeof legacy.diet!=="object"||Array.isArray(legacy.diet))throw Error("Diario inválido");
+ if(core?.asia?.vacationStart!=="2026-12-26"||core?.asia?.vacationEnd!=="2027-01-07")throw Error("Fechas originales no verificadas");
+ const activity=Object.entries(legacy.diet).filter(([,r])=>r&&Object.hasOwn(r,"vacActivity44")).sort(([a],[b])=>a.localeCompare(b)).map(([day,r])=>({day,value:r.vacActivity44}));
+ if(activity.some(x=>typeof x.value!=="boolean"))throw Error("Registro de vacaciones requiere revisión");
+ return {goalId:"asia-2027",start:core.asia.vacationStart,end:core.asia.vacationEnd,resume:"2027-01-08",activity,requiresOriginalBehavior:true};
+}
+export function vacationBook(raw,{legacy=false}={}){
+ const check=(v,m)=>{if(!v)throw Error(m)};
+ const day=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>="1900-01-01"&&d<="2199-12-31"&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ if(raw===undefined)return {version:1,periods:[]};
+ check(raw&&Object.keys(raw).length===2&&raw.version===1&&Array.isArray(raw.periods)&&raw.periods.length<=100,"Libro inválido");
+ const ids=new Set(),keys=["id","title","start","end","approach","disciplines","minutes","daysPerWeek","equipment","nutrition","cancelled"];
+ const choices=(x,allowed)=>Array.isArray(x)&&new Set(x).size===x.length&&x.every(v=>allowed.includes(v));
+ const periods=raw.periods.map(p=>{
+ check(p&&typeof p==="object"&&Object.keys(p).length===keys.length&&keys.every(k=>Object.hasOwn(p,k)),"Período inválido");
+ check(typeof p.id==="string"&&/^vac-[a-f0-9]{32}$/.test(p.id)&&!ids.has(p.id),"ID inválido");ids.add(p.id);
+ check(typeof p.title==="string"&&p.title.trim()===p.title&&p.title.length>=1&&p.title.length<=60,"Nombre inválido");
+ check(day(p.start)&&day(p.end)&&p.end>=p.start&&(Date.parse(p.end)-Date.parse(p.start))/86400000<90,"Fechas inválidas");
+ check(["rest","maintain"].includes(p.approach)&&choices(p.disciplines,["strength","running","sport","mobility"]),"Disciplinas inválidas");
+ check(Number.isInteger(p.minutes)&&p.minutes>=10&&p.minutes<=45&&Number.isInteger(p.daysPerWeek)&&p.daysPerWeek>=0&&p.daysPerWeek<=4&&(p.approach==="rest"?p.daysPerWeek===0:p.daysPerWeek>=1&&p.disciplines.length>0),"Disponibilidad inválida");
+ check(choices(p.equipment,["bands","dumbbells","gym","cones","safe-running-route"])&&["flexible","unchanged"].includes(p.nutrition)&&typeof p.cancelled==="boolean","Preferencias inválidas");
+ return {...p,disciplines:[...p.disciplines],equipment:[...p.equipment]};
+ });
+ const active=periods.filter(p=>!p.cancelled).sort((a,b)=>a.start.localeCompare(b.start));
+ for(let i=1;i<active.length;i++)check(active[i].start>active[i-1].end,"Períodos superpuestos");
+ if(legacy)check(!active.some(p=>p.start<="2027-01-07"&&p.end>="2026-12-26"),"No duplicar vacaciones originales");
+ return {version:1,periods};
+}
+export function previewVacation(period,context){
+ const p=vacationBook({version:1,periods:[period]}).periods[0];
+ if(p.cancelled||p.approach==="rest")return {options:[],daysPerWeek:0,optional:true,changesOriginal:false};
+ const active=Array.isArray(context?.disciplines)?context.disciplines:[];
+ const descriptions={strength:p.equipment.includes("gym")?"Fuerza breve con ejercicios conocidos y carga cómoda":p.equipment.includes("bands")||p.equipment.includes("dumbbells")?"Fuerza con material disponible, sin llegar al fallo":"Fuerza con peso corporal, movimientos conocidos",running:p.equipment.includes("safe-running-route")?"Trote conversacional o caminata según experiencia":"Caminata si hay entorno seguro",sport:"Técnica y coordinación del deporte, sin esfuerzos máximos",mobility:"Movilidad suave"};
+ return {options:p.disciplines.filter(d=>active.includes(d)).map(d=>({discipline:d,minutes:p.minutes,description:descriptions[d]})),unmatched:p.disciplines.filter(d=>!active.includes(d)),daysPerWeek:p.daysPerWeek,optional:true,changesOriginal:false,requiresReview:true};
+}
+
+export function vacationCalendarPreview(period,diary,apis,today,travel={}){
+ const p=vacationBook({version:1,periods:[period]},{legacy:diary?.settings?.goals101?.version===1}).periods[0];
+ const day=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ if(!day(today)||!diary||!apis||typeof apis.strength?.planned!=="function"||typeof apis.running?.planned!=="function"||typeof apis.sport?.planned!=="function"||typeof apis.sport?.eventsOn!=="function")throw Error("Contexto de calendario incompleto");
+ const add=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+ const planned=d=>({strength:apis.strength.planned(d,diary.settings),running:apis.running.planned(diary.running1174,d),sport:apis.sport.planned(diary.sport1177,d)});
+ const events=d=>apis.sport.eventsOn(diary.sport1177,d);
+ const logged=d=>Object.keys(diary.work??{}).some(k=>k.slice(0,10)===d)||[diary.running1174?.sessions,diary.sport1177?.sessions].some(s=>Object.values(s??{}).some(r=>r?.day===d||r?.date===d));
+ // A missing snapshot is not an empty PRO calendar.
+ if(!travel||typeof travel!=='object'||Array.isArray(travel))throw Error('Contexto de viaje inválido');
+ const gym=travel.gym;
+ const validRow=r=>!!r&&typeof r==='object'&&day(r.date);
+ if(gym!==undefined&&(!gym||!Object.hasOwn(gym,'active')||
+    (gym.active!==null&&!validRow(gym.active))||
+    !Array.isArray(gym.sessions)||!gym.sessions.every(validRow)||
+    !Array.isArray(gym.planned)||!gym.planned.every(validRow)))throw Error('Gym PRO requiere verificación');
+ const proProtected=d=>!!gym&&(gym.active!==null||gym.sessions.some(s=>s.date===d)||gym.planned.some(s=>s.date===d));
+ const available=[],protectedDays=[],originalDays=[];
+ if(p.cancelled)return {suggestions:[],protectedDays,originalDays,changesOriginal:false,requiresReview:true};
+ for(let d=p.start;d<=p.end;d=add(d,1)){
+  const slots=planned(d),disciplines=Object.keys(slots).filter(k=>slots[k]!==null&&slots[k]!==undefined);
+  if(disciplines.length)originalDays.push({day:d,disciplines});
+  if(d<today||logged(d)||[-1,0,1].some(n=>events(add(d,n)).length)){protectedDays.push({day:d,reason:d<today?"historical":logged(d)?"recorded":"sport-event"});continue;}
+  if(gym===undefined){protectedDays.push({day:d,reason:'gym-pro-unavailable'});continue;}
+  if(proProtected(d)){protectedDays.push({day:d,reason:'gym-pro'});continue;}
+  if(p.approach==="rest")continue;
+  // Preview lighter alternatives only to existing single-discipline sessions, never add load on a free day.
+  if(disciplines.length!==1||!p.disciplines.includes(disciplines[0]))continue;
+  const discipline=disciplines[0],slot=slots[discipline];
+  if(discipline==='running'&&!p.equipment.includes('safe-running-route')){protectedDays.push({day:d,reason:'travel-route-review'});continue;}
+  if(discipline==="sport"){
+   if(travel.safeSportSpace!==true){protectedDays.push({day:d,reason:'travel-space-review'});continue;}
+   const profile=diary.sport1177?.profiles?.[slot.profileId];
+   if(!profile?.safeSpace||profile.symptoms!=="Sin síntomas preocupantes"){protectedDays.push({day:d,reason:"sport-profile-review"});continue;}
+  }
+  const originalMinutes=discipline==="strength"?apis.strength.programmeAt?.(d,diary.settings)?.minutes:slot.minutes;
+  // Without a known original duration we cannot guarantee a reduction.
+  const minutes=Number.isInteger(originalMinutes)?Math.min(p.minutes,Math.floor(originalMinutes/2)):0;
+  if(!Number.isInteger(minutes)||minutes<10)continue;
+  const option=previewVacation(p,{disciplines:[discipline]}).options[0];
+  if(!option)continue;
+  available.push({day:d,discipline,minutes,description:option.description});
+ }
+ const suggestions=[];
+ for(let offset=0;offset<=89;offset+=7){
+  const first=add(p.start,offset),last=add(first,6);
+  for(const row of available.filter(r=>r.day>=first&&r.day<=last)){
+   if(suggestions.filter(r=>r.day>=first&&r.day<=last).length>=p.daysPerWeek)break;
+   if(suggestions.some(r=>r.day===add(row.day,-1)))continue;
+   suggestions.push(row);
+  }
+ }
+ return {suggestions,protectedDays,originalDays,changesOriginal:false,requiresReview:true};
+}
+
+export function verifyLegacyVacationRestore(before,after,core){
+ const original=inventoryLegacyVacation(before,core),restored=inventoryLegacyVacation(after,core);
+ if(JSON.stringify(original)!==JSON.stringify(restored))throw Error("Cambió el historial de vacaciones");
+ if(after.settings?.goals101?.version!==1||!after.settings.goals101.items?.some(g=>g.id==="asia-2027"))throw Error("Meta original no restaurada");
+ if(!core.vacation(original.start)||!core.vacation(original.end)||core.vacation(original.resume))throw Error("Límites de vacaciones alterados");
+ return {matches:true,activityCount:original.activity.length,requiresBehaviorReview:true};
+}
