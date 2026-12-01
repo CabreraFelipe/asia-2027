@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {seedGym,applyGym} from '../dist/assets/v11.42/gym84.mjs';
-import {vacationCalendarPreview,verifyLegacyVacationRestore} from '../src/personal-vacations-v12.mjs';
+import {vacationCalendarPreview,verifyLegacyVacationRestore,vacationTodayV12} from '../src/personal-vacations-v12.mjs';
 const dir=new URL('../dist/assets/v11.42/diary/',import.meta.url),ctx=createContext({module:{exports:{}}});
 for(const n of ['core105.js','extras830.js','gym826.js','schedule829.js'])runInContext(readFileSync(new URL(n,dir),'utf8'),ctx,{filename:n});
 function nativeCases(C,S,R,A){
@@ -31,6 +31,14 @@ function nativeCases(C,S,R,A){
  const active=applyGym(gym,{type:'start',id:'vacation-pro-active',routineId:gym.routines[0].id,date:first},1700000000000);
  check(vacationCalendarPreview(period,diary,apis,today,{safeSportSpace:true,gym:active}).suggestions.length===0);
  check(vacationCalendarPreview(period,diary,apis,today,{safeSportSpace:true}).suggestions.length===0);
+ const liveDiary={...diary,personalVacationsV12:{version:1,periods:[period]}};
+ const liveBefore=JSON.stringify(liveDiary);
+ const firstLive=vacationTodayV12(liveDiary,apis,first,{gym,safeSportSpace:true});
+ check(firstLive.state==='optional'&&firstLive.suggestion.minutes===result.suggestions[0].minutes);
+ check(vacationTodayV12(liveDiary,apis,first,{gym:active,safeSportSpace:true}).reason==='gym-pro');
+ check(vacationTodayV12(liveDiary,apis,first,{}).reason==='gym-pro-unavailable');
+ check(vacationTodayV12(liveDiary,apis,'2026-12-15',{gym}).state==='return');
+ check(JSON.stringify(liveDiary)===liveBefore);
  check(JSON.stringify(diary)===before);check(!result.changesOriginal&&result.requiresReview);check(S.planned('2026-12-28',settings)===null);
  const legacy={settings:{goals101:{version:1,items:[{id:'asia-2027'}]}},diet:{'2026-12-27':{vacActivity44:true},'2026-12-28':{vacActivity44:false},'2026-12-29':{}}};
  check(verifyLegacyVacationRestore(legacy,JSON.parse(JSON.stringify(legacy)),C).activityCount===2);

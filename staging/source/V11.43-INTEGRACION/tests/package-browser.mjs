@@ -276,6 +276,11 @@ try{
   await vacSave();const vacation=vacRead().personalVacationsV12.periods[0];
   if(vacation.title!=='Viaje sintético B'||vacation.cancelled||!diaryB.getElementById('vacationPeriodsV12').textContent.includes('Programadas'))throw Error('Período no creado');
   const unchanged=vacRead();delete unchanged.personalVacationsV12;if(JSON.stringify(unchanged)!==JSON.stringify(vacBefore))throw Error('Vacaciones cambiaron diario original');
+  const beforeDaily=readFixtureDiary();diaryB.getElementById('vacDay-'+vacation.id).click();
+  if(diaryB.getElementById('vacationDailyV12').hidden||!diaryB.getElementById('vacationDailyV12').textContent.includes('Vista previa'))throw Error('Orientación no montada dentro de vacaciones');
+  diaryB.getElementById('vacationDailyReviewV12').click();await wait(()=>diaryB.getElementById('vacationDailyResultV12')?.textContent.includes('Descanso programado'),'Orientación de descanso no disponible');
+  if(readFixtureDiary()!==beforeDaily||!vacationCard.contains(diaryB.getElementById('vacationDailyV12')))throw Error('Orientación escribió el diario o duplicó tarjeta');
+  diaryB.getElementById('vacationDailyCloseV12').click();if(!diaryB.getElementById('vacationDailyV12').hidden)throw Error('Orientación no cerró');
   // Cross-module acceptance: same saved period must appear in the real calendar,
   // and display-only queries must leave the encrypted diary byte-identical.
   const beforeCalendar=readFixtureDiary(),calendar=diaryB.getElementById('calendar1198'),calendarStart=diaryB.getElementById('calendarStart1198');
@@ -293,7 +298,7 @@ try{
   vacSet('vacTitleV12','Viaje editado B final');if(diaryB.getElementById('vacApplyV12'))throw Error('Edición no invalida revisión de vacaciones');
   await vacReview();await vacSave();if(vacRead().personalVacationsV12.periods[0].title!=='Viaje editado B final')throw Error('Edición de vacaciones perdida');
   diaryB.getElementById('vacCancel-'+vacation.id).click();await vacReview();if(vacRead().personalVacationsV12.periods[0].cancelled)throw Error('Cancelación sin confirmar');
-  await vacSave();if(!vacRead().personalVacationsV12.periods[0].cancelled||!diaryB.getElementById('vacationPeriodsV12').textContent.includes('Canceladas'))throw Error('Cancelación no conservó historial');
+  await vacSave();if(!vacRead().personalVacationsV12.periods[0].cancelled||!diaryB.getElementById('vacationPeriodsV12').textContent.includes('Canceladas')||diaryB.getElementById('vacDay-'+vacation.id))throw Error('Cancelación no conservó historial o expone orientación cancelada');
   diaryB.getElementById('homeRunning1174').click();diaryB.getElementById('runCreateGoal1174').click();
   for(const [k,v] of Object.entries({title:'10K enero',kind:'Running',target:'10 km',deadline:'2027-01-07'}))diaryB.getElementById('goal101-'+k).value=v;
   diaryB.getElementById('goalForm101').requestSubmit();diaryB.getElementById('homeRunning1174').click();

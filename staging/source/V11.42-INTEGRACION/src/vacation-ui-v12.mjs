@@ -1,21 +1,48 @@
 // Candidate-only replacement inside the existing Home vacation card.
-import {vacationBook,vacationCalendarPreview} from './personal-vacations-v12.mjs';
+import {vacationBook,vacationCalendarPreview,vacationDayV12,vacationTodayV12} from './personal-vacations-v12.mjs';
 import {calculateVacationChangeV12} from './vacation-persistence-v12.mjs';
 const host=document.getElementById('vacation44'),legacy=document.getElementById('vacationLegacy44'),persist=window.asiaCoachPersist1184;
 if(host&&legacy&&persist&&!document.getElementById('vacationEditorV12')){
  const n=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e},copy=x=>JSON.parse(JSON.stringify(x)),dayAdd=(d,k)=>new Date(Date.parse(d)+k*86400000).toISOString().slice(0,10);
- const intro=n('p','Descansá o adaptá tu actividad durante un viaje. Tu planificación habitual se conserva.'),rows=n('div'),editor=n('div'),status=n('p'),preview=n('div');
+ const intro=n('p','Descansá o adaptá tu actividad durante un viaje. Tu planificación habitual se conserva.'),rows=n('div'),editor=n('div'),status=n('p'),preview=n('div'),dailyPanel=n('div');
  editor.id='vacationEditorV12';rows.id='vacationPeriodsV12';status.id='vacationStatusV12';status.setAttribute('role','status');preview.id='vacationPreviewV12';
- intro.className='meta';status.className='meta';host.insertBefore(intro,legacy);host.append(rows,editor,preview,status);
- let command=null,pending=null,busy=false,saving=false,disposed=false,renderBasis='',generation=0;
+ intro.className='meta';status.className='meta';host.insertBefore(intro,legacy);dailyPanel.id='vacationDailyV12';dailyPanel.hidden=true;host.append(rows,dailyPanel,editor,preview,status);
+ let command=null,pending=null,busy=false,saving=false,disposed=false,renderBasis='',generation=0,dailyGeneration=0,dailyBasis='';
  const active=()=>!disposed&&!blocked600&&localStorage.getItem(key)===disk600;
  const currentBook=()=>vacationBook(data.personalVacationsV12,{legacy:data.settings?.goals101?.version===1});
  function btn(parent,id,title,action){const x=n('button',title);x.id=id;x.type='button';x.onclick=()=>{if(!saving&&!disposed)action()};parent.append(x);return x}
  function invalidate(){generation++;const hadReview=!!pending||busy&&!saving;pending=null;if(hadReview)persist.discard();preview.replaceChildren();status.textContent='';}
  function reset(){if(saving&&!disposed)return;invalidate();command=null;editor.replaceChildren();status.textContent='';}
- function renderRows(force=false){if(disposed)return;const book=currentBook(),today=date(),basis=JSON.stringify([book,today,legacy.hidden]);if(!force&&basis===renderBasis)return;renderBasis=basis;rows.replaceChildren();
+
+ function clearDaily(){dailyGeneration++;dailyBasis='';dailyPanel.replaceChildren();dailyPanel.hidden=true;}
+ const dailyContext=()=>JSON.stringify([disk600,date()]);
+ const reasons={'recorded':'Ya hay actividad registrada.', 'gym-pro':'Hay una sesión Gym PRO activa, prevista o registrada.', 'gym-pro-unavailable':'No se pudo verificar Gym PRO.', 'sport-event':'Hay un evento deportivo cercano.', 'weekly-capacity':'El límite semanal está reservado por actividad prevista o registrada.', 'adjacent-activity':'Se reserva descanso tras actividad prevista o registrada.', 'travel-route-review':'Revisá que exista una ruta segura.', 'travel-space-review':'Confirmá un espacio deportivo seguro.', 'sport-profile-review':'Revisá el perfil y las condiciones de seguridad del deporte.'};
+ function openDaily(p,day){if(!active())return;clearDaily();dailyBasis=dailyContext();dailyPanel.hidden=false;
+  const future=day>date(),result=n('p'),space=n('input'),label=n('label','Confirmo que dispongo de espacio deportivo seguro para este día');
+  result.id='vacationDailyResultV12';result.setAttribute('role','status');space.id='vacationSafeSpaceV12';space.type='checkbox';space.style.width='auto';label.prepend(space);
+  dailyPanel.append(n('strong',(future?'Vista previa · ':'Orientación · ')+day),n('p','Lectura puntual, no sustituye ni ejecuta tu planificación. Revisá nuevamente antes de entrenar.'));
+  if(p.approach==='maintain'&&p.disciplines.includes('sport'))dailyPanel.append(label);
+  space.onchange=()=>{dailyGeneration++;result.textContent='Revisá nuevamente con el contexto actualizado.';};
+  const reviewDay=btn(dailyPanel,'vacationDailyReviewV12','Revisar orientación',async()=>{
+   if(!active()||dailyBasis!==dailyContext()){clearDaily();return;}
+   const mark=++dailyGeneration,before=dailyContext(),safeSportSpace=space.checked;result.textContent='Revisando actividad…';
+   try{const projection=vacationDayV12(data.personalVacationsV12,day,{legacy:data.settings?.goals101?.version===1});
+    if(!projection||projection.id!==p.id)throw Error('Período cambió');
+    let gym;
+    if(projection.phase==='active'&&!projection.rest){try{const s=await asiaCandidateSession.moduleStore.read('gym');if(Number.isSafeInteger(s?.revision)&&s.revision>=0)gym=s.revision===0?{active:null,sessions:[],planned:[]}:s.payload}catch{}}
+    if(mark!==dailyGeneration||!active()||before!==dailyContext()){if(mark===dailyGeneration)clearDaily();return;}
+    const guidance=vacationTodayV12(data,{strength:window.asiaSchedule829,running:window.asiaRunning1174,sport:window.asiaSport1177},day,{gym,safeSportSpace});
+    const labels={rest:'Descanso programado. Conservá tu planificación habitual.',return:'Regreso: retomá tu planificación habitual sin compensar sesiones omitidas.',outside:'No hay período aplicable.',protected:'Día protegido. '+(reasons[guidance.reason]??'No hay alternativa verificada.'),'no-alternative':'No hay alternativa compatible verificada.'};
+    const summary=guidance.state==='optional'?'Actividad opcional · '+guidance.suggestion.minutes+' min · '+guidance.suggestion.description:labels[guidance.state];
+    result.textContent=summary+(guidance.capacity?' · Días previos reservados: '+guidance.capacity.reservedDays+'/'+guidance.capacity.weeklyLimit+'.':'');
+   }catch{if(mark===dailyGeneration&&active()&&before===dailyContext())result.textContent='No se pudo verificar la orientación. No se propone actividad.';else if(mark===dailyGeneration)clearDaily();}
+  });
+  btn(dailyPanel,'vacationDailyCloseV12','Cerrar orientación',clearDaily);dailyPanel.append(result);reviewDay.className='secondary';
+ }
+ function renderRows(force=false){if(disposed)return;if(dailyBasis&&dailyBasis!==dailyContext())clearDaily();const book=currentBook(),today=date(),basis=JSON.stringify([book,today,legacy.hidden]);if(!force&&basis===renderBasis)return;renderBasis=basis;rows.replaceChildren();
   const periods=[...book.periods].sort((a,b)=>a.start.localeCompare(b.start));if(!periods.length&&legacy.hidden)rows.append(n('p','No tenés vacaciones configuradas.'));
   for(const p of periods){const card=n('div'),state=p.cancelled?'Canceladas':today<p.start?'Programadas':today<=p.end?'Activas':'Finalizadas';card.className='history';card.append(n('strong',p.title+' · '+state),n('p',p.start+' – '+p.end+' · Regreso: '+dayAdd(p.end,1)),n('p',(p.approach==='rest'?'Descanso completo':'Actividad opcional · '+p.daysPerWeek+' días/semana · '+p.minutes+' min')+' · '+(p.nutrition==='flexible'?'Nutrición flexible':'Nutrición habitual')));
+   if(!p.cancelled&&today<=dayAdd(p.end,1)){const day=today<p.start?p.start:today;btn(card,'vacDay-'+p.id,today<p.start?'Vista previa del primer día':'Orientación del día',()=>openDaily(p,day));}
    if(!p.cancelled&&p.start>today){btn(card,'vacEdit-'+p.id,'Editar',()=>startForm(p));btn(card,'vacCancel-'+p.id,'Cancelar período',()=>{reset();command={kind:'cancel',id:p.id};status.textContent='Revisá la cancelación. Se conserva el historial.';btn(editor,'vacReviewV12','Revisar cancelación',review)})}rows.append(card)}
   const add=btn(rows,'vacCreateV12','Configurar vacaciones',()=>startForm());add.className='secondary';
  }
@@ -57,6 +84,6 @@ if(host&&legacy&&persist&&!document.getElementById('vacationEditorV12')){
   finally{busy=false;saving=false;for(const [x,disabled] of controls)if(x.isConnected)x.disabled=disabled}
  }
  const prior=window.asiaRenderExtras44;window.asiaRenderExtras44=function(...args){const r=prior.apply(this,args);renderRows();return r};
- window.addEventListener('pagehide',()=>{disposed=true;reset();rows.replaceChildren()});
+ window.addEventListener('pagehide',()=>{disposed=true;clearDaily();reset();rows.replaceChildren()});
  renderRows(true);
 }

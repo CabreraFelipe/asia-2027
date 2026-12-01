@@ -108,3 +108,36 @@ export function verifyLegacyVacationRestore(before,after,core){
  if(!core.vacation(original.start)||!core.vacation(original.end)||core.vacation(original.resume))throw Error("Límites de vacaciones alterados");
  return {matches:true,activityCount:original.activity.length,requiresBehaviorReview:true};
 }
+
+// Read-only active-day guidance. Reserve prior planned/recorded days, never infer completion.
+export function vacationTodayV12(diary,apis,today,travel={}){
+ if(!diary||typeof diary!=='object'||Array.isArray(diary))throw Error('Diario no disponible');
+ const legacy=diary.settings?.goals101?.version===1;
+ const projection=vacationDayV12(diary.personalVacationsV12,today,{legacy});
+ if(!projection)return {state:'outside',suggestion:null,changesOriginal:false};
+ const result={period:projection,state:'return',suggestion:null,changesOriginal:false};
+ if(projection.phase==='return')return result;
+ if(projection.rest)return {...result,state:'rest'};
+ const p=vacationBook(diary.personalVacationsV12,{legacy}).periods.find(x=>x.id===projection.id);
+ if(!travel||typeof travel!=='object'||Array.isArray(travel))throw Error('Contexto de viaje inválido');
+ const model=vacationCalendarPreview(p,diary,apis,p.start,travel);
+ const protectedDay=model.protectedDays.find(x=>x.day===today);
+ if(protectedDay)return {...result,state:'protected',reason:protectedDay.reason};
+ // Keep the original week anchored at departure. Prior original planned days
+ // and actual records reserve capacity, without being labeled completed.
+ const elapsed=Math.floor((Date.parse(today)-Date.parse(p.start))/86400000);
+ const weekStart=new Date(Date.parse(p.start)+Math.floor(elapsed/7)*7*86400000).toISOString().slice(0,10);
+ const prior=new Set();
+ const reserve=d=>{if(typeof d==='string'&&d>=weekStart&&d<today)prior.add(d)};
+ for(const row of model.originalDays)reserve(row.day);
+ for(const k of Object.keys(diary.work??{}))reserve(k.slice(0,10));
+ for(const rows of [diary.running1174?.sessions,diary.sport1177?.sessions])for(const r of Object.values(rows??{}))reserve(r?.day??r?.date);
+ for(const r of [...(travel.gym?.sessions??[]),...(travel.gym?.planned??[])])reserve(r.date);
+ for(let d=weekStart;d<today;d=new Date(Date.parse(d)+86400000).toISOString().slice(0,10))if(apis.sport.eventsOn(diary.sport1177,d).length)reserve(d);
+ const previous=new Date(Date.parse(today)-86400000).toISOString().slice(0,10);
+ const capacity={weeklyLimit:p.daysPerWeek,reservedDays:prior.size,remaining:Math.max(0,p.daysPerWeek-prior.size)};
+ if(capacity.remaining===0)return {...result,capacity,state:'protected',reason:'weekly-capacity'};
+ if(prior.has(previous))return {...result,capacity,state:'protected',reason:'adjacent-activity'};
+ const suggestion=model.suggestions.find(x=>x.day===today)??null;
+ return {...result,capacity,state:suggestion?'optional':'no-alternative',suggestion};
+}
