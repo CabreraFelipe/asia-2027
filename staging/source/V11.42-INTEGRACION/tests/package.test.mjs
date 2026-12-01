@@ -162,7 +162,6 @@ await import('./remote-rekey1157.test.mjs');
 await import('./rekey-transport1159.test.mjs');
 
 await import('./recovery-review1161.test.mjs');
-runIsolated1174(process.execPath,[new URL('./metele-migration-integrity-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 
 await import('./recovery-apply1162.test.mjs');
 
@@ -179,6 +178,7 @@ await import('./planning1173.test.mjs');
 // import original V10.6 and server classic modules that share global names.
 // Never reassign production validators or skip actual recovery verification.
 const {execFileSync:runIsolated1174}=await import('node:child_process');
+runIsolated1174(process.execPath,[new URL('./metele-migration-integrity-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./running1174.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./calendar1198.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 
