@@ -217,6 +217,7 @@ runIsolated1174(process.execPath,[new URL('./personal-vacations-v12.test.mjs',im
 runIsolated1174(process.execPath,[new URL('./personal-vacations-native.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
  runIsolated1174(process.execPath,[new URL('./vacation-daily.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
  runIsolated1174(process.execPath,[new URL('./vacation-routine.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./vacation-activity-package.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./vacation-persistence-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./vacation-persistence-package.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./vacation-ui-commit.test.mjs',import.meta.url).pathname],{stdio:'inherit'});

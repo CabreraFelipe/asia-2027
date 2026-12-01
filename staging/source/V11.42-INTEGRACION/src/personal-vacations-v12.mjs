@@ -38,6 +38,22 @@ export function vacationDayV12(raw,day,{legacy=false}={}){
  if(!p)return null;
  return {id:p.id,title:p.title,start:p.start,end:p.end,resume:new Date(Date.parse(p.end)+86400000).toISOString().slice(0,10),phase:active?'active':'return',rest:!!active&&p.approach==='rest',nutritionFlexible:!!active&&p.nutrition==='flexible',optionalTraining:!!active,changesOriginal:false};
 }
+// Separate self-reported activity ledger. No original session is marked complete.
+export function vacationActivityBookV12(raw,periods,{legacy=false}={}){
+ const check=(v,m)=>{if(!v)throw Error(m)},exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+ const day=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ const book=vacationBook(periods,{legacy});
+ if(raw===undefined)return {version:1,records:[]};
+ check(exact(raw,['version','records'])&&raw.version===1&&Array.isArray(raw.records)&&raw.records.length<=9000,'Registro de vacaciones inválido');
+ const seen=new Set(),records=raw.records.map(r=>{
+  check(exact(r,['periodId','day','discipline','minutes','source'])&&day(r.day)&&!seen.has(r.day)&&Number.isInteger(r.minutes)&&r.minutes>=1&&r.minutes<=360&&r.source==='self-reported','Actividad de vacaciones inválida');
+  const p=book.periods.find(x=>x.id===r.periodId);
+  check(p&&!p.cancelled&&p.approach==='maintain'&&r.day>=p.start&&r.day<=p.end&&p.disciplines.includes(r.discipline)&&['running','strength','sport'].includes(r.discipline),'Actividad sin período válido');
+  seen.add(r.day);return {...r};
+ });
+ return {version:1,records:records.sort((a,b)=>a.day.localeCompare(b.day))};
+}
+
 export function previewVacation(period,context){
  const p=vacationBook({version:1,periods:[period]}).periods[0];
  if(p.cancelled||p.approach==="rest")return {options:[],daysPerWeek:0,optional:true,changesOriginal:false};
@@ -53,7 +69,8 @@ export function vacationCalendarPreview(period,diary,apis,today,travel={}){
  const add=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
  const planned=d=>({strength:apis.strength.planned(d,diary.settings),running:apis.running.planned(diary.running1174,d),sport:apis.sport.planned(diary.sport1177,d)});
  const events=d=>apis.sport.eventsOn(diary.sport1177,d);
- const logged=d=>Object.keys(diary.work??{}).some(k=>k.slice(0,10)===d)||[diary.running1174?.sessions,diary.sport1177?.sessions].some(s=>Object.values(s??{}).some(r=>r?.day===d||r?.date===d));
+ const vacationRecords=vacationActivityBookV12(diary.vacationActivityV12,diary.personalVacationsV12??{version:1,periods:[p]},{legacy:diary.settings?.goals101?.version===1}).records;
+ const logged=d=>vacationRecords.some(r=>r.day===d)||Object.keys(diary.work??{}).some(k=>k.slice(0,10)===d)||[diary.running1174?.sessions,diary.sport1177?.sessions].some(s=>Object.values(s??{}).some(r=>r?.day===d||r?.date===d));
  // A missing snapshot is not an empty PRO calendar.
  if(!travel||typeof travel!=='object'||Array.isArray(travel))throw Error('Contexto de viaje inválido');
  const gym=travel.gym;
@@ -131,6 +148,7 @@ export function vacationTodayV12(diary,apis,today,travel={}){
  const reserve=d=>{if(typeof d==='string'&&d>=weekStart&&d<today)prior.add(d)};
  for(const row of model.originalDays)reserve(row.day);
  for(const k of Object.keys(diary.work??{}))reserve(k.slice(0,10));
+ for(const r of vacationActivityBookV12(diary.vacationActivityV12,diary.personalVacationsV12,{legacy}).records)reserve(r.day);
  for(const rows of [diary.running1174?.sessions,diary.sport1177?.sessions])for(const r of Object.values(rows??{}))reserve(r?.day??r?.date);
  for(const r of [...(travel.gym?.sessions??[]),...(travel.gym?.planned??[])])reserve(r.date);
  for(let d=weekStart;d<today;d=new Date(Date.parse(d)+86400000).toISOString().slice(0,10))if(apis.sport.eventsOn(diary.sport1177,d).length)reserve(d);
@@ -188,4 +206,19 @@ export function vacationRoutineV12(diary,apis,day,travel={}){
  if(!steps.length)return empty('review-original-exercises');
  const budgetSeconds=steps.reduce((sum,s)=>sum+s.budgetSeconds,360);
  return {state:'preview',day,periodId:p.id,discipline,minutes,budgetSeconds,steps,warmupSeconds:180,cooldownSeconds:180,changesOriginal:false,requiresReview:true};
+}
+
+// Calculate only after an explicit report and re-evaluation of the current day.
+// Actual minutes are user-reported, not inferred from suggested duration.
+export function calculateVacationActivityV12(diary,command,today,apis,gym){
+ const check=(v,m)=>{if(!v)throw Error(m)},exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+ check(exact(command,['periodId','day','minutes','context','confirmed'])&&command.confirmed===true&&command.day===today&&Number.isInteger(command.minutes)&&command.minutes>=1&&command.minutes<=360,'Confirmá la actividad efectivamente realizada hoy');
+ check(exact(command.context,['safeSportSpace','familiarAndSafe','confirmedEquipment'])&&typeof command.context.safeSportSpace==='boolean'&&command.context.familiarAndSafe===true&&Array.isArray(command.context.confirmedEquipment),'Contexto no verificado');
+ const legacy=diary.settings?.goals101?.version===1,book=vacationActivityBookV12(diary.vacationActivityV12,diary.personalVacationsV12,{legacy});
+ check(!book.records.some(r=>r.day===today),'Ya existe un registro de vacaciones para hoy');
+ const routine=vacationRoutineV12(diary,apis,today,{...command.context,gym});
+ check(routine.state==='preview'&&routine.periodId===command.periodId,'La alternativa ya no está disponible; revisá de nuevo');
+ const record={periodId:routine.periodId,day:today,discipline:routine.discipline,minutes:command.minutes,source:'self-reported'};
+ const next=vacationActivityBookV12({version:1,records:[...book.records,record]},diary.personalVacationsV12,{legacy});
+ return {next:{...diary,vacationActivityV12:next},view:{record,routine,changesOriginal:false}};
 }

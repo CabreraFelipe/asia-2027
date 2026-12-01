@@ -13,3 +13,6 @@
 
 ## Rutina reducida — siguiente bloque
 - CI anterior 46732077446 verde. Vista previa estructurada de solo lectura, ligada a la sesión original; running caminata conversacional, deporte solo ejercicios originales de bajo impacto y dosis reducida, fuerza clásica subconjunto exacto de nombres con material individual conocido. No presupone máquinas, bancos, anclajes ni sustituciones. Confirmación actual de material/espacio/técnica; presupuesto de tiempo incluye entrada en calor, descansos y vuelta a la calma. No ejecuta ni registra aún. Pruebas nuevas de dominio incorporadas a paquete, CI pendiente; cobertura Chrome de alternativa con actividad y pruebas nativas específicas aún necesarias.
+
+## Registro de actividad declarada
+- CI f05ed90 verde (46733353616). Nuevo libro independiente vacationActivityV12, registro explícito de minutos reales solo del día con alternativa compatible, referencia al período, sin marcar completada la sesión original, dedupe por fecha y reserva de capacidad. Validador compartido en build y acción tipada vacationActivity en coordinador existente con revisión de Gym PRO real, CAS y comparación de vista. No montado todavía; pruebas nativas de paquete y backup añadidas, CI pendiente. El registro futuro en UI requiere confirmación explícita y no se puede inferir de una vista previa.
