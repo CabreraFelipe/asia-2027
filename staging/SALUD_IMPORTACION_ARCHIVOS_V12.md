@@ -3,3 +3,5 @@ Formato nuevo y explícito de Metele (CSV UTF-8, cabecera day,metric,value,unit)
 - Montaje en Salud existente, plantilla visible, rango/indicadores/consentimiento explícitos, previsualización paginada, descarte al salir, lectura asíncrona invalidada por cambio de selección y cuenta. Solo RAM: no escritura ni envío a IA/proveedor. ID efímero no expuesto. Tests de controlador y Chrome sintético con delta exacto de diario; workflow completa compilación y regresiones. Pendiente CI y persistencia autorizada, pruebas físicas.
 
 - CI 46742436964 build, contratos y paquete verdes; Chrome falló al compilar fixture CDP por const hp duplicado con el escenario Coach híbrido. Renombrado únicamente identificador de panel Salud; se conservan todas las aserciones. CI correctiva pendiente.
+
+- El fix ebb8cc98 no disparó CI porque cambió únicamente prueba Chrome de V11.43 y documentación; el filtro paths solo abarcaba V11.42. Se incluye el directorio de pruebas V11.43 para verificar cualquier cambio futuro en navegador. Sin modificar permisos, rama, jobs o pruebas; nuevo run pendiente.

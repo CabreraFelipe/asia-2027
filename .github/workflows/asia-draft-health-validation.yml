@@ -2,7 +2,7 @@ name: Metele - health draft isolated validation
 on:
   push:
     branches: ['draft/health-ingestion']
-    paths: ['staging/source/V11.42-INTEGRACION/**','.github/workflows/asia-draft-health-validation.yml']
+    paths: ['staging/source/V11.42-INTEGRACION/**','staging/source/V11.43-INTEGRACION/tests/**','.github/workflows/asia-draft-health-validation.yml']
 permissions:
   contents: read
 jobs:
