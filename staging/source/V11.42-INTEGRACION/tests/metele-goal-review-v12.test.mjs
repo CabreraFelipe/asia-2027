@@ -98,3 +98,9 @@ const unicodeText=Array.from(new TextDecoder().decode(unicodePdf.bytes).matchAll
 const long=structuredClone(final);const rr=long.goalHistoryV12.entries[1].report;rr.reflection='Línea\n'.repeat(70);long.settings.goals101.items.find(x=>x.id===id).result=rr.reflection;
 assert.ok(createGoalReportPdfV12({...pdfArgs,history:long.goalHistoryV12,book:long.settings.goals101}).pages>1);
 console.log('Goal PDF: validated saved report, A4, local bytes, pagination, xref, Unicode notation and explicit missing indicators PASS');
+
+assert.match(ascii,/\/BaseFont \/Helvetica/);assert.ok(!ascii.includes('/BaseFont /Courier'));
+assert.match(displayed,/Lo que te propusiste/);assert.match(displayed,/Lo que te llev/);assert.match(displayed,/Tu recorrido en n/);
+const weeklySource=await (await import('node:fs/promises')).readFile(new URL('../dist/assets/v11.42/diary/v4.js',import.meta.url),'utf8');
+assert.match(weeklySource,/weeklyReportV12/);assert.ok(!weeklySource.includes('Asia 2027 · Informe semanal'));assert.ok(!weeklySource.includes('Diferencia respecto a 72 kg'));assert.match(weeklySource,/Referencia actual \(no histórica\)/);
+console.log('Metele report design hierarchy and personal weekly reference PASS');
