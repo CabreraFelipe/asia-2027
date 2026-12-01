@@ -1,3 +1,4 @@
+import {createGoalReportPdfV12} from './metele-goal-pdf-v12.mjs';
 import {prepareGoalReviewV12} from './metele-goal-review-v12.mjs';
 import {calculateGoalCommitV12} from './metele-goal-commit-v12.mjs';
 import {validateGoalHistoryV12} from './metele-goal-history-v12.mjs';
@@ -27,7 +28,7 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
  function renderHistory(){if(disposed)return;const basis=JSON.stringify([data.goalHistoryV12,data.settings?.goals101]);if(historyBasis===basis)return;
   const book=validateGoalHistoryV12(data.goalHistoryV12,data.settings?.goals101,apis.goals.validate);list.replaceChildren();historyBasis=basis;
   if(!book.entries.length)list.append(n('p','Todavía no hay informes ni extensiones guardados.'));
-  for(const e of [...book.entries].reverse()){const item=n('article');item.className='history';item.dataset.goalEvent=e.id;if(e.kind==='closure')showReport(item,e.report);else{const g=apis.goals.validate(data.settings?.goals101).items.find(x=>x.id===e.goalId);item.append(n('h4',g.title+' · Extensión'),n('p',e.day+' · '+(e.previousDeadline||'Sin plazo')+' → '+e.newDeadline));}list.append(item)}
+  for(const e of [...book.entries].reverse()){const item=n('article');item.className='history';item.dataset.goalEvent=e.id;if(e.kind==='closure'){showReport(item,e.report);btn(item,'goalPdf-'+e.id,'Exportar PDF',()=>{try{check(active(),'Diario no verificado para exportar');const pdf=createGoalReportPdfV12({history:data.goalHistoryV12,book:data.settings?.goals101,validateGoals:apis.goals.validate,eventId:e.id});if(!confirm('¿Exportar este informe privado como PDF? El archivo puede contener información personal.'+(pdf.encodingNotice?' Algunos caracteres se representarán por su código Unicode.':'')))return;check(active(),'Diario cambió');dl(pdf.filename,pdf.bytes,'application/pdf');notify('PDF preparado para guardar.');}catch(err){notify(err.message||'No se pudo preparar el PDF');}});}else{const g=apis.goals.validate(data.settings?.goals101).items.find(x=>x.id===e.goalId);item.append(n('h4',g.title+' · Extensión'),n('p',e.day+' · '+(e.previousDeadline||'Sin plazo')+' → '+e.newDeadline));}list.append(item)}
  }
  function open(goalId,kind){
   if(busy||disposed)return;reset();try{check(active(),'Guardá tus datos antes de revisar una meta');const g=apis.goals.validate(data.settings?.goals101).items.find(x=>x.id===goalId);check(g&&['Activa','Pausada'].includes(g.status)&&['close','extend'].includes(kind),'Meta no disponible');

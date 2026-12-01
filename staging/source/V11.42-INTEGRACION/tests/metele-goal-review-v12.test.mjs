@@ -79,3 +79,22 @@ const legacyCommand={id:'goal-event-'+'d'.repeat(32),goalId:'asia-2027',action:c
 const legacyClosed=calculateGoalCommitV12(legacy,legacyCommand,today,legacyApis,undefined);
 assert.equal(legacyClosed.goalHistoryV12.entries[0].report.goal.motivation,'Motivación de prueba');inspectLegacy88(legacyClosed);
 console.log('Goal lifecycle: legacy motivation preserved without duplicating active profile data PASS');
+
+import {createGoalReportPdfV12} from '../dist/assets/v11.42/diary/metele-goal-pdf-v12.mjs';
+const pdfArgs={history:final.goalHistoryV12,book:final.settings.goals101,validateGoals:apis.goals.validate,eventId:final.goalHistoryV12.entries[1].id};
+const pdf=createGoalReportPdfV12(pdfArgs),ascii=new TextDecoder().decode(pdf.bytes);
+assert.match(ascii,/^%PDF-1\.4/);assert.match(pdf.filename,/^metele-informe-\d{4}-\d{2}-\d{2}-[a-f0-9]{8}\.pdf$/);
+const xref=Number(ascii.match(/startxref\n(\d+)/)[1]);assert.equal(ascii.slice(xref,xref+4),'xref');
+const offsets=ascii.slice(xref).split('\n').filter(x=>/^\d{10} 00000 n /.test(x));offsets.forEach((s,i)=>assert.ok(ascii.slice(Number(s.slice(0,10))).startsWith((i+1)+' 0 obj\n')));
+for(const m of ascii.matchAll(/\/Length (\d+) >>\nstream\n([\s\S]*?)endstream/g))assert.equal(Number(m[1]),m[2].length);
+const displayed=Array.from(ascii.matchAll(/<([a-f0-9]+)> Tj/g),m=>Buffer.from(m[1],'hex').toString('latin1')).join('\n');
+assert.match(displayed,/Parcialmente alcanzada/);assert.match(displayed,/Running del período/);assert.match(displayed,/Avancé/);assert.ok(!displayed.includes('acct_'));
+assert.deepEqual(createGoalReportPdfV12(pdfArgs).bytes,pdf.bytes);
+assert.throws(()=>createGoalReportPdfV12({...pdfArgs,eventId:final.goalHistoryV12.entries[0].id}));
+assert.throws(()=>createGoalReportPdfV12({...pdfArgs,history:altered.goalHistoryV12}));
+const unicode=structuredClone(final),report=unicode.goalHistoryV12.entries[1].report;report.reflection='😀 '+('Texto largo y reflexión. '.repeat(19));unicode.settings.goals101.items.find(x=>x.id===id).result=report.reflection;
+const unicodePdf=createGoalReportPdfV12({...pdfArgs,history:unicode.goalHistoryV12,book:unicode.settings.goals101});assert.equal(unicodePdf.encodingNotice,true);
+const unicodeText=Array.from(new TextDecoder().decode(unicodePdf.bytes).matchAll(/<([a-f0-9]+)> Tj/g),m=>Buffer.from(m[1],'hex').toString('latin1')).join('\n');assert.match(unicodeText,/\[U\+1F600\]/);assert.match(unicodeText,/Nota de exportación/);
+const long=structuredClone(final);const rr=long.goalHistoryV12.entries[1].report;rr.reflection='Línea\n'.repeat(70);long.settings.goals101.items.find(x=>x.id===id).result=rr.reflection;
+assert.ok(createGoalReportPdfV12({...pdfArgs,history:long.goalHistoryV12,book:long.settings.goals101}).pages>1);
+console.log('Goal PDF: validated saved report, A4, local bytes, pagination, xref, Unicode notation and explicit missing indicators PASS');
