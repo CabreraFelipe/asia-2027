@@ -55,7 +55,12 @@ assert.equal(directive(shellCsp,'img-src'),"img-src 'self' data: blob:");
 assert.equal(directive(diaryCsp,'connect-src'),"connect-src 'none'");
 assert.equal(directive(diaryCsp,'worker-src'),"worker-src 'none'");
 assert.equal(readFileSync(root+prefix+'diary/gym571.js','utf8'),readFileSync('gym571.js','utf8'),'Gym original no debe modificarse');
-for(const n of ['push.js','rest533.js','gym53.js','v4.js'])assert.equal(readFileSync(root+prefix+'diary/'+n,'utf8'),readFileSync(n,'utf8'),'Regresión de notificaciones: '+n);
+for(const n of ['push.js','rest533.js','gym53.js'])assert.equal(readFileSync(root+prefix+'diary/'+n,'utf8'),readFileSync(n,'utf8'),'Regresión de notificaciones: '+n);
+// Only the two explicitly approved product-header substitutions may differ.
+// The rest of v4.js, including timers, notifications and shortcuts, remains byte-identical.
+let expectedV4=readFileSync('v4.js','utf8');
+for(const [from,to] of [["<img src=\"asia-icon-v4-180.png\" alt=\"Asia 2027\"><div><small>PROYECTO PERSONAL · V10.6</small>","<button class=\"metele-profile-placeholder\" id=\"meteleProfileV12\" type=\"button\" aria-label=\"Abrir mi perfil\" aria-controls=\"profile100\" data-named=\"false\"><svg class=\"metele-avatar-neutral\" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"><circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20v-1a7 7 0 0 1 14 0v1\"/></svg><span class=\"metele-avatar-initials\" aria-hidden=\"true\"></span></button><div><small class=\"metele-name-v12\">metele<span class=\"metele-dot-v12\" aria-hidden=\"true\"></span></small>"],["if(document.getElementById('release831'))document.querySelector('header .brand small').textContent='PROYECTO PERSONAL · V10.6';","// Preserve product identity in the candidate header."]]){assert.equal(expectedV4.split(from).length,2,'Marcador de marca único');expectedV4=expectedV4.replace(from,()=>to);}
+assert.equal(readFileSync(root+prefix+'diary/v4.js','utf8'),expectedV4,'Regresión fuera del encabezado Metele');
 
 const originalReminders=readFileSync('reminders821.js','utf8');
 const expectedReminders=originalReminders.replace("cloudKeys.includes(k)?raw?.enabled?.[k]!==false:raw?.enabled?.[k]===true","raw?.enabled?.[k]===true").replace("typeof raw?.cloudEnabled?.[k]==='boolean'?raw.cloudEnabled[k]:raw?.enabled?.[k]!==false","typeof raw?.cloudEnabled?.[k]==='boolean'?raw.cloudEnabled[k]:raw?.enabled?.[k]===true").replace("Horarios en Uruguay. Elegí qué mostrar al abrir la app y qué programar en la nube.","Horarios en Uruguay. Cada cuenta elige sus propios avisos; los horarios sugeridos no activan notificaciones. Elegí qué mostrar al abrir la app y qué programar en la nube.");
@@ -107,6 +112,12 @@ function domain(path){
  return {extras:ctx.asiaExtras830,goals:ctx.module.exports};
 }
 const legacy=domain(''),current=domain(dir),{extras,goals}=current,plain=x=>JSON.parse(JSON.stringify(x));
+// Validate the actual packaged profile contract; v1 profiles are preserved exactly.
+const legacyProfile={version:1,displayName:'Apodo',personalContext:'',motivation:''};
+assert.deepEqual(plain(extras.profile100(legacyProfile)),legacyProfile);
+assert.deepEqual(plain(extras.profile100({...legacyProfile,avatarV12:{mode:'preset',id:'mountain',variant:'cloud'}})),{...legacyProfile,avatarV12:{mode:'preset',id:'mountain',variant:'cloud'}});
+assert.deepEqual(plain(extras.profile100({...legacyProfile,avatarV12:{mode:'preset',id:'future-avatar',variant:'future-tone'}})).avatarV12,{mode:'preset',id:'future-avatar',variant:'future-tone'});
+for(const invalid of [null,{mode:'preset',id:'https://example.invalid',variant:'cloud'},{mode:'default',url:'https://example.invalid'},{mode:'custom',url:'https://example.invalid'}])assert.throws(()=>extras.profile100({...legacyProfile,avatarV12:invalid}));
 const old=plain(legacy.goals.validate(undefined));
 assert.deepEqual(plain(goals.validate(undefined)),{version:2,primary:'',items:[]});
 assert.deepEqual(plain(goals.validate(old)),old);
