@@ -253,7 +253,7 @@ try{
   const readHealthFixture=()=>{const s=globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1');if(typeof s!=='string'||w.localStorage.getItem('asia2027-v1')!==null||localStorage.getItem('asia2027-v1')!==null)throw Error('Diario salud no verificado');return s};
   const beforeHealthFile=readHealthFixture();diaryB.getElementById('tabHealth').click();
   await wait(()=>!!diaryB.getElementById('healthFileV12'),'Vista previa de salud no montada');
-  const hp=diaryB.getElementById('healthFileV12');hp.open=true;const h=id=>diaryB.getElementById(id),dayFile=h('healthFileFromV12').value,dt=new w.DataTransfer();
+  const healthFilePanel=diaryB.getElementById('healthFileV12');healthFilePanel.open=true;const h=id=>diaryB.getElementById(id),dayFile=h('healthFileFromV12').value,dt=new w.DataTransfer();
   dt.items.add(new w.File(['day,metric,value,unit\n'+dayFile+',step_count,0,count\n'+dayFile+',walking_running_distance,3000,m\n'],'synthetic.csv',{type:'text/csv'}));
   h('healthFileInputV12').files=dt.files;h('healthFileInputV12').dispatchEvent(new w.Event('change',{bubbles:true}));
   h('healthFileMetric-step_count').checked=true;h('healthFileMetric-walking_running_distance').checked=true;
