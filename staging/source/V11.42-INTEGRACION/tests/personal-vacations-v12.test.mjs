@@ -1,0 +1,9 @@
+import {inventoryLegacyVacation,vacationBook,previewVacation} from '../src/personal-vacations-v12.mjs';
+function runTests(){
+ let n=0;const check=v=>{if(!v)throw Error("Case "+(n+1));n++};const reject=f=>{let failed=false;try{f()}catch{failed=true}check(failed)};
+ const p={id:"vac-"+"a".repeat(32),title:"Viaje",start:"2027-02-01",end:"2027-02-07",approach:"maintain",disciplines:["strength","running"],minutes:20,daysPerWeek:3,equipment:[],nutrition:"flexible",cancelled:false};const b=(periods,opts)=>vacationBook({version:1,periods},opts);
+ check(vacationBook().periods.length===0);check(b([p]).periods.length===1);reject(()=>b([{...p,end:"2027-01-01"}]));reject(()=>b([{...p,minutes:120}]));reject(()=>b([p,{...p,id:"vac-"+"b".repeat(32)}]));reject(()=>b([{...p,start:"2026-12-26",end:"2027-01-07"}],{legacy:true}));check(b([p],{legacy:true}).periods.length===1);
+ const core={asia:{vacationStart:"2026-12-26",vacationEnd:"2027-01-07"}},source={diet:{"2026-12-27":{vacActivity44:true},"2026-12-28":{vacActivity44:false},"2026-12-29":{}}};const before=JSON.stringify(source),i=inventoryLegacyVacation(source,core);check(i.activity.length===2&&i.activity[1].value===false);check(i.resume==="2027-01-08");check(JSON.stringify(source)===before);reject(()=>inventoryLegacyVacation(source,{asia:{}}));
+ const result=previewVacation(p,{disciplines:["running"]});check(result.options.length===1&&result.unmatched[0]==="strength");check(result.options[0].description.includes("Caminata")&&!result.changesOriginal);check(previewVacation({...p,approach:"rest",daysPerWeek:0},{disciplines:["running"]}).options.length===0);check(previewVacation({...p,equipment:["safe-running-route"]},{disciplines:["running"]}).options[0].description.includes("Trote"));return n;
+}
+console.log('Vacation draft:',runTests(),'checks passed');

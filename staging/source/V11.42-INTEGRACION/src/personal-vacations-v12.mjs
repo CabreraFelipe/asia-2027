@@ -1,0 +1,37 @@
+// Draft only, no persistence or calendar mutation.
+export function inventoryLegacyVacation(legacy,core){
+ if(!legacy||typeof legacy!=="object"||!legacy.diet||typeof legacy.diet!=="object"||Array.isArray(legacy.diet))throw Error("Diario inválido");
+ if(core?.asia?.vacationStart!=="2026-12-26"||core?.asia?.vacationEnd!=="2027-01-07")throw Error("Fechas originales no verificadas");
+ const activity=Object.entries(legacy.diet).filter(([,r])=>r&&Object.hasOwn(r,"vacActivity44")).sort(([a],[b])=>a.localeCompare(b)).map(([day,r])=>({day,value:r.vacActivity44}));
+ if(activity.some(x=>typeof x.value!=="boolean"))throw Error("Registro de vacaciones requiere revisión");
+ return {goalId:"asia-2027",start:core.asia.vacationStart,end:core.asia.vacationEnd,resume:"2027-01-08",activity,requiresOriginalBehavior:true};
+}
+export function vacationBook(raw,{legacy=false}={}){
+ const check=(v,m)=>{if(!v)throw Error(m)};
+ const day=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>="1900-01-01"&&d<="2199-12-31"&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ if(raw===undefined)return {version:1,periods:[]};
+ check(raw&&Object.keys(raw).length===2&&raw.version===1&&Array.isArray(raw.periods)&&raw.periods.length<=100,"Libro inválido");
+ const ids=new Set(),keys=["id","title","start","end","approach","disciplines","minutes","daysPerWeek","equipment","nutrition","cancelled"];
+ const choices=(x,allowed)=>Array.isArray(x)&&new Set(x).size===x.length&&x.every(v=>allowed.includes(v));
+ const periods=raw.periods.map(p=>{
+ check(p&&typeof p==="object"&&Object.keys(p).length===keys.length&&keys.every(k=>Object.hasOwn(p,k)),"Período inválido");
+ check(typeof p.id==="string"&&/^vac-[a-f0-9]{32}$/.test(p.id)&&!ids.has(p.id),"ID inválido");ids.add(p.id);
+ check(typeof p.title==="string"&&p.title.trim()===p.title&&p.title.length>=1&&p.title.length<=60,"Nombre inválido");
+ check(day(p.start)&&day(p.end)&&p.end>=p.start&&(Date.parse(p.end)-Date.parse(p.start))/86400000<90,"Fechas inválidas");
+ check(["rest","maintain"].includes(p.approach)&&choices(p.disciplines,["strength","running","sport","mobility"]),"Disciplinas inválidas");
+ check(Number.isInteger(p.minutes)&&p.minutes>=10&&p.minutes<=45&&Number.isInteger(p.daysPerWeek)&&p.daysPerWeek>=0&&p.daysPerWeek<=4&&(p.approach==="rest"?p.daysPerWeek===0:p.daysPerWeek>=1&&p.disciplines.length>0),"Disponibilidad inválida");
+ check(choices(p.equipment,["bands","dumbbells","gym","cones","safe-running-route"])&&["flexible","unchanged"].includes(p.nutrition)&&typeof p.cancelled==="boolean","Preferencias inválidas");
+ return {...p,disciplines:[...p.disciplines],equipment:[...p.equipment]};
+ });
+ const active=periods.filter(p=>!p.cancelled).sort((a,b)=>a.start.localeCompare(b.start));
+ for(let i=1;i<active.length;i++)check(active[i].start>active[i-1].end,"Períodos superpuestos");
+ if(legacy)check(!active.some(p=>p.start<="2027-01-07"&&p.end>="2026-12-26"),"No duplicar vacaciones originales");
+ return {version:1,periods};
+}
+export function previewVacation(period,context){
+ const p=vacationBook({version:1,periods:[period]}).periods[0];
+ if(p.cancelled||p.approach==="rest")return {options:[],daysPerWeek:0,optional:true,changesOriginal:false};
+ const active=Array.isArray(context?.disciplines)?context.disciplines:[];
+ const descriptions={strength:p.equipment.includes("gym")?"Fuerza breve con ejercicios conocidos y carga cómoda":p.equipment.includes("bands")||p.equipment.includes("dumbbells")?"Fuerza con material disponible, sin llegar al fallo":"Fuerza con peso corporal, movimientos conocidos",running:p.equipment.includes("safe-running-route")?"Trote conversacional o caminata según experiencia":"Caminata si hay entorno seguro",sport:"Técnica y coordinación del deporte, sin esfuerzos máximos",mobility:"Movilidad suave"};
+ return {options:p.disciplines.filter(d=>active.includes(d)).map(d=>({discipline:d,minutes:p.minutes,description:descriptions[d]})),unmatched:p.disciplines.filter(d=>!active.includes(d)),daysPerWeek:p.daysPerWeek,optional:true,changesOriginal:false,requiresReview:true};
+}
