@@ -244,7 +244,7 @@ identityText=identityText.replaceAll('!noBody(request)','!await noBody(request)'
 writeFileSync(identityFile,identityText);
 execFileSync(process.execPath,['--check',identityFile],{stdio:'inherit'});
 const worker=sroot+'/V11.42-INTEGRACION/src/worker.mjs';mkdirSync(dirname(worker),{recursive:true});cpSync(base+'/src/worker.mjs',worker);
-for(const n of ['fresh-pilot-profile.mjs','account-key1150.mjs','managed-key1152.mjs','remote-rekey1157.mjs','remote-rekey-route1159.mjs','coach-contract1185.mjs','coach-inference1181.mjs','coach-quota1186.mjs','coach-route1186.mjs','coach-hybrid-contract1187.mjs','coach-intake1199.mjs'])cpSync(base+'/src/'+n,dirname(worker)+'/'+n);
+for(const n of ['fresh-pilot-profile.mjs','account-key1150.mjs','managed-key1152.mjs','remote-rekey1157.mjs','remote-rekey-route1159.mjs','coach-contract1185.mjs','coach-inference1181.mjs','coach-quota1186.mjs','coach-grants-v12.mjs','coach-route1186.mjs','coach-hybrid-contract1187.mjs','coach-intake1199.mjs'])cpSync(base+'/src/'+n,dirname(worker)+'/'+n);
 // Extract policy from the immutable V10.6 source without evaluating DOM code
 // in the Worker. The server sees only portable keys and presentation groups.
 const policyContext={module:{exports:{}}};runInNewContext(readFileSync('accounts106.js','utf8'),policyContext);
@@ -275,4 +275,18 @@ for(const [dir,n] of [
  ['staging/source/official/V11.24-STAGING/migrations','0007_synthetic_journal_v115.sql'],
  ['staging/source/V11.38-INTEGRACION/migrations','0009_large_sync.sql']
 ])cpSync(dir+'/'+n,out+'/migrations/'+n);
+// Fail during packaging, not minutes later in a runtime job, if a test's
+// generated server dependency was omitted from the explicit copy allowlist.
+let checkedServerImports=0;
+for(const file of readdirSync(base+'/tests').filter(n=>n.endsWith('.test.mjs'))){
+ const testPath=base+'/tests/'+file;
+ const code=readFileSync(testPath,'utf8');
+ for(const m of code.matchAll(/(?:\bfrom\s*|\bimport\s*)['"](\.\.\/dist\/server\/[^'"]+)['"]/g)){
+  const target=resolve(dirname(testPath),m[1]);
+  if(!existsSync(target)||!statSync(target).isFile())throw Error('Dependencia del paquete servidor ausente: '+file+' -> '+m[1]);
+  checkedServerImports++;
+ }
+}
+if(!checkedServerImports)throw Error('No se verificaron dependencias de pruebas del servidor');
+console.log('Generated server test imports verified:',checkedServerImports);
 console.log('PWA isolated package:',paths.length,'exact assets, no original changes');
