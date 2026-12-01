@@ -1,3 +1,14 @@
+# Metele — continuidad actualizada | 1/12/2026 (segundo bloque de la tarde)
+## Reanudación vigente — prevalece sobre estados anteriores
+- main V10.6 y development/multiuser siguen en 061bb34dc3735d38dfd14eeb77f1054f34b63578 y 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe (candidato 211). HEAD verificados. No despliegue, migración personal, cambios en main ni activación de proveedores.
+- CI 46730074717 (paquete vacaciones dca48a3a248527f3fddc7e026e0a4cc999831d35) y CI 46729295807 (orientación diaria cf95ae64f388071c5c8f6ae554c68a901995d31e): jobs completos verdes por SHA exacto.
+- validation/metele-vacations-package: dfd40621bd3d7537ee07b099425469de4b839243, HEAD verificado; CI 46732077446: in_progress al redactar. Integrada orientación diaria en tarjeta existente, revisión explícita con lectura de Gym PRO para mantenimiento, espacio seguro confirmado temporalmente, límites semanales, motivos de protección, vista previa etiquetada para primer día futuro y descarte si cambia sesión/fecha/diario. Sin ejecución, registro ni modificación del plan. Conservadas pruebas del paquete consolidado, delta del ancestro verificado, añadidas pruebas nativas, dominio y Chrome. Primer intento de preparación se detuvo por marcador de indentación del test de Chrome; no hubo escrituras y se corrigió. No promover hasta CI exacta. Próximo: verificar logs; luego alternativa utilizable, registro real con CAS y dedupe, material por ejercicio, pruebas de actividad real, nutrición/avisos legado y PRO, retorno y paquete completo.
+- draft/metele-news: 9043f9fc6e72813e33215ee92e3004ba39484897, HEAD verificado; CI aislada 46732411741: completed / success al redactar. Confirmación exige nueva revisión y relectura conservando avisos anteriores, protege carreras, bloqueo de actualización al guardar y sesión cerrada; añadido workflow Node read-only y pruebas de concurrencia. Falta montaje DOM/Chrome real y adaptador cifrado CAS ligado a cuenta/sesión, catálogo real y SW. No afirmar persistencia real ni activación.
+- Trabajar en bloques coherentes de 4–5 mejoras y ramas auxiliares independientes. Verificar ambas CI por SHA exacto y corregir rojos antes de integrar o continuar sobre esas ramas. No ejecutar migración, despliegue ni activar servicios sin autorización; respetar bloqueo de coach-budget. No cambiar diseño original ni duplicar vacaciones. Avisar antes de agotar el chat. El contexto y roadmap completos se conservan debajo.
+- Pruebas nuevas enviadas a CI, no ejecutadas localmente en este turno; aceptación física sigue pendiente. No considerar el candidato promovido.
+
+---
+
 # Metele — continuidad actualizada | 1/12/2026
 ## Reanudar desde aquí (reemplaza estados antiguos, conserva todas las decisiones)
 - main V10.6: 061bb34dc3735d38dfd14eeb77f1054f34b63578, intacta. development/multiuser: 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe (candidato 211, 4 workflows verdes). Sin migración personal, despliegue ni activación de proveedores.
