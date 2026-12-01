@@ -19,3 +19,5 @@
 
 ## Interfaz de registro
 - CI a858f5d verde (46734587132). En la tarjeta existente se incorpora registro explícito tras realizar la actividad, minutos sin valor supuesto, confirmación y revisión CAS con contexto vigente, invalidación por cambios, estado visible e historial independiente por período. No se expone registro futuro, en descanso, ni sin rutina compatible. Corrige botón de retorno obsoleto si el día inicia otro período. Prueba Chrome negativa de descanso futuro ampliada; la aceptación positiva de actividad en fecha real sigue pendiente, motor y CAS nativos ya verdes. No hay cronómetro de ejecución ni cambios al plan habitual.
+
+- Ampliada prueba positiva Chrome con cuenta D descartable, datos sintéticos iniciales construidos por motores nativos y fachada autorizada; reabre antes de registrar. Revisa ausencia de material y confirmación, invalida cambios de minutos, confirma registro real por CAS, comprueba delta exacto del diario, duplicado, historial al reabrir y aislamiento C. No se siembran registros reales ni se modifica el producto para pruebas. CI pendiente.

@@ -11,11 +11,11 @@ import {DatabaseSync} from 'node:sqlite';
 import worker from '../../V11.42-INTEGRACION/dist/server/index.mjs';
 import {digest} from '../../V11.42-INTEGRACION/dist/server/staging/source/official/V11.24-STAGING/src/security1111.mjs';
 const host='asia-v1142-candidate-staging.example.workers.dev',origin='https://'+host,home=origin+'/v11.42/index.html',root=new URL('../../V11.42-INTEGRACION/dist/',import.meta.url).pathname;
-const A='acct_'+'a'.repeat(32),B='acct_'+'b'.repeat(32),C='acct_'+'c'.repeat(32),ta='A'.repeat(43),tb='B'.repeat(43),tc='C'.repeat(43),db=new DatabaseSync(':memory:');
+const A='acct_'+'a'.repeat(32),B='acct_'+'b'.repeat(32),C='acct_'+'c'.repeat(32),D='acct_'+'d'.repeat(32),td='D'.repeat(43),ta='A'.repeat(43),tb='B'.repeat(43),tc='C'.repeat(43),db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON');
 for(const n of ['0001_staging.sql','0006_identity_oidc.sql','0007_synthetic_journal_v115.sql','0009_large_sync.sql'])db.exec(readFileSync(root+'migrations/'+n,'utf8'));
 db.exec(readFileSync(new URL('../../V11.42-INTEGRACION/migrations/0010_managed_keys.proposed.sql',import.meta.url),'utf8'));
-for(const [id,t,email,csrf] of [[A,ta,'a@example.invalid','a'.repeat(43)],[B,tb,'b@example.invalid','b'.repeat(43)],[C,tc,'c@example.invalid','c'.repeat(43)]]){
+for(const [id,t,email,csrf] of [[A,ta,'a@example.invalid','a'.repeat(43)],[B,tb,'b@example.invalid','b'.repeat(43)],[D,td,'d@example.invalid','d'.repeat(43)],[C,tc,'c@example.invalid','c'.repeat(43)]]){
  // A and B predate the rollout. Install the enrollment trigger before C's first account insertion.
  if(id===C)db.exec(readFileSync(new URL('../../V11.42-INTEGRACION/migrations/0015_new_account_enrollment.proposed.sql',import.meta.url),'utf8'));
  db.prepare('INSERT INTO accounts_v11 VALUES(?,?,?,?)').run(id,'https://accounts.google.com',email,new Date().toISOString());
@@ -23,7 +23,7 @@ for(const [id,t,email,csrf] of [[A,ta,'a@example.invalid','a'.repeat(43)],[B,tb,
 }
 assert.deepEqual(db.prepare('SELECT account_id,enrollment_kind,envelope FROM managed_account_keys_v1152 ORDER BY account_id').all().map(row=>({...row})),[{account_id:C,enrollment_kind:'new',envelope:null}]);
 const objects=new Map(),mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json','.png':'image/png','.css':'text/css; charset=utf-8'};
-const env={STAGING_MODE:'asia-v1111-identity-private',STAGING_ORIGIN:origin,STAGING_ALLOW_V1142_TESTS:'true',STAGING_ALLOW_V1138_TESTS:'true',STAGING_ALLOW_V1139_TESTS:'true',STAGING_GOOGLE_CLIENT_ID:'test.apps.googleusercontent.com',STAGING_GOOGLE_CLIENT_SECRET:'synthetic-only',STAGING_ALLOWED_EMAILS:'a@example.invalid,b@example.invalid,c@example.invalid',STAGING_ALLOW_MANAGED_KEYS_1152:'true',STAGING_MANAGED_KEK_ID_1152:'ci-v1',STAGING_MANAGED_KEK_1152:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url'),
+const env={STAGING_MODE:'asia-v1111-identity-private',STAGING_ORIGIN:origin,STAGING_ALLOW_V1142_TESTS:'true',STAGING_ALLOW_V1138_TESTS:'true',STAGING_ALLOW_V1139_TESTS:'true',STAGING_GOOGLE_CLIENT_ID:'test.apps.googleusercontent.com',STAGING_GOOGLE_CLIENT_SECRET:'synthetic-only',STAGING_ALLOWED_EMAILS:'a@example.invalid,b@example.invalid,c@example.invalid,d@example.invalid',STAGING_ALLOW_MANAGED_KEYS_1152:'true',STAGING_MANAGED_KEK_ID_1152:'ci-v1',STAGING_MANAGED_KEK_1152:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url'),
  STAGING_DB:{prepare(sql){let args=[];return {bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)||null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){return db.prepare(sql).run(...args)}}}},
  STAGING_SYNC_OBJECTS:{async put(k,v){objects.set(k,new Uint8Array(v))},async get(k){const v=objects.get(k);return v?{size:v.length,arrayBuffer:async()=>v.buffer.slice(0)}:null},async delete(k){objects.delete(k)}},
  STAGING_PWA_ASSETS:{async fetch(r){const p=new URL(r.url).pathname;try{return new Response(await readFile(root+'assets'+p),{headers:{'Content-Type':mime[extname(p)]||'application/octet-stream'}})}catch{return new Response(null,{status:404})}}}
@@ -36,7 +36,7 @@ try{
   try{
    if(offline){req.socket.destroy();return}
    const u=new URL(req.url,origin);
-   if(['/__ci/a','/__ci/b','/__ci/c'].includes(u.pathname)){res.writeHead(200,{'Set-Cookie':'__Host-asia1111_session='+(u.pathname.endsWith('/a')?ta:u.pathname.endsWith('/b')?tb:tc)+'; Path=/; Secure; HttpOnly; SameSite=Lax','Cache-Control':'no-store'});res.end('fixture');return}
+   if(['/__ci/a','/__ci/b','/__ci/c','/__ci/d'].includes(u.pathname)){res.writeHead(200,{'Set-Cookie':'__Host-asia1111_session='+(u.pathname.endsWith('/a')?ta:u.pathname.endsWith('/b')?tb:u.pathname.endsWith('/d')?td:tc)+'; Path=/; Secure; HttpOnly; SameSite=Lax','Cache-Control':'no-store'});res.end('fixture');return}
    if(u.pathname==='/__ci/offline'){res.end('offline');offline=true;return}
    if(u.pathname==='/__ci/head-fail'){failHead=true;res.end('fixture');return}
    if(u.pathname==='/__ci/head-resume'){failHead=false;res.end('fixture');return}
@@ -469,6 +469,56 @@ try{
   el('close1140').click();await wait(()=>!document.querySelector('iframe')&&!el('reconcile1140').disabled,'B no cerró');el('reconcile1140').click();await wait(()=>!el('logout1140').disabled,'B no concilió');el('logout1140').click();return true;
  }.toString()+')()',true);assert.equal(finishB,true);
  await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
+ // Account D is a disposable synthetic fixture for an active vacation on the
+ // actual local day. Seed only the initial conditions through the authorized
+ // synthetic facade, then close/reopen before exercising the real UI and CAS.
+ const vacationActive=await evalJS('('+async function(){
+  const el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m+' | '+(el('message1140')?.textContent||''))};
+  const check=(ok,m)=>{if(!ok)throw Error(m)},frame=()=>document.querySelector('iframe'),diary=()=>frame()?.contentDocument,open=()=>frame()?.contentWindow?.asiaGym84Ready===true&&!el('close1140').disabled;
+  await fetch('/__ci/d');el('phrase').value='frase sintética paquete completo';el('openAccount').click();await wait(open,'D no abrió');
+  let d=diary(),w=d.defaultView;
+  const read=()=>{const raw=globalThis.__asiaCandidateFixture?.storage?.getItem('asia2027-v1');check(d.defaultView.localStorage.getItem('asia2027-v1')===null&&localStorage.getItem('asia2027-v1')===null,'D usa almacenamiento nativo');return raw};
+  check(read()===null,'D no está vacío');
+  const today=d.getElementById('measureDay').value,weekday=new Date(today+'T00:00:00Z').getUTCDay(),end=new Date(Date.parse(today)+13*86400000).toISOString().slice(0,10);
+  const id='goal-'+'d'.repeat(32),periodId='vac-'+'d'.repeat(32),goal={id,title:'Running D',kind:'Running',target:'10 km',motivation:'',start:today,deadline:'',status:'Activa',closedOn:'',result:''};
+  const goals={version:2,primary:id,items:[goal]},settings={goals101:goals,personalCalendar1173:today};
+  const R=w.asiaRunning1174,S=w.asiaSchedule829;
+  const rt=R.addTarget(undefined,{goalId:id,distanceM:10000,raceDate:'',targetSeconds:3000},goals);
+  const plan=R.draft({goalId:id,start:today,end,days:[weekday,(weekday+3)%7].sort((a,b)=>a-b),weeklyMinutes:90,longestMinutes:40},rt,goals,settings,today,S);
+  const running=R.activate(rt,plan,'runplan-'+'d'.repeat(32),goals,settings,today,S);
+  check(R.planned(running,today),'Fixture no contiene sesión prevista hoy');
+  const period={id:periodId,title:'Viaje activo D',start:today,end,approach:'maintain',disciplines:['running'],minutes:20,daysPerWeek:2,equipment:['safe-running-route'],nutrition:'flexible',cancelled:false};
+  const fixture={body:{},diet:{},work:{},settings,running1174:running,personalVacationsV12:{version:1,periods:[period]}};
+  w.asiaExtras830.diary(fixture);globalThis.__asiaCandidateFixture.storage.setItem('asia2027-v1',JSON.stringify(fixture));
+  await wait(()=>el('status1140').textContent.includes('saved'),'No persistió fixture activo');
+  el('close1140').click();await wait(()=>!frame()&&!el('open1140').disabled,'No cerró fixture D');el('open1140').click();await wait(open,'D no reabrió');
+  d=diary();w=d.defaultView;const initial=read();check(typeof initial==='string'&&JSON.parse(initial).personalVacationsV12.periods[0].id===periodId,'Fixture no reabrió');
+  const click=id=>{const x=d.getElementById(id);check(x,'Control ausente: '+id);x.click()},set=(id,value)=>{const x=d.getElementById(id);check(x,'Campo ausente: '+id);x.value=value;x.dispatchEvent(new w.Event('input',{bubbles:true}))};
+  await wait(()=>!!d.getElementById('vacDay-'+periodId),'Vacaciones D no montadas');click('vacDay-'+periodId);click('vacationDailyReviewV12');
+  await wait(()=>d.getElementById('vacationRoutineV12')?.textContent.includes('No hay una rutina compatible'),'Alternativa sin material no bloqueada');
+  check(!d.getElementById('vacationActivityReviewV12')&&read()===initial,'Revisión sin material escribió o habilitó registro');
+  click('vacationFamiliarV12');click('vacationMaterial-safe-running-route');click('vacationDailyReviewV12');
+  await wait(()=>!!d.getElementById('vacationActivityReviewV12'),'Rutina compatible no disponible');
+  check(d.getElementById('vacationRoutineV12').textContent.includes('Caminata a ritmo conversacional')&&read()===initial,'Vista previa cambió datos');
+  check(d.getElementById('vacationActivityMinutesV12').value===''&&!d.getElementById('vacationActivityConfirmedV12').checked,'Registro prellenado');
+  set('vacationActivityMinutesV12','17');click('vacationActivityCheckV12');check(!d.getElementById('vacationActivitySaveV12')&&read()===initial,'Revisión sin confirmación');
+  click('vacationActivityConfirmedV12');click('vacationActivityCheckV12');await wait(()=>!!d.getElementById('vacationActivitySaveV12'),'Registro no revisado');
+  check(read()===initial,'Revisión escribió sin confirmar');
+  set('vacationActivityMinutesV12','18');check(!d.getElementById('vacationActivitySaveV12'),'Cambio de minutos no invalidó revisión');
+  click('vacationActivityCheckV12');await wait(()=>!!d.getElementById('vacationActivitySaveV12'),'No revisó minutos nuevos');
+  click('vacationActivitySaveV12');await wait(()=>d.getElementById('vacationStatusV12').textContent==='Actividad de vacaciones guardada en este dispositivo.'&&el('status1140').textContent.includes('saved'),'No guardó actividad alternativa');
+  const saved=read(),after=JSON.parse(saved),entry=after.vacationActivityV12.records[0];
+  check(after.vacationActivityV12.records.length===1&&entry.day===today&&entry.minutes===18&&entry.source==='self-reported'&&entry.discipline==='running','Registro incorrecto');
+  delete after.vacationActivityV12;check(JSON.stringify(after)===JSON.stringify(JSON.parse(initial)),'Se modificó el entrenamiento original');
+  check(d.getElementById('vacActivityHistory-'+periodId)?.textContent.includes('18 min declarados'),'Historial visible ausente');
+  click('vacDay-'+periodId);click('vacationDailyReviewV12');await wait(()=>d.getElementById('vacationDailyResultV12').textContent.includes('Ya hay actividad registrada'),'Registro duplicado no protegido');
+  check(!d.getElementById('vacationActivityReviewV12')&&read()===saved,'Duplicado o cambio inesperado');
+  el('close1140').click();await wait(()=>!frame()&&!el('open1140').disabled,'No cerró D tras registro');el('open1140').click();await wait(open,'No reabrió D tras registro');d=diary();
+  await wait(()=>d.getElementById('vacActivityHistory-'+periodId)?.textContent.includes('18 min declarados'),'Historial no restaurado');
+  check(read()===saved,'Registro perdió datos al reabrir');
+  el('close1140').click();await wait(()=>!frame()&&!el('reconcile1140').disabled,'D no cerró');el('reconcile1140').click();await wait(()=>!el('logout1140').disabled,'D no concilió');el('logout1140').click();return true;
+ }.toString()+')()',true);assert.equal(vacationActive,true);
+ await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
  await evalJS("fetch('/__ci/c').then(r=>r.text())",true);await cmd('Page.navigate',{url:home});
  await ready("document.querySelector('iframe')?.contentWindow?.asiaGym84Ready===true&&!document.getElementById('close1140').disabled");
  const managed=await evalJS('('+async function(){
@@ -481,7 +531,7 @@ try{
   const reopened=await acquireAccountWriter1171('acct_'+'d'.repeat(32));await reopened.release();
   let unsupported=false;try{await acquireAccountWriter1171('acct_'+'d'.repeat(32),{})}catch(e){unsupported=e.code==='WRITER_UNAVAILABLE'}
   if(!unsupported)throw Error('No se bloqueó navegador sin coordinación');
-  const d=document.querySelector('iframe').contentDocument;if(d.getElementById('height').value==='1.86'||d.getElementById('goalBrand101').textContent.includes('Mi meta B'))throw Error('Datos cruzados C');
+  const d=document.querySelector('iframe').contentDocument;if(d.getElementById('height').value==='1.86'||d.getElementById('goalBrand101').textContent.includes('Mi meta B')||d.getElementById('vacActivityHistory-vac-'+'d'.repeat(32))||globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')!==null)throw Error('Datos cruzados C');
   d.getElementById('pilotName1146').click();const name=d.getElementById('profile100-displayName');name.value='Usuario C';name.dispatchEvent(new Event('input',{bubbles:true}));d.getElementById('profileForm100').requestSubmit();
   await wait(()=>d.querySelector('header .brand h1').textContent==='Usuario C'&&el('status1140').textContent.includes('saved'),'C no guardó nombre');
   if(el('saveSync1170').hidden||el('saveSync1170').disabled)throw Error('Guardado gestionado no disponible');el('saveSync1170').click();await wait(()=>!document.querySelector('iframe')&&el('message1140').textContent.includes('confirmada'),'C no confirmó guardado y sincronización');if(!el('syncStatus1170').textContent.includes('revisión 1'))throw Error('Revisión no confirmada');return true;
