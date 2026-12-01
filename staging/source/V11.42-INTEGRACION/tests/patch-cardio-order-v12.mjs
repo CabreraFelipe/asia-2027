@@ -80,6 +80,10 @@ const gymChanges=[
  [
   "const saved=data.work[workKey()],name=routines[+el('routine').value].name;a=null;watchRest();",
   "const saved=data.work[workKey()],name=routines[+el('routine').value].name;a=null;draftV12=null;watchRest();"
+ ],
+ [
+  "cardioPlan.textContent=r?.cardio||'Sin cardio pautado para esta rutina.';",
+  "const mode=orderV12(),template=+el('routine').value>=4?window.asiaGym826.templates(data.settings)[+el('routine').value-4]:null,c=template?.cardioPrescriptionV12;cardioPlan.textContent=c&&['before','after'].includes(mode)?['Cardio '+(mode==='before'?'antes de fuerza':'después de fuerza'),c.activity,c.minutes===null?'Duración no indicada':c.minutes+' min previstos'].filter(Boolean).join(' · '):r?.cardio||'Sin cardio pautado para esta rutina.';"
  ]
 ];
 gymChanges.push(["if(next==='cardio'&&running()&&(a.end||a.paused!=null)){if(!confirm('¿Terminar el descanso actual y pasar a cardio?'))return;","if(next!=='strength'&&running()&&(a.end||a.paused!=null)){if(!confirm('¿Terminar el descanso actual y continuar?'))return;"]);
@@ -103,7 +107,7 @@ export const patchCardioHTMLV12=s=>apply(s,htmlChanges);
 const coreChanges=[
  [
   "'Nombre o rutina inválida');const names=new Set();",
-  "'Nombre o rutina inválida');check(!Object.hasOwn(r,'cardioPlanV12')||['none','before','after'].includes(r.cardioPlanV12),'Preferencia de cardio inválida');const names=new Set();"
+  "'Nombre o rutina inválida');check(!Object.hasOwn(r,'cardioPlanV12')||['none','before','after'].includes(r.cardioPlanV12),'Preferencia de cardio inválida');if(Object.hasOwn(r,'cardioPrescriptionV12')){const c=r.cardioPrescriptionV12,txt=(x,n)=>typeof x==='string'&&x.trim()===x&&x.length>0&&x.length<=n&&!/[\\u0000-\\u001f\\u007f]/.test(x);check(['before','after'].includes(r.cardioPlanV12)&&obj(c)&&Object.keys(c).length===3&&['activity','minutes','source'].every(k=>Object.hasOwn(c,k))&&(c.activity===null||txt(c.activity,120))&&(c.minutes===null||int(c.minutes,1,360))&&txt(c.source,300),'Prescripción de cardio inválida');}const names=new Set();"
  ],
  [
   "function nativeRows(settings){",
@@ -111,7 +115,7 @@ const coreChanges=[
  ],
  [
   "cardio:'Personalizada · cardio opcional'",
-  "cardio:r.cardioPlanV12==='before'?'Cardio previsto antes de fuerza':r.cardioPlanV12==='after'?'Cardio previsto después de fuerza':'Sin cardio previsto'"
+  "cardio:r.cardioPlanV12==='before'||r.cardioPlanV12==='after'?['Cardio previsto '+(r.cardioPlanV12==='before'?'antes de fuerza':'después de fuerza'),r.cardioPrescriptionV12?.activity,r.cardioPrescriptionV12?.minutes==null?null:r.cardioPrescriptionV12.minutes+' min previstos'].filter(Boolean).join(' · '):'Sin cardio previsto'"
  ],
  [
   "root.asiaGym826=Object.freeze({templates,",
@@ -120,15 +124,15 @@ const coreChanges=[
 ],editorChanges=[
  [
   "name.maxLength=64;const entries=",
-  "name.maxLength=64;const cardioOn=label(panel,'Incluir cardio',n('input'));cardioOn.type='checkbox';cardioOn.id='gymTemplateCardioV12';const cardioOrder=label(panel,'Orden habitual del cardio',n('select'));cardioOrder.id='gymTemplateCardioOrderV12';for(const [v,t] of [['before','Antes de fuerza'],['after','Después de fuerza']])cardioOrder.add(new Option(t,v));const renderCardio=()=>{cardioOrder.parentElement.hidden=!cardioOn.checked;cardioOrder.disabled=!cardioOn.checked;};cardioOn.onchange=renderCardio;const entries="
+  "name.maxLength=64;const cardioOn=label(panel,'Incluir cardio',n('input'));cardioOn.type='checkbox';cardioOn.id='gymTemplateCardioV12';const cardioOrder=label(panel,'Orden habitual del cardio',n('select'));cardioOrder.id='gymTemplateCardioOrderV12';for(const [v,t] of [['before','Antes de fuerza'],['after','Después de fuerza']])cardioOrder.add(new Option(t,v));const renderCardio=()=>{cardioOrder.parentElement.hidden=!cardioOn.checked;cardioOrder.disabled=!cardioOn.checked;};cardioOn.onchange=renderCardio;let inheritedCardioV12=null;const originalCardioV12=n('p');originalCardioV12.className='tiny';panel.append(originalCardioV12);const entries="
  ],
  [
   "name.value='';entries.replaceChildren();if(i>=4)",
-  "name.value='';entries.replaceChildren();const configured=i>=4?(api.templates(data.settings)[i-4].cardioPlanV12??'none'):(data.settings?.goals101?.version===1?'after':'none');cardioOn.checked=configured!=='none';cardioOrder.value=configured==='before'?'before':'after';renderCardio();if(i>=4)"
+  "name.value='';entries.replaceChildren();const configured=i>=4?(api.templates(data.settings)[i-4].cardioPlanV12??'none'):(data.settings?.goals101?.version===1?'after':'none');inheritedCardioV12=i>=4?api.templates(data.settings)[i-4].cardioPrescriptionV12??null:null;originalCardioV12.textContent=inheritedCardioV12?['Cardio del documento',inheritedCardioV12.activity,inheritedCardioV12.minutes===null?'Duración no indicada':inheritedCardioV12.minutes+' min',inheritedCardioV12.source].filter(Boolean).join(' · '):'';cardioOn.checked=configured!=='none';cardioOrder.value=configured==='before'?'before':'after';renderCardio();if(i>=4)"
  ],
  [
   "{name:name.value.trim(),entries:[...entries.children].map(e=>e.read826())}",
-  "{name:name.value.trim(),entries:[...entries.children].map(e=>e.read826()),cardioPlanV12:cardioOn.checked?cardioOrder.value:'none'}"
+  "{name:name.value.trim(),entries:[...entries.children].map(e=>e.read826()),cardioPlanV12:cardioOn.checked?cardioOrder.value:'none',...(cardioOn.checked&&inheritedCardioV12?{cardioPrescriptionV12:inheritedCardioV12}:{})}"
  ]
 ],trainingChanges=[
  [

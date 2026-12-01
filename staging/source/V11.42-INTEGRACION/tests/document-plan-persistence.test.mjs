@@ -49,5 +49,15 @@ const customReview=G.reviewNativeRoutines(scheduled,custom,Gym,{additions:[custo
 await c.review('documentRoutine',customReview,snap.diary);await c.apply('documentRoutine',customReview,snap.diary);assert.equal(writes,5);
 const customSaved=JSON.parse(snap.diary);assert.deepEqual(Gym.library104(customSaved.settings),[customEntry]);assert.equal(Gym.templates(customSaved.settings).at(-1).entries[0].exercise,customEntry.name);
 assert.deepEqual(customSaved.settings.programmes102,scheduled.settings.programmes102);
-enabled=false;await assert.rejects(()=>c.review('documentDietLog',log,snap.diary));assert.equal(writes,5);
+const cardioDoc=structuredClone(routine);cardioDoc.days[0].cardio={state:'planned',order:'before',activity:'Bicicleta',minutes:15,source:'Bicicleta 15 min antes'};
+const cardioReview=G.reviewNativeRoutines(customSaved,cardioDoc,Gym),tampered=copy(cardioReview);tampered.view[0].cardioPrescriptionV12.minutes=20;
+await c.review('documentRoutine',cardioReview,snap.diary);await assert.rejects(()=>c.apply('documentRoutine',tampered,snap.diary));assert.equal(writes,5);
+await c.review('documentRoutine',cardioReview,snap.diary);await c.apply('documentRoutine',cardioReview,snap.diary);assert.equal(writes,6);
+const cardioSaved=JSON.parse(snap.diary),tpl=Gym.templates(cardioSaved.settings).at(-1);assert.equal(tpl.cardioPlanV12,'before');assert.deepEqual(tpl.cardioPrescriptionV12,{activity:'Bicicleta',minutes:15,source:'Bicicleta 15 min antes'});assert.deepEqual(cardioSaved.work,customSaved.work);assert.deepEqual(cardioSaved.importedDietV12,customSaved.importedDietV12);
+const restoredCardio=await readPortable88(await makePortable88(cardioSaved,pair,pass),pass);assert.deepEqual(restoredCardio.legacy,cardioSaved);
+const cfg2={...config,id:'prog-'+'e'.repeat(32),start:'2027-04-05',end:'2027-04-18',minutes:60};const cardioProgram=copy(planDoc);cardioProgram.days[0].cardio=cardioDoc.days[0].cardio;
+const scheduledReview=G.reviewRoutineProgramme(cardioSaved,cardioProgram,cfg2,today,api);assert.equal(scheduledReview.view.routines[0].cardioPlanV12,'before');assert.equal(scheduledReview.view.routines[0].cardioPrescriptionV12.minutes,15);
+const tooLong=copy(cardioProgram);tooLong.days[0].cardio.minutes=60;assert.throws(()=>G.reviewRoutineProgramme(cardioSaved,tooLong,cfg2,today,api),/duración/);const unknown=copy(cardioProgram);unknown.days[0].cardio.minutes=null;assert.throws(()=>G.reviewRoutineProgramme(cardioSaved,unknown,cfg2,today,api),/minutos/);
+await c.review('documentRoutineProgramme',scheduledReview,snap.diary);await c.apply('documentRoutineProgramme',scheduledReview,snap.diary);assert.equal(writes,7);const afterCardio=JSON.parse(snap.diary);assert.equal(Gym.templates(afterCardio.settings).at(-2).cardioPrescriptionV12.minutes,15);assert.deepEqual(afterCardio.work,customSaved.work);
+enabled=false;await assert.rejects(()=>c.review('documentDietLog',log,snap.diary));assert.equal(writes,7);
 console.log('Imported plans: coordinated diary revision, tampering and stale guards, native routine, diet adherence and encrypted portable round trip PASS');
