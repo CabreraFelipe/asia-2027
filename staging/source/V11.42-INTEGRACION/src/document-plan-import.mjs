@@ -12,11 +12,19 @@ export function validatePlanFile({mime,bytes}={}){
  check(prefix(bytes,signatures[mime]),'El contenido no coincide con el formato indicado');
  return {mime,bytes:new Uint8Array(bytes)};
 }
+// Cardio is an explicit observation from the document, not a prescription inferred by the app.
+function validateCardioObservation(x){
+ check(exact(x,['state','order','activity','minutes','source'])&&['unspecified','none','planned'].includes(x.state)&&nullable(x.order,v=>['before','after'].includes(v))&&nullable(x.activity,v=>txt(v,120))&&nullable(x.minutes,v=>int(v,1,360))&&nullable(x.source,v=>txt(v,300)),'Cardio del documento inválido');
+ if(x.state==='unspecified')check(x.order===null&&x.activity===null&&x.minutes===null&&x.source===null,'No inventes datos de cardio ausentes');
+ if(x.state==='none')check(x.order===null&&x.activity===null&&x.minutes===null&&x.source!==null,'Cardio excluido sin evidencia');
+ if(x.state==='planned')check(x.source!==null,'Cardio previsto sin texto de origen');
+}
 // Unknown quantities/doses remain null. Each extracted item retains a short source excerpt.
 export function validateExtractedPlan(x){
  check(exact(x,['version','kind','name','days','notes','uncertainties'])&&x.version===1&&['diet','routine'].includes(x.kind)&&txt(x.name,80)&&array(x.days,1,31)&&nullable(x.notes,s=>txt(s,1000))&&array(x.uncertainties,0,40)&&x.uncertainties.every(s=>txt(s,300)),'Plan extraído inválido');
  for(const day of x.days){
-  check(exact(day,['label','weekday','sections'])&&txt(day.label,80)&&nullable(day.weekday,n=>int(n,0,6))&&array(day.sections,1,12),'Día inválido');
+  check((exact(day,['label','weekday','sections'])||x.kind==='routine'&&exact(day,['label','weekday','sections','cardio']))&&txt(day.label,80)&&nullable(day.weekday,n=>int(n,0,6))&&array(day.sections,1,12),'Día inválido');
+  if(Object.hasOwn(day,'cardio'))validateCardioObservation(day.cardio);
   for(const section of day.sections){
    const simple=exact(section,['label','items'])&&array(section.items,1,30);
    const choices=x.kind==='diet'&&exact(section,['label','alternatives'])&&array(section.alternatives,1,8)&&section.alternatives.every(a=>exact(a,['label','items'])&&txt(a.label,80)&&array(a.items,1,30));
@@ -58,6 +66,7 @@ export function reviewNativeRoutines(data,plan,Gym,{additions=[]}={}){
  }
  const known=new Set(Gym.names104(next));
  for(const day of p.days){
+  check(!day.cardio||day.cardio.state!=='planned','El documento contiene cardio. Su guardado requiere integrar la planificación de cardio para no perder indicaciones.');
   check(day.sections.length===1,'Separá o revisá las secciones del entrenamiento');
   const entries=day.sections[0].items.map(item=>{
    check(known.has(item.name)&&[item.sets,item.min,item.max,item.rest].every(v=>v!==null),'Confirmá el ejercicio, series, repeticiones y descanso');

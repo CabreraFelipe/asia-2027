@@ -45,3 +45,12 @@ assert.throws(()=>reviewNativeRoutines(savedNew,unknown,Gym,{additions:[entry]})
 assert.throws(()=>applyNativeRoutines({...data,settings:savedNew.settings},added,Gym,{confirmed:true}));
 assert.deepEqual(data,{settings:{},work:{}});
 console.log('New imported exercises: explicit native library registration, validation, no overwrite and atomic routine creation PASS');
+
+const observed={state:'planned',order:'before',activity:'Bicicleta',minutes:15,source:'15 min bicicleta antes de fuerza'};
+const withCardio=structuredClone(routine);withCardio.days[0].cardio=observed;
+assert.deepEqual(validateExtractedPlan(withCardio),withCardio);assert.throws(()=>reviewNativeRoutines(data,withCardio,Gym),/cardio/);
+const unknownDose=structuredClone(withCardio);Object.assign(unknownDose.days[0].cardio,{minutes:null,order:null,activity:null});assert.deepEqual(validateExtractedPlan(unknownDose),unknownDose);assert.throws(()=>reviewNativeRoutines(data,unknownDose,Gym),/cardio/);
+for(const c of [{state:'unspecified',order:null,activity:null,minutes:null,source:null},{state:'none',order:null,activity:null,minutes:null,source:'Sin cardio'}]){const r=structuredClone(routine);r.days[0].cardio=c;assert.deepEqual(validateExtractedPlan(r),r);assert.equal(reviewNativeRoutines(data,r,Gym).view.length,1)}
+for(const change of [{state:'maybe'},{state:'unspecified'},{state:'none'},{source:null},{minutes:0},{minutes:361},{minutes:1.5},{order:'during'},{extra:'not allowed'}]){const r=structuredClone(withCardio);Object.assign(r.days[0].cardio,change);assert.throws(()=>validateExtractedPlan(r))}
+const mixed=structuredClone(diet);mixed.days[0].cardio=observed;assert.throws(()=>validateExtractedPlan(mixed));assert.deepEqual(data,{settings:{},work:{}});
+console.log('Document cardio: explicit evidence, absent versus none, unknown duration/order, diet isolation and no silent loss PASS');

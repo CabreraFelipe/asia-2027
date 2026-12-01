@@ -47,6 +47,12 @@ function mount(kind,host){
   d.days.forEach(day=>{
    const box=n('details');box.open=true;box.append(n('summary',day.label));field(box,'Nombre del día',day.label,v=>day.label=v);
    select(box,'Día de semana',[['','Sin día específico'],...labels.map((l,i)=>[String(i),l])],day.weekday===null?'':String(day.weekday),v=>day.weekday=v===''?null:Number(v));
+   if(kind==='routine'&&day.cardio){
+    const c=day.cardio,card=n('div');card.className='metric';card.append(n('strong','Cardio detectado'));
+    card.append(n('p',c.state==='unspecified'?'El documento no especifica cardio.':c.state==='none'?'El documento indica que no hay cardio.':'Cardio previsto en el documento.'));
+    if(c.state==='planned')card.append(n('p',(c.activity??'Actividad no indicada')+' · '+(c.minutes===null?'Duración no indicada':c.minutes+' min')+' · '+(c.order==='before'?'Antes de fuerza':c.order==='after'?'Después de fuerza':'Orden no indicado')),n('p','El guardado de esta rutina está bloqueado hasta integrar el cardio previsto; no se perderán las indicaciones silenciosamente.'));
+    if(c.source)card.append(n('small','Texto de origen: '+c.source));box.append(card);
+   }
    for(const section of day.sections){field(box,'Comida o sección',section.label,v=>section.label=v);
     for(const option of section.alternatives??[{items:section.items}]){
      if(option.label!==undefined)field(box,'Alternativa',option.label,v=>option.label=v);
