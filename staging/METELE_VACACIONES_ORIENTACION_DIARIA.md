@@ -16,3 +16,6 @@
 
 ## Registro de actividad declarada
 - CI f05ed90 verde (46733353616). Nuevo libro independiente vacationActivityV12, registro explícito de minutos reales solo del día con alternativa compatible, referencia al período, sin marcar completada la sesión original, dedupe por fecha y reserva de capacidad. Validador compartido en build y acción tipada vacationActivity en coordinador existente con revisión de Gym PRO real, CAS y comparación de vista. No montado todavía; pruebas nativas de paquete y backup añadidas, CI pendiente. El registro futuro en UI requiere confirmación explícita y no se puede inferir de una vista previa.
+
+## Interfaz de registro
+- CI a858f5d verde (46734587132). En la tarjeta existente se incorpora registro explícito tras realizar la actividad, minutos sin valor supuesto, confirmación y revisión CAS con contexto vigente, invalidación por cambios, estado visible e historial independiente por período. No se expone registro futuro, en descanso, ni sin rutina compatible. Corrige botón de retorno obsoleto si el día inicia otro período. Prueba Chrome negativa de descanso futuro ampliada; la aceptación positiva de actividad en fecha real sigue pendiente, motor y CAS nativos ya verdes. No hay cronómetro de ejecución ni cambios al plan habitual.

@@ -280,6 +280,7 @@ try{
   if(diaryB.getElementById('vacationDailyV12').hidden||!diaryB.getElementById('vacationDailyV12').textContent.includes('Vista previa'))throw Error('Orientación no montada dentro de vacaciones');
   diaryB.getElementById('vacationDailyReviewV12').click();await wait(()=>diaryB.getElementById('vacationDailyResultV12')?.textContent.includes('Descanso programado'),'Orientación de descanso no disponible');
   if(readFixtureDiary()!==beforeDaily||!vacationCard.contains(diaryB.getElementById('vacationDailyV12')))throw Error('Orientación escribió el diario o duplicó tarjeta');
+  if(diaryB.getElementById('vacationActivityReviewV12')||diaryB.getElementById('vacationActivitySaveV12')||vacRead().vacationActivityV12!==undefined)throw Error('Descanso futuro expone registro o inventa actividad');
   diaryB.getElementById('vacationDailyCloseV12').click();if(!diaryB.getElementById('vacationDailyV12').hidden)throw Error('Orientación no cerró');
   // Cross-module acceptance: same saved period must appear in the real calendar,
   // and display-only queries must leave the encrypted diary byte-identical.
