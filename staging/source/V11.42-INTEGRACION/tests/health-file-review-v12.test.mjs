@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {createHealthFileReviewV12} from '../src/health-file-review-v12.mjs';
+const bytes=new TextEncoder().encode('day,metric,value,unit\n2026-12-01,step_count,0,count\n');
+let enabled=true,reads=0,release;const file={size:bytes.byteLength,arrayBuffer:async()=>{reads++;return bytes.slice().buffer}};
+const c=createHealthFileReviewV12({isCurrent:()=>enabled,makeId:()=> 'health_'+'a'.repeat(32)});
+const args={file,from:'2026-12-01',to:'2026-12-01',today:'2026-12-01',metrics:['step_count'],confirmed:true};
+await assert.rejects(()=>c.review({...args,confirmed:false}));assert.equal(reads,0);
+await assert.rejects(()=>c.review({...args,metrics:[]}));assert.equal(reads,0);
+await assert.rejects(()=>c.review({...args,file:{...file,size:512001}}));assert.equal(reads,0);
+let v=await c.review(args);assert.equal(v.records[0].qty,0);assert.equal(v.source.provider,'file');assert.equal(v.source.id,undefined);assert.equal(v.changesOriginal,false);
+v.records[0].qty=42;assert.equal(c.read().records[0].qty,0);c.clear();assert.equal(c.read(),null);
+const slow={size:bytes.byteLength,arrayBuffer:()=>new Promise(r=>{release=r})};let pending=c.review({...args,file:slow});c.clear();release(bytes.slice().buffer);assert.equal(await pending,null);assert.equal(c.read(),null);
+pending=c.review({...args,file:slow});enabled=false;release(bytes.slice().buffer);assert.equal(await pending,null);assert.equal(c.read(),null);
+enabled=true;await c.review(args);enabled=false;assert.equal(c.read(),null);enabled=true;assert.equal(c.read(),null);
+await assert.rejects(()=>c.review({...args,file:{...file,size:1}}));assert.equal(c.read(),null);
+await c.review(args);c.close();assert.equal(c.read(),null);await assert.rejects(()=>c.review(args));
+console.log('Health file review: consent, bounds, isolated preview, async discard, lifecycle PASS');

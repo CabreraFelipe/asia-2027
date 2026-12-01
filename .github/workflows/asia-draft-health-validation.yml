@@ -9,10 +9,11 @@ jobs:
   health:
     if: github.repository == 'CabreraFelipe/asia-2027' && github.ref == 'refs/heads/draft/health-ingestion'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -25,3 +26,10 @@ jobs:
           node staging/source/V11.42-INTEGRACION/tests/health-ingestion-v12.test.mjs
           node staging/source/V11.42-INTEGRACION/tests/health-repository-v12.test.mjs
           node staging/source/V11.42-INTEGRACION/tests/health-file-preview-v12.test.mjs
+          node staging/source/V11.42-INTEGRACION/tests/health-file-review-v12.test.mjs
+      - run: node staging/source/V11.29-INTEGRACION/tests/build-candidate.mjs
+      - run: node staging/source/V11.39-INTEGRACION/tests/patch-candidate.mjs
+      - run: node staging/source/V11.40-INTEGRACION/tests/patch-candidate.mjs
+      - run: node staging/source/V11.42-INTEGRACION/tests/build.mjs
+      - run: node staging/source/V11.42-INTEGRACION/tests/package.test.mjs
+      - run: node staging/source/V11.43-INTEGRACION/tests/package-browser.mjs
