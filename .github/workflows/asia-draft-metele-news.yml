@@ -19,3 +19,4 @@ jobs:
       - run: node --check staging/source/V11.42-INTEGRACION/src/metele-news-ui-v12.mjs
       - run: node staging/source/V11.42-INTEGRACION/tests/metele-news-v12.test.mjs
       - run: node staging/source/V11.42-INTEGRACION/tests/metele-news-ui-v12.test.mjs
+      - run: node staging/source/V11.42-INTEGRACION/tests/metele-news-persistence-v12.test.mjs
