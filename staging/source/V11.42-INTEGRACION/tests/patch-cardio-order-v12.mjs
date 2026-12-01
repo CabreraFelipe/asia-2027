@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 const gymChanges=[
  [
   "const cardioTools904=document.createElement('div');",
-  "const choiceV12=document.createElement('fieldset');choiceV12.id='gymCardioChoiceV12';const legendV12=document.createElement('legend');legendV12.textContent='¿Cuándo querés hacer cardio?';choiceV12.append(legendV12);const selectV12=document.createElement('select');selectV12.id='gymCardioOrderV12';selectV12.setAttribute('aria-label','Orden del cardio');for(const [v,label] of [['','Elegí una opción'],['before','Antes de fuerza'],['after','Después de fuerza'],['none','Sin cardio']])selectV12.add(new Option(label,v));const noteV12=document.createElement('p');noteV12.className='tiny';noteV12.textContent='Elegí para esta sesión. Solo se guardan minutos que registres. El calentamiento de fuerza es independiente.';choiceV12.append(selectV12,noteV12);el('gymBegin53').parentElement.before(choiceV12);\nconst orderV12=()=>current()?a.cardioOrderV12:selectV12.value;\nconst explicitV12=x=>['before','after','none'].includes(x);\nconst phaseSaveV12=()=>{if(current()&&explicitV12(a.cardioOrderV12)){a.cardioPhaseV12=phase904;store();}};\nwindow.asiaCardioOrderV12=()=>current()&&explicitV12(a.cardioOrderV12)?a.cardioOrderV12:undefined;\nconst cardioTools904=document.createElement('div');"
+  "const choiceV12=document.createElement('fieldset');choiceV12.id='gymCardioChoiceV12';const legendV12=document.createElement('legend');legendV12.textContent='Cardio de esta sesión';choiceV12.append(legendV12);const dayLabelV12=document.createElement('label'),dayCardioV12=document.createElement('input');dayCardioV12.type='checkbox';dayCardioV12.id='gymCardioDayV12';dayLabelV12.append(dayCardioV12,document.createTextNode('Hacer cardio hoy'));choiceV12.append(dayLabelV12);const selectV12=document.createElement('select');selectV12.id='gymCardioOrderV12';selectV12.setAttribute('aria-label','Orden del cardio');for(const [v,label] of [['before','Antes de fuerza'],['after','Después de fuerza']])selectV12.add(new Option(label,v));const noteV12=document.createElement('p');noteV12.className='tiny';noteV12.textContent='Se usa el orden de tu rutina. Los cambios son solo para esta sesión. El calentamiento es independiente.';choiceV12.append(selectV12,noteV12);el('gymBegin53').parentElement.before(choiceV12);\nconst configV12=()=>window.asiaGym826.cardioDayV12(data.settings,+el('routine').value,el('trainDay').value,window.asiaSchedule829);\nlet draftV12=null;\nfunction dayChoiceV12(){const c=configV12(),k=workKey();if(!draftV12||draftV12.key!==k||draftV12.defaultOrder!==c.order){draftV12={key:k,defaultOrder:c.order,enabled:c.planned,order:c.order==='none'?'after':c.order};}dayCardioV12.checked=draftV12.enabled;selectV12.value=draftV12.order;return c;}\nconst orderV12=()=>current()?a.cardioOrderV12:dayChoiceV12().order!=='none'&&draftV12.enabled?draftV12.order:'none';\ndayCardioV12.onchange=()=>{const checked=dayCardioV12.checked;const c=dayChoiceV12();draftV12.enabled=c.order!=='none'&&checked;sync();};\nselectV12.onchange=()=>{if(draftV12&&['before','after'].includes(selectV12.value)){draftV12.order=selectV12.value;sync();}};\nconst explicitV12=x=>['before','after','none'].includes(x);\nconst phaseSaveV12=()=>{if(current()&&explicitV12(a.cardioOrderV12)){a.cardioPhaseV12=phase904;store();}};\nwindow.asiaCardioOrderV12=()=>current()&&explicitV12(a.cardioOrderV12)?a.cardioOrderV12:undefined;\nconst cardioTools904=document.createElement('div');"
  ],
  [
   "cardioBox.prepend(cardioTools904);",
@@ -19,7 +19,7 @@ const gymChanges=[
  ],
  [
   "const j=idx(),inCardio=phase904==='cardio';focus904.hidden=inCardio;",
-  "const j=idx(),inCardio=phase904!=='strength',mode=orderV12(),pre=mode==='before'&&phase904==='cardio';cardioTitle.textContent=mode==='none'?'Cierre de sesión':pre?'Cardio antes de fuerza':mode==='before'?'Cardio registrado y cierre':'Cardio y cierre';cardioGrid.hidden=mode==='none';cardioPlan.hidden=mode==='none'||mode==='before'&&!pre;cardioHint.hidden=mode==='none'||mode==='before'&&!pre||+el('routine').value>=4;continueV12.hidden=!pre||!running();el('gymBackStrength904').hidden=pre;choiceV12.hidden=historyEdit901||running();selectV12.disabled=!!current();el('gymToCardio904').textContent=mode==='before'||mode==='none'?'Ir al cierre':'Ir a cardio y cierre';focus904.hidden=inCardio;"
+  "const j=idx(),inCardio=phase904!=='strength',mode=orderV12(),pre=mode==='before'&&phase904==='cardio';cardioTitle.textContent=mode==='none'?'Cierre de sesión':pre?'Cardio antes de fuerza':mode==='before'?'Cardio registrado y cierre':'Cardio y cierre';cardioGrid.hidden=mode==='none';cardioPlan.hidden=mode==='none'||mode==='before'&&!pre;cardioHint.hidden=mode==='none'||mode==='before'&&!pre||+el('routine').value>=4;continueV12.hidden=!pre||!running();el('gymBackStrength904').hidden=pre;choiceV12.hidden=historyEdit901||!!current()||configV12().order==='none';selectV12.hidden=choiceV12.hidden||!draftV12?.enabled;selectV12.disabled=selectV12.hidden;dayCardioV12.disabled=choiceV12.hidden;el('gymToCardio904').textContent=mode==='before'||mode==='none'?'Ir al cierre':'Ir a cardio y cierre';focus904.hidden=inCardio;"
  ],
  [
   "el('gymCardioClockBox904').hidden=!running();",
@@ -55,11 +55,11 @@ const gymChanges=[
  ],
  [
   "phase904=current()&&a.cardioStart904?'cardio':'strength';historyEdit901=editHistory===true;",
-  "phase904=current()&&a.cardioStart904?'cardio':current()&&explicitV12(a.cardioOrderV12)&&['strength','cardio','close'].includes(a.cardioPhaseV12)?a.cardioPhaseV12:'strength';historyEdit901=editHistory===true;selectV12.value=current()&&explicitV12(a.cardioOrderV12)?a.cardioOrderV12:'';"
+  "phase904=current()&&a.cardioStart904?'cardio':current()&&explicitV12(a.cardioOrderV12)&&['strength','cardio','close'].includes(a.cardioPhaseV12)?a.cardioPhaseV12:'strength';historyEdit901=editHistory===true;if(!current())dayChoiceV12();"
  ],
  [
   "if(running()||a&&!current())return;if(window.asiaClassicRunning532",
-  "if(running()||a&&!current())return;const fresh=!current(),choice=selectV12.value;if(fresh&&!explicitV12(choice))return notify('Elegí si querés cardio antes, después o sin cardio.');if(fresh&&choice==='none'&&['cardioMin','cardioSpeed','cardioIncline','cardioRPE'].some(k=>el(k).value!==''&&!(k==='cardioMin'&&Number(el(k).value)===0)))return notify('Ya hay datos de cardio. Elegí otro orden o revisá el registro sin borrar datos automáticamente.');if(window.asiaClassicRunning532"
+  "if(running()||a&&!current())return;const fresh=!current(),choice=orderV12();if(fresh&&choice==='none'&&['cardioMin','cardioSpeed','cardioIncline','cardioRPE'].some(k=>el(k).value!==''&&!(k==='cardioMin'&&Number(el(k).value)===0)))return notify('Ya hay datos de cardio. Elegí otro orden o revisá el registro sin borrar datos automáticamente.');if(window.asiaClassicRunning532"
  ],
  [
   "a.start=Date.now();a.end=0;a.paused=null;store();sync()}",
@@ -72,6 +72,14 @@ const gymChanges=[
  [
   "if(!current())return;if(a.cardioStart904)return notify('Detené el reloj de cardio antes de finalizar.');",
   "if(!current()||orderV12()==='before'&&phase904==='cardio')return;if(a.cardioStart904)return notify('Detené el reloj de cardio antes de finalizar.');"
+ ],
+ [
+  "a=null;watchRest();store();window.asiaResetClassic532?.();viewIndex=0;loadWork();",
+  "a=null;draftV12=null;watchRest();store();window.asiaResetClassic532?.();viewIndex=0;loadWork();"
+ ],
+ [
+  "const saved=data.work[workKey()],name=routines[+el('routine').value].name;a=null;watchRest();",
+  "const saved=data.work[workKey()],name=routines[+el('routine').value].name;a=null;draftV12=null;watchRest();"
  ]
 ];
 gymChanges.push(["if(next==='cardio'&&running()&&(a.end||a.paused!=null)){if(!confirm('¿Terminar el descanso actual y pasar a cardio?'))return;","if(next!=='strength'&&running()&&(a.end||a.paused!=null)){if(!confirm('¿Terminar el descanso actual y continuar?'))return;"]);
@@ -92,4 +100,40 @@ const htmlChanges=[
 const apply=(s,changes)=>{for(const [a,b] of changes){if(s.split(a).length!==2)throw Error('Marcador cardio: '+a.slice(0,110));s=s.replace(a,()=>b)}return s};
 export const patchCardioGymV12=s=>apply(s,gymChanges);
 export const patchCardioHTMLV12=s=>apply(s,htmlChanges);
-export function patchCardioOrderV12(web){const gym=web+'/diary/gym53.js',html=web+'/diary/index.html';writeFileSync(gym,patchCardioGymV12(readFileSync(gym,'utf8')));execFileSync(process.execPath,['--check',gym],{stdio:'inherit'});writeFileSync(html,patchCardioHTMLV12(readFileSync(html,'utf8')));}
+const coreChanges=[
+ [
+  "'Nombre o rutina inválida');const names=new Set();",
+  "'Nombre o rutina inválida');check(!Object.hasOwn(r,'cardioPlanV12')||['none','before','after'].includes(r.cardioPlanV12),'Preferencia de cardio inválida');const names=new Set();"
+ ],
+ [
+  "function nativeRows(settings){",
+  "function cardioDayV12(settings,slot,date,schedule){check(Number.isInteger(slot)&&slot>=0&&typeof date==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(date)&&schedule&&typeof schedule.planned==='function'&&typeof schedule.referenceAt==='function','Día de cardio inválido');const order=slot<4?(schedule.referenceAt(date,settings)&&schedule.planned(date,settings)===slot?'after':'none'):(templates(settings)[slot-4]?.cardioPlanV12??'none');return {order,planned:order!=='none'&&schedule.planned(date,settings)===slot};}\nfunction nativeRows(settings){"
+ ],
+ [
+  "cardio:'Personalizada · cardio opcional'",
+  "cardio:r.cardioPlanV12==='before'?'Cardio previsto antes de fuerza':r.cardioPlanV12==='after'?'Cardio previsto después de fuerza':'Sin cardio previsto'"
+ ],
+ [
+  "root.asiaGym826=Object.freeze({templates,",
+  "root.asiaGym826=Object.freeze({cardioDayV12,templates,"
+ ]
+],editorChanges=[
+ [
+  "name.maxLength=64;const entries=",
+  "name.maxLength=64;const cardioOn=label(panel,'Incluir cardio',n('input'));cardioOn.type='checkbox';cardioOn.id='gymTemplateCardioV12';const cardioOrder=label(panel,'Orden habitual del cardio',n('select'));cardioOrder.id='gymTemplateCardioOrderV12';for(const [v,t] of [['before','Antes de fuerza'],['after','Después de fuerza']])cardioOrder.add(new Option(t,v));const renderCardio=()=>{cardioOrder.parentElement.hidden=!cardioOn.checked;cardioOrder.disabled=!cardioOn.checked;};cardioOn.onchange=renderCardio;const entries="
+ ],
+ [
+  "name.value='';entries.replaceChildren();if(i>=4)",
+  "name.value='';entries.replaceChildren();const configured=i>=4?(api.templates(data.settings)[i-4].cardioPlanV12??'none'):(data.settings?.goals101?.version===1?'after':'none');cardioOn.checked=configured!=='none';cardioOrder.value=configured==='before'?'before':'after';renderCardio();if(i>=4)"
+ ],
+ [
+  "{name:name.value.trim(),entries:[...entries.children].map(e=>e.read826())}",
+  "{name:name.value.trim(),entries:[...entries.children].map(e=>e.read826()),cardioPlanV12:cardioOn.checked?cardioOrder.value:'none'}"
+ ]
+],trainingChanges=[
+ [
+  "box.append(n('strong',dayNames[t.weekday]+' · '+t.routine.name),est);for(const e of t.routine.entries)",
+  "box.append(n('strong',dayNames[t.weekday]+' · '+t.routine.name),est);const cardioLabel=n('label','Incluir cardio en este día'),cardioOn=n('input');cardioOn.type='checkbox';cardioOn.id='programCardioV12-'+i;cardioOn.checked=['before','after'].includes(t.routine.cardioPlanV12);cardioLabel.prepend(cardioOn);const orderLabel=n('label','Orden habitual del cardio'),order=n('select');order.id='programCardioOrderV12-'+i;order.add(new Option('Antes de fuerza','before'));order.add(new Option('Después de fuerza','after'));order.value=t.routine.cardioPlanV12==='before'?'before':'after';orderLabel.append(order);const updateCardio=()=>{orderLabel.hidden=!cardioOn.checked;order.disabled=!cardioOn.checked;t.routine.cardioPlanV12=cardioOn.checked?order.value:'none';};cardioOn.onchange=order.onchange=updateCardio;updateCardio();box.append(cardioLabel,orderLabel);for(const e of t.routine.entries)"
+ ]
+];
+export function patchCardioOrderV12(web){for(const [path,changes] of [[web+'/gym826.js',coreChanges],[web+'/diary/gym826.js',coreChanges],[web+'/diary/gym826-ui.js',editorChanges],[web+'/diary/training102.js',trainingChanges]]){writeFileSync(path,apply(readFileSync(path,'utf8'),changes));execFileSync(process.execPath,['--check',path],{stdio:'inherit'});}const gym=web+'/diary/gym53.js',html=web+'/diary/index.html';writeFileSync(gym,patchCardioGymV12(readFileSync(gym,'utf8')));execFileSync(process.execPath,['--check',gym],{stdio:'inherit'});writeFileSync(html,patchCardioHTMLV12(readFileSync(html,'utf8')));}

@@ -150,8 +150,7 @@ try{
    check(clock('restClock')==='00:00'&&d.getElementById('toast').textContent==='Descanso terminado','No avisó fin de descanso clásico');
    d.querySelector('#timerBlock button[data-rest="60"]').click();click('stopRest');
    check(restCalls.at(-1)===0&&clock('restClock')==='00:00','Cancelación clásica no propagada');
-   click('gymStart53');click('gymBegin53');check(!w.asiaGymHasSession532(),'Inició sin elegir cardio');
-   d.getElementById('gymCardioOrderV12').value='after';click('gymBegin53');
+   click('gymStart53');check(d.getElementById('gymCardioChoiceV12').hidden,'Cuenta sin cardio configurado muestra elección');click('gymBegin53');
    check(w.asiaGymHasSession532(),'Gym PRO no inició');
    check(w.asiaGymRest532(30)&&restCalls.at(-1)>w.Date.now(),'Gym PRO no programó descanso');
    click('gymPause53');check(restCalls.at(-1)===0&&clock('gymPause53')==='Reanudar','Pausa PRO no canceló aviso');
@@ -163,8 +162,17 @@ try{
    check(clock('gymRestClock53')==='00:00'&&d.getElementById('toast').textContent==='Descanso terminado','No avisó fin de descanso PRO');
    click('gymDiscard53');check(!w.asiaGymHasSession532()&&restCalls.at(-1)===0,'Sesión descartada conserva aviso');
    if(!d.getElementById('gymExit53').hidden)click('gymExit53');
-   // Before: one real timer, no finish until returning to strength.
-   click('gymStart53');d.getElementById('gymCardioOrderV12').value='before';click('gymBegin53');
+   // Create a real personal routine with a reusable default, not the original reference.
+   const templatesCardio=d.getElementById('gymTemplates826');templatesCardio.open=true;d.getElementById('gymName826').value='Prueba cardio personal';
+   const tplOn=d.getElementById('gymTemplateCardioV12'),tplOrder=d.getElementById('gymTemplateCardioOrderV12');check(tplOrder.disabled,'Rutina sin cardio muestra orden activo');tplOn.checked=true;tplOn.dispatchEvent(new w.Event('change',{bubbles:true}));tplOrder.value='after';
+   [...templatesCardio.querySelectorAll('button')].find(x=>x.textContent==='Guardar nueva versión').click();
+   const cardioRaw=()=>JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1'));check(cardioRaw().settings.routines826.at(-1).cardioPlanV12==='after','No guardó orden habitual');
+   const cardioRoutine=d.getElementById('routine');cardioRoutine.value=String(4+cardioRaw().settings.routines826.length-1);cardioRoutine.dispatchEvent(new w.Event('change',{bubbles:true}));
+   // Optional manual day: mark cardio, auto-fill default and override this day only.
+   click('gymStart53');const dayOn=d.getElementById('gymCardioDayV12'),dayOrder=d.getElementById('gymCardioOrderV12');
+   check(!d.getElementById('gymCardioChoiceV12').hidden&&!dayOn.checked&&dayOrder.hidden,'Día no previsto muestra orden');
+   dayOn.checked=true;dayOn.dispatchEvent(new w.Event('change',{bubbles:true}));check(!dayOrder.hidden&&dayOrder.value==='after','No heredó orden habitual');
+   dayOrder.value='before';dayOrder.dispatchEvent(new w.Event('change',{bubbles:true}));click('gymBegin53');
    check(!d.getElementById('gymCardio901').hidden&&d.getElementById('gymExerciseSlot571').hidden&&d.getElementById('gymFinish53').hidden,'Cardio previo no abrió primero');
    click('gymCardioToggle904');advance(65000);click('gymCardioContinueV12');check(d.getElementById('gymExerciseSlot571').hidden,'Continuó con reloj activo');
    click('gymCardioToggle904');click('gymCardioUse904');check(d.getElementById('cardioMin').value==='1','Minutos reales no copiables');click('gymCardioContinueV12');
@@ -175,7 +183,7 @@ try{
    click('gymToCardio904');check(!d.getElementById('gymFinish53').hidden&&d.getElementById('gymCardioClockBox904').hidden,'Cierre previo reabrió temporizador');
    click('gymDiscard53');check(!w.asiaGymHasSession532(),'No descartó cardio previo');if(!d.getElementById('gymExit53').hidden)click('gymExit53');
    // None: never creates synthetic zero, nor alters existing cardio history.
-   click('gymStart53');d.getElementById('gymCardioOrderV12').value='none';click('gymBegin53');check(w.asiaGymHasSession532()&&!d.getElementById('gymExerciseSlot571').hidden,'Sin cardio no inició fuerza');
+   click('gymStart53');check(!dayOn.checked&&dayOrder.hidden&&cardioRaw().settings.routines826.at(-1).cardioPlanV12==='after','Excepción modificó rutina o nueva sesión');click('gymBegin53');check(w.asiaGymHasSession532()&&!d.getElementById('gymExerciseSlot571').hidden,'Sin cardio no inició fuerza');
    click('gymToCardio904');check(!d.getElementById('gymFinish53').hidden&&d.getElementById('cardioMin').closest('.grid').hidden&&d.getElementById('gymCardioClockBox904').hidden,'Sin cardio muestra reloj/campos o impide finalizar');
    click('gymDiscard53');if(!d.getElementById('gymExit53').hidden)click('gymExit53');
   }finally{w.Date.now=realNow;w.confirm=realConfirm;w.asiaRestWatch533=realHook}
@@ -274,8 +282,11 @@ try{
   await wait(()=>personal.hidden&&el('status1140').textContent.includes('saved'),'Calendario personal no guardado');
   if(diaryB.getElementById('programStart102').value!==dateInput.value)throw Error('Inicio propio no aplicado');
   diaryB.getElementById('programGenerate102').click();if(!diaryB.getElementById('programActivate102'))throw Error('Borrador no disponible');
+  const pc0=diaryB.getElementById('programCardioV12-0'),po0=diaryB.getElementById('programCardioOrderV12-0');if(!po0.disabled)throw Error('Orden de cardio sin marcar día');pc0.checked=true;pc0.dispatchEvent(new w.Event('change',{bubbles:true}));po0.value='before';po0.dispatchEvent(new w.Event('change',{bubbles:true}));
   try{w.confirm=()=>true;diaryB.getElementById('programActivate102').click()}finally{w.confirm=originalConfirm}
   await wait(()=>diaryB.getElementById('programList102').textContent.includes('Mi próximo programa')&&el('status1140').textContent.includes('saved'),'Programa personal no guardado');
+  const cardioB=JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')).settings,firstProgram=cardioB.programmes102[0],firstSlot=firstProgram.days[0].slot;
+  if(cardioB.routines826[firstSlot-4].cardioPlanV12!=='before'||cardioB.routines826[firstProgram.days[1].slot-4].cardioPlanV12!=='none')throw Error('Cardio no configurado por día de programa');
   diaryB.getElementById('homeRunning1174').click();diaryB.getElementById('runCreateGoal1174').click();
   for(const [k,v] of Object.entries({title:'10K enero',kind:'Running',target:'10 km',deadline:'2027-01-07'}))diaryB.getElementById('goal101-'+k).value=v;
   diaryB.getElementById('goalForm101').requestSubmit();diaryB.getElementById('homeRunning1174').click();
