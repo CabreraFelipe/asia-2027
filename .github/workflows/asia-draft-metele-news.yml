@@ -8,7 +8,7 @@ jobs:
   news:
     if: github.repository == 'CabreraFelipe/asia-2027' && github.ref == 'refs/heads/draft/metele-news'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -20,3 +20,8 @@ jobs:
       - run: node staging/source/V11.42-INTEGRACION/tests/metele-news-v12.test.mjs
       - run: node staging/source/V11.42-INTEGRACION/tests/metele-news-ui-v12.test.mjs
       - run: node staging/source/V11.42-INTEGRACION/tests/metele-news-persistence-v12.test.mjs
+      - run: node staging/source/V11.29-INTEGRACION/tests/build-candidate.mjs
+      - run: node staging/source/V11.39-INTEGRACION/tests/patch-candidate.mjs
+      - run: node staging/source/V11.40-INTEGRACION/tests/patch-candidate.mjs
+      - run: node staging/source/V11.42-INTEGRACION/tests/build.mjs
+      - run: node staging/source/V11.42-INTEGRACION/tests/metele-news-package.test.mjs
