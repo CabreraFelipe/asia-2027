@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {inspectLegacy88} from '../dist/assets/v11.42/migration88.mjs';
+import {createCoachCommit1184} from '../dist/assets/v11.42/staging/source/V11.42-INTEGRACION/src/coach-commit1184.mjs';
+import {calculateVacationChangeV12} from '../dist/assets/v11.42/staging/source/V11.42-INTEGRACION/src/vacation-persistence-v12.mjs';
+import {seedGym} from '../dist/assets/v11.42/gym84.mjs';
+const today='2026-12-01',accountId='acct_'+'a'.repeat(32),clone=x=>JSON.parse(JSON.stringify(x));
+const data={body:{},diet:{},work:{},settings:{goals101:{version:2,primary:'',items:[]}}};
+const period={id:'vac-'+'d'.repeat(32),title:'Viaje',start:'2027-02-01',end:'2027-02-07',approach:'rest',disciplines:[],minutes:20,daysPerWeek:0,equipment:[],nutrition:'flexible',cancelled:false};
+const command={kind:'create',period},calculated=calculateVacationChangeV12(data,command,today,{validateBook:globalThis.asiaVacationBookV12,validateDiary:inspectLegacy88}),proposal={command,view:calculated.book};
+let snap={accountId,revision:1,proRevision:0,diary:JSON.stringify(data)},writes=0;
+const editing={coachSnapshot:async()=>clone(snap),moduleStore:{read:async()=>({revision:0,payload:seedGym()})},commitCoachDiary:async(expected,diary)=>{assert.deepEqual(expected,snap);snap={...snap,revision:snap.revision+1,diary};writes++;return snap}};
+const c=createCoachCommit1184({editing,verify:async()=>{},today:()=>today,canUse:()=>true});
+const before=snap.diary;await c.review('vacationPeriod',proposal,before);assert.equal(writes,0);
+await assert.rejects(()=>c.apply('vacationPeriod',{...proposal,view:{}},before));assert.equal(writes,0);
+await c.review('vacationPeriod',proposal,before);const result=await c.apply('vacationPeriod',proposal,before);
+assert.equal(result.diary,calculated.diary);assert.equal(writes,1);assert.equal(result.localOnly,true);
+assert.deepEqual(JSON.parse(result.diary),{...data,personalVacationsV12:proposal.view});
+console.log('Vacation shared controller: reviewed period only, tamper guard, local CAS and unchanged diary PASS');

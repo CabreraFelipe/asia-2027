@@ -1,0 +1,60 @@
+// Candidate-only replacement inside the existing Home vacation card.
+import {vacationBook,vacationCalendarPreview} from './personal-vacations-v12.mjs';
+import {calculateVacationChangeV12} from './vacation-persistence-v12.mjs';
+const host=document.getElementById('vacation44'),legacy=document.getElementById('vacationLegacy44'),persist=window.asiaCoachPersist1184;
+if(host&&legacy&&persist&&!document.getElementById('vacationEditorV12')){
+ const n=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e},copy=x=>JSON.parse(JSON.stringify(x)),dayAdd=(d,k)=>new Date(Date.parse(d)+k*86400000).toISOString().slice(0,10);
+ const head=n('h2','Vacaciones'),intro=n('p','Descansá o adaptá tu actividad durante un viaje. Tu planificación habitual se conserva.'),rows=n('div'),editor=n('div'),status=n('p'),preview=n('div');
+ editor.id='vacationEditorV12';rows.id='vacationPeriodsV12';status.id='vacationStatusV12';status.setAttribute('role','status');preview.id='vacationPreviewV12';
+ intro.className='meta';status.className='meta';host.prepend(head,intro);legacy.querySelector('h2').textContent='Tu período original';host.append(rows,editor,preview,status);
+ let command=null,pending=null,busy=false,disposed=false,renderBasis='',generation=0;
+ const active=()=>!disposed&&!blocked600&&localStorage.getItem(key)===disk600;
+ const currentBook=()=>vacationBook(data.personalVacationsV12,{legacy:data.settings?.goals101?.version===1});
+ function btn(parent,id,title,action){const x=n('button',title);x.id=id;x.type='button';x.onclick=action;parent.append(x);return x}
+ function invalidate(){generation++;pending=null;persist.discard();preview.replaceChildren();status.textContent='';}
+ function reset(){invalidate();command=null;editor.replaceChildren();status.textContent='';}
+ function renderRows(force=false){if(disposed)return;const book=currentBook(),today=date(),basis=JSON.stringify([book,today,legacy.hidden]);if(!force&&basis===renderBasis)return;renderBasis=basis;rows.replaceChildren();
+  const periods=[...book.periods].sort((a,b)=>a.start.localeCompare(b.start));if(!periods.length&&legacy.hidden)rows.append(n('p','No tenés vacaciones configuradas.'));
+  for(const p of periods){const card=n('div'),state=p.cancelled?'Canceladas':today<p.start?'Programadas':today<=p.end?'Activas':'Finalizadas';card.className='history';card.append(n('strong',p.title+' · '+state),n('p',p.start+' – '+p.end+' · Regreso: '+dayAdd(p.end,1)),n('p',(p.approach==='rest'?'Descanso completo':'Actividad opcional · '+p.daysPerWeek+' días/semana · '+p.minutes+' min')+' · '+(p.nutrition==='flexible'?'Nutrición flexible':'Nutrición habitual')));
+   if(!p.cancelled&&p.start>today){btn(card,'vacEdit-'+p.id,'Editar',()=>startForm(p));btn(card,'vacCancel-'+p.id,'Cancelar período',()=>{reset();command={kind:'cancel',id:p.id};status.textContent='Revisá la cancelación. Se conserva el historial.';btn(editor,'vacReviewV12','Revisar cancelación',review)})}rows.append(card)}
+  const add=btn(rows,'vacCreateV12','Configurar vacaciones',()=>startForm());add.className='secondary';
+ }
+ function startForm(existing){if(busy||!active())return;reset();const start=dayAdd(date(),1);
+  command={kind:existing?'edit':'create',period:existing?copy(existing):{id:'vac-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join(''),title:'Vacaciones',start,end:start,approach:'rest',disciplines:[],minutes:20,daysPerWeek:0,equipment:[],nutrition:'flexible',cancelled:false}};
+  const p=command.period;
+  const field=(id,label,type,value,set,choices)=>{const l=n('label',label),x=n(choices?'select':'input');x.id=id;l.htmlFor=id;if(choices){for(const [v,t] of choices){const o=n('option',t);o.value=v;x.append(o)}}else x.type=type;x.value=String(value);x.oninput=()=>{invalidate();set(x.value)};l.append(x);editor.append(l);return x};
+  const title=field('vacTitleV12','Nombre','text',p.title,v=>p.title=v.trim());title.maxLength=60;
+  const begin=field('vacStartV12','Desde','date',p.start,v=>p.start=v);begin.min=start;
+  const end=field('vacEndV12','Hasta (inclusive)','date',p.end,v=>p.end=v);end.min=start;
+  const approach=field('vacApproachV12','Durante el período','',p.approach,v=>{p.approach=v;if(v==='rest')p.daysPerWeek=0;else if(!p.daysPerWeek)p.daysPerWeek=2;days.value=String(p.daysPerWeek);days.disabled=v==='rest'},[['rest','Descanso'],['maintain','Mantener actividad']]);
+  const days=field('vacDaysV12','Días por semana','number',p.daysPerWeek,v=>p.daysPerWeek=Number(v));days.min='0';days.max='4';days.step='1';days.disabled=p.approach==='rest';
+  const minutes=field('vacMinutesV12','Minutos por actividad','number',p.minutes,v=>p.minutes=Number(v));minutes.min='10';minutes.max='45';minutes.step='1';
+  const checks=(name,choices,prop)=>{const group=n('fieldset');group.append(n('legend',name));for(const [v,t] of choices){const l=n('label',t),x=n('input');x.type='checkbox';x.checked=p[prop].includes(v);x.style.width='auto';x.onchange=()=>{invalidate();p[prop]=x.checked?[...p[prop],v]:p[prop].filter(i=>i!==v)};l.prepend(x);group.append(l)}editor.append(group)};
+  checks('Disciplinas',[['strength','Fuerza'],['running','Running'],['sport','Deporte'],['mobility','Movilidad']],'disciplines');
+  checks('Material y entorno',[['bands','Bandas'],['dumbbells','Mancuernas'],['gym','Gimnasio'],['cones','Conos'],['safe-running-route','Ruta segura para correr']],'equipment');
+  field('vacNutritionV12','Nutrición','',p.nutrition,v=>p.nutrition=v,[['flexible','Flexible'],['unchanged','Habitual']]);
+  btn(editor,'vacReviewV12','Revisar propuesta',review);btn(editor,'vacDiscardV12','Descartar',reset);
+ }
+ async function review(){if(busy||!command||!active())return;invalidate();busy=true;const mark=generation,before=disk600,c=copy(command);status.textContent='Revisando…';
+  try{const calculated=calculateVacationChangeV12(data,c,date(),{validateBook:vacationBook,validateDiary:d=>window.asiaExtras830.diary(d)});let calendar=null;
+   if(c.kind!=='cancel'){let gym;try{const s=await asiaCandidateSession.moduleStore.read('gym');if(Number.isSafeInteger(s?.revision)&&s.revision>=0)gym=s.revision===0?{active:null,sessions:[],planned:[]}:s.payload}catch{}
+    calendar=vacationCalendarPreview(c.period,data,{strength:window.asiaSchedule829,running:window.asiaRunning1174,sport:window.asiaSport1177},date(),{gym});}
+   if(mark!==generation||!active()||disk600!==before)throw Error('Cambió la revisión');
+   const proposal={command:c,view:calculated.book};await persist.review('vacationPeriod',proposal);
+   if(mark!==generation||!active()||disk600!==before){persist.discard();return}
+   pending={proposal,expected:JSON.parse(calculated.diary),before};preview.replaceChildren();preview.append(n('strong',c.kind==='cancel'?'Confirmar cancelación':'Vista previa · sin modificar el plan'));
+   if(calendar){preview.append(n('p',calendar.suggestions.length?'Alternativas opcionales:':'Sin alternativas compatibles verificadas.'));for(const row of calendar.suggestions)preview.append(n('p',row.day+' · '+row.minutes+' min · '+row.description));if(calendar.protectedDays.length)preview.append(n('p',calendar.protectedDays.length+' días protegidos; no se reemplaza actividad existente.'))}
+   preview.append(n('p','Se guardan las preferencias del período. No se ejecuta automáticamente la adaptación del calendario ni se programan avisos.'));
+   btn(preview,'vacApplyV12','Confirmar y guardar',apply);status.textContent='Propuesta lista para revisar.';
+  }catch{if(mark===generation){persist.discard();pending=null;preview.replaceChildren();status.textContent='No se pudo revisar. Comprobá las fechas, períodos superpuestos y preferencias.'}}
+  finally{busy=false}
+ }
+ async function apply(){if(busy||!pending||!active())return;const p=pending;if(disk600!==p.before){invalidate();status.textContent='El diario cambió. Revisá nuevamente.';return}
+  busy=true;pending=null;const mark=generation;try{await persist.apply('vacationPeriod',p.proposal,p.expected);if(mark!==generation||disposed)return;reset();renderRows(true);refresh();status.textContent='Período guardado en este dispositivo.'}
+  catch{if(mark===generation){invalidate();status.textContent='Guardado no confirmado. Revisá nuevamente antes de intentar otra vez.'}}
+  finally{busy=false}
+ }
+ const prior=window.asiaRenderExtras44;window.asiaRenderExtras44=function(...args){const r=prior.apply(this,args);renderRows();return r};
+ window.addEventListener('pagehide',()=>{disposed=true;reset();rows.replaceChildren()});
+ renderRows(true);
+}

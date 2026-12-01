@@ -1,3 +1,4 @@
+import {calculateVacationChangeV12} from './vacation-persistence-v12.mjs';
 import '../../../../migration88.mjs';
 import '../../../../training1184.js';
 import '../../../../nutrition1184.js';
@@ -14,6 +15,12 @@ function calculate(data,kind,proposal,today){
  check(day(today),'Fecha inválida');let next,dates,sportRows=null,qualityRows=null;const x=api();
  if(kind==='strength'){next=x.A.apply(data,proposal,today,x);dates=proposal.view.dates;}
  else if(kind==='bundle'){next=globalThis.asiaCoachBundle1180.apply(data,proposal,today,x,current(data));dates=proposal.view.affectedDates;sportRows=proposal.view.sport?.after??null;qualityRows=proposal.view.running?.after?.filter(x.R.isQuality)??null;}
+ else if(kind==='vacationPeriod'){
+  check(proposal&&Object.keys(proposal).length===2&&Object.hasOwn(proposal,'command')&&Object.hasOwn(proposal,'view'),'Solicitud de vacaciones inválida');
+  const result=calculateVacationChangeV12(data,proposal.command,today,{validateBook:globalThis.asiaVacationBookV12,validateDiary:inspectLegacy88});
+  check(eq(result.book,proposal.view),'Cambió el período revisado');
+  next=JSON.parse(result.diary);dates=[];
+ }
  else if(kind==='documentDiet'){
   next={...data,importedDietV12:globalThis.asiaImportedDiet.applyDietPlan(data.importedDietV12,proposal,today,{confirmed:true})};dates=[];
  }
