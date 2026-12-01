@@ -7,12 +7,12 @@ if(host&&legacy&&persist&&!document.getElementById('vacationEditorV12')){
  const intro=n('p','Descansá o adaptá tu actividad durante un viaje. Tu planificación habitual se conserva.'),rows=n('div'),editor=n('div'),status=n('p'),preview=n('div');
  editor.id='vacationEditorV12';rows.id='vacationPeriodsV12';status.id='vacationStatusV12';status.setAttribute('role','status');preview.id='vacationPreviewV12';
  intro.className='meta';status.className='meta';host.insertBefore(intro,legacy);host.append(rows,editor,preview,status);
- let command=null,pending=null,busy=false,disposed=false,renderBasis='',generation=0;
+ let command=null,pending=null,busy=false,saving=false,disposed=false,renderBasis='',generation=0;
  const active=()=>!disposed&&!blocked600&&localStorage.getItem(key)===disk600;
  const currentBook=()=>vacationBook(data.personalVacationsV12,{legacy:data.settings?.goals101?.version===1});
- function btn(parent,id,title,action){const x=n('button',title);x.id=id;x.type='button';x.onclick=action;parent.append(x);return x}
- function invalidate(){generation++;pending=null;persist.discard();preview.replaceChildren();status.textContent='';}
- function reset(){invalidate();command=null;editor.replaceChildren();status.textContent='';}
+ function btn(parent,id,title,action){const x=n('button',title);x.id=id;x.type='button';x.onclick=()=>{if(!saving&&!disposed)action()};parent.append(x);return x}
+ function invalidate(){generation++;const hadReview=!!pending||busy&&!saving;pending=null;if(hadReview)persist.discard();preview.replaceChildren();status.textContent='';}
+ function reset(){if(saving&&!disposed)return;invalidate();command=null;editor.replaceChildren();status.textContent='';}
  function renderRows(force=false){if(disposed)return;const book=currentBook(),today=date(),basis=JSON.stringify([book,today,legacy.hidden]);if(!force&&basis===renderBasis)return;renderBasis=basis;rows.replaceChildren();
   const periods=[...book.periods].sort((a,b)=>a.start.localeCompare(b.start));if(!periods.length&&legacy.hidden)rows.append(n('p','No tenés vacaciones configuradas.'));
   for(const p of periods){const card=n('div'),state=p.cancelled?'Canceladas':today<p.start?'Programadas':today<=p.end?'Activas':'Finalizadas';card.className='history';card.append(n('strong',p.title+' · '+state),n('p',p.start+' – '+p.end+' · Regreso: '+dayAdd(p.end,1)),n('p',(p.approach==='rest'?'Descanso completo':'Actividad opcional · '+p.daysPerWeek+' días/semana · '+p.minutes+' min')+' · '+(p.nutrition==='flexible'?'Nutrición flexible':'Nutrición habitual')));
@@ -50,9 +50,11 @@ if(host&&legacy&&persist&&!document.getElementById('vacationEditorV12')){
   finally{busy=false}
  }
  async function apply(){if(busy||!pending||!active())return;const p=pending;if(disk600!==p.before){invalidate();status.textContent='El diario cambió. Revisá nuevamente.';return}
-  busy=true;pending=null;const mark=generation;try{await persist.apply('vacationPeriod',p.proposal,p.expected);if(mark!==generation||disposed)return;reset();renderRows(true);refresh();status.textContent='Período guardado en este dispositivo.'}
-  catch{if(mark===generation){invalidate();status.textContent='Guardado no confirmado. Revisá nuevamente antes de intentar otra vez.'}}
-  finally{busy=false}
+  busy=true;saving=true;pending=null;const mark=generation,controls=[...host.querySelectorAll('#vacationEditorV12 input,#vacationEditorV12 select,#vacationEditorV12 button,#vacationPreviewV12 button,#vacationPeriodsV12 button')].map(x=>[x,x.disabled]);for(const [x] of controls)x.disabled=true;
+  let saved=false;
+  try{await persist.apply('vacationPeriod',p.proposal,p.expected);saved=true;if(mark!==generation||disposed)return;saving=false;reset();renderRows(true);refresh();status.textContent='Período guardado en este dispositivo.'}
+  catch{if(!disposed){saving=false;invalidate();status.textContent=saved?'Período guardado. Reabrí el diario para actualizar la pantalla.':'Guardado no confirmado. Revisá nuevamente antes de intentar otra vez.'}}
+  finally{busy=false;saving=false;for(const [x,disabled] of controls)if(x.isConnected)x.disabled=disabled}
  }
  const prior=window.asiaRenderExtras44;window.asiaRenderExtras44=function(...args){const r=prior.apply(this,args);renderRows();return r};
  window.addEventListener('pagehide',()=>{disposed=true;reset();rows.replaceChildren()});

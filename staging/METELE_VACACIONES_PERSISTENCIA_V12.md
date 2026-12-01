@@ -8,3 +8,8 @@
 ## Integración de prueba
 - El mismo vacationBook se genera en los validadores del diario, shell y Worker. No se altera el código raíz. El adaptador se incluye en el shell privado, aún sin montar en el controlador.
 - Recuperación conserva la política existente: ante libros distintos o desaparición de historial, conflicto explícito; no mezclar ediciones/cancelaciones automáticamente. Prueba con inspector y respaldo cifrado compilados y CAS sintético A/B; todavía no equivale a persistencia real del navegador.
+
+## Validación real en navegador (candidato)
+- La interfaz reutiliza el encabezado plegable original. El bloque de Chrome anterior fue corregido y validado en ed41fed.
+- Ampliar Chrome con alta, revisión sin escritura, cambio que invalida revisión, edición, cancelación, reapertura después de conciliación y sync sintéticos. Ninguna migración o publicación real.
+- Durante confirmación deshabilitar controles de vacaciones; no descartar revisiones de otro módulo por abrir un formulario nuevo. Distinguir guardado local confirmado de fallo al repintar.
