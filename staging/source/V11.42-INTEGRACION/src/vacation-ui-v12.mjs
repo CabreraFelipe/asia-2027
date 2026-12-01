@@ -4,9 +4,9 @@ import {calculateVacationChangeV12} from './vacation-persistence-v12.mjs';
 const host=document.getElementById('vacation44'),legacy=document.getElementById('vacationLegacy44'),persist=window.asiaCoachPersist1184;
 if(host&&legacy&&persist&&!document.getElementById('vacationEditorV12')){
  const n=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e},copy=x=>JSON.parse(JSON.stringify(x)),dayAdd=(d,k)=>new Date(Date.parse(d)+k*86400000).toISOString().slice(0,10);
- const head=n('h2','Vacaciones'),intro=n('p','Descansá o adaptá tu actividad durante un viaje. Tu planificación habitual se conserva.'),rows=n('div'),editor=n('div'),status=n('p'),preview=n('div');
+ const intro=n('p','Descansá o adaptá tu actividad durante un viaje. Tu planificación habitual se conserva.'),rows=n('div'),editor=n('div'),status=n('p'),preview=n('div');
  editor.id='vacationEditorV12';rows.id='vacationPeriodsV12';status.id='vacationStatusV12';status.setAttribute('role','status');preview.id='vacationPreviewV12';
- intro.className='meta';status.className='meta';host.prepend(head,intro);legacy.querySelector('h2').textContent='Tu período original';host.append(rows,editor,preview,status);
+ intro.className='meta';status.className='meta';host.insertBefore(intro,legacy);host.append(rows,editor,preview,status);
  let command=null,pending=null,busy=false,disposed=false,renderBasis='',generation=0;
  const active=()=>!disposed&&!blocked600&&localStorage.getItem(key)===disk600;
  const currentBook=()=>vacationBook(data.personalVacationsV12,{legacy:data.settings?.goals101?.version===1});
