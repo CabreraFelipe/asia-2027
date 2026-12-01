@@ -1,3 +1,9 @@
+# Metele — actualización de cierre de iteración | 1/12/2026
+- Novedades dbc8f9e194a7d3e607414e6c54fe4296ebc55f6f: CI 46737940947 job 142966843146 completamente verde por SHA, incluido Chrome con cuenta nueva B, aislamiento y guardado. Listo para consolidar en rama aislada, no desplegado.
+- Vacaciones 160e3f58: CI 46738219986 build/paquete verdes; Chrome llegó a pruebas de recuperación posteriores a escenario D y falló en unified-repository.initialize "La cuenta ya contiene datos". Se constató colisión fixture acct_d… con rekey existente (escenario success). Corrección 657589f0827fa9553633d061c05a896d74ac7bf3 HEAD confirmado, exclusivamente cambia ID cuenta sintética D a acct_9… y doc, preserva prueba. CI 46739215914 in_progress / pendiente. Verificar CI completa y corregir si rojo. No afirmar suite completa aprobada hasta entonces.
+- Informes 344b3ce5fa07f267a8cc13c668fe116efa02ffed: CI 46738982486 job 142970568745 in_progress / pendiente; build y pruebas específicas incluida motivación legado verdes, suite completa y Chrome por confirmar. No PDF aún.
+- Siguiente: consolidar desde candidato 211 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe conservando delta de todas las ramas aprobadas y revisando colisiones compartidas; no apilar sobre rojo. main 061bb34dc3735d38dfd14eeb77f1054f34b63578 y candidato intactos, no datos reales/migración/despliegue. No validación física/local. Mantener continuidad y avisar antes de agotar chat.
+---
 # Metele — continuidad actualizada | 1/12/2026 (montaje de informes en Mis metas)
 ## Reanudar desde aquí
 - main V10.6 061bb34dc3735d38dfd14eeb77f1054f34b63578 y development/multiuser 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe candidato 211 HEAD confirmados intactos. Sin despliegue, migración ni acceso a datos personales.
