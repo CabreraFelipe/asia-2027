@@ -1,3 +1,8 @@
+# Actualización de continuidad — 02/12/2026
+- Criterio explícito del usuario: proponer mejoras fuera del roadmap cuando aporten valor, discutir su utilidad, complejidad y prioridad antes de implementarlas. Corregir errores y mejorar calidad dentro del alcance acordado. No sacrificar el cierre de V12.0 por añadidos no prioritarios.
+- Backlog posterior a V12.0: modo demostración con datos ficticios, para explorar Metele antes de registrarse. Usuario solicita conservar la recomendación para más adelante, no dedicarle desarrollo ahora. No autorizado para implementación en esta etapa.
+- Integraciones auxiliares: cardio/importación/personalización d10cda199efe6576a5fb1ae9388f329c057062bc (CI 46802200593); informes/calendario 7228f3107ef8b25265d1e80a6a9523125bf2f78f (CI 46802366653). Estado comprobado: 46802200593: document-inspector success, cardio success; 46802366653: reports success. No desplegadas. Ramas main, candidato 211, consolidado previo y Vacaciones sin cambios; no migración ni activación de servicios reales.
+
 # Punto de continuidad — cambio de conversación | 1/12/2026
 Usuario consulta si conviene cambiar de chat: sí, conservar este documento completo y continuar sin reiniciar ni replantear el proyecto. 
 - Última CI abe3fb22e99f31c7444d3b8062c8c627f1f71f5f run 46798378717: job document-inspector 143178121058 COMPLETO VERDE (imagen de prueba, sanitizador real, PNG/JPEG/PDF sintéticos, proveedor simulado y gates). Job cardio 143178120513 en ejecución, compilación verde, paquete y Chrome todavía pendientes en última consulta. Siguiente verificar ambos estados exactos; corregir fallos si existen. No declarar OCR/IA real validada.
