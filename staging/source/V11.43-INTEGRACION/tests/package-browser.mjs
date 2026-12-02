@@ -374,6 +374,11 @@ try{
   ob('objective').value='Bienestar general';ob('equipment').value='Mancuernas y banco';ob('strengthMinutes').value='45';ob('nutKind').value='Mantenimiento';for(const d of [1,4])ob('sd'+d).checked=true;for(const d of [3,6])ob('rd'+d).checked=true;
   const review=diaryB.getElementById('onboardReview1176'),apply=diaryB.getElementById('onboardApply1176'),obStatus=diaryB.getElementById('onboardStatus1176');
   review.click();await wait(()=>diaryB.getElementById('onboardPreview1176').textContent.includes('Fuerza manual B')&&onboard.getAttribute('aria-busy')==='false','Asistente sin propuesta: '+obStatus.textContent);
+  const weeks=diaryB.getElementById('onboardHybridWeeks'),sessions=[...weeks.querySelectorAll('li')];
+  const days=sessions.map(li=>li.querySelector('time').dateTime);
+  if(weeks.querySelectorAll('details').length<2||!weeks.querySelector('details').open||!sessions.some(li=>li.textContent.includes('Fuerza ·'))||!sessions.some(li=>li.textContent.includes('Running ·')))throw Error('Vista híbrida incompleta');
+  if(days.some((day,i)=>day<obStart||day>obEnd||(i>0&&day<=days[i-1])))throw Error('Fechas híbridas fuera de orden o del borrador');
+  if(w.localStorage.getItem('asia2027-v1')!==intakeBefore)throw Error('La revisión semanal modificó el diario');
   diaryB.getElementById('onboardReject1176').click();if(!obStatus.textContent.includes('Sin cambios'))throw Error('Rechazo no disponible');review.click();await wait(()=>diaryB.getElementById('onboardPreview1176').textContent.includes('Fuerza manual B')&&onboard.getAttribute('aria-busy')==='false','Segunda revisión no disponible');
   try{w.confirm=()=>true;apply.click()}finally{w.confirm=originalConfirm}
   await wait(()=>obStatus.textContent==='Plan personal guardado.'&&el('status1140').textContent.includes('saved'),'Asistente no aplicó plan: '+obStatus.textContent);

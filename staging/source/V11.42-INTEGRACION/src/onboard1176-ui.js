@@ -22,7 +22,40 @@ const action=field(nutrition,'nutritionAction','Acción','select','Sin estrategi
 const preview=n('div');preview.id='onboardPreview1176';let proposal=null,rawAtReview='';
 function input(){const f=mode.value==='Fuerza'||mode.value==='Híbrido',r=mode.value==='Running'||mode.value==='Híbrido';return {goal:{title:value(title),kind:kind.value,target:value(target),motivation:value(motivation),start:start.value,deadline:deadline.value},primary:primary.checked,personalStart:personal.checked?start.value:null,strength:f?{config:{name:value(name),objective:objective.value,equipment:equipment.value,minutes:num(strengthMinutes),start:start.value,end:end.value,days:strengthDays()},templates:null}:null,running:r?{distanceM:Math.round(num(distance)*1000),targetSeconds:time.value===''?null:Math.round(num(time)*60),raceDate:deadline.value,start:start.value,end:end.value,days:runningDays(),weeklyMinutes:num(weekly),longestMinutes:num(longest),profile:{level:level.value,surface:surface.value,availableMinutes:num(available),progress:progress.checked,symptoms:symptoms.value}}:null,nutrition:action.value==='Sin estrategia'?null:{apply:action.value==='Guardar y aplicar',plan:{name:'Estrategia '+value(title).slice(0,65),kind:nutKind.value,review:'',calories:num(kcal),protein:num(protein),fat:num(fat),shares:shares.map(num)}}}}
 function busy(){return blocked600||localStorage.getItem(key)!==disk600||window.asiaGym84Ready!==true||window.asiaGym84Active===true||window.asiaGymHasSession532?.()||window.asiaClassicRunning532?.()||el('routine').disabled}
+function showHybridWeeks(training,run){
+ const section=n('section');
+ section.id='onboardHybridWeeks';
+ section.append(n('h4','Semanas del borrador híbrido'));
+ const sessions=new Map();
+ function addSession(day,label){
+  if(!sessions.has(day))sessions.set(day,[]);
+  sessions.get(day).push(label);
+ }
+ const routines=new Map(training.templates.map(t=>[t.weekday,t.routine.name]));
+ for(let day=training.config.start;day<=training.config.end;day=O.add(day,1)){
+  const routine=routines.get(new Date(day).getUTCDay());
+  if(routine)addSession(day,'Fuerza · '+routine);
+ }
+ for(const row of run.rows)addSession(row.day,'Running · '+row.type+' · '+row.minutes+' min');
+ const format=new Intl.DateTimeFormat('es-UY',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+ let weekStart,list;
+ for(const day of [...sessions.keys()].sort()){
+  const monday=O.add(day,-((new Date(day).getUTCDay()+6)%7));
+  if(monday!==weekStart){
+   const week=n('details');
+   week.open=weekStart===undefined;
+   week.append(n('summary','Semana del '+format.format(new Date(monday))));
+   list=n('ul');week.append(list);section.append(week);
+   weekStart=monday;
+  }
+  const item=n('li');
+  const stamp=n('time',format.format(new Date(day)));stamp.dateTime=day;
+  item.append(stamp,' · '+sessions.get(day).join(' / '));list.append(item);
+ }
+ preview.append(section);
+}
 function show(p){const v=p.view;preview.replaceChildren(n('h3','Revisar antes de aplicar'),n('p',v.goal.title+' · '+v.goal.kind+' · '+v.goal.start+' · '+(v.goal.deadline||'Sin plazo')));if(p.draft.personalStart)preview.append(n('p','Calendario propio desde '+p.draft.personalStart+'; se conservan rutinas y registros anteriores.'));
+ if(v.training&&v.run)showHybridWeeks(v.training,v.run);
  if(v.training)for(const t of v.training.templates){const box=n('div');box.className='history';box.append(n('strong',t.routine.name+' · '+['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][t.weekday]));for(const e of t.routine.entries)box.append(n('p',e.exercise+' · '+e.sets+' × '+e.min+'–'+e.max+' · '+e.rest+' s'));preview.append(box)}
  if(v.run)preview.append(n('h3','Running'),...v.run.rows.map(r=>n('p',r.day+' · '+r.type+' · '+r.minutes+' min')));
  if(v.nutrition){const a=p.draft.nutrition.plan;preview.append(n('p',(p.draft.nutrition.apply?'Aplicar':'Guardar')+' estrategia · '+a.calories+' kcal · '+a.protein+' g proteína · '+a.fat+' g grasas · '+v.nutrition.carbs+' g carbohidratos estimados · '+a.shares.join(' / ')+' %'))}
