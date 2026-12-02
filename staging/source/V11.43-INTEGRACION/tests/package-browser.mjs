@@ -85,8 +85,17 @@ try{
  async function ready(expr){for(let i=0;i<200;i++){try{if(await evalJS(expr))return}catch{}await sleep(100)}throw Error('Página no disponible: '+expr)}
  await ready("location.href==="+JSON.stringify(home)+"&&document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'");
  // Check the actual anonymous layout at phone width before testing the same auth flow.
- await cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
- assert.equal(await evalJS("(()=>{const a=document.getElementById('googleLogin'),r=a.getBoundingClientRect();return !a.hidden&&r.width>0&&r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('unlock').hidden&&document.getElementById('accessStatus').dataset.state==='ready'})()"),true,'Login móvil sin desborde y acceso visible');
+ for(const width of [320,390,430]){
+  await cmd('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
+  const layout=await evalJS(`(()=>{
+   const login=document.getElementById('googleLogin'),rect=login.getBoundingClientRect();
+   return {viewport:document.documentElement.clientWidth,content:document.documentElement.scrollWidth,
+    visible:!login.hidden&&rect.width>0&&rect.height>=44&&rect.left>=0&&rect.right<=${width}+1,
+    ready:document.getElementById('unlock').hidden&&document.getElementById('accessStatus').dataset.state==='ready'};
+  })()`);
+  assert.equal(layout.viewport,width,'El acceso debe respetar el ancho del dispositivo');
+  assert.ok(layout.content<=width+1&&layout.visible&&layout.ready,'Acceso móvil a '+width+' px: '+JSON.stringify(layout));
+ }
  await cmd('Emulation.clearDeviceMetricsOverride');
  const result=await evalJS('('+async function(){
   const check=(x,m)=>{if(!x)throw Error(m)},el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m+' | '+(el('message1140')?.textContent||'sin mensaje')+' | '+(el('status1140')?.textContent||'sin estado'))};
@@ -237,6 +246,7 @@ try{
   await fetch('/__ci/head-fail');return true;
  }.toString()+')()',true);assert.equal(wrongPhrase,true);
  await cmd('Page.navigate',{url:home});await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
+ await cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  const freshDevice=await evalJS('('+async function(){
   const el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m+' | '+(el('message1140')?.textContent||'sin mensaje'))};
   el('phrase').value='frase sintética paquete completo';el('openAccount').click();await wait(()=>el('unlock').hidden&&!!el('open1140')&&!el('open1140').disabled,'No terminó preflight');
@@ -247,8 +257,13 @@ try{
   el('sync1140').click();await wait(()=>!el('apply1140').disabled,'No preparó recuperación');el('apply1140').click();await wait(()=>el('message1140').textContent.includes('confirmada'),'Recuperación explícita no completó');
   el('open1140').click();await wait(()=>document.querySelector('iframe')?.contentWindow?.asiaGym84Ready===true&&!el('close1140').disabled,'No abrió copia recuperada');
   const d=document.querySelector('iframe').contentDocument;if(d.getElementById('height').value!=='1.86'||d.querySelector('header .brand h1').textContent!=='Usuario A'||d.getElementById('reminderTime821_weight').value!=='06:35')throw Error('Datos remotos no preservados');if(d.getElementById('meteleProfileV12')?.dataset.preset!=='true'||d.getElementById('meteleProfileV12')?.dataset.tone!=='cloud')throw Error('Avatar no recuperado en otro dispositivo');
+  const frame=document.querySelector('iframe'),frameRect=frame.getBoundingClientRect(),viewport=document.documentElement.clientWidth;
+  if(viewport!==390||document.documentElement.scrollWidth>viewport+1||frameRect.left<0||frameRect.right>viewport+1)throw Error('La copia recuperada desborda el contenedor móvil');
+  const diaryWidth=d.documentElement.clientWidth,profile=d.getElementById('meteleProfileV12'),profileRect=profile.getBoundingClientRect();
+  if(diaryWidth<=0||d.documentElement.scrollWidth>diaryWidth+1||profileRect.width<=0||profileRect.left<0||profileRect.right>diaryWidth+1)throw Error('El diario recuperado o el acceso al perfil desbordan en móvil');
   el('close1140').click();await wait(()=>!document.querySelector('iframe')&&!el('reconcile1140').disabled,'No cerró');el('reconcile1140').click();await wait(()=>!el('logout1140').disabled,'No concilió');el('logout1140').click();return true;
  }.toString()+')()',true);assert.equal(freshDevice,true);
+ await cmd('Emulation.clearDeviceMetricsOverride');
  await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sync_v1138_objects WHERE account_id=?').get(A).n,1);
  const isolation=await evalJS('('+async function(){
