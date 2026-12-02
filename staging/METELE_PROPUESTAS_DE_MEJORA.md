@@ -4,7 +4,7 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 
 | Identificador | Propuesta | Estado | Prioridad recomendada |
 |---|---|---|---|
-| MET-001 | Comparar el reparto semanal del plan antes de aceptarlo | pendiente | Media |
+| MET-001 | Comparar el reparto semanal del plan antes de aceptarlo | aprobada | Alta · V12.0 |
 | MET-002 | Explorar Metele con un diario ficticio antes del registro | pospuesta | Posterior a V12.0 |
 
 ## MET-001 · Comparar el reparto semanal del plan antes de aceptarlo
@@ -18,9 +18,9 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 | Comparación visual | Hoy, esquema simplificado: **Fuerza** · lunes y sábado / **Running** · miércoles. Propuesta: **Lun** · Fuerza → **Mié** · Running → **Sáb** · Fuerza. En móvil, una fila por día con etiquetas de texto. |
 | Complejidad estimada | Media. Combinar las fechas del borrador y comprobar lectura en pantallas pequeñas y con lector de pantalla. |
 | Riesgos y dependencias | Podría confundirse con la agenda completa de la cuenta. Delimitar qué incluye el borrador y reutilizar las fechas del planificador sin recalcular sesiones. |
-| Impacto sobre V12.0 | Opcional. La aceptación del plan actual puede continuar. |
-| Prioridad recomendada | Media. Contrastar primero la dificultad con un plan híbrido en la aceptación móvil. |
-| Estado | pendiente · registrada el 2 de diciembre de 2026. |
+| Impacto sobre V12.0 | Incluida en V12.0 por aprobación explícita del propietario. |
+| Prioridad recomendada | Alta dentro del bloque de planificación híbrida de V12.0. |
+| Estado | aprobada · el propietario aprobó la vista semanal unificada el 2 de diciembre de 2026 con preservación del detalle existente. |
 
 [Vista de revisión que sustenta la observación](https://github.com/CabreraFelipe/asia-2027/blob/bc945d0231b1abbab847eaaf0874fa10b97f0fbf/staging/source/V11.42-INTEGRACION/src/onboard1176-ui.js#L25-L29)
 
@@ -29,7 +29,7 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 | Campo | Detalle |
 |---|---|
 | Problema u oportunidad | Quien aún evalúa la aplicación necesita conocer sus flujos antes de crear una cuenta. El propietario ya pidió conservar esta idea para después de V12.0. |
-| Solución propuesta | Ofrecer un recorrido opcional con datos claramente ficticios, separado del alta y de los diarios personales. |
+| Solución propuesta | Ofrecer una demostración interactiva sin registro, con datos ficticios, almacenamiento aislado y Coach IA simulado. |
 | Beneficio esperado | Entender cómo se relacionan la planificación, el registro y el progreso antes de aportar datos propios. |
 | Ejemplo | Abrir una semana de muestra, revisar una sesión ficticia y salir al acceso habitual. |
 | Comparación visual | Hoy: **Acceso → Iniciar sesión**. Esquema propuesto: **Acceso → Explorar ejemplo → Volver al acceso** junto al inicio de sesión habitual. |
@@ -37,6 +37,6 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 | Riesgos y dependencias | Confusión entre registros de muestra y reales, o persistencia de datos ficticios. Depende de cerrar y validar el aislamiento de cuentas. |
 | Impacto sobre V12.0 | Fuera de esta entrega por decisión explícita del propietario. |
 | Prioridad recomendada | Retomar después de V12.0. |
-| Estado | pospuesta · decisión del propietario recogida en el maestro de continuidad y trasladada a este registro el 2 de diciembre de 2026. |
+| Estado | pospuesta · el propietario aprobó conceptualmente este alcance el 2 de diciembre de 2026 y reservó su implementación para después de V12.0. |
 
 [Decisión de continuidad](https://github.com/CabreraFelipe/asia-2027/blob/6bc1226a81be0c75413a6971579386b4715fd23e/staging/METELE_CONTINUIDAD_2026-12-01.md)

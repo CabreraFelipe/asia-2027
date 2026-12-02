@@ -31,3 +31,7 @@ Especificación aceptada para roadmap; implementación de running aún no inicia
 Fundamento funcional integrado: objetivos por ID, registros manuales, métricas por superficie, borrador suave y activación, vista semanal, validación y recuperación granular. Pendientes pruebas CI, replanificación/edición, coordinación inversa al crear fuerza después del running, Coach, nutrición personalizada, catálogo complementario, salud y wearable. No confundir fundamento con plan completo de competición.
 
 V11.74.1: se corrige aislamiento de la prueba de Running por colisión de módulos clásicos originales/candidato en Node; nueva CI pendiente. No se declara módulo validado hasta pasar Chrome completo.
+
+## MET-001 · Vista semanal del borrador híbrido
+
+Aprobada el 2 de diciembre de 2026 para V12.0. Al revisar un borrador híbrido, mostrar las sesiones de fuerza y Running por semana y fecha con sus disciplinas, conservando los detalles existentes. Verificar límites del bloque, orden cronológico y ausencia de escrituras al revisar.
