@@ -1,3 +1,7 @@
+# MET-003 · 2 de diciembre de 2026
+
+Aprobación explícita e implementación f694792 en la rama auxiliar. [Registro y evidencia de la comparación y restauración de indicaciones](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_PROPUESTAS_DE_MEJORA.md#met-003--comparar-una-indicación-editada-con-su-transcripción). Restauración cifrada comprobada en 85ac9af y CI aprobada de 3187b2a. Próximos controles en el estado breve.
+
 # Importación de indicaciones · 2 de diciembre de 2026
 
 6f6c45a limita el cálculo de adherencia al solapamiento de fechas. El módulo parte del mismo código aprobado en 95fdad9. Pruebas específicas verdes para dos planes, notas, citas, alternativas y períodos parciales o sin plan. Una rutina sintética con tempo en notas se bloquea antes de escribir. El seguimiento queda en el [estado breve](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_ESTADO_ACTUAL.md). El workflow figura activo, sin ejecución visible para 9db6e83 en esta consulta; la causa sigue sin confirmar.
