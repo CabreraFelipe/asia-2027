@@ -310,14 +310,23 @@ try{
   for(const [k,v] of Object.entries({title:'10K enero',kind:'Running',target:'10 km',deadline:'2027-01-07'}))diaryB.getElementById('goal101-'+k).value=v;
   diaryB.getElementById('goalForm101').requestSubmit();diaryB.getElementById('homeRunning1174').click();
   const rg=diaryB.getElementById('runGoal1174');if(!rg.value)throw Error('Meta Running no asociada');
+  const distanceInput=diaryB.getElementById('runDistance1174'),timeInput=diaryB.getElementById('runTime1174');
+  const weekdays=Array.from({length:7},(_,day)=>diaryB.getElementById('runWeekday1174-'+day));
+  if(distanceInput.value!==''||timeInput.value!==''||weekdays.some(input=>input.checked))throw Error('El formulario de Running precargó decisiones personales');
+  diaryB.getElementById('runSaveGoal1174').click();
+  if(!diaryB.getElementById('runStatus1174').textContent.includes('Ingresá la distancia'))throw Error('Distancia ausente aceptada');
+  distanceInput.value='10';
   diaryB.getElementById('runRace1174').value='2027-01-07';diaryB.getElementById('runTargetTime1174').value='50';
   try{w.confirm=()=>true;diaryB.getElementById('runSaveGoal1174').click()}finally{w.confirm=originalConfirm}
   if(!diaryB.getElementById('runTargets1174').textContent.includes('5:00 min/km'))throw Error('Objetivo running no guardado');
   diaryB.getElementById('runKm1174').value='5';diaryB.getElementById('runMinutes1174').value='30';diaryB.getElementById('runSave1174').click();
+  if(!diaryB.getElementById('runStatus1174').textContent.includes('Ingresá la hora'))throw Error('Hora ausente aceptada');
+  timeInput.value='08:00';diaryB.getElementById('runSave1174').click();
   await wait(()=>diaryB.getElementById('runHistory1174').textContent.includes('6:00 min/km')&&el('status1140').textContent.includes('saved'),'Registro exterior no guardado');
   const todayB=diaryB.getElementById('runDay1174').value;
   const addDay=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
   for(const [k,v] of Object.entries({runStart1174:todayB,runEnd1174:addDay(todayB,14),runVolume1174:'90',runLongest1174:'40',runLevel1175:'Habitual',runSurface1175:'Cinta',runAvailable1175:'40',runSymptoms1175:'Sin síntomas preocupantes',runNutritionAction1175:'Guardar sin aplicar',runEnergy1175:'2300',runProtein1175:'110',runFat1175:'65','runShare1175-0':'20','runShare1175-1':'30','runShare1175-2':'20','runShare1175-3':'30'}))diaryB.getElementById(k).value=v;
+  weekdays[3].checked=true;weekdays[6].checked=true;
   diaryB.getElementById('runGenerate1174').click();
   await wait(()=>diaryB.getElementById('running1174').getAttribute('aria-busy')==='false'&&diaryB.getElementById('runPreview1174').textContent.includes('2300 kcal'),'No hay borrador híbrido/nutricional: '+diaryB.getElementById('runStatus1174').textContent);
   try{w.confirm=()=>false;diaryB.getElementById('runActivate1174').click();await wait(()=>diaryB.getElementById('running1174').getAttribute('aria-busy')==='false','Rechazo Running no terminó');if(diaryB.getElementById('runAgenda1174').textContent.includes('Rodaje suave'))throw Error('Rechazo activó plan');w.confirm=()=>true;diaryB.getElementById('runActivate1174').click()}finally{w.confirm=originalConfirm}
