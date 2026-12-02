@@ -37,3 +37,17 @@ ctx.module={exports:{}};runInNewContext(readFileSync(new URL('adaptive823.js',di
 const ownNutrition=ctx.module.exports.nutrition({settings:no,body:{},diet:{}},day,emptyGoals);
 assert.equal(ownNutrition.target,null);assert.equal(ownNutrition.sufficient,false);assert.equal(ownNutrition.recent.adherent,null);
 console.log('Personal Coach: explicit nutrition, own weight target, daily guidance and descriptive nutrition PASS');
+
+// Personal presentation must not imply the reference programme or a fixed target.
+assert.match(policy.bodyGoalText(settings,validate,day),/83,5 kg.*2027-06-30/);
+assert.match(policy.bodyGoalText(other,validate,day),/61 kg.*sin fecha límite/);
+assert.match(policy.bodyGoalText(no,validate,day),/sin objetivo de peso predefinido/);
+assert.ok(!policy.bodyGoalText(undefined,validate,day).includes('72 kg'));
+const training=readFileSync(new URL('training102.js',dir),'utf8'),progressUI=readFileSync(new URL('progress54.js',dir),'utf8');
+assert.ok(training.includes("if(schedule.usesReference(data.settings))list.append(n('p','Asia 2027 · programa original, conservado.'))"));
+assert.ok(training.includes('Todavía no guardaste programas de entrenamiento.'));
+assert.ok(progressUI.includes("data.settings?.goals101?.version===1?'asia-2027-informe-':'metele-informe-'"));
+assert.ok(progressUI.includes("data.settings?.goals101?.version===1?' · '+w.vacation+' días de vacaciones':''"));
+const html=readFileSync(new URL('index.html',dir),'utf8');
+assert.ok(html.includes('asiaPersonalGoalPolicyV12?.bodyGoalText(data.settings,window.asiaExtras830.goals101,today)'));
+console.log('Personal body target, programme labels and progress exports PASS');

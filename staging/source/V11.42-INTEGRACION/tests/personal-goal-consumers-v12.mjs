@@ -238,4 +238,22 @@ Object.assign(changes,{
   ]
  ]
 });
+Object.assign(changes,{
+  "training102.js": [
+    [
+      "list.append(n('h3','Programas guardados'),n('p','Asia 2027 · programa original, conservado.'));",
+      "list.append(n('h3','Programas guardados'));if(schedule.usesReference(data.settings))list.append(n('p','Asia 2027 · programa original, conservado.'));else if(!schedule.programmes(data.settings).length)list.append(n('p','Todavía no guardaste programas de entrenamiento.'));"
+    ]
+  ],
+  "progress54.js": [
+    [
+      "a.download='asia-2027-informe-'+reportData818.current.end+'.csv';",
+      "a.download=(data.settings?.goals101?.version===1?'asia-2027-informe-':'metele-informe-')+reportData818.current.end+'.csv';"
+    ],
+    [
+      "w.optional+' opcionales · '+w.vacation+' días de vacaciones'",
+      "w.optional+' opcionales'+(data.settings?.goals101?.version===1?' · '+w.vacation+' días de vacaciones':'')"
+    ]
+  ]
+});
 export function patchPersonalGoalConsumersV12(web){for(const [name,rows] of Object.entries(changes)){const path=web+'/diary/'+name;let s=readFileSync(path,'utf8');for(const [a,b] of rows){if(s.split(a).length!==2)throw Error('Marcador personalización: '+name+' '+a.slice(0,100));s=s.replace(a,()=>b)}writeFileSync(path,s);execFileSync(process.execPath,['--check',path],{stdio:'inherit'})}}
