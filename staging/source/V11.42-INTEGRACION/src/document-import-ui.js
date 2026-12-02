@@ -41,7 +41,8 @@ function mount(kind,host){
   field(editor,'Nombre del plan',d.name,v=>d.name=v);
   field(editor,'Indicaciones originales (revisar)',d.notes,v=>d.notes=v.trim()||null);
   for(const issue of d.uncertainties)editor.append(n('p','Revisar: '+issue));
-  if(d.uncertainties.length){const l=n('label','Revisé las incertidumbres y corregí los datos.'),c=n('input');c.type='checkbox';c.onchange=()=>{if(c.checked)d.uncertainties=[]};l.prepend(c);editor.append(l)}
+  const reviewedIssues=n('input');
+  if(d.uncertainties.length){const l=n('label','Revisé las incertidumbres y corregí los datos.');reviewedIssues.type='checkbox';l.prepend(reviewedIssues);editor.append(l)}
   const newExercises=new Map(),knownNames=Gym.names104(data.settings),known=new Set(knownNames);
   const catalogue=n('datalist');catalogue.id='documentExerciseNamesV12';for(const name of knownNames){const o=n('option');o.value=name;catalogue.append(o)}if(kind==='routine')editor.append(catalogue);
   d.days.forEach(day=>{
@@ -107,7 +108,7 @@ function mount(kind,host){
    field(fields,'Tiempo disponible por sesión (minutos)',null,v=>routineConfig.minutes=v===''?null:Number(v),'number');
    const eq=n('label','Confirmo que tengo el material de todos los ejercicios importados'),ec=n('input');ec.type='checkbox';ec.onchange=()=>routineConfig.equipmentConfirmed=ec.checked;eq.prepend(ec);fields.append(eq);
   }
-  button(editor,'Revisar y guardar',async()=>{if(busy)return;busy=true;try{current();check(originDiary===disk600,'Cambió el diario. Analizá nuevamente.');const reviewed=G.validateExtractedPlan(d);let proposal,next,operation;const additions=kind==='routine'?[...new Set(reviewed.days.flatMap(x=>x.sections.flatMap(s=>s.items.map(i=>i.name))))].filter(x=>!known.has(x)).map(x=>{check(newExercises.has(x),'Actualizá las fichas de ejercicios nuevos');return newExercises.get(x)}):[];
+  button(editor,'Revisar y guardar',async()=>{if(busy)return;busy=true;try{current();check(originDiary===disk600,'Cambió el diario. Analizá nuevamente.');const reviewed=G.validateExtractedPlan(d);if(reviewedIssues.checked)reviewed.uncertainties=[];let proposal,next,operation;const additions=kind==='routine'?[...new Set(reviewed.days.flatMap(x=>x.sections.flatMap(s=>s.items.map(i=>i.name))))].filter(x=>!known.has(x)).map(x=>{check(newExercises.has(x),'Actualizá las fichas de ejercicios nuevos');return newExercises.get(x)}):[];
    if(kind==='diet'){const id='dietplan-'+crypto.randomUUID().replaceAll('-','');proposal=D.reviewDietPlan(data.importedDietV12,reviewed,{id,...config},date());next={...data,importedDietV12:D.applyDietPlan(data.importedDietV12,proposal,date(),{confirmed:true})};operation='documentDiet'}
    else if(scheduleRoutine){const id='prog-'+crypto.randomUUID().replaceAll('-','');proposal=G.reviewRoutineProgramme(data,reviewed,{id,...routineConfig},date(),api,{additions});next=G.applyRoutineProgramme(data,proposal,date(),api,{confirmed:true});operation='documentRoutineProgramme'}
    else{proposal=G.reviewNativeRoutines(data,reviewed,Gym,{additions});next=G.applyNativeRoutines(data,proposal,Gym,{confirmed:true});operation='documentRoutine'}

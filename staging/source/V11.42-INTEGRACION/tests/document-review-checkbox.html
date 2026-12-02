@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Revisión de dudas en un documento sintético</title>
+<section id="diet"></section>
+<section id="training"></section>
+<output id="result">Pendiente</output>
+<script>
+'use strict';
+const key='synthetic-document-review',disk600=localStorage.getItem(key),blocked600=false,data={settings:{}};
+const date=()=>'2026-12-02';
+let extracted,reviewCalls=0;
+const asiaCandidateSession={documentImport:{
+  mode:'provider',available:()=>true,discard(){},analyze:async()=>structuredClone(extracted)
+}};
+function review(book,plan){
+  if(plan.uncertainties.length)throw Error('Dudas pendientes');
+  reviewCalls++;
+  // Stop at review, before persistence or confirmation.
+  throw Error('Revisión aceptada');
+}
+window.asiaGym826={names104:()=>['Ejercicio de prueba']};
+window.asiaSchedule829={objectives:[],equipment:[]};
+window.asiaCoachPersist1184={};
+window.asiaDocumentPlan={validateExtractedPlan:plan=>structuredClone(plan),reviewNativeRoutines:review};
+window.asiaImportedDiet={reviewDietPlan:review,dietScheduleCoverage:()=>({missingWeekdays:[],scheduledDays:1})};
+</script>
+<script src="../src/document-import-ui.js"></script>
+<script>
+async function run(kind){
+  const panel=document.getElementById(kind==='diet'?'documentDietImportV12':'documentRoutineImportV12');
+  const button=text=>Array.from(panel.querySelectorAll('button')).find(b=>b.textContent===text);
+  const status=panel.querySelector('[role=status]');
+  const check=(ok,msg)=>{if(!ok)throw Error(kind+' · '+msg)};
+  panel.open=true;
+  const item=kind==='diet'?{name:'Alimento',quantity:null,source:'Ejemplo'}:{name:'Ejercicio de prueba',sets:2,min:8,max:10,rest:60,source:'Ejemplo'};
+  extracted={version:1,kind,name:'Plan de prueba',notes:null,uncertainties:['Verificar cantidad'],days:[{label:'Día A',weekday:null,sections:[{label:'Grupo',items:[item]}]}]};
+  async function analyze(){
+    const file=panel.querySelector('input[type=file]'),files=new DataTransfer();
+    files.items.add(new File(['ejemplo'],'prueba.pdf',{type:'application/pdf'}));
+    file.files=files.files;file.dispatchEvent(new Event('change'));
+    panel.querySelector('input[type=checkbox]').checked=true;
+    await button('Analizar archivo').onclick();
+    const label=Array.from(panel.querySelectorAll('label')).find(l=>l.textContent.includes('Revisé las incertidumbres'));
+    check(label,'Casilla de revisión ausente');
+    return label.querySelector('input');
+  }
+  const initial=reviewCalls,toggle=await analyze();
+  const save=()=>button('Revisar y guardar').onclick();
+  await save();check(reviewCalls===initial,'Guardado sin revisión');
+  toggle.click();await save();check(reviewCalls===initial+1&&status.textContent==='Revisión aceptada','Revisión marcada ignorada');
+  toggle.click();await save();check(reviewCalls===initial+1,'Desmarcar dejó aprobadas las dudas');
+  toggle.click();await save();check(reviewCalls===initial+2,'Segunda revisión ignorada');
+  const next=await analyze();check(!next.checked,'El nuevo documento heredó la confirmación');
+  await save();check(reviewCalls===initial+2,'El nuevo documento heredó la revisión');
+}
+(async()=>{
+  const result=document.getElementById('result');
+  try{await run('routine');await run('diet');result.textContent='PASS'}catch(e){result.textContent=e.message}
+})();
+</script>
