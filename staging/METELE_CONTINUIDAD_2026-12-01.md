@@ -1,3 +1,14 @@
+# Punto de continuidad · cierre de informes (2 de diciembre de 2026)
+
+- Última referencia funcional validada: 6a9c8697329039cb0bb5c786de44df9dfee01896, CI [46967545007](https://github.com/CabreraFelipe/asia-2027/actions/runs/46967545007) SUCCESS integral, incluidos paquete y Chromium. Esto actualiza el estado pendiente indicado en la sección anterior.
+- HEAD publicado de draft/metele-cardio-order: 3917800fca5f92bbdcd4a251b08968831aa51fb9, CI [46968914253](https://github.com/CabreraFelipe/asia-2027/actions/runs/46968914253) en ejecución en la última consulta. Incorpora el blob de pruebas previamente preparado (ya no está pendiente de incorporación), con selección de nutrición, invalidación al modificar indicadores, no escritura, snapshot, reapertura y generación/cancelación de PDF local. No afirmar descarga física ni CI verde hasta verificar.
+- El commit modifica solo pruebas y documentación (cuatro archivos). AGENTS.md ahora coincide con la frecuencia de auditoría solicitada dos veces por día; no confirma el calendario de la automatización.
+- Para retomar: leer [estado breve](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_ESTADO_ACTUAL.md) y AGENTS.md, consultar CI por SHA exacto, corregir si falla. Próximo bloque de producto: auditoría de personalización, referencias heredadas y cobertura en cuentas nuevas; revisar metele-personal-goal-policy-v12.js, INVENTARIO_DEFAULTS_PERSONALES_V12.md y METELE_AUDITORIA_PERSONALIZACION_V12.md. Preparar trabajo independiente durante CI, pero integrar cambios dependientes solo tras validación. Evaluar compatibilidad de recuperación de snapshots v1/v2 sin destruir datos. No introducir alcance nuevo sin aprobación.
+- Mantener Codex pausado salvo intervención técnica ordinaria justificada, comunicar al propietario instrucciones concretas. No reintentar ni eludir los bloqueos explícitos. main y development/multiuser intactas y protegidas; no despliegue ni migración real. MET-001/003 aprobadas; MET-002 posterior a V12.0. Aceptación física y servicios reales pendientes.
+- Cambio de chat recomendado por volumen acumulado de conversación; no hay contador exacto. Conservar el historial completo siguiente.
+
+---
+
 # Continuidad operativa · 2 de diciembre de 2026 (ChatGPT)
 
 La fuente breve de trabajo sigue siendo [METELE_ESTADO_ACTUAL.md](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_ESTADO_ACTUAL.md). Este complemento no reemplaza el historial ni autoriza operaciones bloqueadas.
