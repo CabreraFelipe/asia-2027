@@ -1,3 +1,13 @@
+# Paridad móvil en Chromium · 2 de diciembre de 2026
+
+El candidato funcional e58dcde97df4e89eeafa25b487a3088ed0455355 tiene [CI completa](https://github.com/CabreraFelipe/asia-2027/actions/runs/46911982605). También finalizaron con éxito las ejecuciones documentales 46911042586 y 46911813731. Punto recuperable antes del siguiente bloque: e58dcde.
+
+El commit auxiliar 95fdad91d6ef91bd6277c04571cbafd002805f8b amplía exclusivamente package-browser.mjs. La prueba mide el viewport real en 320, 390 y 430 px, el ancho desplazable y las dimensiones del botón de acceso. A 390 px, después de recuperar la copia sintética en un perfil limpio, comprueba que el contenedor, el diario y el control de perfil caben horizontalmente. Conserva las comprobaciones previas de nombre, altura, avatar, aviso, conciliación y cierre de sesión. La UI y los recursos V10.6 son idénticos al bloque anterior. La revisión del diff confirmó que la prueba vuelve al viewport habitual antes y después del tramo móvil.
+
+Compilación en copia limpia. Chromium local pasó en modo normal y con retraso de carga del recurso secundario (ASIA_SLOW_DIARY=1). [CI del nuevo SHA](https://github.com/CabreraFelipe/asia-2027/actions/runs/46913088862) iniciada. Falta aceptación física en iPhone y Android, incluidas instalación, teclado y permisos reales.
+
+Hallazgo independiente para el siguiente bloque autorizado: en document-import-ui.js, marcar la revisión de incertidumbres vacía la lista del borrador. Desmarcarla deja la lista vacía. Corregir para que la revisión refleje el estado actual del checkbox al guardar. Probar marcado, desmarcado y un documento nuevo, en rutina y dieta con datos sintéticos. Mantener el proveedor real desactivado.
+
 # Innovación y asistente de planes · 2 de diciembre de 2026
 
 Política permanente incorporada a AGENTS.md y al objetivo. El [registro central en la rama auxiliar](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_PROPUESTAS_DE_MEJORA.md) se abrió en d5f83ac con MET-001 pendiente (revisión cronológica del plan híbrido) y MET-002 pospuesta (demostración posterior a V12.0). Solo la aprobación explícita del propietario habilita implementar una propuesta nueva. Se verificaron la copia íntegra del maestro y los once campos de cada entrada. [CI documental](https://github.com/CabreraFelipe/asia-2027/actions/runs/46911813731).
