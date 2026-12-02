@@ -46,6 +46,23 @@ async function run(kind){
     return label.querySelector('input');
   }
   const initial=reviewCalls,toggle=await analyze();
+  const byLabel=(label,selector)=>Array.from(panel.querySelectorAll('label')).find(l=>l.textContent===label)?.querySelector(selector);
+  const edit=(input,value)=>{check(input,'Campo ausente');input.value=value;input.dispatchEvent(new Event('input'))};
+  const name=byLabel('Nombre del plan','input'),dayName=byLabel('Nombre del día','input');
+  edit(dayName,'Día corregido');
+  check(Array.from(panel.querySelectorAll('summary')).some(x=>x.textContent==='Día corregido'),'El encabezado del día no se actualizó');
+  if(kind==='diet'){
+    const monday=Array.from(panel.querySelectorAll('label')).find(l=>l.firstChild?.textContent==='Lunes'&&l.querySelector('select'))?.querySelector('select');
+    check(monday,'Asignación de lunes ausente');
+    monday.value='0';monday.dispatchEvent(new Event('change'));
+    edit(dayName,'Día definitivo');
+    check(monday.value==='0'&&monday.selectedOptions[0].textContent==='Día definitivo','Cambiar el nombre alteró la asignación o dejó etiqueta antigua');
+  }else{
+    const programme=byLabel('Nombre del programa','input');
+    edit(name,'Plan corregido');check(programme?.value==='Plan corregido','Nombre de programa desactualizado');
+    edit(programme,'Mi programa');edit(name,'Plan definitivo');
+    check(programme.value==='Mi programa','Se sobrescribió el nombre elegido manualmente');
+  }
   const notesField=()=>Array.from(panel.querySelectorAll('label')).find(l=>l.textContent==='Indicaciones (revisar)').querySelector('input');
   const comparison=()=>Array.from(panel.querySelectorAll('details')).find(d=>d.querySelector(':scope > summary')?.textContent==='Ver transcripción inicial');
   function editNotes(text){const input=notesField();input.value=text;input.dispatchEvent(new Event('input'))}

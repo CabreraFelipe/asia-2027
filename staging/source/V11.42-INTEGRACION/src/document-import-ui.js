@@ -38,7 +38,9 @@ function mount(kind,host){
  panel.addEventListener('toggle',()=>{if(!panel.open)reset()});window.addEventListener('pagehide',reset);
  function render(){
   editor.replaceChildren();const d=draft;if(!d)return;
-  field(editor,'Nombre del plan',d.name,v=>d.name=v);
+  let syncProgrammeName=()=>{},syncDayNames=()=>{};
+  const planName=field(editor,'Nombre del plan',d.name,v=>{d.name=v;syncProgrammeName(v)});
+  planName.oninput=planName.onchange;
   const initialNotes=d.notes;
   const notes=field(editor,'Indicaciones (revisar)',initialNotes,updateNotes);
   const comparison=n('details');
@@ -62,8 +64,10 @@ function mount(kind,host){
   if(d.uncertainties.length){const l=n('label','Revisé las incertidumbres y corregí los datos.');reviewedIssues.type='checkbox';l.prepend(reviewedIssues);editor.append(l)}
   const newExercises=new Map(),knownNames=Gym.names104(data.settings),known=new Set(knownNames);
   const catalogue=n('datalist');catalogue.id='documentExerciseNamesV12';for(const name of knownNames){const o=n('option');o.value=name;catalogue.append(o)}if(kind==='routine')editor.append(catalogue);
-  d.days.forEach(day=>{
-   const box=n('details');box.open=true;box.append(n('summary',day.label));field(box,'Nombre del día',day.label,v=>day.label=v);
+  d.days.forEach((day,dayIndex)=>{
+   const box=n('details'),summary=n('summary',day.label);box.open=true;box.append(summary);
+   const dayName=field(box,'Nombre del día',day.label,v=>{day.label=v;summary.textContent=v;syncDayNames(dayIndex,v)});
+   dayName.oninput=dayName.onchange;
    select(box,'Día de semana',[['','Sin día específico'],...labels.map((l,i)=>[String(i),l])],day.weekday===null?'':String(day.weekday),v=>day.weekday=v===''?null:Number(v));
    if(kind==='routine'&&day.cardio){
     const c=day.cardio,card=n('div');card.className='metric';card.append(n('strong','Cardio detectado'));
@@ -109,6 +113,7 @@ function mount(kind,host){
    const showCoverage=()=>{try{const x=D.dietScheduleCoverage(config.start,config.end,config.dayMap);coverage.textContent=x.missingWeekdays.length?'Revisá las fechas: no hay '+x.missingWeekdays.map(w=>labels[w]).join(', ')+' en el período.':x.scheduledDays+' días con dieta prevista. '+(x.scheduledDays?'El resto queda sin plan.':'Asigná los días que correspondan.');}catch(e){coverage.textContent=e.message}};
    field(editor,'Inicio',config.start,v=>{config.start=v;showCoverage()},'date');field(editor,'Fin',config.end,v=>{config.end=v;showCoverage()},'date');
    const maps=[];for(let w=0;w<7;w++){const ix=d.days.findIndex(x=>x.weekday===w);config.dayMap[w]=ix<0?null:ix;maps.push(select(editor,labels[w],[['','Sin plan'],...d.days.map((x,i)=>[String(i),x.label])],ix<0?'':String(ix),v=>{config.dayMap[w]=v===''?null:Number(v);showCoverage()}))}
+   syncDayNames=(index,name)=>{for(const m of maps){const option=Array.from(m.options).find(o=>o.value===String(index));if(option)option.textContent=name;}};
    if(d.days.length===1&&d.days[0].weekday===null)button(editor,'Usar este día tipo los siete días',()=>{config.dayMap.fill(0);for(const m of maps)m.value='0';showCoverage()});
    editor.append(coverage);showCoverage();
   }
@@ -118,7 +123,10 @@ function mount(kind,host){
   if(kind==='routine'){
    const l=n('label','Programar también en mi calendario (requiere calendario personal activo o período posterior al original)'),c=n('input');c.type='checkbox';l.prepend(c);editor.append(l);
    const fields=n('div');fields.hidden=true;editor.append(fields);c.onchange=()=>{scheduleRoutine=c.checked;fields.hidden=!c.checked};
-   field(fields,'Nombre del programa',routineConfig.name,v=>routineConfig.name=v);
+   let programmeEdited=false;
+   const programmeName=field(fields,'Nombre del programa',routineConfig.name,v=>{routineConfig.name=v;programmeEdited=true});
+   programmeName.oninput=programmeName.onchange;
+   syncProgrammeName=v=>{if(!programmeEdited){routineConfig.name=v;programmeName.value=v;}};
    field(fields,'Inicio',routineConfig.start,v=>routineConfig.start=v,'date');field(fields,'Fin',routineConfig.end,v=>routineConfig.end=v,'date');
    select(fields,'Objetivo',[['','Elegí'],...api.S.objectives.map(x=>[x,x])],'',v=>routineConfig.objective=v);
    select(fields,'Equipamiento',[['','Elegí'],...api.S.equipment.map(x=>[x,x])],'',v=>routineConfig.equipment=v);
