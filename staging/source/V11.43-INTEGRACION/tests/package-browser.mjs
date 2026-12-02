@@ -360,11 +360,11 @@ try{
   if(!diaryB.getElementById('runTargets1174').textContent.includes('5:00 min/km'))throw Error('Objetivo running no guardado');
   diaryB.getElementById('runKm1174').value='5';diaryB.getElementById('runMinutes1174').value='30';diaryB.getElementById('runSave1174').click();
   if(!diaryB.getElementById('runStatus1174').textContent.includes('Ingresá la hora'))throw Error('Hora ausente aceptada');
-  const beforeRun=w.localStorage.getItem('asia2027-v1');timeInput.value='08:00';diaryB.getElementById('runSave1174').click();if(!diaryB.getElementById('runStatus1174').textContent.includes('Elegí la modalidad')||w.localStorage.getItem('asia2027-v1')!==beforeRun)throw Error('Carrera sin modalidad aceptada');
-  runMode.value='Exterior';diaryB.getElementById('runSave1174').click();if(!diaryB.getElementById('runStatus1174').textContent.includes('Elegí el tipo')||w.localStorage.getItem('asia2027-v1')!==beforeRun)throw Error('Carrera sin tipo aceptada');
+  const beforeRun=goalRead();timeInput.value='08:00';diaryB.getElementById('runSave1174').click();if(!diaryB.getElementById('runStatus1174').textContent.includes('Elegí la modalidad')||goalRead()!==beforeRun)throw Error('Carrera sin modalidad aceptada');
+  runMode.value='Exterior';diaryB.getElementById('runSave1174').click();if(!diaryB.getElementById('runStatus1174').textContent.includes('Elegí el tipo')||goalRead()!==beforeRun)throw Error('Carrera sin tipo aceptada');
   if(timeInput.value!=='08:00'||runMode.value!=='Exterior'||diaryB.getElementById('runKm1174').value!=='5')throw Error('Rechazo borró datos válidos del formulario');runType.value='Rodaje suave';diaryB.getElementById('runSave1174').click();
   await wait(()=>diaryB.getElementById('runHistory1174').textContent.includes('6:00 min/km')&&el('status1140').textContent.includes('saved'),'Registro exterior no guardado');
-  if(timeInput.value||runMode.value||runType.value||diaryB.getElementById('runKm1174').value||diaryB.getElementById('runMinutes1174').value)throw Error('Nuevo registro Running conserva datos de la carrera guardada');
+  if(goalRead()===beforeRun)throw Error('Registro Running aceptado no modificó diario aislado');if(timeInput.value||runMode.value||runType.value||diaryB.getElementById('runKm1174').value||diaryB.getElementById('runMinutes1174').value)throw Error('Nuevo registro Running conserva datos de la carrera guardada');
   const todayB=diaryB.getElementById('runDay1174').value;
   const addDay=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
   for(const [k,v] of Object.entries({runStart1174:todayB,runEnd1174:addDay(todayB,14),runVolume1174:'90',runLongest1174:'40',runLevel1175:'Habitual',runSurface1175:'Cinta',runAvailable1175:'40',runSymptoms1175:'Sin síntomas preocupantes',runNutritionAction1175:'Guardar sin aplicar',runEnergy1175:'2300',runProtein1175:'110',runFat1175:'65','runShare1175-0':'20','runShare1175-1':'30','runShare1175-2':'20','runShare1175-3':'30'}))diaryB.getElementById(k).value=v;
@@ -385,9 +385,9 @@ try{
   diaryB.getElementById('ci11991-answer-0').value='5 km ficticios';diaryB.getElementById('ci11991-answer-1').value='3 días ficticios';ciGet('Continue').click();
   diaryB.getElementById('ci11991-consent').checked=true;ciGet('Sample').click();
   await wait(()=>!!ciGet('Transfer')&&ci.getAttribute('aria-busy')==='false','Meta inicial ausente');
-  const intakeBefore=w.localStorage.getItem('asia2027-v1');
+  const intakeBefore=goalRead();
   try{w.confirm=()=>true;ciGet('Transfer').click()}finally{w.confirm=originalConfirm}
-  if(ob('title').value!=='Preparar 10K de prueba'||ob('mode').value!=='Solo meta'||w.localStorage.getItem('asia2027-v1')!==intakeBefore)throw Error('Traspaso inicial no fue solo borrador');
+  if(ob('title').value!=='Preparar 10K de prueba'||ob('mode').value!=='Solo meta'||goalRead()!==intakeBefore)throw Error('Traspaso inicial no fue solo borrador');
   const transfer=w.asiaOnboardDraft11991;
   const newGoal={title:'Meta de prueba',kind:'Running',target:'5K'};
   const chosen={dates:{start:obStart,end:obEnd,deadline:''},strength:{objective:'Bienestar general',equipment:'Mancuernas y banco',minutes:45,days:[1,4]},running:null,nutrition:null};
@@ -395,7 +395,7 @@ try{
   if(ob('mode').value!=='Fuerza'||ob('strengthMinutes').value!=='45'||!ob('sd1').checked||!ob('sd4').checked)throw Error('El traspaso perdió la fuerza revisada');
   ob('weekly').value='90';ob('progress').checked=true;ob('kcal').value='2400';ob('rd3').checked=true;
   transfer.loadGoal(newGoal);
-  if(ob('mode').value!=='Solo meta'||['strengthMinutes','equipment','objective','weekly','kcal'].some(id=>ob(id).value)||ob('progress').checked||trainingDays.some(x=>x.checked)||w.localStorage.getItem('asia2027-v1')!==intakeBefore)throw Error('La meta nueva heredó datos del borrador anterior o modificó el diario');
+  if(ob('mode').value!=='Solo meta'||['strengthMinutes','equipment','objective','weekly','kcal'].some(id=>ob(id).value)||ob('progress').checked||trainingDays.some(x=>x.checked)||goalRead()!==intakeBefore)throw Error('La meta nueva heredó datos del borrador anterior o modificó el diario');
   ci.open=false;
   for(const [k,v] of Object.entries({title:'Plan manual B',kind:'Running',target:'5K',start:obStart,end:obEnd,mode:'Híbrido',strengthName:'Fuerza manual B',distance:'5',weekly:'80',longest:'35',level:'Habitual',surface:'Exterior',available:'35',symptoms:'Sin síntomas preocupantes',nutritionAction:'Guardar',kcal:'2400',protein:'120',fat:'70',share0:'20',share1:'30',share2:'20',share3:'30'}))ob(k).value=v;
   ob('objective').value='Bienestar general';ob('equipment').value='Mancuernas y banco';ob('strengthMinutes').value='45';ob('nutKind').value='Mantenimiento';for(const d of [1,4])ob('sd'+d).checked=true;for(const d of [3,6])ob('rd'+d).checked=true;
@@ -405,7 +405,7 @@ try{
   const days=sessions.map(li=>li.querySelector('time').dateTime);
   if(weeks.querySelectorAll('details').length<2||!weeks.querySelector('details').open||!sessions.some(li=>li.textContent.includes('Fuerza ·'))||!sessions.some(li=>li.textContent.includes('Running ·')))throw Error('Vista híbrida incompleta');
   if(days.some((day,i)=>day<obStart||day>obEnd||(i>0&&day<=days[i-1])))throw Error('Fechas híbridas fuera de orden o del borrador');
-  if(w.localStorage.getItem('asia2027-v1')!==intakeBefore)throw Error('La revisión semanal modificó el diario');
+  if(goalRead()!==intakeBefore)throw Error('La revisión semanal modificó el diario');
   diaryB.getElementById('onboardReject1176').click();if(!obStatus.textContent.includes('Sin cambios'))throw Error('Rechazo no disponible');review.click();await wait(()=>diaryB.getElementById('onboardPreview1176').textContent.includes('Fuerza manual B')&&onboard.getAttribute('aria-busy')==='false','Segunda revisión no disponible');
   try{w.confirm=()=>true;apply.click()}finally{w.confirm=originalConfirm}
   await wait(()=>obStatus.textContent==='Plan personal guardado.'&&el('status1140').textContent.includes('saved'),'Asistente no aplicó plan: '+obStatus.textContent);
@@ -415,7 +415,7 @@ try{
   for(const k of ['safe','known','cap0','cap3','cap5','cap10','eq0','eq3'])sp(k).checked=true;
   try{w.confirm=()=>true;diaryB.getElementById('sportSaveProfile1177').click()}finally{w.confirm=originalConfirm}
   await wait(()=>spStatus.textContent==='Perfil guardado.'&&el('status1140').textContent.includes('saved'),'Perfil deportivo no guardado: '+spStatus.textContent);
-  const sportBefore=w.localStorage.getItem('asia2027-v1');sp('eventMinutes').value='30';diaryB.getElementById('sportSaveEvent1177').click();await wait(()=>spStatus.textContent.includes('Evento deportivo inválido')&&sport.getAttribute('aria-busy')==='false','Evento sin tipo no rechazado');if(w.localStorage.getItem('asia2027-v1')!==sportBefore)throw Error('Evento incompleto modificó diario');sp('eventMinutes').value='';
+  const sportBefore=goalRead();sp('eventMinutes').value='30';diaryB.getElementById('sportSaveEvent1177').click();await wait(()=>spStatus.textContent.includes('Evento deportivo inválido')&&sport.getAttribute('aria-busy')==='false','Evento sin tipo no rechazado');if(goalRead()!==sportBefore)throw Error('Evento incompleto modificó diario');sp('eventMinutes').value='';
   sp('start').value=addDay(obEnd,10);sp('end').value=addDay(obEnd,23);sp('day2').checked=true;sp('day4').checked=true;
   diaryB.getElementById('sportReview1177').click();await wait(()=>diaryB.getElementById('sportPreview1177').textContent.includes('Calentamiento')&&sport.getAttribute('aria-busy')==='false','Bloque deportivo no generado: '+spStatus.textContent);
   diaryB.getElementById('sportReject1177').click();diaryB.getElementById('sportReview1177').click();await wait(()=>diaryB.getElementById('sportPreview1177').textContent.includes('Calentamiento')&&sport.getAttribute('aria-busy')==='false','Bloque no revisado nuevamente');
@@ -429,13 +429,13 @@ try{
   try{w.confirm=()=>true;diaryB.getElementById('sportApplyReduction1192').click()}finally{w.confirm=originalConfirm}
   await wait(()=>spStatus.textContent==='Reducción deportiva guardada.'&&el('status1140').textContent.includes('saved'),'Reducción no guardada: '+spStatus.textContent);
   const metricToday=sp('metricDay').value,comparison=diaryB.getElementById('sportComparisons1191');
-  const metricUnit=diaryB.getElementById('sportMetricUnit1177'),metricBefore=w.localStorage.getItem('asia2027-v1');
+  const metricUnit=diaryB.getElementById('sportMetricUnit1177'),metricBefore=goalRead();
   for(const [k,v] of Object.entries({metricDay:addDay(metricToday,-1),metricValue:'2.5',protocol:'Cronómetro sintético B',metricSurface:'Césped',side:'No aplica'}))sp(k).value=v;
-  diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent.includes('Medición deportiva inválida')&&sport.getAttribute('aria-busy')==='false','Medición sin prueba no rechazada');if(w.localStorage.getItem('asia2027-v1')!==metricBefore)throw Error('Medición incompleta modificó diario');
+  diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent.includes('Medición deportiva inválida')&&sport.getAttribute('aria-busy')==='false','Medición sin prueba no rechazada');if(goalRead()!==metricBefore)throw Error('Medición incompleta modificó diario');
   sp('metric').value='Salto horizontal';sp('metric').dispatchEvent(new w.Event('change'));if(metricUnit.textContent!=='Unidad: cm'||sp('metricValue').value||sp('side').value)throw Error('Cambio de prueba no limpia valores anteriores');sp('metricValue').value='180';sp('side').value='No aplica';sp('metric').value='Sprint 10 m';sp('metric').dispatchEvent(new w.Event('change'));if(metricUnit.textContent!=='Unidad: s'||sp('metricValue').value||sp('side').value)throw Error('Cambio de unidad conserva valores anteriores');sp('metricValue').value='2.5';
-  diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent.includes('Medición deportiva inválida')&&sport.getAttribute('aria-busy')==='false','Medición sin lado no rechazada');if(w.localStorage.getItem('asia2027-v1')!==metricBefore)throw Error('Medición sin lado modificó diario');sp('side').value='No aplica';
+  diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent.includes('Medición deportiva inválida')&&sport.getAttribute('aria-busy')==='false','Medición sin lado no rechazada');if(goalRead()!==metricBefore)throw Error('Medición sin lado modificó diario');sp('side').value='No aplica';
   diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent==='Medición deportiva guardada.'&&el('status1140').textContent.includes('saved'),'Medición B no guardada: '+spStatus.textContent);
-  if(!comparison.textContent.includes('Sin tendencia')||!comparison.textContent.includes('Cronómetro sintético B'))throw Error('Comparación inicial inválida');
+  if(goalRead()===metricBefore)throw Error('Medición aceptada no modificó diario aislado');if(!comparison.textContent.includes('Sin tendencia')||!comparison.textContent.includes('Cronómetro sintético B'))throw Error('Comparación inicial inválida');
   sp('metricDay').value=metricToday;sp('metricValue').value='2';
   diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>comparison.textContent.includes('Mejora:')&&el('status1140').textContent.includes('saved'),'Marcas comparables no visibles');
   const cat=diaryB.getElementById('catalog1178');cat.open=true;const catSearch=diaryB.getElementById('catalogSearch1178'),catCount=diaryB.getElementById('catalogCount1178'),catRows=diaryB.getElementById('catalogRows1178');
@@ -448,24 +448,26 @@ try{
   const coach=diaryB.getElementById('coachActions1179');coach.open=true;const ca=k=>diaryB.getElementById('ca1179-'+k),caStatus=diaryB.getElementById('coachStatus1179');let changeDay=obStart;while(![1,4].includes(new Date(changeDay+'T00:00:00Z').getUTCDay()))changeDay=addDay(changeDay,1);
   if(['type','sets','min','max','rest'].some(k=>ca(k).value))throw Error('Ajuste manual precarga decisiones');
   ca('day').value=changeDay;diaryB.getElementById('coachLoad1179').click();if(!diaryB.getElementById('coachCurrent1179').textContent.includes('Fuerza manual B'))throw Error('Coach no cargó rutina: '+caStatus.textContent);
-  const beforeCoach=w.localStorage.getItem('asia2027-v1');diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent.includes('Elegí la acción'),'Acción vacía aceptada');
-  ca('type').value='remove';ca('type').dispatchEvent(new w.Event('change'));diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent.includes('Elegí la posición'),'Posición vacía aceptada');if(w.localStorage.getItem('asia2027-v1')!==beforeCoach)throw Error('Ajuste incompleto modificó diario');
-  ca('type').value='dose';ca('type').dispatchEvent(new w.Event('change'));ca('at').value='0';diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent.includes('Ingresá series'),'Dosis vacía aceptada');if(w.localStorage.getItem('asia2027-v1')!==beforeCoach)throw Error('Dosis incompleta modificó diario');
+  const beforeCoach=goalRead();diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent.includes('Elegí la acción'),'Acción vacía aceptada');
+  ca('type').value='remove';ca('type').dispatchEvent(new w.Event('change'));diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent.includes('Elegí la posición'),'Posición vacía aceptada');if(goalRead()!==beforeCoach)throw Error('Ajuste incompleto modificó diario');
+  ca('type').value='dose';ca('type').dispatchEvent(new w.Event('change'));ca('at').value='0';diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent.includes('Ingresá series'),'Dosis vacía aceptada');if(goalRead()!==beforeCoach)throw Error('Dosis incompleta modificó diario');
   ca('type').value='remove';ca('type').dispatchEvent(new w.Event('change'));ca('at').value='0';ca('reason').value='Ajuste sintético B';diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent==='Propuesta sin guardar.','No revisó ajuste: '+caStatus.textContent);
   diaryB.getElementById('coachReject1179').click();if(!caStatus.textContent.includes('Sin cambios'))throw Error('Rechazo de ajuste falló');diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent==='Propuesta sin guardar.','No repitió ajuste');
   try{w.confirm=()=>true;diaryB.getElementById('coachApply1179').click()}finally{w.confirm=originalConfirm}
   await wait(()=>caStatus.textContent==='Ajuste guardado.'&&el('status1140').textContent.includes('saved'),'Ajuste no guardado: '+caStatus.textContent);
+  if(goalRead()===beforeCoach)throw Error('Ajuste aceptado no modificó diario aislado');
   const bundle=diaryB.getElementById('coachBundle1180');bundle.open=true;const cb=k=>diaryB.getElementById('cb1180-'+k),bs=diaryB.getElementById('bundleStatus1180');
   await wait(()=>cb('runGoal').options.length>1,'Selector de metas no disponible');if(['strengthType','sets','min','max','rest','nutKind'].some(k=>cb(k).value))throw Error('Propuesta conjunta precarga decisiones');
   for(const k of ['running','nutrition']){cb(k).checked=true;cb(k).dispatchEvent(new w.Event('change'))}
   const bundleGoal=[...cb('runGoal').options].find(o=>o.textContent==='Plan manual B');if(!bundleGoal)throw Error('Meta sintética sin fecha de carrera no disponible');cb('runGoal').value=bundleGoal.value;cb('runGoal').dispatchEvent(new w.Event('change'));
   for(const [k,v] of Object.entries({runStart:addDay(obEnd,35),runEnd:addDay(obEnd,48),weekly:'60',longest:'30',runLevel:'Habitual',surface:'Cinta',available:'30',symptoms:'Sin síntomas preocupantes',nutName:'Conjunto nutricional B',nutKind:'Mantenimiento',calories:'2300',protein:'120',fat:'65',share0:'20',share1:'30',share2:'20',share3:'30'}))cb(k).value=v;
-  cb('rd2').checked=true;cb('rd5').checked=true;cb('nutConfirm').checked=true;const beforeBundle=w.localStorage.getItem('asia2027-v1');cb('nutKind').value='';diaryB.getElementById('bundleReview1180').click();await wait(()=>bs.textContent.includes('Elegí el objetivo nutricional'),'Objetivo nutricional vacío aceptado');if(w.localStorage.getItem('asia2027-v1')!==beforeBundle)throw Error('Propuesta incompleta modificó diario');cb('nutKind').value='Mantenimiento';
+  cb('rd2').checked=true;cb('rd5').checked=true;cb('nutConfirm').checked=true;const beforeBundle=goalRead();cb('nutKind').value='';diaryB.getElementById('bundleReview1180').click();await wait(()=>bs.textContent.includes('Elegí el objetivo nutricional'),'Objetivo nutricional vacío aceptado');if(goalRead()!==beforeBundle)throw Error('Propuesta incompleta modificó diario');cb('nutKind').value='Mantenimiento';
   diaryB.getElementById('bundleReview1180').click();await wait(()=>bs.textContent==='Conjunto revisado. Sin cambios guardados.','Conjunto no revisado: '+bs.textContent);
   diaryB.getElementById('bundleReject1180').click();if(!bs.textContent.includes('Sin cambios'))throw Error('No rechazó conjunto');
   diaryB.getElementById('bundleReview1180').click();await wait(()=>bs.textContent==='Conjunto revisado. Sin cambios guardados.','No repitió revisión conjunta');
   try{w.confirm=()=>true;diaryB.getElementById('bundleApply1180').click()}finally{w.confirm=originalConfirm}
   await wait(()=>bs.textContent==='Conjunto guardado.'&&el('status1140').textContent.includes('saved'),'Conjunto no guardado: '+bs.textContent);
+  if(goalRead()===beforeBundle)throw Error('Propuesta aceptada no modificó diario aislado');
   // Explicit fixed local response, never represented as AI. Exercise real reviewed commit.
   const cc=diaryB.getElementById('coachConversation1185');await wait(()=>!!diaryB.getElementById('coachConversation1185'),'Conversación candidata no montada');diaryB.getElementById('coachConversation1185').open=true;
   const ccf=k=>diaryB.getElementById('cc1185-'+k),ccs=diaryB.getElementById('coachConversationStatus1185'),ccb=k=>diaryB.getElementById('coachConversation'+k+'1185');
