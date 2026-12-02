@@ -8,6 +8,14 @@ Antes de modificar el proyecto, leer el documento maestro completo en su [rama d
 
 Trabajar sobre lo ya desarrollado y consolidar solo integraciones autorizadas. Mantener el modo demostración para después de V12.0. Consultar antes de ampliar el alcance o introducir cambios arquitectónicos, visuales o funcionales significativos. Preservar los recursos visuales aprobados y los datos históricos. Verificar que las cuentas nuevas comiencen sin objetivos ni datos personales ajenos.
 
+## Política permanente de innovación y mejora continua
+
+Durante el desarrollo y la revisión de cada bloque, examinar las oportunidades que surjan en funcionalidades, diseño e identidad visual, UI y UX, navegación y facilidad de uso, personalización, inteligencia artificial, rendimiento, accesibilidad, diferenciación frente a otras aplicaciones y experiencia móvil. Se pueden cuestionar decisiones previas y recomendar alternativas fundamentadas. Partir de una necesidad observable, comprobar el roadmap y los antecedentes, y explicar qué ganaría la persona que usa Metele. Evitar duplicados y propuestas de relleno.
+
+Mantener el [registro central de propuestas](staging/METELE_PROPUESTAS_DE_MEJORA.md) actualizado en GitHub para las auditorías independientes. Cada entrada lleva un identificador estable y nombre, problema u oportunidad, solución, beneficio, ejemplo, comparación visual cuando corresponda y sea viable, complejidad, riesgos y dependencias, impacto en V12.0, prioridad recomendada y estado. Los estados admitidos son pendiente, aprobada, pospuesta, rechazada e implementada. Conservar fecha y referencia de las decisiones y enlazar commit y pruebas al registrar una implementación.
+
+La implementación de cualquier propuesta nueva y de toda modificación significativa del diseño requiere aprobación explícita del propietario para ese alcance. El silencio mantiene la propuesta pendiente. Mientras espera decisión, continuar las tareas autorizadas del roadmap y priorizar la entrega de V12.0. Las correcciones de errores y mejoras técnicas ordinarias pueden continuar autónomamente cuando respeten la experiencia, el alcance y la arquitectura aprobados.
+
 ## Controles de cada bloque
 
 1. Registrar el SHA estable de partida y la evidencia de sus pruebas. Conservarlo recuperable en Git después de cada bloque. Trabajar en commits pequeños, descriptivos, coherentes y reversibles. Agrupar cuatro o cinco mejoras relacionadas cuando tenga sentido, sin añadir tareas de relleno.
