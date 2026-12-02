@@ -127,6 +127,40 @@ try{
   return 'PASS';
  })()`);
  assert.equal(longHistory,'PASS','Historial largo Running en Chrome');
+ // Exercise the packaged local meal planner with an anonymous, synthetic library.
+ await cmd('Page.navigate',{url:'about:blank'});
+ await ready("location.href==='about:blank'&&document.readyState==='complete'");
+ const menuDomain=readFileSync(root+'assets/v11.42/diary/nutrition-menu.js','utf8'),menuUI=readFileSync(root+'assets/v11.42/diary/nutrition-menu-ui.js','utf8');
+ const menuDrafts=await evalJS(`(()=>{
+  ${menuDomain}
+  const strategy={id:'fixture',name:'Estrategia sintética',calories:2000,protein:120,fat:60,shares:[25,25,25,25]};
+  window.asiaNutrition103={validate:()=>({plans:[strategy]}),preview:p=>({carbs:245,meals:p.shares.map(s=>({calories:p.calories*s/100,protein:p.protein*s/100}))})};
+  const date=()=> '2026-12-02',key='fixture',disk600='fixture',localStorage={getItem:()=>disk600},blocked600=false;
+  let refresh=()=>{},confirmations=0,allowDiscard=false;
+  const confirm=()=>{confirmations++;return allowDiscard};
+  const data={settings:{nutrition103:{fixture:true},favorites52:[{name:'Alimento sintético',basis:'1 porción',source:'manual',kcal:500,protein:30,carbs:60,fat:15}],recipes52:[]}};
+  const before=JSON.stringify(data),check=(ok,msg)=>{if(!ok)throw Error(msg)};
+  const anchor=document.createElement('div');anchor.id='nutrition103';document.body.append(anchor);
+  ${menuUI}
+  const el=id=>document.getElementById(id),panel=el('nutritionMenu'),status=el('nutritionMenuStatus'),output=el('nutritionMenuOutput');
+  const set=(id,value,type)=>{const e=el(id);e.value=value;e.dispatchEvent(new Event(type,{bubbles:true}))};
+  const food=(i,j=0)=>'nutritionMenuFood-'+i+'-'+j,qty=(i,j=0)=>'nutritionMenuFactor-'+i+'-'+j,add=i=>el('nutritionMenuAdd-'+i).click();
+  panel.open=true;panel.dispatchEvent(new Event('toggle'));
+  set('nutritionMenuStrategy','fixture','change');
+  set(food(0),'favorite-0','change');set(qty(0),'1','input');set(qty(0,1),'2','input');add(0);
+  check(status.textContent.includes('Elegí un alimento')&&!el('nutritionMenuRemove-0-0')&&el(qty(0,1)).value==='2','No ignorar cantidad sin alimento');
+  set(qty(0,1),'','input');add(0);check(!!el('nutritionMenuRemove-0-0'),'Alternativa válida conservada');
+  set(food(1),'favorite-0','change');add(1);check(!el('nutritionMenuRemove-1-0')&&status.textContent.includes('cantidades'),'No aceptar alimento sin cantidad');
+  for(let i=1;i<4;i++){set(food(i),'favorite-0','change');set(qty(i),'1','input');add(i);}
+  el('nutritionMenuCompare').click();check(output.textContent.includes('2000 kcal')&&output.textContent.includes('120 g proteína'),'Comparación con dominio real');
+  set(food(3),'favorite-0','change');check(output.childElementCount===0,'No mostrar resultados previos durante edición');
+  el('nutritionMenuCompare').click();check(output.childElementCount===0&&status.textContent.includes('pendientes'),'No comparar omitiendo borrador');
+  el('nutritionMenuRefresh').click();check(confirmations===1&&el(food(3)).value==='favorite-0'&&!!el('nutritionMenuRemove-0-0'),'Cancelar actualización conserva trabajo');
+  allowDiscard=true;el('nutritionMenuRefresh').click();check(confirmations===2&&el(food(3)).value===''&&!el('nutritionMenuRemove-0-0'),'Descartar confirmado limpia alternativas');
+  check(JSON.stringify(data)===before,'Planificación alteró el diario');
+  return 'PASS';
+ })()`);
+ assert.equal(menuDrafts,'PASS','Planificador de comidas: borradores completos y comparación reversible en Chrome');
  await cmd('Page.navigate',{url:home});
  await ready("location.href==="+JSON.stringify(home)+"&&document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'");
  // Check the actual anonymous layout at phone width before testing the same auth flow.
