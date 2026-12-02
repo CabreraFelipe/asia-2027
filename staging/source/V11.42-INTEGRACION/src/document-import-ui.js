@@ -56,6 +56,7 @@ function mount(kind,host){
    if(comparison.hidden)comparison.open=false;
   }
   notes.oninput=updateNotes;
+  if(kind==='routine')editor.append(n('p','Las indicaciones generales revisadas se conservarán en las plantillas. El texto de origen de cada ejercicio es una referencia; los valores revisados prevalecen. Las indicaciones en texto no se convierten automáticamente en cargas, repeticiones ni registros.'));
   for(const issue of d.uncertainties)editor.append(n('p','Revisar: '+issue));
   const reviewedIssues=n('input');
   if(d.uncertainties.length){const l=n('label','Revisé las incertidumbres y corregí los datos.');reviewedIssues.type='checkbox';l.prepend(reviewedIssues);editor.append(l)}

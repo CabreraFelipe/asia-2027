@@ -55,7 +55,7 @@ export async function extractDocumentPlan({enabled=false,consent=false,file,read
 // Convert reviewed, fully specified strength rows into existing native routine templates.
 // Exact catalog mapping only: unknown or ambiguous names require explicit user correction.
 export function reviewNativeRoutines(data,plan,Gym,{additions=[]}={}){
- const p=validateExtractedPlan(plan);check(p.kind==='routine'&&p.uncertainties.length===0&&p.notes===null,'Revisá las incertidumbres o instrucciones no representables');
+ const p=validateExtractedPlan(plan);check(p.kind==='routine'&&p.uncertainties.length===0,'Revisá las incertidumbres antes de guardar');
  check(typeof Gym?.names104==='function'&&typeof Gym?.append==='function'&&typeof Gym?.templates==='function'&&typeof Gym?.compatibleSettings==='function','Gym no disponible');
  const settings=data.settings??{},original=new Set(Gym.names104(settings));let next=settings;const slots=[];
  const requested=new Set(p.days.flatMap(d=>d.sections.flatMap(s=>s.items.map(i=>i.name))));
@@ -71,12 +71,12 @@ export function reviewNativeRoutines(data,plan,Gym,{additions=[]}={}){
   check(day.sections.length===1,'Separá o revisá las secciones del entrenamiento');
   const entries=day.sections[0].items.map(item=>{
    check(known.has(item.name)&&[item.sets,item.min,item.max,item.rest].every(v=>v!==null),'Confirmá el ejercicio, series, repeticiones y descanso');
-   return {exercise:item.name,sets:item.sets,min:item.min,max:item.max,rest:item.rest};
+   return {exercise:item.name,sets:item.sets,min:item.min,max:item.max,rest:item.rest,documentSourceV12:item.source};
   });
   const name=day.label;check(name.length<=64,'Nombre de rutina demasiado largo');
   const c=day.cardio,cardio=c?.state==='planned'?{cardioPlanV12:c.order,cardioPrescriptionV12:{activity:c.activity,minutes:c.minutes,source:c.source}}:c?.state==='none'?{cardioPlanV12:'none'}:{};
-  const slot=4+Gym.templates(next).length;next=Gym.append(next,{name,entries,...cardio});
-  slots.push({slot,name,weekday:day.weekday,entries,...cardio});
+  const slot=4+Gym.templates(next).length,notes=p.notes===null?{}:{documentNotesV12:p.notes};next=Gym.append(next,{name,entries,...cardio,...notes});
+  slots.push({slot,name,weekday:day.weekday,entries,...cardio,...notes});
  }
  Gym.compatibleSettings(settings,next,data.work);
  return {basis:JSON.stringify([settings,data.work??{}]),draft:p,additions:clone(additions),view:slots};
@@ -87,7 +87,7 @@ export function applyNativeRoutines(data,review,Gym,{confirmed=false}={}){
  check(JSON.stringify(fresh.view)===JSON.stringify(review.view),'Cambió la revisión');
  let settings=data.settings??{};
  for(const item of fresh.additions)settings=Gym.add104(settings,item);
- for(const {name,entries,cardioPlanV12,cardioPrescriptionV12} of fresh.view)settings=Gym.append(settings,{name,entries,...(cardioPlanV12===undefined?{}:{cardioPlanV12}),...(cardioPrescriptionV12===undefined?{}:{cardioPrescriptionV12})});
+ for(const {name,entries,cardioPlanV12,cardioPrescriptionV12,documentNotesV12} of fresh.view)settings=Gym.append(settings,{name,entries,...(cardioPlanV12===undefined?{}:{cardioPlanV12}),...(cardioPrescriptionV12===undefined?{}:{cardioPrescriptionV12}),...(documentNotesV12===undefined?{}:{documentNotesV12})});
  Gym.compatibleSettings(data.settings??{},settings,data.work);
  return {...data,settings};
 }

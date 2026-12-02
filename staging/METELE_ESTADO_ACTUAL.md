@@ -2,14 +2,16 @@
 
 Rama de trabajo: draft/metele-cardio-order. Candidato en desarrollo. [Historial y bloqueos vigentes](https://github.com/CabreraFelipe/asia-2027/blob/docs/metele-continuidad-2026-12-01/staging/METELE_CONTINUIDAD_2026-12-01.md).
 
-| Últimos commits validados | Evidencia |
-|---|---|
-| 3187b2a · revisión reversible de dudas al importar documentos | [CI aprobada](https://github.com/CabreraFelipe/asia-2027/actions/runs/46950412297) |
-| 95fdad9 · paridad móvil en Chromium | [CI aprobada](https://github.com/CabreraFelipe/asia-2027/actions/runs/46913088862) |
-| e58dcde · preferencias personales y aislamiento de borradores | [CI aprobada](https://github.com/CabreraFelipe/asia-2027/actions/runs/46911982605) |
+## Referencia estable
+- 523b709 · [CI aprobada](https://github.com/CabreraFelipe/asia-2027/actions/runs/46952499565), incluyendo paquete, Chromium y document-inspector.
+- MET-001 y MET-003 aprobadas e implementadas; [registro](METELE_PROPUESTAS_DE_MEJORA.md). MET-002 pospuesta después de V12.0.
+- Auditorías externas previstas dos veces al día. ChatGPT desarrolla cambios ordinarios autorizados, Codex interviene en tareas técnicas que requieran su entorno. No eludir controles explícitos.
+
+## Bloque de importación de rutinas
+Sobre 523b709: conservar indicaciones generales revisadas y texto de origen de cada ejercicio, mostrar referencias en Gym guiado, editar nuevas versiones con confirmación de sustitución, validar campos opcionales y extender pruebas de dominio, persistencia y navegador. Texto de origen no es instrucción ejecutable ni registro realizado; mantienen vigentes las incertidumbres, el catálogo, las restricciones de dosis y el consentimiento. Sin cambios a V10.6, ramas protegidas, servicios reales, datos personales o bloqueos previos.
+Comprobados marcadores de transformación contra la base exacta; falta confirmar compilación, paquete, Chrome y CI del nuevo SHA. No promover hasta aprobarlos. Revisar todos los consumidores de las plantillas y restauración/merge, incluyendo rechazo de sustitución y ausencia de filtraciones entre cuentas.
 
 ## Próximos cierres verificables
-
-1. Verificar la CI de f694792 (MET-003) y de 9db6e83. Pasaron las pruebas específicas de la revisión reversible de dudas en rutinas/dietas y de MET-001. También pasó package-browser.mjs del paquete compilado. GitHub todavía no devuelve una ejecución integral para 9db6e83. Mantener 3187b2a como referencia estable hasta confirmar Actions por SHA.
-2. Importación: 6f6c45a pasó las pruebas específicas de notas, alternativas, citas y adherencia de dietas. La prueba de restauración cifrada de 85ac9af recuperó el diario sintético completo, incluidas notas y alternativas. Las rutinas siguen bloqueando indicaciones no representables, comprobado con un tempo sintético. Pendiente resolver su representación compatible en las plantillas Gym y validar la CI por SHA.
-3. Aceptación móvil: probar en dispositivos físicos cuando estén disponibles. [Propuestas y decisiones](METELE_PROPUESTAS_DE_MEJORA.md), incluida MET-002 pospuesta.
+1. Validar el nuevo bloque de importación por SHA exacto y corregir regresiones. Instrucciones estructuradas complejas, proveedor real e infraestructura privada siguen pendientes.
+2. Revisar nutrición importada, alternativas, adherencia e informes, evitando duplicar trabajo ya validado.
+3. Aceptación móvil física, módulos separados y requisitos de servicios reales; conservar los bloqueos documentados y solicitar resolución autorizada.

@@ -183,13 +183,13 @@ try{
    click('gymDiscard53');check(!w.asiaGymHasSession532()&&restCalls.at(-1)===0,'Sesión descartada conserva aviso');
    if(!d.getElementById('gymExit53').hidden)click('gymExit53');
    // Create a real personal routine with a reusable default, not the original reference.
-   const templatesCardio=d.getElementById('gymTemplates826');templatesCardio.open=true;d.getElementById('gymName826').value='Prueba cardio personal';
+   const templatesCardio=d.getElementById('gymTemplates826');templatesCardio.open=true;d.getElementById('gymName826').value='Prueba cardio personal';d.getElementById('gymDocumentNotesEditorV12').value='Tempo de prueba <texto literal>';
    const tplOn=d.getElementById('gymTemplateCardioV12'),tplOrder=d.getElementById('gymTemplateCardioOrderV12');check(tplOrder.disabled,'Rutina sin cardio muestra orden activo');tplOn.checked=true;tplOn.dispatchEvent(new w.Event('change',{bubbles:true}));tplOrder.value='after';
    [...templatesCardio.querySelectorAll('button')].find(x=>x.textContent==='Guardar nueva versión').click();
-   const cardioRaw=()=>JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1'));check(cardioRaw().settings.routines826.at(-1).cardioPlanV12==='after','No guardó orden habitual');
+   const cardioRaw=()=>JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1'));check(cardioRaw().settings.routines826.at(-1).cardioPlanV12==='after','No guardó orden habitual');check(cardioRaw().settings.routines826.at(-1).documentNotesV12==='Tempo de prueba <texto literal>','No guardó las indicaciones');check(d.getElementById('gymDocumentNotesEditorV12').value==='Tempo de prueba <texto literal>','El editor no recuperó las indicaciones');
    const cardioRoutine=d.getElementById('routine');cardioRoutine.value=String(4+cardioRaw().settings.routines826.length-1);cardioRoutine.dispatchEvent(new w.Event('change',{bubbles:true}));
    // Optional manual day: mark cardio, auto-fill default and override this day only.
-   click('gymStart53');const dayOn=d.getElementById('gymCardioDayV12'),dayOrder=d.getElementById('gymCardioOrderV12');
+   click('gymStart53');const dayOn=d.getElementById('gymCardioDayV12'),dayOrder=d.getElementById('gymCardioOrderV12');const notesGuide=d.getElementById('gymDocumentGuideV12');check(!notesGuide.hidden&&notesGuide.textContent.includes('Tempo de prueba <texto literal>')&&!notesGuide.querySelector('texto'),'No muestra las indicaciones como texto literal');
    check(!d.getElementById('gymCardioChoiceV12').hidden&&!dayOn.checked&&dayOrder.hidden,'Día no previsto muestra orden');
    dayOn.checked=true;dayOn.dispatchEvent(new w.Event('change',{bubbles:true}));check(!dayOrder.hidden&&dayOrder.value==='after','No heredó orden habitual');
    dayOrder.value='before';dayOrder.dispatchEvent(new w.Event('change',{bubbles:true}));click('gymBegin53');
@@ -199,7 +199,7 @@ try{
    check(!d.getElementById('gymExerciseSlot571').hidden,'No pasó de cardio a fuerza');
    const raw=()=>JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')),workKeyV12=d.getElementById('trainDay').value+'_'+d.getElementById('routine').value;
    check(raw().work[workKeyV12].cardioOrderV12==='before'&&raw().work[workKeyV12].cardioMin==='1','Registro de cardio previo no persistió');
-   click('gymExit53');click('gymStart53');check(!d.getElementById('gymExerciseSlot571').hidden,'Retomar cambió fase fuerza');
+   click('gymExit53');click('gymStart53');check(!d.getElementById('gymExerciseSlot571').hidden,'Retomar cambió fase fuerza');check(!notesGuide.hidden&&notesGuide.textContent.includes('Tempo de prueba <texto literal>'),'No recuperó indicaciones al retomar');
    click('gymToCardio904');check(!d.getElementById('gymFinish53').hidden&&d.getElementById('gymCardioClockBox904').hidden,'Cierre previo reabrió temporizador');
    click('gymDiscard53');check(!w.asiaGymHasSession532(),'No descartó cardio previo');if(!d.getElementById('gymExit53').hidden)click('gymExit53');
    // None: never creates synthetic zero, nor alters existing cardio history.

@@ -1,5 +1,6 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
+import {documentRoutineGymChanges,documentRoutineCoreChanges,documentRoutineEditorChanges} from './patch-document-routine-notes-v12.mjs';
 const gymChanges=[
  [
   "const cardioTools904=document.createElement('div');",
@@ -102,6 +103,7 @@ const htmlChanges=[
  ]
 ];
 const apply=(s,changes)=>{for(const [a,b] of changes){if(s.split(a).length!==2)throw Error('Marcador cardio: '+a.slice(0,110));s=s.replace(a,()=>b)}return s};
+gymChanges.push(...documentRoutineGymChanges);
 export const patchCardioGymV12=s=>apply(s,gymChanges);
 export const patchCardioHTMLV12=s=>apply(s,htmlChanges);
 const coreChanges=[
@@ -140,4 +142,5 @@ const coreChanges=[
   "box.append(n('strong',dayNames[t.weekday]+' · '+t.routine.name),est);const cardioLabel=n('label','Incluir cardio en este día'),cardioOn=n('input');cardioOn.type='checkbox';cardioOn.id='programCardioV12-'+i;cardioOn.checked=['before','after'].includes(t.routine.cardioPlanV12);cardioLabel.prepend(cardioOn);const orderLabel=n('label','Orden habitual del cardio'),order=n('select');order.id='programCardioOrderV12-'+i;order.add(new Option('Antes de fuerza','before'));order.add(new Option('Después de fuerza','after'));order.value=t.routine.cardioPlanV12==='before'?'before':'after';orderLabel.append(order);const updateCardio=()=>{orderLabel.hidden=!cardioOn.checked;order.disabled=!cardioOn.checked;t.routine.cardioPlanV12=cardioOn.checked?order.value:'none';};cardioOn.onchange=order.onchange=updateCardio;updateCardio();box.append(cardioLabel,orderLabel);for(const e of t.routine.entries)"
  ]
 ];
+coreChanges.push(...documentRoutineCoreChanges);editorChanges.push(...documentRoutineEditorChanges);
 export function patchCardioOrderV12(web){for(const [path,changes] of [[web+'/gym826.js',coreChanges],[web+'/diary/gym826.js',coreChanges],[web+'/diary/gym826-ui.js',editorChanges],[web+'/diary/training102.js',trainingChanges]]){writeFileSync(path,apply(readFileSync(path,'utf8'),changes));execFileSync(process.execPath,['--check',path],{stdio:'inherit'});}const gym=web+'/diary/gym53.js',html=web+'/diary/index.html';writeFileSync(gym,patchCardioGymV12(readFileSync(gym,'utf8')));execFileSync(process.execPath,['--check',gym],{stdio:'inherit'});writeFileSync(html,patchCardioHTMLV12(readFileSync(html,'utf8')));}
