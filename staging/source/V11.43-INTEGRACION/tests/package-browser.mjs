@@ -333,6 +333,8 @@ try{
   await wait(()=>diaryB.getElementById('runStatus1174').textContent==='Bloque guardado.'&&el('status1140').textContent.includes('saved'),'Plan híbrido no guardado');
   const onboard=diaryB.getElementById('onboard1176');if(onboard.hidden)throw Error('Asistente manual no disponible');onboard.open=true;
   const ob=id=>diaryB.getElementById('ob1176-'+id),obStart=addDay(todayB,60),obEnd=addDay(obStart,21);
+  const trainingDays=['sd','rd'].flatMap(prefix=>Array.from({length:7},(_,day)=>ob(prefix+day)));
+  if(['kind','objective','equipment','strengthMinutes','nutKind'].some(id=>ob(id).value)||trainingDays.some(x=>x.checked))throw Error('Preferencias personales precargadas en el asistente');
   const ci=diaryB.getElementById('coachIntake11991');if(!ci||ci.hidden)throw Error('Conversación inicial no disponible');ci.open=true;
   const ciGet=id=>diaryB.getElementById('coachIntake'+id+'11991');
   diaryB.getElementById('ci11991-question').value='Meta sintética B';ciGet('Prepare').click();
@@ -344,6 +346,14 @@ try{
   const intakeBefore=w.localStorage.getItem('asia2027-v1');
   try{w.confirm=()=>true;ciGet('Transfer').click()}finally{w.confirm=originalConfirm}
   if(ob('title').value!=='Preparar 10K de prueba'||ob('mode').value!=='Solo meta'||w.localStorage.getItem('asia2027-v1')!==intakeBefore)throw Error('Traspaso inicial no fue solo borrador');
+  const transfer=w.asiaOnboardDraft11991;
+  const newGoal={title:'Meta de prueba',kind:'Running',target:'5K'};
+  const chosen={dates:{start:obStart,end:obEnd,deadline:''},strength:{objective:'Bienestar general',equipment:'Mancuernas y banco',minutes:45,days:[1,4]},running:null,nutrition:null};
+  transfer.loadGoal(newGoal,chosen);
+  if(ob('mode').value!=='Fuerza'||ob('strengthMinutes').value!=='45'||!ob('sd1').checked||!ob('sd4').checked)throw Error('El traspaso perdió la fuerza revisada');
+  ob('weekly').value='90';ob('progress').checked=true;ob('kcal').value='2400';ob('rd3').checked=true;
+  transfer.loadGoal(newGoal);
+  if(ob('mode').value!=='Solo meta'||['strengthMinutes','equipment','objective','weekly','kcal'].some(id=>ob(id).value)||ob('progress').checked||trainingDays.some(x=>x.checked)||w.localStorage.getItem('asia2027-v1')!==intakeBefore)throw Error('La meta nueva heredó datos del borrador anterior o modificó el diario');
   ci.open=false;
   for(const [k,v] of Object.entries({title:'Plan manual B',kind:'Running',target:'5K',start:obStart,end:obEnd,mode:'Híbrido',strengthName:'Fuerza manual B',distance:'5',weekly:'80',longest:'35',level:'Habitual',surface:'Exterior',available:'35',symptoms:'Sin síntomas preocupantes',nutritionAction:'Guardar',kcal:'2400',protein:'120',fat:'70',share0:'20',share1:'30',share2:'20',share3:'30'}))ob(k).value=v;
   ob('objective').value='Bienestar general';ob('equipment').value='Mancuernas y banco';ob('strengthMinutes').value='45';ob('nutKind').value='Mantenimiento';for(const d of [1,4])ob('sd'+d).checked=true;for(const d of [3,6])ob('rd'+d).checked=true;
