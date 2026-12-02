@@ -30,4 +30,19 @@ mode='unreadable';assert.equal((await route.fetch(req(3))).status,503);assert.eq
 session=ident(B);safe=false;assert.equal((await route.fetch(req(1))).status,503);assert.equal(calls,3);
 safe=true;mode='switch';assert.equal((await route.fetch(req(2))).status,503);assert.equal(calls,4);
 assert.deepEqual(db.prepare('SELECT account_id,COUNT(*) n FROM document_import_reservations_v12 GROUP BY account_id ORDER BY account_id').all().map(x=>[x.account_id,x.n]),[[A,3],[B,2]]);
+// Session verification after asynchronous inspection, before the only upstream call.
+let entered,release;
+const delayed=()=>new Promise(resolve=>{release=resolve;entered()});
+const waitForInspection=()=>new Promise(resolve=>{entered=resolve});
+const raceRoute=createDocumentImportRoute({...opts,perDay:10,globalPerDay:20,inspectFile:async f=>{const snapshot=await inspectFile(f);await delayed();return snapshot}});
+session=ident(A);mode='ok';const previous=calls;
+let ready=waitForInspection(),pending=raceRoute.fetch(req(10));await ready;
+session=ident(B);release();assert.equal((await pending).status,503);assert.equal(calls,previous);
+session=ident(A);ready=waitForInspection();const controller=new AbortController();
+pending=raceRoute.fetch(new Request(req(11),{signal:controller.signal}));await ready;controller.abort();
+assert.equal((await pending).status,503);release();await new Promise(r=>setTimeout(r,0));assert.equal(calls,previous);
+const cancelled=new AbortController();cancelled.abort();
+assert.notEqual((await raceRoute.fetch(new Request(req(12),{signal:cancelled.signal}))).status,200);assert.equal(calls,previous);
+ready=waitForInspection();pending=raceRoute.fetch(req(13));await ready;release();
+assert.deepEqual(await (await pending).json(),{ok:true,plan:diet});assert.equal(calls,previous+1);
 db.close();console.log('Document extraction: authenticated gateway, independent SQLite quota, PDF/image structured requests, mandatory inspection and account switching PASS (mock inspector and upstream)');

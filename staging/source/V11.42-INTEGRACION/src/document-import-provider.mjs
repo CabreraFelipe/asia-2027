@@ -18,26 +18,32 @@ async function readJson(r,max=300000){
 }
 export function createDocumentProvider({enabled=false,apiKey,model,fetchImpl=fetch,inspectFile,timeoutMs=25000}={}){
  check(enabled===true&&typeof apiKey==='string'&&apiKey.length>=20&&apiKey.length<=1000&&!/[\r\n]/.test(apiKey)&&typeof model==='string'&&/^[a-zA-Z0-9._-]{1,80}$/.test(model)&&typeof fetchImpl==='function'&&typeof inspectFile==='function'&&Number.isInteger(timeoutMs)&&timeoutMs>=1&&timeoutMs<=30000);
- return Object.freeze({async extract(file){
+ return Object.freeze({async extract(file,{signal,verifySession=async()=>{}}={}){
+  check(typeof verifySession==='function'&&!signal?.aborted);
   const safe=validatePlanFile(file),controller=new AbortController();let timer,clean;
+  const abort=()=>controller.abort(),active=()=>check(!controller.signal.aborted&&!signal?.aborted);
   try{
+   signal?.addEventListener('abort',abort,{once:true});
+   active();
+   const cancelled=new Promise((_,reject)=>{controller.signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true})});
    const work=(async()=>{
     // Mandatory trusted sandbox/parser: reject active/encrypted/corrupt files; supply sanitized bytes and verified bounds.
     const inspected=await inspectFile(safe,{signal:controller.signal});
-    check(inspected?.safe===true&&Number.isSafeInteger(inspected.pages)&&inspected.pages>=1&&inspected.pages<=10&&inspected.mime===safe.mime);
+    active();check(inspected?.safe===true&&Number.isSafeInteger(inspected.pages)&&inspected.pages>=1&&inspected.pages<=10&&inspected.mime===safe.mime);
     if(safe.mime!=='application/pdf')check(inspected.pages===1&&Number.isSafeInteger(inspected.width)&&Number.isSafeInteger(inspected.height)&&inspected.width>=1&&inspected.height>=1&&inspected.width*inspected.height<=20000000);
-    clean=validatePlanFile({mime:inspected.mime,bytes:inspected.bytes});check(!controller.signal.aborted);
+    clean=validatePlanFile({mime:inspected.mime,bytes:inspected.bytes});active();
+    await verifySession();active();
     const data='data:'+clean.mime+';base64,'+encode(clean.bytes);
     const content=clean.mime==='application/pdf'?{type:'input_file',filename:'plan.pdf',file_data:data,detail:'high'}:{type:'input_image',image_url:data,detail:'high'};
     const r=await fetchImpl('https://api.openai.com/v1/responses',{method:'POST',redirect:'error',cache:'no-store',signal:controller.signal,headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},body:JSON.stringify({model,store:false,max_output_tokens:8000,instructions,input:[{role:'user',content:[content,{type:'input_text',text:'Extraé el plan del documento.'}]}],text:{format:{type:'json_schema',name:'asia_document_plan',strict:true,schema:extractionSchema}}})});
-    const x=await readJson(r);check(x?.status==='completed'&&Array.isArray(x.output));
+    active();const x=await readJson(r);active();check(x?.status==='completed'&&Array.isArray(x.output));
     const messages=x.output.filter(y=>y.type==='message');check(messages.length===1&&messages[0].role==='assistant'&&Array.isArray(messages[0].content)&&messages[0].content.length===1&&messages[0].content[0].type==='output_text');
     const raw=JSON.parse(messages[0].content[0].text);
     check(raw&&Object.keys(raw).length===1&&raw.result?.status==='ok'&&Object.keys(raw.result).length===2);
     const plan=validateExtractedPlan(raw.result.plan);check(plan.kind!=='routine'||plan.days.every(d=>Object.hasOwn(d,'cardio')));return plan;
    })();
    const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('timeout'))},timeoutMs)});
-   return await Promise.race([work,timeout]);
-  }catch{throw Error('No se pudo interpretar el documento')}finally{clearTimeout(timer);controller.abort();safe.bytes.fill(0);clean?.bytes.fill(0)}
+   return await Promise.race([work,timeout,cancelled]);
+  }catch{throw Error('No se pudo interpretar el documento')}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);controller.abort();safe.bytes.fill(0);clean?.bytes.fill(0)}
  }});
 }

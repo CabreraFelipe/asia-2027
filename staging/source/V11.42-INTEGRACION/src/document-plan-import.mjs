@@ -39,14 +39,15 @@ export function validateExtractedPlan(x){
  check(new TextEncoder().encode(JSON.stringify(x)).length<=120000,'Plan demasiado grande');
  return clone(x);
 }
-export async function extractDocumentPlan({enabled=false,consent=false,file,readSession,extract}={}){
+export async function extractDocumentPlan({enabled=false,consent=false,file,readSession,extract,signal}={}){
  check(enabled===true&&consent===true&&typeof readSession==='function'&&typeof extract==='function','Importación no habilitada o sin consentimiento');
- const s=await readSession();check(validSession(s),'Sesión inválida');
- const account=s.accountId,csrf=s.csrf,verified=async()=>{const f=await readSession();check(validSession(f)&&f.accountId===account&&f.csrf===csrf,'Cambió la sesión')};
+ const active=()=>check(!signal?.aborted,'Análisis descartado');active();
+ const s=await readSession();active();check(validSession(s),'Sesión inválida');
+ const account=s.accountId,csrf=s.csrf,verified=async()=>{active();const f=await readSession();active();check(validSession(f)&&f.accountId===account&&f.csrf===csrf,'Cambió la sesión')};
  const safe=validatePlanFile(file);try{
   await verified();
   // Adapter receives only the file, not account identity, diary or credentials.
-  const response=await extract(safe);
+  const response=await extract(safe,{signal,verifySession:verified});
   await verified();
   return validateExtractedPlan(response);
  }finally{safe.bytes.fill(0)}
