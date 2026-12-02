@@ -222,6 +222,7 @@ runIsolated1174(process.execPath,[new URL('./metele-goal-activity-v12.test.mjs',
 runIsolated1174(process.execPath,[new URL('./metele-goal-review-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-portraits.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-portrait-assets.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-portrait-profile.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./health-daily-adapter-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./health-ingestion-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./health-repository-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
