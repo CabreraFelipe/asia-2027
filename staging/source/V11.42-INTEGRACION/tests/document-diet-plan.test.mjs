@@ -62,11 +62,11 @@ assert.deepEqual(dietDay(twoPlans,'2026-12-14').meals[0].alternatives,document.d
 const {readFileSync}=await import('node:fs');
 const {runInNewContext}=await import('node:vm');
 const weeklySource=readFileSync(new URL('../src/metele-weekly-report-v12.js',import.meta.url),'utf8');
-function renderImportedWeek(raw,start='2026-11-30',end='2026-12-06',control='2026-12-07'){
+function renderImportedWeek(raw,start='2026-11-30',end='2026-12-06',control='2026-12-07',evaluation={}){
  const metric={value:null,count:0},view={innerHTML:'',textContent:''},input={value:control},diary={settings:{},body:{},diet:{},...(raw===undefined?{}:{importedDietV12:raw})};
  const before=JSON.stringify(diary),calls=[];
  const context={data:diary,$:key=>key==='weeklyDate'?input:view,date:()=>control,validDate:()=>true,mon:x=>x,entries:Object.entries,valid:Number.isFinite,fmt:(x,n)=>Number(x).toFixed(n),esc:x=>String(x),labelDate:x=>x,chart:()=>'',fields:[],fixed:String,window:{
-   asiaProgress818:{weekly887:()=>({current:{start,end,report:{days:7,weight:metric,steps:metric,kcal:metric,protein:metric,sleep:metric},adherence:{},sessions:[],planned:0,matched:0,optional:0,cardio:metric,recovery:metric},weightChange:null})},
+   asiaProgress818:{weekly887:()=>({current:{start,end,report:{days:7,weight:metric,steps:metric,kcal:metric,protein:metric,sleep:metric},adherence:{yes:0,partial:0,no:0},evaluated:0,legacyCount:0,outside:7,sessions:[],planned:0,matched:0,optional:0,cardio:metric,recovery:metric,...evaluation},weightChange:null})},
    asiaSchedule829:{planned:()=>null},asiaExtras830:{goals101:()=>({items:[],primary:''})},
    asiaImportedDiet:{dietAdherence:(book,from,to,today)=>{calls.push([from,to,today]);return dietAdherence(book,from,to,today)}}
  }};
@@ -90,3 +90,15 @@ assert.match(untrackedWeek,/No evaluable sin registros/);
 assert.doesNotMatch(renderImportedWeek(undefined),/id="weeklyImportedDietV12"/);
 assert.doesNotMatch(renderImportedWeek(twoPlans,'2026-12-07','2026-12-13','2026-12-14'),/id="weeklyImportedDietV12"/);
 console.log('Weekly imported diet: real domain totals, no-plan/empty tracking, correct closed week and read-only report PASS');
+
+const evaluatedWeek=renderImportedWeek(tracked,'2026-11-30','2026-12-06','2026-12-07',{evaluated:3,legacyCount:1,outside:3,adherence:{yes:1,partial:1,no:1}});
+assert.match(evaluatedWeek,/<h3>Evaluación nutricional<\/h3>/);
+for(const [label,value] of [['Días evaluados',3],['Cumplidos',1],['Parciales',1],['No cumplidos',1],['Registros sin evaluación verificable',1],['Días sin evaluación registrada',3]])assert.ok(evaluatedWeek.includes('<th scope="row">'+label+'</th><td>'+value+'</td>'));
+assert.match(evaluatedWeek,/Los demás registros se conservan y no cuentan como incumplidos/);
+assert.match(evaluatedWeek,/3\/4 comidas previstas/);
+assert.doesNotMatch(renderImportedWeek(undefined),/<h3>Evaluación nutricional<\/h3>/);
+const onlyUnverified=renderImportedWeek(undefined,'2026-11-30','2026-12-06','2026-12-07',{evaluated:0,legacyCount:2,outside:5});
+assert.match(onlyUnverified,/<th scope="row">Días evaluados<\/th><td>0<\/td>/);
+assert.match(onlyUnverified,/<th scope="row">No cumplidos<\/th><td>0<\/td>/);
+assert.match(onlyUnverified,/<th scope="row">Registros sin evaluación verificable<\/th><td>2<\/td>/);
+console.log('Weekly report: saved nutrition evaluations, incomplete evidence, empty week and separate meal adherence PASS');
