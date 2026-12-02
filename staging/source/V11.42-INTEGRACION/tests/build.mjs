@@ -9,6 +9,7 @@ import {patchPlanning1173} from './patch-planning1173.mjs';
 import {patchPersonalNutritionV12} from './personal-nutrition-patch.mjs';
 import {patchRoutine1190} from './patch-routine1190.mjs';
 import {patchCardioOrderV12} from './patch-cardio-order-v12.mjs';
+import {patchProCardioV12} from './patch-pro-cardio-v12.mjs';
 const base='staging/source/V11.42-INTEGRACION',out=base+'/dist',web=out+'/assets/v11.42',candidate='staging/source/V11.29-INTEGRACION/tests/candidate';
 if(existsSync(out))throw Error('Build debe ser nuevo');
 mkdirSync(web,{recursive:true});cpSync(base+'/web',web,{recursive:true});
@@ -255,6 +256,7 @@ const accountPolicy=policyContext.module.exports;
 if(!Array.isArray(accountPolicy.portable)||!Array.isArray(accountPolicy.groups?.presentation))throw Error('Política original inválida');
 writeFileSync(dirname(worker)+'/rekey-policy.generated.mjs','export default '+JSON.stringify({portable:accountPolicy.portable,groups:{presentation:accountPolicy.groups.presentation}})+';\n');
 function walk(dir){return readdirSync(dir).flatMap(n=>{const p=join(dir,n);return statSync(p).isDirectory()?walk(p):[p]})}
+patchProCardioV12(web,server);
 // Public entry carries a fingerprint of the complete private and public asset set.
 // Compute before adding the comment, so the build is reproducible and noncircular.
 const fingerprint=createHash('sha256');
