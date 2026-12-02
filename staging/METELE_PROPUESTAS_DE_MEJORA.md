@@ -4,7 +4,7 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 
 | Identificador | Propuesta | Estado | Prioridad recomendada |
 |---|---|---|---|
-| MET-001 | Comparar el reparto semanal del plan antes de aceptarlo | aprobada | Alta · V12.0 |
+| MET-001 | Comparar el reparto semanal del plan antes de aceptarlo | implementada | Alta · V12.0 |
 | MET-002 | Explorar Metele con un diario ficticio antes del registro | pospuesta | Posterior a V12.0 |
 
 ## MET-001 · Comparar el reparto semanal del plan antes de aceptarlo
@@ -20,7 +20,7 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 | Riesgos y dependencias | Podría confundirse con la agenda completa de la cuenta. Delimitar qué incluye el borrador y reutilizar las fechas del planificador sin recalcular sesiones. |
 | Impacto sobre V12.0 | Incluida en V12.0 por aprobación explícita del propietario. |
 | Prioridad recomendada | Alta dentro del bloque de planificación híbrida de V12.0. |
-| Estado | aprobada · el propietario aprobó la vista semanal unificada el 2 de diciembre de 2026 con preservación del detalle existente. |
+| Estado | implementada en el candidato · aprobación explícita del propietario el 2 de diciembre de 2026. [Implementación y prueba de integración](https://github.com/CabreraFelipe/asia-2027/commit/9db6e8309b17229bb30cd8c7e54d90e8ddbc8156). Prueba específica en Chromium de orden, agrupación, coincidencias y cambio de año aprobada. |
 
 [Vista de revisión que sustenta la observación](https://github.com/CabreraFelipe/asia-2027/blob/bc945d0231b1abbab847eaaf0874fa10b97f0fbf/staging/source/V11.42-INTEGRACION/src/onboard1176-ui.js#L25-L29)
 

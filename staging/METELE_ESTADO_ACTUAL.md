@@ -9,6 +9,6 @@ Rama de trabajo: draft/metele-cardio-order. Candidato en desarrollo. [Historial 
 
 ## Próximos cierres verificables
 
-1. Importación: desmarcar la revisión debe volver a bloquear el guardado de rutinas y dietas con dudas.
-2. MET-001: revisar una semana híbrida en orden cronológico y conservar el detalle de fuerza y Running. [Roadmap](ROADMAP_RUNNING_V12.md).
-3. Completar los controles pendientes de paridad y aceptación física. Revisar el [registro de propuestas](METELE_PROPUESTAS_DE_MEJORA.md) ante decisiones nuevas. MET-002 queda para después de V12.0.
+1. Verificar la CI integral de 9db6e83 (incluye 3187b2a). Pasaron las pruebas específicas de la revisión reversible de dudas en rutinas/dietas y de MET-001. También pasó package-browser.mjs del paquete compilado. GitHub todavía no devuelve una ejecución integral para 9db6e83. Mantener 95fdad9 como referencia estable hasta confirmar Actions por SHA.
+2. Continuar el bloque de importación revisando la preservación de indicaciones originales y la revisión editable antes de guardar. Usar documentos sintéticos.
+3. Aceptación móvil: probar en dispositivos físicos cuando estén disponibles. [Propuestas y decisiones](METELE_PROPUESTAS_DE_MEJORA.md), incluida MET-002 pospuesta.
