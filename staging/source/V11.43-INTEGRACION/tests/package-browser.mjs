@@ -350,7 +350,8 @@ try{
   const rg=diaryB.getElementById('runGoal1174');if(!rg.value)throw Error('Meta Running no asociada');
   const distanceInput=diaryB.getElementById('runDistance1174'),timeInput=diaryB.getElementById('runTime1174');
   const weekdays=Array.from({length:7},(_,day)=>diaryB.getElementById('runWeekday1174-'+day));
-  if(distanceInput.value!==''||timeInput.value!==''||weekdays.some(input=>input.checked))throw Error('El formulario de Running precargó decisiones personales');
+  const runMode=diaryB.getElementById('runMode1174'),runType=diaryB.getElementById('runType1174');
+  if(distanceInput.value!==''||timeInput.value!==''||runMode.value||runType.value||weekdays.some(input=>input.checked))throw Error('El formulario de Running precargó decisiones personales');
   diaryB.getElementById('runSaveGoal1174').click();
   if(!diaryB.getElementById('runStatus1174').textContent.includes('Ingresá la distancia'))throw Error('Distancia ausente aceptada');
   distanceInput.value='10';
@@ -359,8 +360,11 @@ try{
   if(!diaryB.getElementById('runTargets1174').textContent.includes('5:00 min/km'))throw Error('Objetivo running no guardado');
   diaryB.getElementById('runKm1174').value='5';diaryB.getElementById('runMinutes1174').value='30';diaryB.getElementById('runSave1174').click();
   if(!diaryB.getElementById('runStatus1174').textContent.includes('Ingresá la hora'))throw Error('Hora ausente aceptada');
-  timeInput.value='08:00';diaryB.getElementById('runSave1174').click();
+  const beforeRun=w.localStorage.getItem('asia2027-v1');timeInput.value='08:00';diaryB.getElementById('runSave1174').click();if(!diaryB.getElementById('runStatus1174').textContent.includes('Elegí la modalidad')||w.localStorage.getItem('asia2027-v1')!==beforeRun)throw Error('Carrera sin modalidad aceptada');
+  runMode.value='Exterior';diaryB.getElementById('runSave1174').click();if(!diaryB.getElementById('runStatus1174').textContent.includes('Elegí el tipo')||w.localStorage.getItem('asia2027-v1')!==beforeRun)throw Error('Carrera sin tipo aceptada');
+  if(timeInput.value!=='08:00'||runMode.value!=='Exterior'||diaryB.getElementById('runKm1174').value!=='5')throw Error('Rechazo borró datos válidos del formulario');runType.value='Rodaje suave';diaryB.getElementById('runSave1174').click();
   await wait(()=>diaryB.getElementById('runHistory1174').textContent.includes('6:00 min/km')&&el('status1140').textContent.includes('saved'),'Registro exterior no guardado');
+  if(timeInput.value||runMode.value||runType.value||diaryB.getElementById('runKm1174').value||diaryB.getElementById('runMinutes1174').value)throw Error('Nuevo registro Running conserva datos de la carrera guardada');
   const todayB=diaryB.getElementById('runDay1174').value;
   const addDay=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
   for(const [k,v] of Object.entries({runStart1174:todayB,runEnd1174:addDay(todayB,14),runVolume1174:'90',runLongest1174:'40',runLevel1175:'Habitual',runSurface1175:'Cinta',runAvailable1175:'40',runSymptoms1175:'Sin síntomas preocupantes',runNutritionAction1175:'Guardar sin aplicar',runEnergy1175:'2300',runProtein1175:'110',runFat1175:'65','runShare1175-0':'20','runShare1175-1':'30','runShare1175-2':'20','runShare1175-3':'30'}))diaryB.getElementById(k).value=v;
