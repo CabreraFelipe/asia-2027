@@ -6,6 +6,7 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 |---|---|---|---|
 | MET-001 | Comparar el reparto semanal del plan antes de aceptarlo | implementada | Alta · V12.0 |
 | MET-002 | Explorar Metele con un diario ficticio antes del registro | pospuesta | Posterior a V12.0 |
+| MET-003 | Comparar una indicación editada con su transcripción | pendiente | Media |
 
 ## MET-001 · Comparar el reparto semanal del plan antes de aceptarlo
 
@@ -40,3 +41,18 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 | Estado | pospuesta · el propietario aprobó conceptualmente este alcance el 2 de diciembre de 2026 y reservó su implementación para después de V12.0. |
 
 [Decisión de continuidad](https://github.com/CabreraFelipe/asia-2027/blob/6bc1226a81be0c75413a6971579386b4715fd23e/staging/METELE_CONTINUIDAD_2026-12-01.md)
+
+## MET-003 · Comparar una indicación editada con su transcripción
+
+| Campo | Detalle |
+|---|---|
+| Problema u oportunidad | Al editar las indicaciones generales de una importación, el campo reemplaza el texto previo. La persona pierde la referencia que le permitiría detectar una omisión antes de confirmar. |
+| Solución propuesta | Mientras esté abierto el borrador, ofrecer la transcripción inicial para consulta y restauración junto a las indicaciones editadas. |
+| Beneficio esperado | Recuperar una indicación borrada por error sin repetir el análisis ni volver a enviar el archivo. |
+| Ejemplo | Al corregir una nota de una dieta, la persona descubre que quitó una excepción para un día y puede recuperar la frase antes de guardar. |
+| Comparación visual | Hoy: **Indicaciones editables**. Propuesta, después de una edición: **Indicaciones editadas** y debajo **Ver transcripción inicial** con la acción **Restaurar texto**. |
+| Complejidad estimada | Baja. El cambio puede limitarse al borrador en memoria. |
+| Riesgos y dependencias | Etiquetar claramente que la referencia es una transcripción automática. Verificar que cancelar, cambiar de archivo o cerrar el diario borre ambas versiones. |
+| Impacto sobre V12.0 | Opcional. La conservación de indicaciones en el modelo nativo sigue sujeta al contrato de importación existente. |
+| Prioridad recomendada | Media, después de resolver las indicaciones de rutina que la plantilla nativa aún no admite. |
+| Estado | pendiente · propuesta del 2 de diciembre de 2026, sin implementación. |
