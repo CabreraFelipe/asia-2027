@@ -36,6 +36,14 @@ try{
   try{
    if(offline){req.socket.destroy();return}
    const u=new URL(req.url,origin);
+   if(u.pathname==='/__ci/tests/document-review-checkbox.html'){
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+    res.end(await readFile(new URL('../../V11.42-INTEGRACION/tests/document-review-checkbox.html',import.meta.url)));return;
+   }
+   if(u.pathname==='/__ci/src/document-import-ui.js'){
+    res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});
+    res.end(await readFile(root+'assets/v11.42/diary/document-import-ui.js'));return;
+   }
    if(['/__ci/a','/__ci/b','/__ci/c'].includes(u.pathname)){res.writeHead(200,{'Set-Cookie':'__Host-asia1111_session='+(u.pathname.endsWith('/a')?ta:u.pathname.endsWith('/b')?tb:tc)+'; Path=/; Secure; HttpOnly; SameSite=Lax','Cache-Control':'no-store'});res.end('fixture');return}
    if(u.pathname==='/__ci/offline'){res.end('offline');offline=true;return}
    if(u.pathname==='/__ci/head-fail'){failHead=true;res.end('fixture');return}
@@ -60,7 +68,7 @@ try{
   if(port)break;console.log('Chrome startup:',log);chrome.kill();await sleep(1000)
  }
  assert.ok(port,'Chrome CDP no disponible');
- const page=await (await fetch('http://127.0.0.1:'+port+'/json/new?'+encodeURIComponent(home),{method:'PUT'})).json();
+ const page=await (await fetch('http://127.0.0.1:'+port+'/json/new?'+encodeURIComponent(origin+'/__ci/tests/document-review-checkbox.html'),{method:'PUT'})).json();
  ws=new WebSocket(page.webSocketDebuggerUrl);await new Promise((ok,fail)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',fail,{once:true})});
  let seq=0;function cmd(method,params={}){return new Promise((ok,fail)=>{const id=++seq,t=setTimeout(()=>{ws.removeEventListener('message',listen);fail(Error('CDP timeout '+method))},120000);function listen(e){const m=JSON.parse(e.data);if(m.id!==id)return;clearTimeout(t);ws.removeEventListener('message',listen);if(m.error||m.result?.exceptionDetails)fail(Error(JSON.stringify(m.error||m.result.exceptionDetails)));else ok(m.result)}ws.addEventListener('message',listen);ws.send(JSON.stringify({id,method,params}))})}
  // Only log failed network paths and browser diagnostic errors from this synthetic fixture.
@@ -83,6 +91,9 @@ try{
  await cmd('Fetch.enable',{patterns:[{urlPattern:'https://raw.githubusercontent.com/*'}]});
  const evalJS=async(expression,awaitPromise=false)=>(await cmd('Runtime.evaluate',{expression,awaitPromise,returnByValue:true})).result.value;
  async function ready(expr){for(let i=0;i<200;i++){try{if(await evalJS(expr))return}catch{}await sleep(100)}throw Error('Página no disponible: '+expr)}
+ await ready("document.getElementById('result') && document.getElementById('result').textContent!=='Pendiente'");
+ assert.equal(await evalJS("document.getElementById('result').textContent"),'PASS','Revisión reversible de documentos en el paquete');
+ await cmd('Page.navigate',{url:home});
  await ready("location.href==="+JSON.stringify(home)+"&&document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'");
  // Check the actual anonymous layout at phone width before testing the same auth flow.
  for(const width of [320,390,430]){

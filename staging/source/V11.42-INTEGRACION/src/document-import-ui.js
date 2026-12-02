@@ -39,7 +39,23 @@ function mount(kind,host){
  function render(){
   editor.replaceChildren();const d=draft;if(!d)return;
   field(editor,'Nombre del plan',d.name,v=>d.name=v);
-  field(editor,'Indicaciones originales (revisar)',d.notes,v=>d.notes=v.trim()||null);
+  const initialNotes=d.notes;
+  const notes=field(editor,'Indicaciones (revisar)',initialNotes,updateNotes);
+  const comparison=n('details');
+  comparison.append(n('summary','Ver transcripción inicial'),n('p',initialNotes??'El análisis no incluyó indicaciones.'));
+  button(comparison,'Restaurar texto',()=>{
+   notes.value=initialNotes??'';
+   updateNotes();
+   notes.focus();
+  });
+  comparison.hidden=true;
+  editor.append(comparison);
+  function updateNotes(){
+   d.notes=notes.value.trim()||null;
+   comparison.hidden=d.notes===initialNotes;
+   if(comparison.hidden)comparison.open=false;
+  }
+  notes.oninput=updateNotes;
   for(const issue of d.uncertainties)editor.append(n('p','Revisar: '+issue));
   const reviewedIssues=n('input');
   if(d.uncertainties.length){const l=n('label','Revisé las incertidumbres y corregí los datos.');reviewedIssues.type='checkbox';l.prepend(reviewedIssues);editor.append(l)}
