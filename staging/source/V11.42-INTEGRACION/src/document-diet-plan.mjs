@@ -79,9 +79,16 @@ export function dietAdherence(raw,from,to,today){
  check(day(from)&&day(to)&&day(today)&&from<=to&&to<=today&&Date.parse(to)-Date.parse(from)<=365*86400000,'Período inválido');
  const logs=new Map(b.logs.map(l=>[JSON.stringify([l.planId,l.day,l.meal]),l.status]));
  const result={scheduled:0,followed:0,partial:0,skipped:0,unrecorded:0};
- for(const p of b.plans)for(let d=from;d<=to;d=add(d)){
-  const row=schedule(p,d);if(!row)continue;
-  for(let i=0;i<row.sections.length;i++){result.scheduled++;result[logs.get(JSON.stringify([p.id,d,i]))??'unrecorded']++}
+ for(const plan of b.plans){
+  const start=from>plan.start?from:plan.start;
+  const end=to<plan.end?to:plan.end;
+  for(let date=start;date<=end;date=add(date)){
+   const row=schedule(plan,date);if(!row)continue;
+   for(let meal=0;meal<row.sections.length;meal++){
+    result.scheduled++;
+    result[logs.get(JSON.stringify([plan.id,date,meal]))??'unrecorded']++;
+   }
+  }
  }
  const recorded=result.followed+result.partial+result.skipped;
  return {...result,recorded,completionRate:result.scheduled?recorded/result.scheduled:null,followedRate:recorded?result.followed/recorded:null};

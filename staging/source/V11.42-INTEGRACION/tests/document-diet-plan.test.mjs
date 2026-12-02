@@ -44,3 +44,14 @@ const common=structuredClone(document);for(const a of common.days[0].sections[0]
 const commonBook=applyDietPlan(book,reviewDietPlan(book,common,config,date),date,{confirmed:true});assert.deepEqual(dietDay(commonBook,date).meals[0].alternatives.map(a=>a.items.map(i=>i.name)),[['Yogur','Avena'],['Yogur','Pan']]);
 assert.equal(dietAdherence(commonBook,date,date,date).unrecorded,2);assert.equal(commonBook.logs.length,0);
 console.log('Imported diet: calendar coverage, explicit selection and complete exclusive alternatives PASS');
+
+const later=reviewDietPlan(tracked,document,{
+ id:'dietplan-'+'b'.repeat(32),start:'2026-12-14',end:'2026-12-15',dayMap:config.dayMap
+},date);
+const twoPlans=applyDietPlan(tracked,later,date,{confirmed:true});
+assert.deepEqual(dietAdherence(twoPlans,'2026-11-29','2026-12-14','2026-12-15'),{
+ scheduled:6,followed:0,partial:2,skipped:1,unrecorded:3,recorded:3,completionRate:.5,followedRate:0
+});
+assert.equal(dietAdherence(twoPlans,'2026-12-07','2026-12-13','2026-12-15').scheduled,0);
+assert.equal(dietDay(twoPlans,'2026-12-14').notes,document.notes);
+assert.deepEqual(dietDay(twoPlans,'2026-12-14').meals[0].alternatives,document.days[0].sections[0].alternatives);
