@@ -23,7 +23,7 @@ La implementación de cualquier propuesta nueva y de toda modificación signific
 3. Validar cada bloque antes de acumular más cambios. Conservar las aserciones que detectan regresiones. Corregir la causa de los fallos y repetir las pruebas. Ante una regresión grave, detener inmediatamente el bloque afectado, conservar el último SHA estable y documentar el impacto antes de corregirlo.
 4. Revisar críticamente el diff propio antes de dar el bloque por terminado. Comprobar rutas reales de entrada, cancelación, errores, persistencia y posibles regresiones. Registrar el resultado de la revisión, las pruebas ejecutadas y las limitaciones.
 5. Publicar regularmente los avances autorizados en GitHub en la rama auxiliar, mediante commits descriptivos. Verificar HEAD remoto y CI por SHA exacto. Avanzar a un bloque dependiente solo después de superar las pruebas del anterior. Si hay un impedimento, continuar con trabajo independiente autorizado.
-6. Mantener el documento maestro actualizado para la auditoría externa horaria. Indicar por bloque el SHA de partida y el de resultado, alcance, decisiones técnicas y motivos, comparación con V10.6 y roadmap, pruebas locales y CI enlazada, regresiones corregidas, pendientes y siguiente paso. Distinguir evidencia sintética, aceptación física y servicios operativos.
+6. Mantener el documento maestro actualizado para las auditorías externas dos veces al día, según la frecuencia solicitada por el propietario. Indicar por bloque el SHA de partida y el de resultado, alcance, decisiones técnicas y motivos, comparación con V10.6 y roadmap, pruebas locales y CI enlazada, regresiones corregidas, pendientes y siguiente paso. Distinguir evidencia sintética, aceptación física y servicios operativos.
 
 ## Límites de autorización
 
