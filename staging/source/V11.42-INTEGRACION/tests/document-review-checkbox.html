@@ -23,7 +23,7 @@ window.asiaSchedule829={objectives:[],equipment:[]};
 window.asiaCoachPersist1184={};
 window.asiaDocumentPlan={validateExtractedPlan:plan=>structuredClone(plan),reviewNativeRoutines:review};
 const trackingAlternatives=[{label:'Opción A',items:[{name:'Alimento A',quantity:'50 g'}]},{label:'Opción B',items:[{name:'Alimento B',quantity:null}]}];
-window.asiaImportedDiet={reviewDietPlan:review,dietScheduleCoverage:()=>({missingWeekdays:[],scheduledDays:1}),dietDay:(_,day)=>({planId:'dietplan-'+'a'.repeat(32),name:'Seguimiento sintético',day,notes:null,meals:[{index:0,label:'Desayuno',alternatives:trackingAlternatives,log:{choice:1,status:'followed'}},{index:1,label:'Almuerzo',alternatives:trackingAlternatives,log:{choice:null,status:'skipped'}},{index:2,label:'Cena',alternatives:trackingAlternatives,log:null}]}),dietAdherence:()=>({recorded:2,scheduled:3,followed:1,partial:0,skipped:1,unrecorded:1})};
+window.asiaImportedDiet={reviewDietPlan:review,dietScheduleCoverage:()=>({missingWeekdays:[],scheduledDays:1}),dietDay:(_,day)=>({planId:'dietplan-'+'a'.repeat(32),name:'Seguimiento sintético',day,label:'Día tipo de prueba',notes:null,meals:[{index:0,label:'Desayuno',alternatives:trackingAlternatives,log:{choice:1,status:'followed'}},{index:1,label:'Almuerzo',alternatives:trackingAlternatives,log:{choice:null,status:'skipped'}},{index:2,label:'Cena',alternatives:trackingAlternatives,log:null}]}),dietAdherence:()=>({recorded:2,scheduled:3,followed:1,partial:0,skipped:1,unrecorded:1})};
 </script>
 <script src="../src/document-import-ui.js"></script>
 <script>
@@ -95,8 +95,27 @@ async function run(kind){
     const before=localStorage.getItem(key);panel.open=true;dateField.dispatchEvent(new Event('change'));
     if(dateField.getAttribute('aria-label')!=='Fecha del seguimiento de dieta'||!panel.textContent.includes('Registrado: Cumplida · Opción B')||!panel.textContent.includes('Registrado: No realizada')||!panel.textContent.includes('Sin registrar: 1')||!panel.textContent.includes('no se consideran incumplidas')||!panel.textContent.includes('cantidad no indicada'))throw Error('Seguimiento de dieta incompleto');
     if(localStorage.getItem(key)!==before)throw Error('La vista de seguimiento escribió datos');
-    dateField.value='2026-12-03';dateField.dispatchEvent(new Event('change'));
+    const navButton=text=>Array.from(panel.querySelectorAll('button')).find(b=>b.textContent===text);
+    const feedback=panel.querySelector('[role=status]');
+    if(!panel.textContent.includes('Día tipo de prueba')||!navButton('Hoy').disabled)throw Error('Identificación del día actual incorrecta');
+    feedback.textContent='Mensaje anterior';
+    navButton('Día siguiente').click();
+    if(dateField.value!=='2026-12-03'||feedback.textContent||navButton('Hoy').disabled)throw Error('Navegación futura o mensaje antiguo incorrectos');
     if(panel.textContent.includes('Sin registrar: 1')||panel.querySelector('select'))throw Error('La dieta futura presenta registro o evaluación');
+    navButton('Día anterior').click();
+    if(dateField.value!=='2026-12-02'||!panel.querySelector('select'))throw Error('No volvió al seguimiento actual');
+    navButton('Día anterior').click();
+    if(dateField.value!=='2026-12-01')throw Error('No navegó a fecha previa');
+    navButton('Hoy').click();
+    if(dateField.value!=='2026-12-02'||!navButton('Hoy').disabled)throw Error('No volvió a hoy');
+    dateField.value='1900-01-01';dateField.dispatchEvent(new Event('change'));
+    if(!navButton('Día anterior').disabled)throw Error('Límite inferior de fechas incorrecto');
+    dateField.value='2199-12-31';dateField.dispatchEvent(new Event('change'));
+    if(!navButton('Día siguiente').disabled)throw Error('Límite superior de fechas incorrecto');
+    dateField.value='';dateField.dispatchEvent(new Event('change'));
+    if(!navButton('Día anterior').disabled||!navButton('Día siguiente').disabled||!feedback.textContent.includes('fecha válida'))throw Error('Fecha vacía no controlada');
+    navButton('Hoy').click();
+    if(dateField.value!=='2026-12-02'||feedback.textContent||localStorage.getItem(key)!==before)throw Error('Navegación alteró diario o dejó error');
     result.textContent='PASS'
    }catch(e){result.textContent=e.message}
 })();
