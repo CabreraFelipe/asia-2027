@@ -1,3 +1,17 @@
+# Controles de estabilidad y auditoría · 2 de diciembre de 2026
+
+Último candidato funcional recuperable bc945d0231b1abbab847eaaf0874fa10b97f0fbf. [CI 46909929949](https://github.com/CabreraFelipe/asia-2027/actions/runs/46909929949) completada con cardio y document-inspector aprobados. El bloque partió de a990c06. Revisión del diff: únicamente cambian el formulario Running del candidato y la prueba Chrome. La escritura sigue pasando por la validación y persistencia existentes. El caso de 10 km del roadmap ahora requiere que la cuenta elija esa distancia. Se conservan el diario base V10.6 y las pruebas previas de ritmo, guardado, plan híbrido y aislamiento.
+
+AGENTS.md creado exclusivamente en draft/metele-cardio-order en 10a18e00b43e9fab1dfd7c3b569d7ca56f56c7f5. Contiene los controles solicitados por el propietario, la referencia a la rama vigente y una copia contrastada byte a byte de los 90106 bytes del maestro en 8e4535f. Este commit de documentación conserva el árbol de aplicación probado en bc945d0.
+
+# Running por cuenta · 2 de diciembre de 2026
+
+El candidato auxiliar draft/metele-cardio-order avanzó a bc945d0231b1abbab847eaaf0874fa10b97f0fbf. Al abrir Running, la distancia objetivo y la hora del registro están vacías y la persona elige sus días disponibles. La distancia cero sigue representando una meta sin distancia. Los cambios afectan al formulario y a su prueba de navegador. El esquema de los libros de Running se conserva.
+
+Pruebas locales en copia limpia con Node 22.16.0: compilación completa, cuatro grupos de running1174.test.mjs y package-browser.mjs en Chromium pasaron. Una cuenta sintética eligió 10 km en 50 min, registró 5 km en 30 min, eligió dos días y activó un plan revisado. La prueba también comprueba los mensajes al omitir distancia u hora.
+
+Siguiente bloque independiente: el asistente manual onboard1176-ui.js conserva valores iniciales para la modalidad de meta, el material de fuerza, la duración y los días de fuerza y Running. Revisar también el traspaso desde conversación cuando se copia solo una meta tras un formulario previo. Probar alta manual y traspaso con y sin parámetros, sin modificar persistencia histórica ni activar IA real.
+
 # Verificación de reanudación del 2 de diciembre de 2026
 
 Git remoto confirma V10.6 en 061bb34, candidato 211 en 524f0ea y rama auxiliar de cardio en a990c06. GitHub Actions confirma ambos trabajos exitosos de la ejecución 46803378137.
