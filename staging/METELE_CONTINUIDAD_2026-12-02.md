@@ -44,3 +44,6 @@ Nueva decisión del propietario: migración transparente obligatoria en vistas n
 
 ## Siguiente punto de cierre
 No ampliar alcance. Comparación a 359af44: 76 commits por delante del piloto b742d1a, 0 por detrás, 114 archivos, ninguna eliminación reportada; único cambio de workflow es CI auxiliar. Huella y entorno remoto no comprobados. Pendientes de lanzamiento: identidad visual definitiva y retratos originales; resolución autorizada de bloqueos documentados (Vacaciones, Coach, Salud/Novedades, paridad y gráfica, logo, control adicional de paquete); servicios reales, entorno separado, actualización segura, inventario y recuperación íntegra con vistas nativas, pruebas físicas y aceptación. No aplicar SQL ni activar servicios. El piloto sintético necesita revisión de paquete/destino y aprobación específica, no implica migración ni beta con datos reales.
+
+## Inventario permanente de identidad — 2/12/2026
+[Inventario de 39 originales y ZIP](METELE_IDENTIDAD_RECURSOS.md). Confirmados cinco SVG en Git con tamaño/huella; 34 variantes adicionales localizadas por metadatos, no archivadas todavía. La extracción de bytes del ZIP y de cinco archivos individuales no fue autorizada. No redibujar, no confundir inventario con copia real, no reintentar accesos rechazados. Sin cambios en activos, UI o despliegue.
