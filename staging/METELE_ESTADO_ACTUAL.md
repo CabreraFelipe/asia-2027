@@ -19,3 +19,8 @@ CI integral 46965538170 completada con éxito; validación automatizada del bloq
 ## Personalización deportiva y recuperación
 - 8ac379a publicado en rama auxiliar; [CI 46970340326](https://github.com/CabreraFelipe/asia-2027/actions/runs/46970340326) pendiente en la última consulta. Tipo de evento, prueba y lado explícitos; cambios de unidad sin arrastrar resultados. Verificar CI antes de integrar el siguiente bloque.
 - Preparadas pruebas independientes de restauración mixta de informes v1/v2 y rechazo no destructivo por validador histórico. No equivalen a rollback completo. Continuar auditoría del resto de superficies del paquete y aceptación de cuentas nuevas. No habilitar servicios reales ni modificar bloqueos previos.
+
+## Estado verificado — 2/12/2026
+- 8ac379a, c9802b1, 2d84c14 y 93606d5: CI integral SUCCESS (46970340326, 46971823552, 46972746655 y 46973940384). Último estable 93606d5.
+- 189d659 publicado; CI 46975098882 en curso a última consulta. a559e2e y d890602 preparados, sin pruebas ejecutadas. Recursos ilustrados reales pendientes; manifest vacío no equivale a catálogo completo.
+- Requisito de preservación íntegra: [matriz](METELE_PRESERVACION_INTEGRA_V106.md). No hay inventario real; prueba de paridad portátil bloqueada, no reintentar ni delegar para sortear control. No se modificaron datos ni producción.
