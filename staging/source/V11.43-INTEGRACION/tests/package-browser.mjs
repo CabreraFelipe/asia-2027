@@ -406,10 +406,12 @@ try{
   try{w.confirm=()=>true;apply.click()}finally{w.confirm=originalConfirm}
   await wait(()=>obStatus.textContent==='Plan personal guardado.'&&el('status1140').textContent.includes('saved'),'Asistente no aplicó plan: '+obStatus.textContent);
   const sport=diaryB.getElementById('sport1177');sport.open=true;const sp=id=>diaryB.getElementById('sp1177-'+id),spStatus=diaryB.getElementById('sportStatus1177');
+  if(sp('eventType').value||sp('metric').value||sp('side').value||sp('metricValue').value||!diaryB.getElementById('sportMetricUnit1177').textContent.includes('Elegí una prueba'))throw Error('Rendimiento deportivo hereda selecciones');
   for(const [k,v] of Object.entries({title:'Fútbol B',sport:'Fútbol',position:'Extremo',level:'Habitual',strength:'Habitual',plyo:'Habitual',context:'Recreativo',location:'Cancha',surface:'Césped',minutes:'40',symptoms:'Sin síntomas preocupantes'}))sp(k).value=v;
   for(const k of ['safe','known','cap0','cap3','cap5','cap10','eq0','eq3'])sp(k).checked=true;
   try{w.confirm=()=>true;diaryB.getElementById('sportSaveProfile1177').click()}finally{w.confirm=originalConfirm}
   await wait(()=>spStatus.textContent==='Perfil guardado.'&&el('status1140').textContent.includes('saved'),'Perfil deportivo no guardado: '+spStatus.textContent);
+  const sportBefore=w.localStorage.getItem('asia2027-v1');sp('eventMinutes').value='30';diaryB.getElementById('sportSaveEvent1177').click();await wait(()=>spStatus.textContent.includes('Evento deportivo inválido')&&sport.getAttribute('aria-busy')==='false','Evento sin tipo no rechazado');if(w.localStorage.getItem('asia2027-v1')!==sportBefore)throw Error('Evento incompleto modificó diario');sp('eventMinutes').value='';
   sp('start').value=addDay(obEnd,10);sp('end').value=addDay(obEnd,23);sp('day2').checked=true;sp('day4').checked=true;
   diaryB.getElementById('sportReview1177').click();await wait(()=>diaryB.getElementById('sportPreview1177').textContent.includes('Calentamiento')&&sport.getAttribute('aria-busy')==='false','Bloque deportivo no generado: '+spStatus.textContent);
   diaryB.getElementById('sportReject1177').click();diaryB.getElementById('sportReview1177').click();await wait(()=>diaryB.getElementById('sportPreview1177').textContent.includes('Calentamiento')&&sport.getAttribute('aria-busy')==='false','Bloque no revisado nuevamente');
@@ -423,7 +425,11 @@ try{
   try{w.confirm=()=>true;diaryB.getElementById('sportApplyReduction1192').click()}finally{w.confirm=originalConfirm}
   await wait(()=>spStatus.textContent==='Reducción deportiva guardada.'&&el('status1140').textContent.includes('saved'),'Reducción no guardada: '+spStatus.textContent);
   const metricToday=sp('metricDay').value,comparison=diaryB.getElementById('sportComparisons1191');
-  for(const [k,v] of Object.entries({metric:'Sprint 10 m',metricDay:addDay(metricToday,-1),metricValue:'2.5',protocol:'Cronómetro sintético B',metricSurface:'Césped',side:'No aplica'}))sp(k).value=v;
+  const metricUnit=diaryB.getElementById('sportMetricUnit1177'),metricBefore=w.localStorage.getItem('asia2027-v1');
+  for(const [k,v] of Object.entries({metricDay:addDay(metricToday,-1),metricValue:'2.5',protocol:'Cronómetro sintético B',metricSurface:'Césped',side:'No aplica'}))sp(k).value=v;
+  diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent.includes('Medición deportiva inválida')&&sport.getAttribute('aria-busy')==='false','Medición sin prueba no rechazada');if(w.localStorage.getItem('asia2027-v1')!==metricBefore)throw Error('Medición incompleta modificó diario');
+  sp('metric').value='Salto horizontal';sp('metric').dispatchEvent(new w.Event('change'));if(metricUnit.textContent!=='Unidad: cm'||sp('metricValue').value||sp('side').value)throw Error('Cambio de prueba no limpia valores anteriores');sp('metricValue').value='180';sp('side').value='No aplica';sp('metric').value='Sprint 10 m';sp('metric').dispatchEvent(new w.Event('change'));if(metricUnit.textContent!=='Unidad: s'||sp('metricValue').value||sp('side').value)throw Error('Cambio de unidad conserva valores anteriores');sp('metricValue').value='2.5';
+  diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent.includes('Medición deportiva inválida')&&sport.getAttribute('aria-busy')==='false','Medición sin lado no rechazada');if(w.localStorage.getItem('asia2027-v1')!==metricBefore)throw Error('Medición sin lado modificó diario');sp('side').value='No aplica';
   diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent==='Medición deportiva guardada.'&&el('status1140').textContent.includes('saved'),'Medición B no guardada: '+spStatus.textContent);
   if(!comparison.textContent.includes('Sin tendencia')||!comparison.textContent.includes('Cronómetro sintético B'))throw Error('Comparación inicial inválida');
   sp('metricDay').value=metricToday;sp('metricValue').value='2';
