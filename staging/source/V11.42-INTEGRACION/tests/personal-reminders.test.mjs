@@ -10,14 +10,14 @@ const old=load(consent,planner),next=load(personalReminders(consent),planner),ol
 const t=new Date('2027-05-10T15:00:00Z'),prefs={enabled:{weight:true,diet:true,gym:true,weekly:true,checkin:true},cloudEnabled:{weight:true,diet:true,gym:true,weekly:true}};
 const account={settings:{goals101:{version:2},personalCalendar1173:'2027-05-01',reminders821:prefs}};
 const ids=(d,c={})=>next.plan(d,t,c).items.map(x=>x.id).join(',');
-assert.equal(ids(account),'weight,diet,gym,checkin');
-assert.equal(ids(account,{cloud:true}),'weight,diet,gym');
-assert.equal(ids({settings:{goals101:{version:2}}}),'');assert.equal(ids({settings:{reminders821:prefs}}),'weight,diet,checkin');
-assert.equal(ids({settings:{...account.settings,personalCalendar1173:'2027-06-01'}}),'weight,diet,checkin');
+assert.equal(ids(account),'weight,diet,gym,weekly,checkin');
+assert.equal(ids(account,{cloud:true}),'weight,diet,gym,weekly');
+assert.equal(ids({settings:{goals101:{version:2}}}),'');assert.equal(ids({settings:{reminders821:prefs}}),'weight,diet,weekly,checkin');
+assert.equal(ids({settings:{...account.settings,personalCalendar1173:'2027-06-01'}}),'weight,diet,weekly,checkin');
 const queue=newQueue.build(account,t,true,next,true);
-assert.ok(queue.length>0&&queue.length<=42);
+assert.ok(queue.length>0&&queue.length<=44);
 assert.ok(queue.every(e=>e.due>t.getTime()&&e.due<=t.getTime()+14*86400000));
-assert.ok(queue.every(e=>['weight','gym','diet'].includes(e.kind)));
+assert.ok(queue.every(e=>['weight','gym','diet','weekly'].includes(e.kind)));
 assert.ok(newQueue.build(account,t,false,next,true).every(e=>e.kind!=='weight'));
 const legacy={settings:{goals101:{version:1},reminders821:prefs}},historical=new Date('2026-12-01T15:00:00Z');
 assert.equal(JSON.stringify(next.plan(legacy,historical)),JSON.stringify(old.plan(legacy,historical)));
@@ -25,3 +25,16 @@ assert.equal(JSON.stringify(newQueue.build(legacy,historical,true,next,true)),JS
 assert.throws(()=>personalReminders(''));
 assert.throws(()=>personalAgenda(''));
 console.log('Personal reminders: opted-in local and rolling agenda; original legacy output preserved PASS');
+
+const day='2027-05-10',reviewed={settings:{...account.settings,reminders821:{...prefs,reviewed:['2026-12-07',day,day,'2027-05-11','2027-02-30']}}};
+assert.equal(next.clean(reviewed.settings.reminders821).reviewed.join(','),'2026-12-07,2027-05-10');
+assert.equal(next.plan(reviewed,t).items.find(x=>x.id==='weekly').status,'registered');
+assert.ok(!newQueue.build(reviewed,new Date(day+'T10:00:00Z'),true,next,true).some(x=>x.kind==='weekly'&&next.localClock(new Date(x.due)).day===day));
+assert.ok(!next.plan(account,new Date('2027-05-11T15:00:00Z')).items.some(x=>x.id==='weekly'));
+assert.equal(next.plan(account,t).generic,false);
+const disabledWeekly={settings:{...account.settings,reminders821:{...prefs,enabled:{...prefs.enabled,weekly:false},cloudEnabled:{...prefs.cloudEnabled,weekly:true}}}};
+assert.ok(!next.plan(disabledWeekly,t).items.some(x=>x.id==='weekly'));assert.ok(next.plan(disabledWeekly,t,{cloud:true}).items.some(x=>x.id==='weekly'));
+const disabledCloud={settings:{...account.settings,reminders821:{...prefs,cloudEnabled:{...prefs.cloudEnabled,weekly:false}}}};
+assert.ok(!newQueue.build(disabledCloud,t,true,next,true).some(x=>x.kind==='weekly'));
+assert.ok(queue.filter(x=>x.kind==='weekly').every(x=>new Date(next.localClock(new Date(x.due)).day+'T12:00:00Z').getUTCDay()===1));
+console.log('Personal calendar: independent weekly opt-in, reviewed dates, rolling scope and no legacy generic reminder PASS');
