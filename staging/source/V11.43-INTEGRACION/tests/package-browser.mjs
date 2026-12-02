@@ -161,6 +161,38 @@ try{
   return 'PASS';
  })()`);
  assert.equal(menuDrafts,'PASS','Planificador de comidas: borradores completos y comparación reversible en Chrome');
+
+ // Real packaged calendar domain/UI, with controlled asynchronous synthetic PRO reads.
+ await cmd('Page.navigate',{url:'about:blank'});
+ await ready("location.href==='about:blank'&&document.readyState==='complete'");
+ const calendarDomain=readFileSync(root+'assets/v11.42/diary/calendar1198.js','utf8'),calendarUI=readFileSync(root+'assets/v11.42/diary/calendar1198-ui.js','utf8');
+ const calendarRace=await evalJS(`(async()=>{
+  ${calendarDomain}
+  const day=()=> '2026-12-02',date=day,key='fixture',disk600='fixture',localStorage={getItem:()=>disk600},blocked600=false;
+  let refresh=()=>{},reads=0,resolveRead=null;
+  const data={settings:{},work:{}},before=JSON.stringify(data);
+  window.asiaRunning1174={validate:()=>({sessions:{}}),effectiveRows:()=>[]};window.asiaSport1177={validate:()=>({sessions:{}}),effective:()=>[],eventsOn:()=>[]};
+  window.asiaSchedule829={planned:()=>null};window.asiaExtras830={goals101:()=>({items:[]})};
+  const asiaCandidateSession={moduleStore:{read:()=>{reads++;return new Promise(r=>{resolveRead=()=>{resolveRead=null;r({revision:0})}})}}};
+  const anchor=document.createElement('div');anchor.id='training';document.body.append(anchor);
+  ${calendarUI}
+  const get=id=>document.getElementById(id),p=get('calendar1198'),field=get('calendarStart1198'),rows=get('calendarRows1198'),status=get('calendarStatus1198');
+  const check=(ok,msg)=>{if(!ok)throw Error(msg)},tick=()=>new Promise(r=>setTimeout(r,0)),wait=async f=>{for(let i=0;i<100;i++){if(f())return;await tick()}throw Error('Consulta no iniciada')};
+  const finish=async()=>{check(!!resolveRead,'Consulta faltante');resolveRead();await tick();};
+  p.open=true;await wait(()=>resolveRead);
+  get('calendarNext1198').click();check(field.value==='2026-12-16'&&rows.childElementCount===0,'Navegación durante consulta');
+  await finish();await wait(()=>resolveRead);check(rows.childElementCount===0,'Respuesta anterior visible');
+  await finish();check(rows.childElementCount===14&&rows.firstElementChild.textContent.startsWith('2026-12-16'),'Período nuevo no mostrado');
+  get('calendarPrev1198').click();await wait(()=>resolveRead);p.open=false;await tick();await finish();check(rows.childElementCount===0,'Respuesta después de cerrar');
+  p.open=true;await wait(()=>resolveRead);refresh();await finish();check(rows.childElementCount===0&&status.textContent.includes('Actualizá'),'Refresh no invalida consulta');
+  field.value='';field.dispatchEvent(new Event('change'));check(!resolveRead&&get('calendarPrev1198').disabled&&get('calendarNext1198').disabled&&status.textContent.includes('fecha válida'),'Fecha inválida consulta PRO');
+  get('calendarToday1198').click();await wait(()=>resolveRead);await finish();check(rows.firstElementChild.textContent.startsWith(day())&&get('calendarToday1198').disabled,'Volver a hoy');
+  field.value=field.min;field.dispatchEvent(new Event('change'));await wait(()=>resolveRead);await finish();check(get('calendarPrev1198').disabled&&rows.childElementCount===14,'Límite inferior');
+  field.value=field.max;field.dispatchEvent(new Event('change'));await wait(()=>resolveRead);await finish();check(get('calendarNext1198').disabled&&rows.childElementCount===14,'Límite superior');
+  check(JSON.stringify(data)===before&&reads===7,'Consulta alteró datos o leyó de más: '+reads);
+  return 'PASS';
+ })()`,true);
+ assert.equal(calendarRace,'PASS','Agenda: navegación y consultas obsoletas en Chrome');
  await cmd('Page.navigate',{url:home});
  await ready("location.href==="+JSON.stringify(home)+"&&document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'");
  // Check the actual anonymous layout at phone width before testing the same auth flow.
