@@ -2,7 +2,7 @@
 Rama autorizada: draft/metele-cardio-order. [Maestro histórico](https://github.com/CabreraFelipe/asia-2027/blob/2d3d37ccd621b123742e39416fa3f980345c85e8/staging/METELE_CONTINUIDAD_2026-12-01.md). Leer AGENTS.md y este estado antes de trabajar. [Continuidad actualizada](METELE_CONTINUIDAD_2026-12-02.md).
 
 ## Referencia estable verificada
-- Código candidato: 82bed4df1a50a877d816ed11d4291f2a86ee09ac; [CI 46981179879 SUCCESS](https://github.com/CabreraFelipe/asia-2027/actions/runs/46981179879), ambos jobs completos.
+- Código candidato: d3eb8cc9c0e1130420f5071d6e934cf6389007fb; [CI 46988765720 SUCCESS](https://github.com/CabreraFelipe/asia-2027/actions/runs/46988765720), ambos jobs completos.
 - main V10.6 061bb34dc3735d38dfd14eeb77f1054f34b63578 y development/multiuser 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe, intactas y protegidas.
 - Piloto sintético: [acceso](https://asia-v1142-candidate-staging.cabrerafelipe2003.workers.dev/v11.42/index.html). Último despliegue confirmado b742d1a, [run 46057920827](https://github.com/CabreraFelipe/asia-2027/actions/runs/46057920827), 27/11. No se comprobó la huella remota en esta sesión.
 - MET-001/003 aprobadas e implementadas; MET-002 después de V12.0. Auditoría dos veces al día; trabajar en lotes de commits compatibles, CI conjunta y controles secuenciales en operaciones sensibles. Codex solo para trabajo técnico permitido, no sortear restricciones.
@@ -35,3 +35,8 @@ Base 93c1f1e (CI 46986304214 en curso al iniciar); referencia previa 950138e CI 
 
 ## Navegación del seguimiento de dieta — 2/12/2026
 Base ddf84f6, CI 46987291857 SUCCESS (build, package, Chrome normal/lento, inspector). Se muestra el día tipo asignado y se añaden controles anterior/siguiente/hoy en el seguimiento existente, respetando límites del dominio y sin habilitar registros futuros. Se limpia feedback al cambiar fecha y se evita mostrar confirmaciones/errores de otro día durante guardado asíncrono. Prueba sintética de navegación, fechas límite, fecha vacía, vuelta a hoy, vista futura y ausencia de escritura; CI pendiente, no ejecutada localmente. No altera dominio, esquema, persistencia, proveedores, datos reales ni despliegue.
+
+## Punto estable consolidado — 2/12/2026
+Código d3eb8cc9c0e1130420f5071d6e934cf6389007fb, [CI 46988765720](https://github.com/CabreraFelipe/asia-2027/actions/runs/46988765720) SUCCESS: ambos jobs, build, package, Chrome normal y lento e inspector. Evidencia anterior: 67b17bf/46983585652 continuidad; 8d2c08f/46984282918 doble Chrome; 950138e/46984801027 protección exacta SVG; 93c1f1e/46986304214 detalle de informes; ddf84f6/46987291857 nombres de planes y calendario; d3eb8cc/46988765720 navegación dieta. Todas SUCCESS. No pruebas físicas ni locales en esta revisión. Nuevo bloqueo documentado: escritura de control adicional del paquete piloto rechazada explícitamente; no reintentar ni delegar para eludir. Ramas protegidas main 061bb34 y development/multiuser 524f0ea intactas.
+
+Prioridad de aceptación añadida: historia única en vistas nativas sin etiquetas de importación de V10.6. Matriz y gate actualizados; pendiente validación, no datos reales.

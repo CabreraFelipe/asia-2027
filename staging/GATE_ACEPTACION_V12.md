@@ -54,3 +54,6 @@ Centro de novedades: catálogo versionado de mensajes de producto con identifica
 
 ## Gate adicional obligatorio: preservación íntegra V10.6 — 2/12/2026
 [Preservación íntegra y matriz de cobertura](METELE_PRESERVACION_INTEGRA_V106.md). No confundir copia de fuentes con copia de datos. El propietario exige conservar toda su información, Xiaomi y gráficas incluidas. Todo dato histórico no recuperado impide aprobar V12.0. No se afirma aceptación ni se habilita migración real.
+
+## Gate obligatorio adicional — migración transparente
+Aplicar íntegramente el criterio de vistas nativas de [la matriz de preservación](METELE_PRESERVACION_INTEGRA_V106.md): historia única y continua, sin pestañas ni marcas de migración, continuidad de registros antiguos/nuevos, equivalencia de gráficas e informes, reapertura y aceptación por cuenta. No confundir con la importación autorizada de nuevas rutinas/dietas. Pendiente de evidencia; sin acceso real ni migración autorizada.

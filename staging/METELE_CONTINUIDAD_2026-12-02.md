@@ -33,3 +33,8 @@ URL registrada: https://asia-v1142-candidate-staging.cabrerafelipe2003.workers.d
 
 ## Forma de trabajo
 Lotes de commits coherentes, 4–5 mejoras cuando corresponda; CI conjunta de cambios compatibles, validaciones secuenciales para migración/seguridad/almacenamiento. Revisar diff y SHA remoto; corregir fallos antes de dependencias. Auditoría dos veces por día. ChatGPT commits ordinarios; Codex diagnóstico y procesamiento local permitido, instrucciones concretas cuando disponible. No prometer trabajo en segundo plano. Consultar al propietario antes de cambios significativos, nuevos servicios o despliegue. MET-001/003 aprobadas, MET-002 pospuesta. V12.0 requiere funcionalidad completa, datos íntegros y aceptación; no beta reducida.
+
+## Punto estable consolidado — 2/12/2026
+Código d3eb8cc9c0e1130420f5071d6e934cf6389007fb, [CI 46988765720](https://github.com/CabreraFelipe/asia-2027/actions/runs/46988765720) SUCCESS: ambos jobs, build, package, Chrome normal y lento e inspector. Evidencia anterior: 67b17bf/46983585652 continuidad; 8d2c08f/46984282918 doble Chrome; 950138e/46984801027 protección exacta SVG; 93c1f1e/46986304214 detalle de informes; ddf84f6/46987291857 nombres de planes y calendario; d3eb8cc/46988765720 navegación dieta. Todas SUCCESS. No pruebas físicas ni locales en esta revisión. Nuevo bloqueo documentado: escritura de control adicional del paquete piloto rechazada explícitamente; no reintentar ni delegar para eludir. Ramas protegidas main 061bb34 y development/multiuser 524f0ea intactas.
+
+Nueva decisión del propietario: migración transparente obligatoria en vistas nativas, como si los datos siempre hubiesen estado allí. Ver matriz y gate; no implica ejecutar la migración ni sortear bloqueos.
