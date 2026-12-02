@@ -1,3 +1,7 @@
+# Importación de indicaciones · 2 de diciembre de 2026
+
+6f6c45a limita el cálculo de adherencia al solapamiento de fechas. El módulo parte del mismo código aprobado en 95fdad9. Pruebas específicas verdes para dos planes, notas, citas, alternativas y períodos parciales o sin plan. Una rutina sintética con tempo en notas se bloquea antes de escribir. El seguimiento queda en el [estado breve](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_ESTADO_ACTUAL.md). El workflow figura activo, sin ejecución visible para 9db6e83 en esta consulta; la causa sigue sin confirmar.
+
 # Continuidad breve y decisiones del propietario · 2 de diciembre de 2026
 
 Retomar por el [estado actual](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_ESTADO_ACTUAL.md). La política de recursos quedó en a7491b8. El maestro conserva el historial. El propietario incorporó MET-001 a V12.0 y aprobó conceptualmente MET-002 para después de V12.0. [Decisiones y alcance](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_PROPUESTAS_DE_MEJORA.md).
