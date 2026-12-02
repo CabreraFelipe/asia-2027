@@ -1,26 +1,22 @@
-# Estado de Metele V12.0
+# Estado actual de Metele V12.0 — 2/12/2026
+Rama autorizada: draft/metele-cardio-order. [Maestro histórico](https://github.com/CabreraFelipe/asia-2027/blob/2d3d37ccd621b123742e39416fa3f980345c85e8/staging/METELE_CONTINUIDAD_2026-12-01.md). Leer AGENTS.md y este estado antes de trabajar. [Continuidad actualizada](METELE_CONTINUIDAD_2026-12-02.md).
 
-Rama de trabajo: draft/metele-cardio-order. Candidato en desarrollo. [Historial y bloqueos vigentes](https://github.com/CabreraFelipe/asia-2027/blob/docs/metele-continuidad-2026-12-01/staging/METELE_CONTINUIDAD_2026-12-01.md).
+## Referencia estable verificada
+- Código candidato: 82bed4df1a50a877d816ed11d4291f2a86ee09ac; [CI 46981179879 SUCCESS](https://github.com/CabreraFelipe/asia-2027/actions/runs/46981179879), ambos jobs completos.
+- main V10.6 061bb34dc3735d38dfd14eeb77f1054f34b63578 y development/multiuser 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe, intactas y protegidas.
+- Piloto sintético: [acceso](https://asia-v1142-candidate-staging.cabrerafelipe2003.workers.dev/v11.42/index.html). Último despliegue confirmado b742d1a, [run 46057920827](https://github.com/CabreraFelipe/asia-2027/actions/runs/46057920827), 27/11. No se comprobó la huella remota en esta sesión.
+- MET-001/003 aprobadas e implementadas; MET-002 después de V12.0. Auditoría dos veces al día; trabajar en lotes de commits compatibles, CI conjunta y controles secuenciales en operaciones sensibles. Codex solo para trabajo técnico permitido, no sortear restricciones.
 
-## Referencia estable
-- 3917800 · [CI aprobada](https://github.com/CabreraFelipe/asia-2027/actions/runs/46968914253), incluyendo paquete, Chromium y document-inspector. Referencia funcional anterior: 6a9c869.
-- MET-001 y MET-003 aprobadas e implementadas; [registro](METELE_PROPUESTAS_DE_MEJORA.md). MET-002 pospuesta después de V12.0.
-- Auditorías externas previstas dos veces al día. ChatGPT desarrolla cambios ordinarios autorizados, Codex interviene en tareas técnicas que requieran su entorno. No eludir controles explícitos.
+## Cierres automatizados
+- Rutina importada con notas generales y por ejercicio, Gym guiado; CI 46965538170. Adherencia nutricional con cobertura y ausencia explícita; CI 46966583945. Proveedor real/host privado y casos complejos pendientes.
+- Informes de metas v1/v2, nutrición opcional, PDF Blob y restauración mixta; CI 46967545007, 46968914253, 46971823552. No equivale a recuperación de todos los datos ni guardado PDF físico.
+- Personalización deportiva/Running/Coach manual con decisiones explícitas; CI 46970340326, 46972746655, 46973940384. Pruebas de persistencia corregidas para usar diario aislado en db56c66, CI 46977613145 verde.
+- Avatares: catálogo y verificación de manifest, selector y herramienta de exportación, categorías (189d659, a559e2e, d890602, 56ab59d); CI 46975098882, 46976431646, 46979107815. Manifest vacío: los retratos no están instalados. El propietario pidió personajes originales imaginarios, nueva lámina generada en conversación. No recortar usando coordenadas de la lámina anterior sin recalibración. Variantes de cabello y carga privada de imagen propia pendientes.
+- Cinco SVG de marca aportados por propietario en 82bed4d, sin redibujar, directorio staging/source/V11.42-INTEGRACION/web/brand-v12. CI verde no demuestra visualización definitiva. PNG de instalación aportados pero no incorporados; integración de logo/login rechazada por control explícito.
 
-## Bloque de importación de rutinas
-Sobre 523b709: conservar indicaciones generales revisadas y texto de origen de cada ejercicio, mostrar referencias en Gym guiado, editar nuevas versiones con confirmación de sustitución, validar campos opcionales y extender pruebas de dominio, persistencia y navegador. Texto de origen no es instrucción ejecutable ni registro realizado; mantienen vigentes las incertidumbres, el catálogo, las restricciones de dosis y el consentimiento. Sin cambios a V10.6, ramas protegidas, servicios reales, datos personales o bloqueos previos.
-CI integral 46965538170 completada con éxito; validación automatizada del bloque aprobada. Aceptación física y casos de instrucciones estructuradas complejas pendientes.
-
-## Próximos cierres verificables
-1. Nutrición importada: mostrar cobertura, estados y proporción entre comidas registradas en el informe semanal; alternativa guardada, fecha accesible y ausencia de registro explícita en el seguimiento diario. No alterar metas, ingestas, schema ni datos previos. Añadidas pruebas del dominio real y reporte semanal en contexto aislado, fixture de UI y ausencia de sección en cuenta nueva. CI 46966583945 aprobada.
-2. [Cierre de metas con nutrición opcional](METELE_NUTRICION_INFORME_META_V12.md): activity v1 histórico preservado, v2 solo si se selecciona nutrición; conteos del período, UI y PDF. Pruebas de dominio/compatibilidad y persistencia ampliadas. CI 46967545007 aprobada. Ampliación específica de Chromium: selección y cambio de indicadores, vista previa sin escritura, ausencia de datos, snapshot, reapertura y generación/cancelación de Blob PDF. CI 46968914253 aprobada. Verificar compatibilidad de rollback antes de datos reales y aceptación física (la prueba intercepta la descarga, no verifica guardado en dispositivo). Instrucciones estructuradas complejas, proveedor real e infraestructura privada siguen pendientes.
-3. Aceptación móvil física, módulos separados y requisitos de servicios reales; conservar los bloqueos documentados y solicitar resolución autorizada.
-
-## Personalización deportiva y recuperación
-- 8ac379a publicado en rama auxiliar; [CI 46970340326](https://github.com/CabreraFelipe/asia-2027/actions/runs/46970340326) pendiente en la última consulta. Tipo de evento, prueba y lado explícitos; cambios de unidad sin arrastrar resultados. Verificar CI antes de integrar el siguiente bloque.
-- Preparadas pruebas independientes de restauración mixta de informes v1/v2 y rechazo no destructivo por validador histórico. No equivalen a rollback completo. Continuar auditoría del resto de superficies del paquete y aceptación de cuentas nuevas. No habilitar servicios reales ni modificar bloqueos previos.
-
-## Estado verificado — 2/12/2026
-- 8ac379a, c9802b1, 2d84c14 y 93606d5: CI integral SUCCESS (46970340326, 46971823552, 46972746655 y 46973940384). Último estable 93606d5.
-- 189d659 publicado; CI 46975098882 en curso a última consulta. a559e2e y d890602 preparados, sin pruebas ejecutadas. Recursos ilustrados reales pendientes; manifest vacío no equivale a catálogo completo.
-- Requisito de preservación íntegra: [matriz](METELE_PRESERVACION_INTEGRA_V106.md). No hay inventario real; prueba de paridad portátil bloqueada, no reintentar ni delegar para sortear control. No se modificaron datos ni producción.
+## Prioridades y bloqueos
+1. Completar identidad visual sin alterar logos aprobados; resolver técnicamente exportación de 20 personajes/variantes y PNG oficiales. Mantener referencias personales separadas del icono público.
+2. Propietario solicita versiones navegables periódicas. Preparar revisión del próximo piloto sintético y aprobación específica, sin cambios a ramas protegidas ni despliegue desde este chat. No prometer versión completa mientras existan bloqueos.
+3. Preservar absolutamente todos los datos V10.6: [matriz](METELE_PRESERVACION_INTEGRA_V106.md), Xiaomi/capturas/18 indicadores, gráficas, informes, diario, Coach, preferencias, 12 módulos IndexedDB y Salud remota. Inventario real no realizado. No migrar.
+4. Bloqueos explícitos: Vacaciones, presupuesto Coach, Salud/Novedades, prueba de paridad portátil, regresión de gráficas, integración visual login/encabezado. No reintentar ni delegar para eludir. Consultar revisión autorizada.
+5. Proveedores reales, entorno aislado, actualización segura, aceptación física, seguridad, backup y preservación íntegra antes de V12.0 y beta con amigos. No reducir alcance ni activar datos reales en piloto.
