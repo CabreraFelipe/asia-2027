@@ -370,6 +370,10 @@ try{
   if(timeInput.value!=='08:00'||runMode.value!=='Exterior'||diaryB.getElementById('runKm1174').value!=='5')throw Error('Rechazo borró datos válidos del formulario');runType.value='Rodaje suave';diaryB.getElementById('runSave1174').click();
   await wait(()=>diaryB.getElementById('runHistory1174').textContent.includes('6:00 min/km')&&el('status1140').textContent.includes('saved'),'Registro exterior no guardado');
   if(goalRead()===beforeRun)throw Error('Registro Running aceptado no modificó diario aislado');if(timeInput.value||runMode.value||runType.value||diaryB.getElementById('runKm1174').value||diaryB.getElementById('runMinutes1174').value)throw Error('Nuevo registro Running conserva datos de la carrera guardada');
+  const runHistory=diaryB.getElementById('runHistory1174'),historyBefore=goalRead();
+  if(!runHistory.textContent.includes('Carreras 1–1 de 1')||!runHistory.textContent.includes('Rodaje suave · 30 min 0 s')||!diaryB.getElementById('runHistoryPrev1174').disabled||!diaryB.getElementById('runHistoryNext1174').disabled)throw Error('Historial de carrera único incorrecto');
+  const runDetails=runHistory.querySelector('details');if(!runDetails||!runDetails.querySelector('summary'))throw Error('Detalle de carrera ausente');
+  runDetails.open=true;if(goalRead()!==historyBefore)throw Error('Consultar carrera alteró el diario');
   const todayB=diaryB.getElementById('runDay1174').value;
   const addDay=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
   for(const [k,v] of Object.entries({runStart1174:todayB,runEnd1174:addDay(todayB,14),runVolume1174:'90',runLongest1174:'40',runLevel1175:'Habitual',runSurface1175:'Cinta',runAvailable1175:'40',runSymptoms1175:'Sin síntomas preocupantes',runNutritionAction1175:'Guardar sin aplicar',runEnergy1175:'2300',runProtein1175:'110',runFat1175:'65','runShare1175-0':'20','runShare1175-1':'30','runShare1175-2':'20','runShare1175-3':'30'}))diaryB.getElementById(k).value=v;
