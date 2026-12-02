@@ -17,13 +17,15 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
  function reset(){invalidate();area.hidden=true;form.replaceChildren();status.textContent='';stamp=null;}
  function showReport(parent,r){
   parent.append(n('h4',r.goal.title+' · '+outcomes[r.outcome]),n('p',r.coverage.from+' a '+r.closedOn+' · '+r.coverage.plannedDays+' días'),n('p','Objetivo: '+(r.goal.target||'Sin objetivo descriptivo')),n('p','Reflexión: '+(r.reflection||'Sin reflexión')));
+  if(r.goal.deadline)parent.append(n('p','Fecha objetivo: '+r.goal.deadline));
   if(r.goal.motivation)parent.append(n('p','Motivación: '+r.goal.motivation));
-  if(r.weight)parent.append(n('p','Peso · '+r.weight.observations+' mediciones · '+(r.weight.changeKg===null?'Sin cambio evaluable':'Cambio '+r.weight.changeKg+' kg')));
+  if(r.weight){const x=r.weight;parent.append(n('p','Peso · '+x.observations+' mediciones · '+(x.changeKg===null?'Sin cambio evaluable':'Cambio '+x.changeKg+' kg')));if(x.first)parent.append(n('p','Primer peso: '+x.first.kg+' kg ('+x.first.day+'). Último: '+x.last.kg+' kg ('+x.last.day+').'));}
   const a=r.activity;
-  if(a.running)parent.append(n('p','Running del período (no atribuido a la meta): '+a.running.sessions+' registros · '+(a.running.distanceM===null?'Sin distancia':a.running.distanceM/1000+' km')));
-  if(a.strength)parent.append(n('p','Fuerza del período: '+a.strength.classic.recordedDays+' días clásicos; '+(a.strength.pro===null?'Gym PRO sin registros verificables':a.strength.pro.sessions+' sesiones PRO')+'. No se suman ambas fuentes.'));
-  if(a.sport)parent.append(n('p','Deporte vinculado: '+a.sport.sessions+' sesiones · '+a.sport.measurements+' mediciones'));
+  if(a.running){const x=a.running,pace=x.paceSecondsPerKm;parent.append(n('p','Running del período (no atribuido a la meta): '+x.sessions+' registros · '+(x.distanceM===null?'Sin distancia':x.distanceM/1000+' km')),n('p',(x.seconds===null?'Sin duración registrada':'Tiempo acumulado: '+Math.floor(x.seconds/60)+' min '+x.seconds%60+' s')+' · '+(pace===null?'Sin ritmo evaluable':'Ritmo medio: '+Math.floor(pace/60)+':'+String(pace%60).padStart(2,'0')+' min/km')));}
+  if(a.strength){const x=a.strength;parent.append(n('p','Fuerza del período: '+x.classic.recordedDays+' días clásicos · '+x.classic.records+' registros clásicos; '+(x.pro===null?'Gym PRO: sin fuente verificada':x.pro.sessions+' sesiones PRO · '+x.pro.days+' días PRO · '+x.pro.effectiveSets+' series efectivas')+'. No se suman ambas fuentes.'));}
+  if(a.sport){const x=a.sport;parent.append(n('p','Deporte vinculado: '+x.sessions+' sesiones · '+x.measurements+' mediciones · '+x.profiles+' perfiles vinculados · '+(x.minutes===null?'Sin tiempo registrado':x.minutes+' min registrados')));}
   if(a.nutrition){const x=a.nutrition;parent.append(n('p','Dieta importada del período (no atribuida a la meta): '+(x.scheduled?x.recorded+'/'+x.scheduled+' comidas registradas · '+x.followed+' cumplidas · '+x.partial+' parciales · '+x.skipped+' no realizadas · '+x.unrecorded+' sin registrar':'Sin comidas previstas')),n('p',x.recorded?'Cumplidas entre las registradas: '+x.followed+'/'+x.recorded+'. Las comidas sin registrar no se consideran incumplidas.':'Cumplimiento no evaluable sin registros.'));}
+  if(!r.weight&&!a.running&&!a.strength&&!a.sport&&!a.nutrition)parent.append(n('p','No elegiste indicadores para este informe.'));
   parent.append(n('p','Resultado declarado por vos. Los indicadores no determinan automáticamente si alcanzaste la meta.'));
  }
  function renderHistory(){if(disposed)return;const basis=JSON.stringify([data.goalHistoryV12,data.settings?.goals101]);if(historyBasis===basis)return;

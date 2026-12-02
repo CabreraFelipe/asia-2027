@@ -321,12 +321,17 @@ try{
    if(!nutritionChoice||nutritionChoice.checked)throw Error('Nutrición no es opcional o heredó selección');
    reviewGoal.click();await wait(()=>!!diaryB.getElementById('goalLifecycleApplyV12'),'No revisó cierre sin nutrición');
    if(diaryB.getElementById('goalLifecyclePreviewV12').textContent.includes('Dieta importada del período'))throw Error('Indicador no seleccionado aparece en revisión');
+   const emptyPreview=diaryB.getElementById('goalLifecyclePreviewV12').textContent;
+   if(!emptyPreview.includes('Fecha objetivo: 2027-10-01')||!emptyPreview.includes('No elegiste indicadores para este informe.'))throw Error('Fecha de meta o ausencia explícita de indicadores no visible');
    nutritionChoice.click();if(diaryB.getElementById('goalLifecycleApplyV12'))throw Error('Cambiar indicadores no invalidó revisión');
+   for(const id of ['running','strength','sport'])diaryB.getElementById('goalLifecycleInclude-'+id).click();
    reviewGoal.click();
   await wait(()=>!!diaryB.getElementById('goalLifecycleApplyV12'),'No revisó cierre');
   if(goalRead()!==extendedGoal)throw Error('Revisión cerró sin autorización');
    const dietPreview=diaryB.getElementById('goalLifecyclePreviewV12').textContent;
    if(!dietPreview.includes('Sin comidas previstas')||!dietPreview.includes('Cumplimiento no evaluable sin registros'))throw Error('Ausencia de dieta no se distingue de incumplimiento');
+   for(const label of ['Sin duración registrada','Sin ritmo evaluable','registros clásicos','Sin tiempo registrado','perfiles vinculados'])if(!dietPreview.includes(label))throw Error('Indicador detallado no visible: '+label);
+   if(dietPreview.includes('No elegiste indicadores'))throw Error('Aviso vacío con indicadores seleccionados');
   diaryB.getElementById('goalLifecycleApplyV12').click();await wait(()=>diaryB.getElementById('goalReportsV12').textContent.includes('Aprendizaje B')&&el('status1140').textContent.includes('saved'),'Informe no guardado');
   const closedGoal=JSON.parse(goalRead());if(closedGoal.goalHistoryV12.entries.length!==2||closedGoal.goalHistoryV12.entries[1].report.outcome!=='partial'||closedGoal.settings.goals101.primary===goalId||actionGoal('close'))throw Error('Historial incorrecto o cierre duplicable');
   const dietSnapshot=closedGoal.goalHistoryV12.entries[1].report.activity;
@@ -547,6 +552,7 @@ try{
   await wait(()=>d.getElementById('goalReportsV12')?.textContent.includes('Aprendizaje B'),'Informe de meta perdido al reabrir');
    const reportHistory=d.getElementById('goalReportsV12');reportHistory.open=true;
    if(!reportHistory.textContent.includes('Sin comidas previstas')||!reportHistory.textContent.includes('Cumplimiento no evaluable sin registros'))throw Error('Indicadores nutricionales perdidos al reabrir');
+   for(const label of ['Fecha objetivo: 2027-10-01','Sin duración registrada','Sin ritmo evaluable','registros clásicos','Sin tiempo registrado','perfiles vinculados'])if(!reportHistory.textContent.includes(label))throw Error('Detalle guardado no visible al reabrir: '+label);
    const exportButton=reportHistory.querySelector('button[id^="goalPdf-"]'),dw=d.defaultView;
    if(!exportButton)throw Error('Exportación PDF ausente');
    const priorDiary=globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1'),priorConfirm=dw.confirm,priorCreate=dw.URL.createObjectURL,priorClick=dw.HTMLAnchorElement.prototype.click;
