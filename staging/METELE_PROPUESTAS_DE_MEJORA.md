@@ -6,7 +6,7 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 |---|---|---|---|
 | MET-001 | Comparar el reparto semanal del plan antes de aceptarlo | implementada | Alta · V12.0 |
 | MET-002 | Explorar Metele con un diario ficticio antes del registro | pospuesta | Posterior a V12.0 |
-| MET-003 | Comparar una indicación editada con su transcripción | pendiente | Media |
+| MET-003 | Comparar una indicación editada con su transcripción | implementada | Media |
 
 ## MET-001 · Comparar el reparto semanal del plan antes de aceptarlo
 
@@ -55,4 +55,4 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 | Riesgos y dependencias | Etiquetar claramente que la referencia es una transcripción automática. Verificar que cancelar, cambiar de archivo o cerrar el diario borre ambas versiones. |
 | Impacto sobre V12.0 | Opcional. La conservación de indicaciones en el modelo nativo sigue sujeta al contrato de importación existente. |
 | Prioridad recomendada | Media, después de resolver las indicaciones de rutina que la plantilla nativa aún no admite. |
-| Estado | pendiente · propuesta del 2 de diciembre de 2026, sin implementación. |
+| Estado | implementada en el candidato · aprobada explícitamente por el propietario el 2 de diciembre de 2026. [Commit y prueba de regresión](https://github.com/CabreraFelipe/asia-2027/commit/f694792b2fde0d43348874f8085b4b7e9b63f0ef). Chromium verificó edición, restauración, valor ausente, cambio de documento y descarte con datos sintéticos de rutina y dieta. |
