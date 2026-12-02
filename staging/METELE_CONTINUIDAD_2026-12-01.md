@@ -1,3 +1,9 @@
+# Continuidad breve y decisiones del propietario · 2 de diciembre de 2026
+
+Retomar por el [estado actual](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_ESTADO_ACTUAL.md). La política de recursos quedó en a7491b8. El maestro conserva el historial. El propietario incorporó MET-001 a V12.0 y aprobó conceptualmente MET-002 para después de V12.0. [Decisiones y alcance](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_PROPUESTAS_DE_MEJORA.md).
+
+Desde 95fdad9 con CI verde, 3187b2a corrige la revisión reversible de dudas y 9db6e83 implementa la vista semanal sin cambiar el guardado ni los detalles de planificación. Chromium aprobó la regresión documental con datos sintéticos, la agrupación semanal y el flujo del paquete. En la última consulta GitHub no devolvía una ejecución integral para 9db6e83. Verificar ese SHA antes de iniciar un bloque dependiente.
+
 # Paridad móvil en Chromium · 2 de diciembre de 2026
 
 El candidato funcional e58dcde97df4e89eeafa25b487a3088ed0455355 tiene [CI completa](https://github.com/CabreraFelipe/asia-2027/actions/runs/46911982605). También finalizaron con éxito las ejecuciones documentales 46911042586 y 46911813731. Punto recuperable antes del siguiente bloque: e58dcde.
