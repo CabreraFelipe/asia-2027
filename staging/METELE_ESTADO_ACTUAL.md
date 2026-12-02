@@ -23,3 +23,6 @@ Rama autorizada: draft/metele-cardio-order. [Maestro histórico](https://github.
 
 ## Preparación del próximo piloto — 2/12/2026
 [Preflight y comparación exacta](METELE_PREFLIGHT_PILOTO_2026-12-02.md). Base 67b17bf, código validado 82bed4d. La CI auxiliar incorpora el modo Chrome lento existente sin modificar código de aplicación, workflow de despliegue, ramas protegidas ni disparadores. Verificar resultado remoto por SHA antes de proponer actualización. Sin autorización, publicación, acceso a datos reales ni migraciones. No confundir CI con aceptación física.
+
+## Protección de identidad original — 2/12/2026
+Base 8d2c08f, CI 46984282918 en curso en la última consulta. CI 46983585652 de 67b17bf completada SUCCESS. Nuevo test metele-brand-assets.test.mjs comprueba los cinco SVG originales registrados en 82bed4d por tamaño y hash de blob Git, archivos regulares, conjunto exacto SVG, paridad byte a byte entre fuente y paquete, y controles negativos de modificación y truncamiento. Ejecutado por package.test.mjs en CI, todavía sin resultado; no ejecutado localmente. No modifica recursos, UI, integración visual bloqueada, PNG, despliegue, ni datos. No equivale a aprobación visual ni a completitud de la marca. Siguiente: confirmar ambos SHA por separado, corregir regresiones y revisar preflight del piloto.
