@@ -75,8 +75,15 @@ export function recordDietMeal(raw,entry,today,{confirmed=false}={}){
  return validateDietPlanBook({...b,logs:[...logs,next]});
 }
 export function dietAdherence(raw,from,to,today){
- const b=validateDietPlanBook(raw);
  check(day(from)&&day(to)&&day(today)&&from<=to&&to<=today&&Date.parse(to)-Date.parse(from)<=365*86400000,'Período inválido');
+ return dietAdherenceForPeriod(raw,from,to,today);
+}
+// Goal reports can span multiple years. Work is bounded by the validated plan windows,
+// not the elapsed calendar span. The daily/weekly entry point retains its original limit.
+export function dietAdherenceForPeriod(raw,from,to,today){
+ const periodDay=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+ check(periodDay(from)&&periodDay(to)&&periodDay(today)&&from<=to&&to<=today,'Período inválido');
+ const b=validateDietPlanBook(raw);
  const logs=new Map(b.logs.map(l=>[JSON.stringify([l.planId,l.day,l.meal]),l.status]));
  const result={scheduled:0,followed:0,partial:0,skipped:0,unrecorded:0};
  for(const plan of b.plans){

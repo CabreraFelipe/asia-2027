@@ -2,7 +2,7 @@
 export function goalActivityReportV12({goal,closedOn,diary,book,api,gym,include=[]}={}){
  const check=(v,m)=>{if(!v)throw Error(m)},day=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
  check(goal&&day(goal.start)&&day(closedOn)&&goal.start<=closedOn&&book?.items?.some(g=>g.id===goal.id&&g.start===goal.start),"Período o meta inválidos");
- check(Array.isArray(include)&&new Set(include).size===include.length&&include.every(k=>["running","strength","sport"].includes(k)),"Indicadores inválidos");
+ check(Array.isArray(include)&&new Set(include).size===include.length&&include.every(k=>["running","strength","sport","nutrition"].includes(k)),"Indicadores inválidos");
  const within=d=>day(d)&&d>=goal.start&&d<=closedOn;
  const out={version:1,scope:{from:goal.start,to:closedOn},running:null,strength:null,sport:null};
  if(include.includes("running")){
@@ -29,6 +29,12 @@ export function goalActivityReportV12({goal,closedOn,diary,book,api,gym,include=
   const rows=Object.values(b.sessions).filter(s=>profiles.has(s.profileId)&&within(s.day));
   const measurements=Object.values(b.metrics).filter(m=>profiles.has(m.profileId)&&within(m.day));
   out.sport={attribution:"linked-profiles",profiles:profiles.size,sessions:rows.length,minutes:rows.length?rows.reduce((sum,s)=>sum+s.minutes,0):null,measurements:measurements.length};
+ }
+ if(include.includes("nutrition")){
+  check(typeof api?.diet?.dietAdherenceForPeriod==="function","Validador de dieta no disponible");
+  const x=api.diet.dietAdherenceForPeriod(diary?.importedDietV12,goal.start,closedOn,closedOn);
+  out.version=2;
+  out.nutrition={attribution:"period-only",scheduled:x.scheduled,recorded:x.recorded,followed:x.followed,partial:x.partial,skipped:x.skipped,unrecorded:x.unrecorded};
  }
  return out;
 }

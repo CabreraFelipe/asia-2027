@@ -8,7 +8,7 @@ const goal={id,title:'10K',kind:'Running',target:'10 km',motivation:'Constancia'
 const weight={...goal,id:other,title:'Peso',kind:'Peso corporal',target:'75 kg'},sportGoal={...goal,id:sportId,title:'Fútbol',kind:'Rendimiento deportivo',target:'Equilibrio'};
 const book={version:2,primary:id,items:[goal,weight,sportGoal]},settings={goals101:book,personalCalendar1173:today};
 const R=globalThis.asiaRunning1174,A=globalThis.asiaSport1177,S=globalThis.asiaSchedule829;
-const apis={validateDiary:inspectLegacy88,goals:globalThis.asiaGoals101,profile:globalThis.asiaExtras830.profile100,running:R,sport:A,validateGym};
+const apis={validateDiary:inspectLegacy88,goals:globalThis.asiaGoals101,profile:globalThis.asiaExtras830.profile100,running:R,sport:A,diet:globalThis.asiaImportedDiet,validateGym};
 const target=R.addTarget(undefined,{goalId:id,distanceM:10000,raceDate:'2027-01-07',targetSeconds:3000},book);
 const running=R.addSession(target,{id:'run-'+'e'.repeat(32),day:today,time:'08:00',distanceM:5000,seconds:1800,mode:'Exterior',type:'Rodaje suave',rpe:null,heartRate:null,elevationM:null,notes:''},book,today);
 const input={goalId:id,start:today,end:'2026-12-10',days:[3,6],weeklyMinutes:90,longestMinutes:40};
@@ -108,3 +108,50 @@ console.log('Metele report design hierarchy and personal weekly reference PASS')
 // Weekly report runs during the early classic refresh, before goals101.js mounts its UI.
 assert.match(weeklySource,/book=window\.asiaExtras830\.goals101\(data\.settings\?\.goals101\)/);
 assert.ok(!weeklySource.includes('book=window.asiaGoals101.validate'));
+
+// Nutrition is opt-in, a frozen period snapshot, not a new intake record or a goal outcome.
+const D=globalThis.asiaImportedDiet;
+const nutritionDoc={version:1,kind:'diet',name:'Dieta sintética para informe',notes:null,uncertainties:[],days:[{label:'Día tipo',weekday:null,sections:[{label:'Desayuno',items:[{name:'Avena',quantity:'50 g',source:'50 g avena'}]},{label:'Almuerzo',items:[{name:'Arroz',quantity:null,source:'Arroz'}]}]}]};
+const planId='dietplan-'+'a'.repeat(32),pastPlan='dietplan-'+'b'.repeat(32);
+function addDiet(raw,id,day){const dayMap=Array(7).fill(null);dayMap[new Date(day+'T00:00:00Z').getUTCDay()]=0;return D.applyDietPlan(raw,D.reviewDietPlan(raw,nutritionDoc,{id,start:day,end:day,dayMap},day),day,{confirmed:true});}
+let nutritionBook=addDiet(undefined,pastPlan,'2024-01-01');
+nutritionBook=addDiet(nutritionBook,planId,today);
+nutritionBook=D.recordDietMeal(nutritionBook,{planId,day:today,meal:0,choice:0,status:'followed'},today,{confirmed:true});
+assert.equal(D.dietAdherenceForPeriod(nutritionBook,'2024-01-01',today,today).scheduled,4);
+assert.throws(()=>D.dietAdherence(nutritionBook,'2024-01-01',today,today));
+assert.throws(()=>D.dietAdherenceForPeriod(nutritionBook,today,'2026-11-27',today));
+const nutritionDiary={...diary,importedDietV12:nutritionBook};
+const nutritionBefore=JSON.stringify(nutritionDiary);
+const nutritionView=prepareGoalReviewV12({...args,diary:nutritionDiary,include:['nutrition'],gym:undefined});
+assert.equal(nutritionView.report.activity.version,2);
+assert.deepEqual(nutritionView.report.activity.nutrition,{attribution:'period-only',scheduled:2,recorded:1,followed:1,partial:0,skipped:0,unrecorded:1});
+assert.equal(nutritionView.report.outcome,close.outcome);
+assert.equal(JSON.stringify(nutritionDiary),nutritionBefore);
+const noNutrition=prepareGoalReviewV12({...args,diary:nutritionDiary,include:[],gym:undefined});
+assert.equal(noNutrition.report.activity.version,1);assert.ok(!Object.hasOwn(noNutrition.report.activity,'nutrition'));
+const noPlan=prepareGoalReviewV12({...args,include:['nutrition'],gym:undefined});
+assert.equal(noPlan.report.activity.nutrition.scheduled,0);
+const nutritionCommand={id:'goal-event-'+'e'.repeat(32),goalId:id,action:close,include:['nutrition'],includeWeight:false,view:nutritionView};
+const nutritionClosed=calculateGoalCommitV12(nutritionDiary,nutritionCommand,today,apis,undefined);
+assert.deepEqual(nutritionClosed.importedDietV12,nutritionBook);
+assert.deepEqual(nutritionClosed.diet,diary.diet);
+inspectLegacy88(nutritionClosed);
+const nutritionHistory=structuredClone(nutritionClosed.goalHistoryV12),nutritionPdfArgs={history:nutritionHistory,book:nutritionClosed.settings.goals101,validateGoals:apis.goals.validate,eventId:nutritionCommand.id};
+const nutritionPdf=createGoalReportPdfV12(nutritionPdfArgs);
+const nutritionText=Array.from(new TextDecoder().decode(nutritionPdf.bytes).matchAll(/<([a-f0-9]+)> Tj/g),m=>Buffer.from(m[1],'hex').toString('latin1')).join('\n');
+assert.match(nutritionText,/Dieta importada del per/);
+assert.match(nutritionText,/1 cumplidas/);
+assert.match(nutritionText,/1 sin registrar/);
+const afterNewLog={...nutritionClosed,importedDietV12:D.recordDietMeal(nutritionBook,{planId,day:today,meal:1,choice:null,status:'skipped'},today,{confirmed:true})};
+inspectLegacy88(afterNewLog);
+assert.deepEqual(afterNewLog.goalHistoryV12,nutritionHistory);
+assert.deepEqual(createGoalReportPdfV12({...nutritionPdfArgs,history:afterNewLog.goalHistoryV12}).bytes,nutritionPdf.bytes);
+assert.throws(()=>calculateGoalCommitV12({...nutritionDiary,importedDietV12:afterNewLog.importedDietV12},nutritionCommand,today,apis,undefined));
+for(const mutate of [a=>{a.version=1},a=>{delete a.nutrition},a=>{a.nutrition.recorded=0},a=>{a.nutrition.unrecorded=2},a=>{a.nutrition.attribution='goal-only'}]){
+ const bad=structuredClone(nutritionClosed);mutate(bad.goalHistoryV12.entries[0].report.activity);assert.throws(()=>inspectLegacy88(bad));
+}
+const nutritionRestored=await readPortable88(await makePortable88(nutritionClosed,pair,phrase),phrase);
+assert.deepEqual(nutritionRestored.legacy,nutritionClosed);
+// Existing version-1 snapshots are still validated and exported by the same package.
+inspectLegacy88(final);assert.deepEqual(createGoalReportPdfV12(pdfArgs).bytes,pdf.bytes);
+console.log('Goal nutrition: opt-in versioned snapshots, multi-year coverage, zero data, stale review, PDF and encrypted restoration PASS');

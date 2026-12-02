@@ -5,7 +5,7 @@ import {validateGoalHistoryV12} from './metele-goal-history-v12.mjs';
 import {validateGym} from '../gym84.mjs';
 const host=document.getElementById('goals101'),persist=window.asiaCoachPersist1184;
 if(host&&persist&&!document.getElementById('goalLifecycleV12')){
- const n=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x},check=(x,m)=>{if(!x)throw Error(m)},apis={goals:window.asiaGoals101,profile:window.asiaExtras830.profile100,validateDiary:d=>window.asiaExtras830.diary(d),running:window.asiaRunning1174,sport:window.asiaSport1177,validateGym};
+ const n=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x},check=(x,m)=>{if(!x)throw Error(m)},apis={goals:window.asiaGoals101,profile:window.asiaExtras830.profile100,validateDiary:d=>window.asiaExtras830.diary(d),running:window.asiaRunning1174,sport:window.asiaSport1177,diet:window.asiaImportedDiet,validateGym};
  const area=n('section'),form=n('div'),preview=n('div'),status=n('p'),history=n('details'),list=n('div');
  area.id='goalLifecycleV12';area.hidden=true;preview.id='goalLifecyclePreviewV12';status.id='goalLifecycleStatusV12';status.setAttribute('role','status');area.append(form,preview,status);host.append(area);
  history.id='goalReportsV12';history.append(n('summary','Informes y extensiones guardados'),list);host.append(history);
@@ -23,6 +23,7 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
   if(a.running)parent.append(n('p','Running del período (no atribuido a la meta): '+a.running.sessions+' registros · '+(a.running.distanceM===null?'Sin distancia':a.running.distanceM/1000+' km')));
   if(a.strength)parent.append(n('p','Fuerza del período: '+a.strength.classic.recordedDays+' días clásicos; '+(a.strength.pro===null?'Gym PRO sin registros verificables':a.strength.pro.sessions+' sesiones PRO')+'. No se suman ambas fuentes.'));
   if(a.sport)parent.append(n('p','Deporte vinculado: '+a.sport.sessions+' sesiones · '+a.sport.measurements+' mediciones'));
+  if(a.nutrition){const x=a.nutrition;parent.append(n('p','Dieta importada del período (no atribuida a la meta): '+(x.scheduled?x.recorded+'/'+x.scheduled+' comidas registradas · '+x.followed+' cumplidas · '+x.partial+' parciales · '+x.skipped+' no realizadas · '+x.unrecorded+' sin registrar':'Sin comidas previstas')),n('p',x.recorded?'Cumplidas entre las registradas: '+x.followed+'/'+x.recorded+'. Las comidas sin registrar no se consideran incumplidas.':'Cumplimiento no evaluable sin registros.'));}
   parent.append(n('p','Resultado declarado por vos. Los indicadores no determinan automáticamente si alcanzaste la meta.'));
  }
  function renderHistory(){if(disposed)return;const basis=JSON.stringify([data.goalHistoryV12,data.settings?.goals101]);if(historyBasis===basis)return;
@@ -38,7 +39,7 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
   if(kind==='extend'){deadline=field('goalLifecycleDeadlineV12','Nueva fecha objetivo','input','date');deadline.min=new Date(Date.parse([date(),g.deadline||date(),g.start].sort().at(-1))+86400000).toISOString().slice(0,10);deadline.value='';}
   else{outcome=field('goalLifecycleOutcomeV12','Resultado declarado','select');outcome.add(new Option('Elegí el resultado',''));for(const [id,label] of Object.entries(outcomes))outcome.add(new Option(label,id));reflection=field('goalLifecycleReflectionV12','Reflexión (opcional)','textarea');reflection.maxLength=500;
    const choices=n('fieldset');choices.append(n('legend','Indicadores opcionales del informe'));
-   for(const [id,label] of [['weight','Peso corporal'],['running','Running'],['strength','Fuerza'],['sport','Deporte']]){if(id==='weight'&&g.kind!=='Peso corporal')continue;const l=n('label',label),x=n('input');x.type='checkbox';x.id='goalLifecycleInclude-'+id;l.prepend(x);choices.append(l);if(id==='weight')weight=x;else include.push([id,x]);}form.append(choices);
+   for(const [id,label] of [['weight','Peso corporal'],['running','Running'],['strength','Fuerza'],['sport','Deporte'],['nutrition','Seguimiento de dieta importada']]){if(id==='weight'&&g.kind!=='Peso corporal')continue;const l=n('label',label),x=n('input');x.type='checkbox';x.id='goalLifecycleInclude-'+id;l.prepend(x);choices.append(l);if(id==='weight')weight=x;else include.push([id,x]);}form.append(choices);
   }
   form.addEventListener('input',invalidate);form.addEventListener('change',invalidate);
   const review=btn(form,'goalLifecycleReviewV12','Revisar propuesta',async()=>{

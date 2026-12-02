@@ -1,0 +1,8 @@
+# Metele — nutrición en cierre de metas V12
+Base de preparación 4ec536aa1e336fbac9d80b1c355441d6daaea4bb (CI 46965538170 verde). Integración sobre 7b803e541b46f12df20e31036031de68a5e5d7e1 (CI 46966583945 verde) tras comprobar que ningún archivo del bloque semanal se solapa con los nueve archivos de código y pruebas preparados. No tocar ramas protegidas, operaciones bloqueadas, despliegue ni datos reales.
+
+- Indicador opcional de seguimiento de dieta importada durante el período, no atribuido al objetivo ni convertido en ingesta.
+- Reutiliza cálculo de adherencia acotado a los planes guardados, incluso para metas de más de un año; mantiene contrato de consulta diaria/semanal.
+- El cierre sin seleccionar nutrición mantiene activity versión 1 exactamente; si se selecciona, activity versión 2 con conteos validados y snapshot congelado. Ausencia de plan y ausencia de registros diferenciadas. No recalcular informes anteriores. El nuevo lector acepta ambas versiones; un lector antiguo no puede leer un snapshot nuevo v2, por lo que la compatibilidad de rollback se debe verificar antes de activar datos reales.
+- Vista de revisión/histórico y PDF local con las mismas cifras; no cambia la escritura de ingestas. Revisar CAS, validación en diario/shell/Worker, restauración cifrada, no mezcla de cuentas y regresiones del paquete.
+- Pruebas añadidas a la suite de metas: selección opcional, período largo, congelación, rechazo de datos incoherentes y revisión obsoleta, PDF y restauración. Marcadores comprobados sobre fuente exacta; ejecución integral pendiente. Añadir comprobación UI específica de selección y reapertura y aceptación física. No promover hasta CI verde.

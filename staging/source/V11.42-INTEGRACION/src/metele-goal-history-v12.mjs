@@ -25,7 +25,8 @@ export function validateGoalHistoryV12(raw,book,validateGoals){
    if(!w.observations)check(w.first===null&&w.last===null&&w.changeKg===null);
    else{for(const v of [w.first,w.last])check(exact(v,['day','kg'])&&within(v.day)&&kg(v.kg));check(w.observations===1?eq(w.first,w.last)&&w.changeKg===null:w.first.day<w.last.day&&w.changeKg===Math.round((w.last.kg-w.first.kg)*100)/100);}
   }
-  const a=r.activity;check(exact(a,['version','scope','running','strength','sport'])&&a.version===1&&exact(a.scope,['from','to'])&&a.scope.from===r.goal.start&&a.scope.to===e.day);
+  const a=r.activity,activityKeys=['version','scope','running','strength','sport'];check((a?.version===1&&exact(a,activityKeys)||a?.version===2&&exact(a,[...activityKeys,'nutrition']))&&exact(a.scope,['from','to'])&&a.scope.from===r.goal.start&&a.scope.to===e.day);
+  if(a.version===2){const x=a.nutrition;check(exact(x,['attribution','scheduled','recorded','followed','partial','skipped','unrecorded'])&&x.attribution==='period-only'&&int(x.scheduled,0,Math.min(span,24*366)*12)&&int(x.recorded,0,Math.min(x.scheduled,5000))&&['followed','partial','skipped','unrecorded'].every(k=>int(x[k],0,x.scheduled))&&x.recorded===x.followed+x.partial+x.skipped&&x.scheduled===x.recorded+x.unrecorded);}
   if(a.running!==null){const x=a.running;check(exact(x,['attribution','sessions','distanceM','seconds','paceSecondsPerKm'])&&x.attribution==='period-only'&&int(x.sessions));
    check(x.sessions===0?x.distanceM===null&&x.seconds===null&&x.paceSecondsPerKm===null:int(x.distanceM)&&int(x.seconds,1)&&(x.distanceM===0?x.paceSecondsPerKm===null:x.paceSecondsPerKm===Math.round(x.seconds*1000/x.distanceM)));
   }

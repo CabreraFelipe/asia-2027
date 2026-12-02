@@ -5,7 +5,7 @@ import {goalActivityReportV12} from './metele-goal-activity-v12.mjs';
 export function prepareGoalReviewV12({diary,goalId,today,action,include=[],includeWeight=false,apis,gym}={}){
  const check=(v,m)=>{if(!v)throw Error(m)},clone=x=>JSON.parse(JSON.stringify(x));
  check(diary&&typeof diary==='object'&&!Array.isArray(diary)&&typeof apis?.validateDiary==='function'&&typeof apis?.goals?.validate==='function'&&typeof apis?.goals?.upsert==='function','Diario no disponible');
- check(Array.isArray(include)&&new Set(include).size===include.length&&include.every(x=>['running','strength','sport'].includes(x))&&typeof includeWeight==='boolean','Indicadores inválidos');
+ check(Array.isArray(include)&&new Set(include).size===include.length&&include.every(x=>['running','strength','sport','nutrition'].includes(x))&&typeof includeWeight==='boolean','Indicadores inválidos');
  apis.validateDiary(diary);
  const book=apis.goals.validate(diary.settings?.goals101),goal=book.items.find(g=>g.id===goalId);
  check(goal,'Meta no disponible');

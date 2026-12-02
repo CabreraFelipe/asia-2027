@@ -18,7 +18,7 @@ function calculate(data,kind,proposal,today,gymSnapshot){
  else if(kind==='goalLifecycle'){
   check(gymSnapshot&&Number.isSafeInteger(gymSnapshot.revision)&&gymSnapshot.revision>=0,'Gym PRO no disponible');
   const gym=gymSnapshot.revision===0?undefined:validateGym(gymSnapshot.payload);
-  next=calculateGoalCommitV12(data,proposal,today,{goals:globalThis.asiaGoals101,profile:globalThis.asiaExtras830.profile100,validateDiary:inspectLegacy88,running:x.R,sport:x.Sport,validateGym},gym);dates=[];
+  next=calculateGoalCommitV12(data,proposal,today,{goals:globalThis.asiaGoals101,profile:globalThis.asiaExtras830.profile100,validateDiary:inspectLegacy88,running:x.R,sport:x.Sport,diet:globalThis.asiaImportedDiet,validateGym},gym);dates=[];
  }
  else if(kind==='documentDiet'){
   next={...data,importedDietV12:globalThis.asiaImportedDiet.applyDietPlan(data.importedDietV12,proposal,today,{confirmed:true})};dates=[];
