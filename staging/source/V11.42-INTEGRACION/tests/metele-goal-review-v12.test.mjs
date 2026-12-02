@@ -155,3 +155,37 @@ assert.deepEqual(nutritionRestored.legacy,nutritionClosed);
 // Existing version-1 snapshots are still validated and exported by the same package.
 inspectLegacy88(final);assert.deepEqual(createGoalReportPdfV12(pdfArgs).bytes,pdf.bytes);
 console.log('Goal nutrition: opt-in versioned snapshots, multi-year coverage, zero data, stale review, PDF and encrypted restoration PASS');
+
+
+// Exact historical validator, copied unchanged from 7b803e5 (Git blob 2394408674c09e19a4b2c6b0352b1208080573b1).
+// This is a read-only fixture, never an application asset or a rollback operation.
+const {validateGoalHistoryV12:validateV1History}=await import('./fixtures/goal-history-before-nutrition.mjs');
+assert.deepEqual(validateV1History(final.goalHistoryV12,final.settings.goals101,apis.goals.validate),final.goalHistoryV12);
+const v2Before=JSON.stringify(nutritionClosed);
+assert.throws(()=>validateV1History(nutritionClosed.goalHistoryV12,nutritionClosed.settings.goals101,apis.goals.validate),/Historial de metas inválido/);
+assert.equal(JSON.stringify(nutritionClosed),v2Before);
+
+// A single real diary can contain both historical formats, with distinct closed goals.
+const mixedStart={...final,importedDietV12:nutritionBook};
+const mixedBefore=JSON.stringify(mixedStart);
+const mixedView=prepareGoalReviewV12({...args,diary:mixedStart,goalId:other,include:['nutrition'],gym:undefined});
+assert.equal(mixedView.state,'review');
+const mixedCommand={id:'goal-event-'+'f'.repeat(32),goalId:other,action:close,include:['nutrition'],includeWeight:false,view:mixedView};
+const mixed=calculateGoalCommitV12(mixedStart,mixedCommand,today,apis,undefined);
+assert.equal(JSON.stringify(mixedStart),mixedBefore);
+assert.deepEqual(mixed.goalHistoryV12.entries.slice(0,2),final.goalHistoryV12.entries);
+assert.deepEqual(mixed.goalHistoryV12.entries.filter(e=>e.kind==='closure').map(e=>e.report.activity.version),[1,2]);
+assert.deepEqual(mixed.importedDietV12,nutritionBook);
+inspectLegacy88(mixed);
+const mixedJSON=JSON.stringify(mixed);
+assert.throws(()=>validateV1History(mixed.goalHistoryV12,mixed.settings.goals101,apis.goals.validate),/Historial de metas inválido/);
+assert.equal(JSON.stringify(mixed),mixedJSON);
+const mixedArchive=await makePortable88(mixed,pair,phrase);
+const recoveredMixed=(await readPortable88(mixedArchive,phrase)).legacy;
+assert.deepEqual(recoveredMixed,mixed);
+assert.deepEqual(createGoalReportPdfV12({...pdfArgs,history:recoveredMixed.goalHistoryV12,book:recoveredMixed.settings.goals101}).bytes,pdf.bytes);
+const mixedPdfArgs={history:mixed.goalHistoryV12,book:mixed.settings.goals101,validateGoals:apis.goals.validate,eventId:mixedCommand.id};
+assert.deepEqual(createGoalReportPdfV12({...mixedPdfArgs,history:recoveredMixed.goalHistoryV12,book:recoveredMixed.settings.goals101}).bytes,createGoalReportPdfV12(mixedPdfArgs).bytes);
+const future=structuredClone(mixed);future.goalHistoryV12.entries[2].report.activity.version=3;
+assert.throws(()=>inspectLegacy88(future));
+console.log('Goal recovery: mixed activity v1/v2, frozen historical reader rejection, encrypted round trip and both PDFs PASS');
