@@ -1,3 +1,24 @@
+# Continuidad operativa · 2 de diciembre de 2026 (ChatGPT)
+
+La fuente breve de trabajo sigue siendo [METELE_ESTADO_ACTUAL.md](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_ESTADO_ACTUAL.md). Este complemento no reemplaza el historial ni autoriza operaciones bloqueadas.
+
+## Cambios validados después de Codex
+| SHA | Alcance | Evidencia |
+|---|---|---|
+| 523b70920851b0799eee865bd0a6c8f5f5e2efd5 | Último bloque Codex; MET-001 y MET-003 aprobadas, dieta importada con adherencia por período | [CI 46952499565](https://github.com/CabreraFelipe/asia-2027/actions/runs/46952499565) SUCCESS |
+| 4ec536aa1e336fbac9d80b1c355441d6daaea4bb | Indicaciones revisadas de rutina y texto original por ejercicio, editor versionado, Gym guiado y pruebas | [CI 46965538170](https://github.com/CabreraFelipe/asia-2027/actions/runs/46965538170) SUCCESS |
+| 7b803e541b46f12df20e31036031de68a5e5d7e1 | Adherencia de dieta en informe semanal, cobertura y alternativa registrada, pruebas | [CI 46966583945](https://github.com/CabreraFelipe/asia-2027/actions/runs/46966583945) SUCCESS |
+| 6a9c8697329039cb0bb5c786de44df9dfee01896 | Nutrición opcional al cerrar metas, PDF, cálculo de períodos largos, activity v1/v2 | [CI 46967545007](https://github.com/CabreraFelipe/asia-2027/actions/runs/46967545007): compilación y sanitizador aprobados, suite de paquete en ejecución en la última consulta. NO tratar como estable hasta SUCCESS integral. |
+
+## Próximos pasos
+- Comprobar CI del SHA 6a9c869; si falla, corregir la causa antes de integrar otros cambios. Ya está preparado un objeto Git para ampliar pruebas de navegador, blob c83cfb7682e295173ea4481127495471aed3c6ad, destinado únicamente a staging/source/V11.43-INTEGRACION/tests/package-browser.mjs sobre la base 6a9c869. Todavía no publicado en la rama de trabajo. Verificar contenido y base antes de incorporar; no sobrescribir cambios concurrentes. Incluye selección opcional, invalidación de propuesta, dieta ausente, reapertura y Blob PDF local con cancelación; no prueba descarga física.
+- Compatibilidad de vuelta: los snapshots v1 se conservan; activity v2 requiere lector compatible. Antes de uso real, probar restauración íntegra en entorno aislado y definir versión de recuperación que lea ambos formatos; un lector que solo acepta v1 debe rechazar v2 sin escribir ni truncar. No convertir a v1 eliminando nutrición, no sobrescribir respaldos, no modificar datos reales. No afirmar que el rollback ya funciona.
+- Retomar auditoría de personalización a partir de INVENTARIO_DEFAULTS_PERSONALES_V12.md y METELE_AUDITORIA_PERSONALIZACION_V12.md; verificar defaults y flujos nuevos, no repetir pruebas ya verdes para el mismo alcance. Recursos visuales aprobados, aceptación física y consolidación siguen pendientes.
+- Propietario eligió volver a los commits ordinarios de ChatGPT sobre draft/metele-cardio-order y utilizar Codex solo para tareas técnicas justificadas, con instrucciones precisas y límites. ChatGPT puede preparar tareas independientes mientras CI corre; no avanzar bloques dependientes sin pruebas verdes. Coordinar el cambio de chat con mensaje y estado verificable antes de perder contexto. Auditorías solicitadas dos veces por día; no afirmar que la configuración de la automatización quedó cambiada si no hay confirmación.
+- MET-002 después de V12.0; MET-001 y MET-003 aprobadas. Mantener main 061bb34dc3735d38dfd14eeb77f1054f34b63578 y development/multiuser 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe intactas y protegidas. Los tres bloqueos previos (Vacaciones, presupuesto del Coach, Salud/Novedades) siguen sujetos a resolución autorizada: no reintentar ni eludirlos. No despliegues, servicios reales, migración ni datos reales.
+
+---
+
 # MET-003 · 2 de diciembre de 2026
 
 Aprobación explícita e implementación f694792 en la rama auxiliar. [Registro y evidencia de la comparación y restauración de indicaciones](https://github.com/CabreraFelipe/asia-2027/blob/draft/metele-cardio-order/staging/METELE_PROPUESTAS_DE_MEJORA.md#met-003--comparar-una-indicación-editada-con-su-transcripción). Restauración cifrada comprobada en 85ac9af y CI aprobada de 3187b2a. Próximos controles en el estado breve.
