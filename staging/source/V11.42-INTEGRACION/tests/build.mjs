@@ -8,6 +8,7 @@ import {runInNewContext} from 'node:vm';
 import {patchPlanning1173} from './patch-planning1173.mjs';
 import {patchPersonalNutritionV12} from './personal-nutrition-patch.mjs';
 import {patchRoutine1190} from './patch-routine1190.mjs';
+import {patchPersonalGoalConsumersV12} from './personal-goal-consumers-v12.mjs';
 import {patchCardioOrderV12} from './patch-cardio-order-v12.mjs';
 import {patchProCardioV12} from './patch-pro-cardio-v12.mjs';
 const base='staging/source/V11.42-INTEGRACION',out=base+'/dist',web=out+'/assets/v11.42',candidate='staging/source/V11.29-INTEGRACION/tests/candidate';
@@ -49,6 +50,7 @@ const avatarValidator=runInNewContext("(function avatarV12(raw){if(raw===undefin
 replaceExtras("['Peso corporal','Fuerza','Hábitos','Bienestar','Otro']","['Peso corporal','Fuerza','Hábitos','Bienestar','Otro','Running','Rendimiento deportivo']");
 replaceExtras('function diary(d){','function diary(d){globalThis.asiaRunning1174.validate(d.running1174,goals101(d.settings?.goals101));if(d.running1174)globalThis.asiaRunning1174.validateHybrid(d.running1174,d.settings,globalThis.asiaSchedule829);globalThis.asiaSport1177.validate(d.sport1177,goals101(d.settings?.goals101));globalThis.asiaSport1177.assertCalendar(d.sport1177,d.settings,d.running1174,globalThis.asiaSchedule829,globalThis.asiaRunning1174);if(Object.hasOwn(d.settings??{},\'coachRoutine1179\'))globalThis.asiaCoachActions1179.validate(d.settings,globalThis.asiaGym826,globalThis.asiaSchedule829.programmes(d.settings));');
 replaceExtras("for(const w of Object.values(d.work||{}))workout(w.extras830,Object.keys(w.ex));","for(const w of Object.values(d.work||{})){if(own(w,'cardioOrderV12'))check(['before','after','none'].includes(w.cardioOrderV12),'Orden de cardio inválido');workout(w.extras830,Object.keys(w.ex));}");
+replaceExtras("day>='2026-11-23'&&day<='2027-03-08'&&new Date(day+'T00:00:00Z').getUTCDay()===1","globalThis.asiaPersonalGoalPolicyV12.reviewWeek(day,'2199-12-31')");
 // Generate the same pure diet validator for classic diary, backup shell and Worker.
 replaceExtras('function diary(d){','function diary(d){globalThis.asiaImportedDiet.validateDietPlanBook(d.importedDietV12);');
 const importSource=readFileSync(base+'/src/document-plan-import.mjs','utf8'),dietSource=readFileSync(base+'/src/document-diet-plan.mjs','utf8');
@@ -56,7 +58,7 @@ const dietImport="import {validateExtractedPlan} from './document-plan-import.mj
 if(dietSource.split(dietImport).length!==2)throw Error('Marcador de dieta importada');
 const pureImports='(function(){\n'+importSource.replace(/^export /gm,'')+'\nglobalThis.asiaDocumentPlan=Object.freeze({validateExtractedPlan,reviewNativeRoutines,applyNativeRoutines,reviewRoutineProgramme,applyRoutineProgramme});})();\n';
 const pureDiet='(function(){\nconst {validateExtractedPlan}=globalThis.asiaDocumentPlan;\n'+dietSource.replace(dietImport,'').replace(/^export /gm,'')+'\nglobalThis.asiaImportedDiet=Object.freeze({validateDietPlanBook,reviewDietPlan,applyDietPlan,dietDay,recordDietMeal,dietAdherence,dietScheduleCoverage,reviewDietMealEntry});})();\n';
-extras1148=readFileSync(base+'/src/coach-actions1179.js','utf8')+'\n'+readFileSync(base+'/src/sport1177.js','utf8')+'\n'+readFileSync(base+'/src/running1174.js','utf8')+'\n'+pureImports+pureDiet+extras1148;
+extras1148=readFileSync(base+'/src/coach-actions1179.js','utf8')+'\n'+readFileSync(base+'/src/sport1177.js','utf8')+'\n'+readFileSync(base+'/src/running1174.js','utf8')+'\n'+pureImports+pureDiet+readFileSync(base+'/src/metele-personal-goal-policy-v12.js','utf8')+'\n'+extras1148;
 writeFileSync(web+'/diary/extras830.js',extras1148);
 execFileSync(process.execPath,['--check',web+'/diary/extras830.js'],{stdio:'inherit'});
 // V11.49: first-use invitation only with an explicitly verified empty local
@@ -149,6 +151,7 @@ const extrasHomeFileV12=web+'/diary/v44.js';let extrasHomeV12=readFileSync(extra
 for(const [before,after] of [["vacation=core105.vacation, start=","vacation=d=>window.asiaSchedule829.referenceAt(d,data.settings)&&core105.vacation(d), start="],["const d=date(),active=vacation(d),r=data.diet[d]||{};el('vacState44')","const d=date(),active=vacation(d),r=data.diet[d]||{};v.hidden=!window.asiaSchedule829.referenceAt(d,data.settings);el('vacState44')"],["}else{el('homeKcal42').nextElementSibling.textContent='Meta vigente: '+(window.asiaGoals50?.().calories??2000).toLocaleString('es-UY')+' kcal';el('homeProtein42').nextElementSibling.textContent='Meta vigente: '+(window.asiaGoals50?.().protein??150)+' g';for(const id of ['homeKcalBar42','homeStepsBar42','homeProteinBar42'])el(id).parentElement.hidden=false;}const m=milestones","}const m=milestones"],["window.asiaVacationContext44=()=>({active:vacation(date()),start:'2026-12-26',end:'2027-01-07',normal_resume:'2027-01-08',guidance:","window.asiaVacationContext44=()=>!window.asiaSchedule829.referenceAt(date(),data.settings)?{active:false,start:null,end:null,normal_resume:null,guidance:''}:({active:vacation(date()),start:'2026-12-26',end:'2027-01-07',normal_resume:'2027-01-08',guidance:"]]){if(extrasHomeV12.split(before).length!==2)throw Error('Marcador extras Home: '+before.slice(0,90));extrasHomeV12=extrasHomeV12.replace(before,()=>after);}
 writeFileSync(extrasHomeFileV12,extrasHomeV12);execFileSync(process.execPath,['--check',extrasHomeFileV12],{stdio:'inherit'});
 // Product wordmark and independent personal heading. Keep the original app icon until approved assets are ready.
+patchPersonalGoalConsumersV12(web);
 const meteleV4=web+'/diary/v4.js';let meteleHeader=readFileSync(meteleV4,'utf8');
 const meteleReplace=(a,b)=>{if(meteleHeader.split(a).length!==2)throw Error('Marcador Metele: '+a);meteleHeader=meteleHeader.replace(a,()=>b)};
 meteleReplace('<img src="asia-icon-v4-180.png" alt="Asia 2027"><div><small>PROYECTO PERSONAL · V10.6</small>', '<button class="metele-profile-placeholder" id="meteleProfileV12" type="button" aria-label="Abrir mi perfil" aria-controls="profile100" data-named="false"><svg class="metele-avatar-neutral" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg><span class="metele-avatar-initials" aria-hidden="true"></span></button><div><small class="metele-name-v12">metele<span class="metele-dot-v12" aria-hidden="true"></span></small>');
