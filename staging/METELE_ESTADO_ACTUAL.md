@@ -20,3 +20,6 @@ Rama autorizada: draft/metele-cardio-order. [Maestro histórico](https://github.
 3. Preservar absolutamente todos los datos V10.6: [matriz](METELE_PRESERVACION_INTEGRA_V106.md), Xiaomi/capturas/18 indicadores, gráficas, informes, diario, Coach, preferencias, 12 módulos IndexedDB y Salud remota. Inventario real no realizado. No migrar.
 4. Bloqueos explícitos: Vacaciones, presupuesto Coach, Salud/Novedades, prueba de paridad portátil, regresión de gráficas, integración visual login/encabezado. No reintentar ni delegar para eludir. Consultar revisión autorizada.
 5. Proveedores reales, entorno aislado, actualización segura, aceptación física, seguridad, backup y preservación íntegra antes de V12.0 y beta con amigos. No reducir alcance ni activar datos reales en piloto.
+
+## Preparación del próximo piloto — 2/12/2026
+[Preflight y comparación exacta](METELE_PREFLIGHT_PILOTO_2026-12-02.md). Base 67b17bf, código validado 82bed4d. La CI auxiliar incorpora el modo Chrome lento existente sin modificar código de aplicación, workflow de despliegue, ramas protegidas ni disparadores. Verificar resultado remoto por SHA antes de proponer actualización. Sin autorización, publicación, acceso a datos reales ni migraciones. No confundir CI con aceptación física.
