@@ -1,3 +1,11 @@
+# Verificación de reanudación del 2 de diciembre de 2026
+
+Git remoto confirma V10.6 en 061bb34, candidato 211 en 524f0ea y rama auxiliar de cardio en a990c06. GitHub Actions confirma ambos trabajos exitosos de la ejecución 46803378137.
+
+En una copia limpia de a990c06, con Node 22.16.0 y datos sintéticos, se reprodujeron las cuatro etapas de compilación y la prueba de navegador package-browser.mjs con Chromium. Esta última cubrió guardado, conciliación, cierre de sesión, aislamiento y reapertura offline. Al comparar los controles estáticos con ID de index.html de V10.6 y del diario empaquetado, los 54 conservan identificador, etiqueta y tipo. Falta verificar controles creados por scripts, aspecto y operación física en iPhone y Android.
+
+El manifiesto ilustrado en draft/metele-avatars (891ff45) sigue vacío. Para completar ese selector se necesita la lámina aprobada y verificar los recortes. En Running, el formulario ofrece por defecto 10 km, las 08:00 y dos días semanales. Próximo bloque de personalización: revisar estos valores frente al requisito de entrada explícita, conservar los libros persistidos y probar el caso 10K con valores elegidos por la cuenta. Siguen vigentes los impedimentos de integración documentados debajo.
+
 # Registro de impedimentos y cierre V12 — 02/12/2026
 - Usuario solicita buscar soluciones a los bloqueos. Distinguir errores transitorios de GitHub (comprobar estado remoto antes de reintentar) de controles explícitos de seguridad de OpenAI (no reintentar ni cambiar herramienta para eludirlos; solicitar revisión oficial). No atribuir un motivo no confirmado.
 - Vacaciones: paquete 657589f0827fa9553633d061c05a896d74ac7bf3, CI 46739215914 verde; integración bloqueada. Coach presupuesto 595cbb888eaabf42a4a1fea8c0f577c5b1404469: modificación bloqueada, no activar proveedor. Salud/Novedades: intento de combinar vista previa CSV de 25f85c306473f7b69819f004c8492d624882aeae con d54dbacca7277a17a41cbc64003f7c3cddaaccad bloqueado al escribir; no commit nuevo. No confundir revisión CSV local con ingestión real.
