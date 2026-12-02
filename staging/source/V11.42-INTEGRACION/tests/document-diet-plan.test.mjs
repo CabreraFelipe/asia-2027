@@ -55,3 +55,38 @@ assert.deepEqual(dietAdherence(twoPlans,'2026-11-29','2026-12-14','2026-12-15'),
 assert.equal(dietAdherence(twoPlans,'2026-12-07','2026-12-13','2026-12-15').scheduled,0);
 assert.equal(dietDay(twoPlans,'2026-12-14').notes,document.notes);
 assert.deepEqual(dietDay(twoPlans,'2026-12-14').meals[0].alternatives,document.days[0].sections[0].alternatives);
+
+ 
+// Exercise the real weekly-report source with the real imported-diet domain.
+// Only unrelated legacy report dependencies are stubbed; no writes to the diary.
+const {readFileSync}=await import('node:fs');
+const {runInNewContext}=await import('node:vm');
+const weeklySource=readFileSync(new URL('../src/metele-weekly-report-v12.js',import.meta.url),'utf8');
+function renderImportedWeek(raw,start='2026-11-30',end='2026-12-06',control='2026-12-07'){
+ const metric={value:null,count:0},view={innerHTML:'',textContent:''},input={value:control},diary={settings:{},body:{},diet:{},...(raw===undefined?{}:{importedDietV12:raw})};
+ const before=JSON.stringify(diary),calls=[];
+ const context={data:diary,$:key=>key==='weeklyDate'?input:view,date:()=>control,validDate:()=>true,mon:x=>x,entries:Object.entries,valid:Number.isFinite,fmt:(x,n)=>Number(x).toFixed(n),esc:x=>String(x),labelDate:x=>x,chart:()=>'',fields:[],fixed:String,window:{
+   asiaProgress818:{weekly887:()=>({current:{start,end,report:{days:7,weight:metric,steps:metric,kcal:metric,protein:metric,sleep:metric},adherence:{},sessions:[],planned:0,matched:0,optional:0,cardio:metric,recovery:metric},weightChange:null})},
+   asiaSchedule829:{planned:()=>null},asiaExtras830:{goals101:()=>({items:[],primary:''})},
+   asiaImportedDiet:{dietAdherence:(book,from,to,today)=>{calls.push([from,to,today]);return dietAdherence(book,from,to,today)}}
+ }};
+ const html=runInNewContext(weeklySource+'\nweekReport();',context);
+ assert.equal(html,view.innerHTML);
+ assert.equal(JSON.stringify(diary),before,'Weekly preview must not write to diary');
+ assert.deepEqual(calls,raw===undefined?[]:[[start,end,control]]);
+ return html;
+}
+const followedWeek=renderImportedWeek(tracked);
+assert.match(followedWeek,/id="weeklyImportedDietV12"/);
+assert.match(followedWeek,/<th scope="row">Cobertura de registros<\/th><td>3\/4 comidas previstas<\/td>/);
+assert.match(followedWeek,/<th scope="row">Parciales<\/th><td>2<\/td>/);
+assert.match(followedWeek,/<th scope="row">No realizadas<\/th><td>1<\/td>/);
+assert.match(followedWeek,/<th scope="row">Sin registrar<\/th><td>1<\/td>/);
+assert.match(followedWeek,/0\/3 \(0 %\)/);
+assert.match(followedWeek,/Las comidas sin registrar no se consideran incumplidas/);
+const untrackedWeek=renderImportedWeek(saved);
+assert.match(untrackedWeek,/0\/4 comidas previstas/);
+assert.match(untrackedWeek,/No evaluable sin registros/);
+assert.doesNotMatch(renderImportedWeek(undefined),/id="weeklyImportedDietV12"/);
+assert.doesNotMatch(renderImportedWeek(twoPlans,'2026-12-07','2026-12-13','2026-12-14'),/id="weeklyImportedDietV12"/);
+console.log('Weekly imported diet: real domain totals, no-plan/empty tracking, correct closed week and read-only report PASS');

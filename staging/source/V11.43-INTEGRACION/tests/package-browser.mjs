@@ -302,7 +302,8 @@ try{
   await wait(()=>setup.hidden&&diaryB.getElementById('goalBrand101').textContent==='Sin meta principal'&&el('status1140').textContent.includes('saved'),'Libro vacío no guardado');
   const weeklyBefore=globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1');diaryB.getElementById('reportPreview').click();
   const weeklyView=diaryB.getElementById('weeklyView');if(!weeklyView.querySelector('.weeklyReportV12')||!weeklyView.textContent.includes('Informe semanal')||weeklyView.textContent.includes('72 kg')||weeklyView.textContent.includes('Asia 2027'))throw Error('Informe semanal personal contiene referencia ajena');
-  if(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')!==weeklyBefore)throw Error('Vista de informe semanal alteró diario');
+  if(weeklyView.querySelector('#weeklyImportedDietV12'))throw Error('Cuenta nueva muestra seguimiento de dieta inexistente');
+   if(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')!==weeklyBefore)throw Error('Vista de informe semanal alteró diario');
   for(const [k,v] of Object.entries({title:'Mi meta B',kind:'Fuerza',target:'5 dominadas',motivation:'Constancia',deadline:'2027-08-01'}))diaryB.getElementById('goal101-'+k).value=v;
   diaryB.getElementById('goalForm101').requestSubmit();await wait(()=>diaryB.getElementById('goalBrand101').textContent==='Meta principal · Mi meta B'&&!diaryB.getElementById('countdown').hidden&&el('status1140').textContent.includes('saved'),'Primera meta propia no guardada o sin cuenta regresiva');
   await wait(()=>!!w.asiaGoalLifecycleV12,'Interfaz de informes no disponible');

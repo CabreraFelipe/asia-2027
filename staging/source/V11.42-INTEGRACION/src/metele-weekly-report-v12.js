@@ -14,6 +14,15 @@ function weekReport(){const input=$('weeklyDate'),today=date(),selected=validDat
  report+='<p class="tiny">Una sesión con series no equivale a una sesión completa. Pasos: registro guardado de Apple Salud o manual, sin sumar ambas fuentes.</p><h2>Nutrición y recuperación</h2>'+table([['Calorías medias (días completos)',metric(r.kcal,'kcal',0)],['Proteína media (días completos)',metric(r.protein,'g')],['Sueño promedio',metric(r.sleep,'h')],['Recuperación promedio',metric(c.recovery,'/5')]]);
  if(legacy)report+='<h3>Evaluación del programa original</h3>'+table([['Cumplimiento',ad.yes+' cumplidos · '+ad.partial+' parciales · '+ad.no+' no cumplidos'],['Cobertura',c.evaluated+'/'+c.eligible+' elegibles · '+c.pending+' pendientes · '+c.legacyCount+' antiguos/incompletos'],['Metas históricas',c.historicalGoals+'/'+c.evaluated+' con metas guardadas']])+'<p class="tiny">'+c.vacation+' días de vacaciones y '+c.outside+' fuera del programa original; no se recalifican registros antiguos.</p>';
  else report+='<p class="tiny">Los promedios describen días completos registrados. En esta vista no se recalcula el cumplimiento de objetivos nutricionales.</p>';
+ // Imported-menu adherence describes self-reported meals, never estimated intake or legacy targets.
+ if(data.importedDietV12!==undefined){
+  const imported=window.asiaImportedDiet.dietAdherence(data.importedDietV12,start,c.end,today);
+  if(imported.scheduled>0)report+='<h3 id="weeklyImportedDietV12">Dieta importada · seguimiento</h3>'+table([
+   ['Cobertura de registros',imported.recorded+'/'+imported.scheduled+' comidas previstas'],
+   ['Cumplidas',String(imported.followed)],['Parciales',String(imported.partial)],['No realizadas',String(imported.skipped)],['Sin registrar',String(imported.unrecorded)],
+   ['Cumplidas entre las registradas',imported.recorded?imported.followed+'/'+imported.recorded+' ('+fmt(imported.followedRate*100,0)+' %)':'No evaluable sin registros']
+  ])+'<p class="tiny">Las comidas sin registrar no se consideran incumplidas. Este seguimiento no estima calorías ni modifica las ingestas registradas.</p>';
+ }
  report+='<h2>Evolución corporal</h2>'+chart('Peso medido',weight.map(([d,v])=>[d,v.weight]),'kg',null);
  if(goal!==null&&r.weight.value!==null)report+='<p class="tiny">'+esc('Referencia actual (no histórica): '+fmt(goal,2)+' kg · diferencia de la media semanal: '+fmt(r.weight.value-goal,2)+' kg.')+'</p>';
  const recent=entries(data.body).filter(([d])=>d>=start&&d<=c.end),comp=fields.map(([k,n,u,step,min,max])=>{const pts=recent.filter(([,v])=>valid(v?.[k])&&v[k]>=min&&v[k]<=max);if(!pts.length)return '';const first=pts[0],last=pts.at(-1);return '<tr><th scope="row">'+esc(n)+' ('+esc(u)+')</th><td>'+esc(first[0])+'<br>'+fixed(first[1][k])+'</td><td>'+esc(last[0])+'<br>'+fixed(last[1][k])+'</td><td>'+(first[0]!==last[0]?fixed(last[1][k]-first[1][k]):'—')+'</td></tr>'}).join('');

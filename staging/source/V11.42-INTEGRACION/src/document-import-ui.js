@@ -136,7 +136,7 @@ function mount(kind,host){
 }
 mount('diet',document.getElementById('diet'));mount('routine',document.getElementById('training'));
 const host=document.getElementById('diet');if(!host)return;
-const panel=n('details'),content=n('div'),status=n('p'),dateInput=n('input');panel.id='importedDietTrackingV12';panel.className='card sectionfold';dateInput.type='date';dateInput.value=date();status.setAttribute('role','status');panel.append(n('summary','Mi dieta importada · seguimiento'),dateInput,content,status);host.append(panel);
+const panel=n('details'),content=n('div'),status=n('p'),dateInput=n('input');panel.id='importedDietTrackingV12';panel.className='card sectionfold';dateInput.type='date';dateInput.value=date();dateInput.setAttribute('aria-label','Fecha del seguimiento de dieta');status.setAttribute('role','status');panel.append(n('summary','Mi dieta importada · seguimiento'),dateInput,content,status);host.append(panel);
 function render(){
  content.replaceChildren();try{current();const today=date(),d=D.dietDay(data.importedDietV12,dateInput.value);if(!d){content.append(n('p','No hay dieta importada para esta fecha.'));return}
  content.append(n('h3',d.name));if(d.notes)content.append(n('p',d.notes));
@@ -149,9 +149,13 @@ function render(){
   function updateMeal(){choiceInput.disabled=state==='skipped';try{D.reviewDietMealEntry(meal,d.planId,d.day,choice,state);saveMeal.disabled=false}catch{saveMeal.disabled=true}}
   updateMeal();
  }else box.append(n('p','Comida prevista. Podrás registrar lo realizado cuando llegue el día.'));
- if(meal.log)box.append(n('p','Registrado: '+statusLabels[meal.log.status]));content.append(box)
+ if(meal.log){
+   const chosen=meal.log.choice===null?null:meal.alternatives[meal.log.choice];
+   box.append(n('p','Registrado: '+statusLabels[meal.log.status]+(chosen?' · '+chosen.label:'')));
+  }else if(d.day<=today)box.append(n('p','Sin registrar'));
+  content.append(box)
  }
- if(d.day<=today){const r=D.dietAdherence(data.importedDietV12,d.day,d.day,today);content.append(n('p','Registradas: '+r.recorded+'/'+r.scheduled+' · Cumplidas: '+r.followed+' · Parciales: '+r.partial+' · No realizadas: '+r.skipped))}
+ if(d.day<=today){const r=D.dietAdherence(data.importedDietV12,d.day,d.day,today);content.append(n('p','Registradas: '+r.recorded+'/'+r.scheduled+' · Cumplidas: '+r.followed+' · Parciales: '+r.partial+' · No realizadas: '+r.skipped+' · Sin registrar: '+r.unrecorded),n('p','Las comidas sin registrar no se consideran incumplidas. El seguimiento no registra calorías automáticamente.'))}
  }catch(e){status.textContent=e.message}}
  dateInput.onchange=render;panel.addEventListener('toggle',()=>{if(panel.open)render()});window.asiaImportedDietRefresh=()=>{if(panel.open)render()};
 })();
