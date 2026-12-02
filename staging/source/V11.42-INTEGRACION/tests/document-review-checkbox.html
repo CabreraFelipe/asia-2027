@@ -8,9 +8,9 @@
 'use strict';
 const key='synthetic-document-review',disk600=localStorage.getItem(key),blocked600=false,data={settings:{}};
 const date=()=>'2026-12-02';
-let extracted,reviewCalls=0,reviewedNotes;
+let extracted,reviewCalls=0,reviewedNotes,discardCalls=0,holdAnalysis=false,pendingAnalysis=null;
 const asiaCandidateSession={documentImport:{
-  mode:'provider',available:()=>true,discard(){},analyze:async()=>structuredClone(extracted)
+  mode:'provider',available:()=>true,discard(){discardCalls++},analyze:async()=>{if(!holdAnalysis)return structuredClone(extracted);return new Promise(resolve=>{pendingAnalysis=()=>{pendingAnalysis=null;resolve(structuredClone(extracted))}})}
 }};
 function review(book,plan){
   if(plan.uncertainties.length)throw Error('Dudas pendientes');
@@ -87,10 +87,40 @@ async function run(kind){
   await save();check(reviewCalls===initial+2,'El nuevo documento heredó la revisión');
   button('Descartar borrador').click();check(!comparison(),'Quedó la referencia tras descartar');
 }
+async function reviewCancellation(){
+  const routine=document.getElementById('documentRoutineImportV12'),diet=document.getElementById('documentDietImportV12');
+  const button=(p,t)=>Array.from(p.querySelectorAll('button')).find(b=>b.textContent===t);
+  const file=diet.querySelector('input[type=file]'),consent=diet.querySelector('input[type=checkbox]'),status=diet.querySelector('[role=status]');
+  const check=(ok,msg)=>{if(!ok)throw Error('Cancelación · '+msg)};
+  const choose=name=>{const files=new DataTransfer();files.items.add(new File(['ejemplo'],name,{type:'application/pdf'}));file.files=files.files;file.dispatchEvent(new Event('change'));};
+  const authorize=()=>{consent.checked=true;consent.dispatchEvent(new Event('change'))};
+  const until=async f=>{for(let i=0;i<100;i++){if(f())return;await new Promise(r=>setTimeout(r,10))}throw Error('Análisis sintético no iniciado')};
+  extracted={version:1,kind:'diet',name:'Dieta sintética',notes:null,uncertainties:[],days:[{label:'Día',weekday:null,sections:[{label:'Comida',items:[{name:'Alimento',quantity:null,source:'Ejemplo'}]}]}]};
+  diet.open=true;routine.open=true;await new Promise(r=>setTimeout(r,0));
+  holdAnalysis=true;choose('primero.pdf');authorize();
+  let work=button(diet,'Analizar archivo').onclick();await until(()=>pendingAnalysis);
+  let before=discardCalls;
+  button(routine,'Descartar borrador').click();check(discardCalls===before,'Descartar otra sección canceló análisis ajeno');
+  choose('segundo.pdf');check(discardCalls===before+1&&!consent.checked,'Cambio de archivo no invalidó consentimiento');
+  authorize();pendingAnalysis();await work;
+  check(file.files[0]?.name==='segundo.pdf'&&consent.checked&&!button(diet,'Revisar y guardar'),'Respuesta anterior borró archivo nuevo o mostró resultado viejo');
+  work=button(diet,'Analizar archivo').onclick();await until(()=>pendingAnalysis);
+  before=discardCalls;consent.checked=false;consent.dispatchEvent(new Event('change'));
+  check(discardCalls===before+1&&status.textContent.includes('cancelado'),'Revocación no canceló análisis');
+  pendingAnalysis();await work;
+  check(file.files[0]?.name==='segundo.pdf'&&!consent.checked&&!button(diet,'Revisar y guardar'),'Resultado tardío tras revocación');
+  authorize();work=button(diet,'Analizar archivo').onclick();await until(()=>pendingAnalysis);
+  before=discardCalls;diet.open=false;diet.dispatchEvent(new Event('toggle'));
+  check(discardCalls===before+1&&!file.files.length&&!consent.checked,'Cerrar no limpió análisis activo');
+  pendingAnalysis();await work;check(!button(diet,'Revisar y guardar'),'Cerrar dejó resultado tardío');
+  holdAnalysis=false;diet.open=true;await new Promise(r=>setTimeout(r,0));choose('tercero.pdf');authorize();
+  await button(diet,'Analizar archivo').onclick();check(!!button(diet,'Revisar y guardar')&&!file.files.length&&!consent.checked,'Reintento válido tras cancelar');
+  button(diet,'Descartar borrador').click();
+}
 (async()=>{
   const result=document.getElementById('result');
   try{
-    await run('routine');await run('diet');
+    await run('routine');await run('diet');await reviewCancellation();
     const panel=document.getElementById('importedDietTrackingV12'),dateField=panel.querySelector('input[type=date]');
     const before=localStorage.getItem(key);panel.open=true;dateField.dispatchEvent(new Event('change'));
     if(dateField.getAttribute('aria-label')!=='Fecha del seguimiento de dieta'||!panel.textContent.includes('Registrado: Cumplida · Opción B')||!panel.textContent.includes('Registrado: No realizada')||!panel.textContent.includes('Sin registrar: 1')||!panel.textContent.includes('no se consideran incumplidas')||!panel.textContent.includes('cantidad no indicada'))throw Error('Seguimiento de dieta incompleto');

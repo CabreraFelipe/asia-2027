@@ -20,22 +20,24 @@ function mount(kind,host){
  panel.className='card sectionfold';panel.id=kind==='diet'?'documentDietImportV12':'documentRoutineImportV12';status.setAttribute('role','status');
  file.type='file';file.accept='application/pdf,image/jpeg,image/png';consent.type='checkbox';cl.prepend(consent);
  panel.append(n('summary',kind==='diet'?'Importar mi dieta (PDF o foto)':'Importar mi rutina (PDF o foto)'),n('p','Revisá el resultado antes de guardarlo. No se modifican metas ni registros anteriores. El archivo puede contener datos privados: quitá los identificadores innecesarios antes de enviarlo.'),file,cl);
- let draft=null,generation=0,originDiary=null;
- function reset(){generation++;grant?.discard?.();draft=null;originDiary=null;file.value='';consent.checked=false;editor.replaceChildren();}
+ let draft=null,generation=0,originDiary=null,activeMark=null;
+ function invalidateAnalysis(){const wasActive=activeMark!==null&&activeMark===generation;generation++;if(wasActive)grant?.discard?.();}
+ function reset(){invalidateAnalysis();draft=null;originDiary=null;file.value='';consent.checked=false;editor.replaceChildren();}
  const analyze=button(panel,'Analizar archivo',async()=>{
-  if(busy)return;busy=true;analyze.disabled=true;const mark=++generation,selected=file.files?.[0];draft=null;editor.replaceChildren();status.textContent='Analizando documento…';
+  if(busy)return;busy=true;analyze.disabled=true;const mark=++generation,selected=file.files?.[0];activeMark=mark;draft=null;editor.replaceChildren();status.textContent='Analizando documento…';
   try{current();check(allowed()&&consent.checked&&selected&&selected.size<=10*1024*1024,'Seleccioná un archivo válido y autorizá su análisis.');
    const original=disk600,bytes=new Uint8Array(await selected.arrayBuffer());let result;
    try{check(mark===generation&&panel.open&&consent.checked&&file.files?.[0]===selected,'El archivo o consentimiento cambió');result=await grant.analyze({mime:selected.type,bytes},true)}finally{bytes.fill(0)}
-   if(mark!==generation||!panel.open)return;current();check(original===disk600,'El diario cambió durante el análisis.');check(result.kind===kind,'El archivo corresponde a otra sección.');draft=G.validateExtractedPlan(result);originDiary=original;render();status.textContent='Revisá cada dato antes de guardar.';
+   if(mark!==generation||!panel.open||!consent.checked||file.files?.[0]!==selected)return;current();check(original===disk600,'El diario cambió durante el análisis.');check(result.kind===kind,'El archivo corresponde a otra sección.');draft=G.validateExtractedPlan(result);originDiary=original;render();status.textContent='Revisá cada dato antes de guardar.';
   }catch(e){if(mark===generation)status.textContent='No se pudo completar el análisis. Revisá el archivo y la conexión.'}
-  finally{busy=false;analyze.disabled=!allowed();file.value='';consent.checked=false}
+  finally{activeMark=null;busy=false;analyze.disabled=!allowed();if(mark===generation){file.value='';consent.checked=false}}
  });
  button(panel,'Descartar borrador',()=>{reset();status.textContent='Borrador descartado.'});
  panel.append(editor,status);host.append(panel);
  analyze.disabled=!allowed();file.disabled=!allowed();consent.disabled=!allowed();if(!allowed())status.textContent='La importación por IA todavía no está habilitada para esta cuenta.';
- file.onchange=()=>{generation++;grant?.discard?.();draft=null;originDiary=null;consent.checked=false;editor.replaceChildren()};
- panel.addEventListener('toggle',()=>{if(!panel.open)reset()});window.addEventListener('pagehide',reset);
+ file.onchange=()=>{invalidateAnalysis();draft=null;originDiary=null;consent.checked=false;editor.replaceChildren();status.textContent=file.files?.[0]?'Autorizá el análisis del archivo seleccionado.':'Seleccioná un archivo.'};
+ consent.onchange=()=>{if(!consent.checked&&activeMark!==null&&activeMark===generation){invalidateAnalysis();status.textContent='Análisis cancelado. Podés autorizarlo nuevamente.'}};
+ panel.addEventListener('toggle',()=>{if(!panel.open){reset();status.textContent=allowed()?'Seleccioná un archivo.':'La importación por IA todavía no está habilitada para esta cuenta.'}});window.addEventListener('pagehide',reset);
  function render(){
   editor.replaceChildren();const d=draft;if(!d)return;
   let syncProgrammeName=()=>{},syncDayNames=()=>{};
