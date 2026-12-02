@@ -93,6 +93,40 @@ try{
  async function ready(expr){for(let i=0;i<200;i++){try{if(await evalJS(expr))return}catch{}await sleep(100)}throw Error('Página no disponible: '+expr)}
  await ready("document.getElementById('result') && document.getElementById('result').textContent!=='Pendiente'");
  assert.equal(await evalJS("document.getElementById('result').textContent"),'PASS','Revisión reversible de documentos en el paquete');
+ // Test the complete packaged Running UI in a separate anonymous document.
+ // Domain fixture only, no account, diary storage, session, or network.
+ await cmd('Page.navigate',{url:'about:blank'});
+ await ready("location.href==='about:blank'&&document.readyState==='complete'");
+ const runDomain=readFileSync(new URL('../../V11.42-INTEGRACION/src/running1174.js',import.meta.url),'utf8');
+ const runUI=readFileSync(root+'assets/v11.42/diary/running1174-ui.js','utf8');
+ const longHistory=await evalJS(`(()=>{
+  ${runDomain}
+  const goals={version:2,primary:'',items:[]},R=window.asiaRunning1174,date=()=> '2026-12-02';
+  window.asiaExtras830={goals101:()=>goals};window.asiaSchedule829={planned:()=>null};window.asiaNutrition103={};
+  for(const id of ['training','home42']){const e=document.createElement('div');e.id=id;document.body.append(e);}
+  let data={settings:{goals101:goals},running1174:R.empty()},refresh=()=>{},writes=0;
+  const persist=()=>{writes++;throw Error('El historial no debe guardar')};
+  for(let i=0;i<41;i++){
+   const row={id:'run-'+i.toString(16).padStart(32,'0'),day:new Date(Date.UTC(2026,9,1+i)).toISOString().slice(0,10),time:'08:00',mode:'Exterior',type:'Rodaje suave',distanceM:5000,seconds:1800,rpe:i===0?4:null,heartRate:i===0?140:null,elevationM:i===0?0:null,notes:i===0?'Nota sintética antigua':''};
+   data.running1174=R.addSession(data.running1174,row,goals,date());
+  }
+  const before=JSON.stringify(data),check=(ok,msg)=>{if(!ok)throw Error(msg)};
+  ${runUI}
+  const get=id=>document.getElementById(id),panel=get('running1174'),hist=get('runHistory1174'),prev=get('runHistoryPrev1174'),next=get('runHistoryNext1174'),rows=()=>[...hist.querySelectorAll('details')],stamp=()=>hist.querySelector('[role="status"]').textContent;
+  panel.open=true;
+  check(stamp()==='Carreras 1–20 de 41'&&rows().length===20&&prev.disabled&&!next.disabled,'Primera página Running');
+  check(rows()[0].querySelector('summary').textContent.startsWith('2026-11-10'),'Orden descendente Running');
+  next.click();check(stamp()==='Carreras 21–40 de 41'&&rows().length===20&&!prev.disabled&&!next.disabled,'Segunda página Running');
+  next.click();check(stamp()==='Carreras 41–41 de 41'&&rows().length===1&&next.disabled&&!prev.disabled,'Última página Running');
+  const oldest=rows()[0];oldest.querySelector('summary').click();check(oldest.open&&oldest.textContent.includes('2026-10-01')&&oldest.textContent.includes('6:00 min/km')&&oldest.textContent.includes('30 min 0 s')&&oldest.textContent.includes('Nota sintética antigua')&&oldest.textContent.includes('140 lpm')&&oldest.textContent.includes('4/10')&&oldest.textContent.includes('0 m'),'Detalle antiguo íntegro');
+  next.click();check(stamp()==='Carreras 41–41 de 41','Límite de página');
+  prev.click();prev.click();check(stamp()==='Carreras 1–20 de 41'&&prev.disabled,'Regreso a primera página');
+  check(JSON.stringify(data)===before&&writes===0,'Consulta modificó datos');
+  next.click();data={...data,running1174:R.empty()};refresh();check(rows().length===0&&stamp()==='Todavía no registraste carreras.'&&prev.disabled&&next.disabled&&prev.parentElement.hidden,'Estado vacío');
+  check(writes===0,'Render vacío escribió datos');
+  return 'PASS';
+ })()`);
+ assert.equal(longHistory,'PASS','Historial largo Running en Chrome');
  await cmd('Page.navigate',{url:home});
  await ready("location.href==="+JSON.stringify(home)+"&&document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'");
  // Check the actual anonymous layout at phone width before testing the same auth flow.

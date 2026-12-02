@@ -2,7 +2,7 @@
 Rama autorizada: draft/metele-cardio-order. [Maestro histórico](https://github.com/CabreraFelipe/asia-2027/blob/2d3d37ccd621b123742e39416fa3f980345c85e8/staging/METELE_CONTINUIDAD_2026-12-01.md). Leer AGENTS.md y este estado antes de trabajar. [Continuidad actualizada](METELE_CONTINUIDAD_2026-12-02.md).
 
 ## Referencia estable verificada
-- Código candidato: 359af44c2d13a41bdcec3797cb23da0d70ead1ca; [CI 46991350215 SUCCESS](https://github.com/CabreraFelipe/asia-2027/actions/runs/46991350215), ambos jobs completos.
+- Código candidato: d65ce2818708af7a8e92aa19deb22a0c8ca92a5b; [CI 46992708229 SUCCESS](https://github.com/CabreraFelipe/asia-2027/actions/runs/46992708229), ambos jobs completos.
 - main V10.6 061bb34dc3735d38dfd14eeb77f1054f34b63578 y development/multiuser 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe, intactas y protegidas.
 - Piloto sintético: [acceso](https://asia-v1142-candidate-staging.cabrerafelipe2003.workers.dev/v11.42/index.html). Último despliegue confirmado b742d1a, [run 46057920827](https://github.com/CabreraFelipe/asia-2027/actions/runs/46057920827), 27/11. No se comprobó la huella remota en esta sesión.
 - MET-001/003 aprobadas e implementadas; MET-002 después de V12.0. Auditoría dos veces al día; trabajar en lotes de commits compatibles, CI conjunta y controles secuenciales en operaciones sensibles. Codex solo para trabajo técnico permitido, no sortear restricciones.
@@ -61,3 +61,6 @@ Base documental 0502dc6 (CI 46992393019 en curso), código estable 359af44/46991
 
 ## Inventario permanente de identidad — 2/12/2026
 [Inventario de 39 originales y ZIP](METELE_IDENTIDAD_RECURSOS.md). Confirmados cinco SVG en Git con tamaño/huella; 34 variantes adicionales localizadas por metadatos, no archivadas todavía. La extracción de bytes del ZIP y de cinco archivos individuales no fue autorizada. No redibujar, no confundir inventario con copia real, no reintentar accesos rechazados. Sin cambios en activos, UI o despliegue.
+
+## Regresión de historial largo Running — 2/12/2026
+Base 336ab0a (documentación de identidad; CI 46993360833 pendiente al iniciar), código d65ce28/46992708229 SUCCESS confirmado. Se incorpora al Chrome normal/lento un caso reproducible del UI Running empaquetado y dominio fuente en documento anónimo about:blank, 41 sesiones sintéticas creadas con R.addSession, botones de navegación, límites, detalle antiguo, estado vacío tras refrescar y comprobaciones de ausencia de mutación/guardado. No entra en sesión, no modifica cuenta ni persistencia, no reintenta operaciones bloqueadas. No se han ejecutado estas nuevas pruebas; CI pendiente. El caso no equivale a aceptación real ni migración. Identidad: cinco SVG confirmados en Git, los otros formatos originales están localizados en inventario pero acceso a bytes no autorizado; el propietario pidió no volver a solicitar archivos.
