@@ -1,0 +1,45 @@
+// Prepare an explicit daily closure; never persist or create a parallel diary.
+// Trusted reads must be scoped to one account, date and verified revisions.
+// The future writer must atomically revalidate all revisions and store the
+// goal snapshot with the official totals, not recalculate historical goals.
+import {projectNutritionHistoryV12} from './metele-unified-history-projection-v12.mjs';
+const check=(ok,m)=>{if(!ok)throw Error(m)};
+const dateOK=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+const rev=x=>Number.isSafeInteger(x)&&x>=0&&x<Number.MAX_SAFE_INTEGER;
+const copy=x=>structuredClone(x);
+export function prepareNutritionClosureV12(snapshot,request,rules){
+ const {diaryRead,moduleRead,goalRead}=snapshot??{};
+ check(typeof request?.accountId==='string'&&/^acct_[a-f0-9]{32}$/.test(request.accountId)&&
+  [diaryRead,moduleRead,goalRead].every(r=>r?.accountId===request.accountId),'Cuenta no verificable');
+ check(moduleRead.name==='preferences'&&dateOK(request.date)&&goalRead.date===request.date,'Fecha o módulo incompatible');
+ check([[diaryRead,request.expectedDiaryRevision],[moduleRead,request.expectedModuleRevision],[goalRead,request.expectedGoalRevision]]
+  .every(([r,n])=>rev(r.revision)&&r.revision===n),'Conflicto de revisión');
+ check(moduleRead.revision>0&&request.confirmed===true,'Cierre requiere lectura y confirmación');
+ const p=projectNutritionHistoryV12({diary:diaryRead.payload,preferencesRead:moduleRead,
+  validate84:rules.validate84,nativeRules:rules.nativeRules,totals84:rules.totals84});
+ const d=p.days.find(x=>x.date===request.date);
+ check(p.undated.length===0&&d,'Día no verificable');
+ // Closed historical records are read-only here, even if detail differs.
+ if(d.legacy){
+  const old=d.legacy.record;
+  if(old?.intakeComplete===true&&d.copyCount===null&&!d.proRows.length&&!d.trash.length){
+   return {status:'historical-preserved',record:copy(old),historicalGoal:copy(old.nutritionGoal880??null),writePerformed:false};
+  }
+  throw Error('Registro clásico requiere conciliación');
+ }
+ check(!d.needsReview&&d.copyCount===null&&d.trash.length===0&&d.proRows.length>0,'Detalle requiere conciliación');
+ check(!d.proRows.some(r=>r.record.id.startsWith('v6-food-')||Object.hasOwn(r.record,'legacyBasis')||Object.hasOwn(r.record,'legacySource')),'Procedencia no verificable');
+ check(goalRead.verified===true&&typeof goalRead.vacation==='boolean'&&rules.coreRules.recordedTarget(goalRead.goals),'Metas de esa fecha no verificadas');
+ // The original rule requires a nonempty basis label. The following label
+ // exists only in a temporary calculation, never in stored/exported foods.
+ const calculationRows=d.proRows.map(({record:r})=>({name:r.name,basis:'Registro PRO',kcal:r.kcal,protein:r.protein,carbs:r.carbs,fat:r.fat}));
+ const totals=rules.nativeRules.total(calculationRows);
+ const official={intakeKcal:totals.intakeKcal,proteinG:totals.proteinG,intakeComplete:false};
+ check(request.reviewedTotals?.intakeComplete===false&&rules.nativeRules.same(official,request.reviewedTotals),'Totales revisados no coinciden');
+ const result=rules.nativeRules.close({...official,foods52:calculationRows},official,copy(goalRead.goals),goalRead.vacation);
+ check(result.already===false&&result.patch?.intakeComplete===true,'Cierre no verificable');
+ return {status:'closure-proposed',accountId:request.accountId,date:request.date,
+  expectedDiaryRevision:request.expectedDiaryRevision,expectedModuleRevision:request.expectedModuleRevision,expectedGoalRevision:request.expectedGoalRevision,
+  official:{...official,...copy(result.patch)},detail:copy(d.proDetail),foodRefs:d.proRows.map(r=>copy(r.ref)),
+  requiresCutoverGate:true,requiresAtomicGoalAndTotals:true,writePerformed:false};
+}
