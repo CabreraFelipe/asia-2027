@@ -33,3 +33,17 @@ assert.throws(()=>weeklyRecoveryV12({diary,end:today,today,recoveryApi}),/cerrad
 assert.throws(()=>weeklyRecoveryV12({diary,end,today}),/no disponible/);
 assert.equal(JSON.stringify(diary),before);
 console.log('Weekly recovery: native rules, full-coverage comparison, invalid and missing records, no today or writes PASS');
+
+const {readFileSync}=await import('node:fs');
+const {runInNewContext}=await import('node:vm');
+const {weeklyRecoverySourceV12}=await import('./weekly-recovery-source-v12.mjs');
+const {recoveryComparisonRowsV12}=await import('../src/metele-weekly-recovery-v12.mjs');
+const source=weeklyRecoverySourceV12(readFileSync(new URL('../../../../recovery819.js',import.meta.url),'utf8'),readFileSync(new URL('../src/metele-weekly-recovery-v12.mjs',import.meta.url),'utf8'));
+const formatted=recoveryComparisonRowsV12(result,(v,n)=>v.toFixed(n));
+assert.ok(formatted[0][1].includes('Cambio: +0.5 h'));
+assert.ok(formatted[2][1].includes('Cambio: -1.0 /5'));
+const packaged=runInNewContext(source+'\nweeklyRecoveryEngineV12.weeklyRecoveryV12({diary,end,today,recoveryApi:weeklyRecoveryNativeV12});',{diary,end,today});
+assert.equal(JSON.stringify(packaged),JSON.stringify(result));
+assert.ok(recoveryComparisonRowsV12(x,(v,n)=>v.toFixed(n)).every(row=>row[1].includes('No comparable: cobertura incompleta')));
+assert.throws(()=>weeklyRecoverySourceV12('missing','missing'),/Marcadores/);
+console.log('Weekly recovery: identical packaged calculation and coverage-aware report rows PASS');
