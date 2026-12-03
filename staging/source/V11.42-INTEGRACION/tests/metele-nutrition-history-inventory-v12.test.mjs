@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {empty84,validate84,totals84} from '../../../../model84.mjs';
@@ -112,3 +113,25 @@ assert.throws(()=>readHydrationDayV12({...cardArgs,accountId:other}),/Cuenta/);
 assert.throws(()=>readHydrationDayV12({...cardArgs,date:'2026-02-30'}),/fecha/);
 assert.equal(JSON.stringify(cardArgs),cardBefore);
 console.log('Hydration card read contract: same diary, dates, optional goals, zero vs missing, inconsistent ledger and no writes PASS');
+
+// Exercise the real packaged summary prefix and original ledger reader with
+// synthetic DOM controls. This checks presentation, not a persistence route.
+const packagedWater=readFileSync(new URL('../dist/assets/v11.42/diary/nutrition52.js',import.meta.url),'utf8');
+const ledgerStart=packagedWater.indexOf('function waterLedger880(r){'),renderStart=packagedWater.indexOf('function renderWater880(){',ledgerStart),summaryEnd=packagedWater.indexOf("for(const id of ['water100880'",renderStart);
+assert.ok(ledgerStart>=0&&renderStart>ledgerStart&&summaryEnd>renderStart);
+const renderSummary=new Function('data','waterDay880','date','dayOK','num','fmt','el',packagedWater.slice(ledgerStart,summaryEnd)+'}renderWater880();');
+function summaryFor(record,selected=today){
+ const diet=record===undefined?{}:{[today]:record},data={diet},before=JSON.stringify(data),summary={},nodes={water52:{querySelector:()=>summary},waterDate52:{},waterTotal52:{}};
+ renderSummary(data,selected,()=>today,d=>/^\\d{4}-\\d{2}-\\d{2}$/.test(d), (v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max,String,id=>nodes[id]);
+ assert.equal(JSON.stringify(data),before);
+ return [summary.textContent,nodes.waterTotal52.textContent];
+}
+assert.deepEqual(summaryFor(undefined),['Hidratación · Hoy · Sin registro','—']);
+assert.deepEqual(summaryFor({water52:0}),['Hidratación · Hoy · 0 ml','0 ml']);
+assert.deepEqual(summaryFor(waterOnly),['Hidratación · Hoy · 500 ml','500 ml']);
+assert.deepEqual(summaryFor(badWater),['Hidratación · Hoy · 600 ml · Revisar historial','600 ml']);
+assert.deepEqual(summaryFor({water52:500,waterHistory880:null}),['Hidratación · Hoy · 500 ml · Revisar historial','500 ml']);
+for(const record of [null,[],{water52:'500'},{water52:-1},{waterHistory880:{base:0,entries:[]}}])assert.deepEqual(summaryFor(record),['Hidratación · Hoy · Revisar registro','—']);
+assert.deepEqual(summaryFor({water52:null}),['Hidratación · Hoy · Sin registro','—']);
+assert.deepEqual(summaryFor(waterOnly,'2199-12-31'),['Hidratación · Fecha inválida','—']);
+console.log('Native hydration summary: missing vs zero, inconsistent totals, invalid record/date and no mutations PASS');
