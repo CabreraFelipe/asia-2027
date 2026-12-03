@@ -31,3 +31,14 @@ export function weeklyRecoveryV12({diary,end,today,recoveryApi}={}){
  }));
  return {current,previous,comparison,descriptiveOnly:true};
 }
+
+
+// Plain-text rows for the existing weekly report and its print/PDF view.
+export function recoveryComparisonRowsV12(report,format){
+ check(report?.descriptiveOnly===true&&typeof format==='function','Comparación inválida');
+ const show=(m,unit)=>m.mean===null?'Sin registros (0/7 días)':format(m.mean,1)+' '+unit+' ('+m.days+'/7 días)';
+ return [['Sueño','sleep','h'],['Recuperación percibida','recovery','/5'],['Fatiga percibida','fatigue','/5']].map(([label,k,unit])=>{
+  const d=report.comparison[k].delta;
+  return [label,'Anterior: '+show(report.previous.metrics[k],unit)+' · Actual: '+show(report.current.metrics[k],unit)+' · '+(d===null?'No comparable: cobertura incompleta':'Cambio: '+(d>0?'+':'')+format(d,1)+' '+unit)];
+ });
+}
