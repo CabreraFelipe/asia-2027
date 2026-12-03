@@ -193,6 +193,41 @@ try{
   return 'PASS';
  })()`,true);
  assert.equal(calendarRace,'PASS','Agenda: navegación y consultas obsoletas en Chrome');
+
+ // Exercise sport form state without writing or accessing any account.
+ await cmd('Page.navigate',{url:'about:blank'});
+ await ready("location.href==='about:blank'&&document.readyState==='complete'");
+ const sportUI=readFileSync(root+'assets/v11.42/diary/sport1177-ui.js','utf8');
+ const sportDrafts=await evalJS(`(()=>{
+  const p1='profile1',p2='profile2',id='plan1',today='2026-12-02',date=()=>today,key='fixture',disk600='fixture',localStorage={getItem:()=>disk600},blocked600=false;
+  const g={items:[{id:'goal1',title:'Meta sintética',kind:'Rendimiento deportivo',status:'Activa'}]},row={day:today,drills:[{exerciseId:'exercise1'}]},plan={id,profileId:p1,start:today,end:today,rows:[row],days:[3]};
+  let data={settings:{goals101:g},sport1177:{profiles:{[p1]:{id:p1,sport:'Fútbol',location:'Cancha',created:today,goalId:'goal1'},[p2]:{id:p2,sport:'Fútbol',location:'Cancha',created:today,goalId:'goal1'}},plans:{[id]:plan},events:{},sessions:{},metrics:{}}},writes=0,refresh=()=>{};
+  const persist=()=>{writes++;return true},check=(ok,msg)=>{if(!ok)throw Error(msg)};
+  window.asiaGym84Ready=true;window.asiaGoals101={validate:x=>x};window.asiaRunning1174={};window.asiaSchedule829={};
+  window.asiaSport1177={sports:['Fútbol'],levels:[],locations:[],surfaces:['Césped'],symptoms:[],capacities:[],equipment:[],eventTypes:['Partido'],metricKinds:{'Sprint 10 m':'s'},catalog:[],add:()=>today,validate:x=>x,find:()=>({name:'Ejercicio sintético'}),metricComparisons:()=>[],effective:()=>[],assertCalendar(){},put:(b,k,row)=>{if(!Number.isFinite(row.minutes??row.value))throw Error('Resultado requerido');return {...b,[k]:{...b[k],[row.id]:row}}}};
+  const confirm=()=>true;
+  const anchor=document.createElement('div');anchor.id='home42';document.body.append(anchor);
+  ${sportUI}
+  const e=id=>document.getElementById(id),f=id=>e('sp1177-'+id),panel=e('sport1177');
+  const change=(id,value)=>{f(id).value=value;f(id).dispatchEvent(new Event('change'));};
+  const logBox=f('logPlan').parentElement,drills=()=>[...logBox.querySelectorAll('input[type=checkbox]')];
+  panel.open=true;change('profile',p1);change('logPlan',id);
+  check(drills().length===1,'Ejercicio planificado ausente');drills()[0].checked=true;refresh();
+  check(drills()[0].checked,'Refresco borró ejercicios seleccionados');
+  change('logDay','2026-12-01');check(drills().length===0,'Ejercicio de fecha anterior visible');
+  change('logDay',today);check(drills().length===1&&!drills()[0].checked,'Selección heredada de otra fecha');
+  drills()[0].checked=true;f('logMinutes').value='30';f('rpe').value='4';f('notes').value='Nota sintética';
+  e('sportSaveSession1177').click();check(writes===1&&!f('logMinutes').value&&!f('rpe').value&&!f('notes').value&&!drills()[0].checked,'Registro no limpiado tras guardar');
+  e('sportSaveSession1177').click();check(writes===1,'Sesión duplicada sin duración nueva');
+  f('eventMinutes').value='45';f('eventType').value='Partido';f('eventNotes').value='Evento sintético';
+  e('sportSaveEvent1177').click();check(writes===2&&!f('eventMinutes').value&&!f('eventNotes').value,'Evento no limpiado');
+  e('sportSaveEvent1177').click();check(writes===2,'Evento duplicado sin duración nueva');
+  f('metricValue').value='3';f('protocol').value='Protocolo';f('side').value='No aplica';f('logMinutes').value='35';f('eventMinutes').value='20';drills()[0].checked=true;
+  change('profile',p2);check(!f('metricValue').value&&!f('protocol').value&&!f('side').value&&!f('logMinutes').value&&!f('eventMinutes').value&&!f('logPlan').value&&!drills().length,'Datos pendientes heredados entre perfiles');
+  check(writes===2&&Object.keys(data.sport1177.sessions).length===1&&Object.keys(data.sport1177.events).length===1,'Cambio de perfil alteró registros');
+  return 'PASS';
+ })()`);
+ assert.equal(sportDrafts,'PASS','Rendimiento deportivo: formularios y ejercicios sin duplicación');
  await cmd('Page.navigate',{url:home});
  await ready("location.href==="+JSON.stringify(home)+"&&document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'");
  // Check the actual anonymous layout at phone width before testing the same auth flow.
@@ -554,6 +589,8 @@ try{
   diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent.includes('Medición deportiva inválida')&&sport.getAttribute('aria-busy')==='false','Medición sin lado no rechazada');if(goalRead()!==metricBefore)throw Error('Medición sin lado modificó diario');sp('side').value='No aplica';
   diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent==='Medición deportiva guardada.'&&el('status1140').textContent.includes('saved'),'Medición B no guardada: '+spStatus.textContent);
   if(goalRead()===metricBefore)throw Error('Medición aceptada no modificó diario aislado');if(!comparison.textContent.includes('Sin tendencia')||!comparison.textContent.includes('Cronómetro sintético B'))throw Error('Comparación inicial inválida');
+  if(sp('metricValue').value||sp('protocol').value!=='Cronómetro sintético B'||sp('side').value!=='No aplica')throw Error('No se limpió solo el resultado guardado');
+  const firstMetricSaved=goalRead();diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent.includes('Medición deportiva inválida')&&sport.getAttribute('aria-busy')==='false','Repetición de medición no rechazada');if(goalRead()!==firstMetricSaved)throw Error('Doble registro de medición');
   sp('metricDay').value=metricToday;sp('metricValue').value='2';
   diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>comparison.textContent.includes('Mejora:')&&el('status1140').textContent.includes('saved'),'Marcas comparables no visibles');
   const sportHistory=diaryB.getElementById('sportHistory1177'),sportHistoryBefore=goalRead();
