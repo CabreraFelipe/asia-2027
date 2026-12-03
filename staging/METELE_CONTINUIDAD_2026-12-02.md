@@ -1,6 +1,8 @@
 # Metele — continuidad 2/12/2026
 Complementa, no reemplaza, el [maestro de 1/12](https://github.com/CabreraFelipe/asia-2027/blob/2d3d37ccd621b123742e39416fa3f980345c85e8/staging/METELE_CONTINUIDAD_2026-12-01.md). Decisiones recientes del propietario prevalecen. [Estado breve](METELE_ESTADO_ACTUAL.md), AGENTS.md y [gate](GATE_ACEPTACION_V12.md).
 
+Registro del bloque auxiliar de fechas y contratos IndexedDB: [referencias validadas y evidencia del paquete](METELE_ESTADO_ACTUAL.md#referencia-estable-verificada).
+
 ## Punto de recuperación
 Código 510d91be824fd4b670b103d6343feac79be0253c; CI 46994184757 SUCCESS exacta. Rama draft/metele-cardio-order. main 061bb34dc3735d38dfd14eeb77f1054f34b63578; development/multiuser 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe, protegidas. No despliegue ni migración.
 
