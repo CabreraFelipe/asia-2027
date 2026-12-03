@@ -176,6 +176,7 @@ await import('./gym-recovery1165.test.mjs');
 await import('./book-recovery1166.test.mjs');
 
 await import('./managed-sync1170.test.mjs');
+await import('../../V11.40-INTEGRACION/tests/account-session.test.mjs');
 await import('./metele-update-v12.test.mjs');
 
 await import('./planning1173.test.mjs');

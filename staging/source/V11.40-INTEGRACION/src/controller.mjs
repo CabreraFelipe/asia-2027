@@ -16,7 +16,7 @@ export async function createController({origin,fetcher=fetch,repository,pending,
  let revokeView=null;
  let state='maintenance',busy=false,plan=null,editing=null,services=null,view=null,closing=false,locked=false,restricted=recoveryOnly===true,syncState=null;
  const publish=next=>{state=next;try{onState(next)}catch{}};
- function lock(){if(locked||state==='closed')return;locked=true;revokeView?.();services?.close();view?.remove();view=null;publish('locked')}
+ function lock(){if(locked||state==='closed')return;locked=true;syncState=null;revokeView?.();services?.close();view?.remove();view=null;publish('locked')}
  function active(){if(editing&&now()>=editing.deadline)lock();check(!locked&&state!=='closed','Sesión bloqueada')}
  async function verify(){active();let s;try{s=await read()}catch(e){if(e.revoked===true)lock();throw e}
   active();if(!same(s,identity)){lock();throw Error('La sesión cambió')}return s}
@@ -35,8 +35,8 @@ export async function createController({origin,fetcher=fetch,repository,pending,
   closing=true;try{check(view.pending()===0,'Hay operaciones en curso');await editing.flush();await editing.close();revokeView?.();services.close();view?.remove();view=null;editing=null;services=null;if(!locked)publish('maintenance')}finally{closing=false}
  }
  async function syncNow(reconcileBranch){
-  try{syncState=await syncManaged1170(options,{reconcileBranch});return syncState}
-  catch(e){syncState={kind:'retry-required'};throw e}
+  try{const result=await syncManaged1170(options,{reconcileBranch});active();syncState=result;return result}
+  catch(e){if(!locked)syncState={kind:'retry-required'};throw e}
  }
  publish('maintenance');
  return Object.freeze({
