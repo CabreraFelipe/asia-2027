@@ -40,3 +40,22 @@ assert.ok(withPro.includes('No se suman a las sesiones clásicas'));
 assert.ok(render(running,undefined,{kind:'unavailable'}).includes('No se pudo verificar esta fuente'));
 assert.ok(!render(running,undefined,{kind:'verified',start:'2026-11-23',end:'2026-11-29',sessions:2,days:1,effectiveSets:8}).includes('Series efectivas PRO'));
 console.log('Weekly PRO display: separate source, unavailable and stale period rejection PASS');
+
+
+// Async review must discard results if the session, date or revision changes.
+async function verifyAsync(mode){
+ const diary={settings:{},diet:{},body:{}},raw=JSON.stringify(diary),input={value:today},view={innerHTML:'',textContent:'',isConnected:true};
+ const c={start,end,report:{days:7,weight:metric,steps:metric,kcal:metric,protein:metric,sleep:metric},adherence:{yes:0,partial:0,no:0},evaluated:0,legacyCount:0,outside:7,sessions:[],planned:0,matched:0,optional:0,cardio:metric,recovery:metric,fatigue:metric};
+ let reads=0,validated=0;
+ const payload={sessions:[{date:start,entries:[{series:[{kind:'effective',done:true},{kind:'warmup',done:true},{kind:'effective',done:false}]}]},{date:'2026-12-07',entries:[]}],active:{date:start}};
+ const context={data:diary,disk600:raw,blocked600:mode==='blocked',key:'fixture',localStorage:{getItem:()=>raw},$:id=>id==='weeklyDate'?input:view,date:()=>today,validDate:()=>true,mon:d=>d,entries:Object.entries,valid:Number.isFinite,fmt:(n,k)=>n.toFixed(k),esc:String,labelDate:String,chart:()=>'',fields:[],fixed:String,routines:[],window:{asiaProgress818:{weekly887:()=>({current:c,weightChange:null})},asiaSchedule829:{planned:()=>null},asiaExtras830:{goals101:()=>({items:[],primary:''})}}};
+ context.asiaCandidateSession={moduleStore:{read:async name=>{assert.equal(name,'gym');reads++;if(mode==='account'&&reads===1)context.asiaCandidateSession={};if(mode==='date'&&reads===1)input.value='2026-11-30';if(mode==='read-error')throw Error('fixture');return {revision:mode==='revision'&&reads===2?2:1,payload}}}};
+ context.loadGym=async()=>({validateGym:x=>{validated++;assert.equal(x,payload);return x}});
+ const outcome=await runInNewContext(source+'\nweeklyWithProV12(loadGym);',context);
+ assert.equal(JSON.stringify(diary),raw);
+ if(mode==='ok'){assert.equal(outcome,true);assert.equal(reads,2);assert.equal(validated,1);assert.ok(view.innerHTML.includes('Series efectivas PRO</th><td>1'));}
+ else if(mode==='read-error'){assert.equal(outcome,true);assert.ok(view.innerHTML.includes('No se pudo verificar esta fuente'));}
+ else{assert.equal(outcome,false);assert.ok(!view.innerHTML.includes('Series efectivas PRO'));if(mode==='blocked'){assert.equal(reads,0);assert.equal(view.innerHTML,'');}}
+}
+for(const mode of ['ok','blocked','account','date','revision','read-error'])await verifyAsync(mode);
+console.log('Weekly PRO async review: session/date/revision fences, read failure and no writes PASS');
