@@ -2,7 +2,7 @@
 Complementa, no reemplaza, el [maestro de 1/12](https://github.com/CabreraFelipe/asia-2027/blob/2d3d37ccd621b123742e39416fa3f980345c85e8/staging/METELE_CONTINUIDAD_2026-12-01.md). Decisiones recientes del propietario prevalecen. [Estado breve](METELE_ESTADO_ACTUAL.md), AGENTS.md y [gate](GATE_ACEPTACION_V12.md).
 
 ## Punto de recuperación
-Código estable f0a5b4ff915ab32a180ceb72f30b036ea50ed313; CI 47008535318 SUCCESS exacta. Rama draft/metele-cardio-order. main 061bb34dc3735d38dfd14eeb77f1054f34b63578; development/multiuser 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe, protegidas. Consolidación ChatGPT/Codex aprobada por CI. No despliegue ni migración.
+Código estable 670d7aed971e8e86403cac939c28a15a78c1ba44; CI 47009656436 SUCCESS exacta. Rama draft/metele-cardio-order. main 061bb34dc3735d38dfd14eeb77f1054f34b63578; development/multiuser 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe, protegidas. Consolidación ChatGPT/Codex aprobada por CI. No despliegue ni migración.
 
 ## Cambios y evidencia
 | Commit | Alcance | CI aprobada |
@@ -98,3 +98,6 @@ Base documental 0364cde; código integrado fd232c0/47006257056 SUCCESS. El formu
 
 ## Vista nutricional de propuesta multidisciplinaria — 2/12/2026
 Base f0a5b4f/47008535318 SUCCESS ambos jobs; 0364cde/47008228665 también SUCCESS. Ajuste manual anterior: 12/12 comprobaciones específicas simuladas aprobadas, y CI completa. La vista nutricional conjunta y su renderizador reutilizado en alternativas híbridas distinguen primera configuración, actualización de objetivos explícitos y guardar sin aplicar; no muestran referencia numérica interna como meta del usuario ni transición al guardar sin aplicar. Se mantiene el contrato numérico interno, dominio, confirmación y persistencia coordinada. 7/7 comprobaciones del renderizador propuesto con DOM y predicado de configuración simulados aprobadas; Chrome de cuenta sintética B ampliado con primera configuración revisada y descartada, guardado sin aplicar y ausencia de escritura en revisión. Caso de objetivos ya configurados comprobado solo en simulación específica. CI nueva pendiente; no modifica presupuesto Coach, servicios, identidad, datos históricos ni operaciones bloqueadas. Sin despliegue.
+
+## Integración de cancelación de informes de metas — 2/12/2026
+Base 670d7ae/47009656436 SUCCESS, ambos jobs completos. Rama auxiliar draft/metele-goal-review-cancel, da2c079, base estable f0a5b4f. Se verificó igualdad exacta de los tres archivos afectados entre la base auxiliar y el candidato, sin conflictos; se integran los tres archivos completos, conservando pruebas previas y cambios nutricionales. Cancelar o cerrar durante consulta o revisión invalida la propuesta; el guardado en curso permanece protegido. Regresión específica de cuatro escenarios, 20/20 aserciones aprobadas con DOM y persistencia simulados antes de integrar. CI conjunta pendiente; no equivale a aceptación física. Sin cambios a dominio, persistencia, servicios, datos históricos, operaciones bloqueadas o despliegue.
