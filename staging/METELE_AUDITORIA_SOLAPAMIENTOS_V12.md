@@ -1,0 +1,24 @@
+# Auditoría de solapamientos funcionales V12.0 — 3/12/2026
+
+Base de lectura 80cfda1ae48f5f48b4f83033ff286e1f048fff3c. El propietario autorizó explícitamente sustituir Gym y Nutrición clásicos por PRO. Solicitó identificar otros solapamientos y continuar. Las propuestas restantes están pendientes de aprobación específica; no modificar interfaces ni eliminar datos por esta auditoría. No confundir fuente de laboratorio presente en Git con ruta visible del candidato. release831.mjs no monta el diario PRO paralelo. No usar ultimate84.mjs como sustitución global.
+
+| ID | Área y evidencia de fuentes | Propuesta | Prioridad y riesgo |
+|---|---|---|---|
+| DUP-01 | Gym: gym53.js, gym826.js, gym84.mjs, integration84.mjs, gym84_lab.mjs | Gym PRO único, preservación íntegra | Crítica, aprobada |
+| DUP-02 | Nutrición: nutrition52.js, extras830.js, model84.mjs, ultimate84.mjs, integration84.mjs | Nutrición PRO única, total oficial coherente | Crítica, aprobada |
+| DUP-03 | Coach: ai.js, coach.js, coach843.js, coach89.js, ultimate84.mjs:coach/adaptive; index.html conserva historial clásico | Un Coach con categorías, memoria y decisiones; no eliminar historia ni reenviar conversaciones sin consentimiento | Alta; presupuesto/servicios bloqueados |
+| DUP-04 | Agenda: planner820.js (navegación a diario original), calendar1198-ui.js (lectura integral), ultimate84.mjs:planner (planes separados), gym84.mjs:planned | Una agenda, conservar diferencias plan/registro/evento y ediciones por origen; no crear otra agenda | Alta; identidad de eventos y navegación |
+| DUP-05 | Bienestar: coach89.js checkin89 1–5, recovery94.js, recovery819.js, ultimate84.mjs:wellness con escalas 0–10 y agua | Un formulario de bienestar y proyecciones de recuperación reutilizables; preservar escalas, nulos, sentidos y fechas | Alta; no convertir escalas arbitrariamente, no diagnóstico |
+| DUP-06 | Progreso: progress54.js, progress818.js, ultimate84.mjs:progress, model84.mjs:measurements, campos corporales extras830.js | Una evolución corporal/deportiva, gráficos y medidas; una identidad por medición, conservar originales y fotos | Alta; paridad gráfica bloqueada |
+| DUP-07 | Inicio: v42.js, personal822.js, ultimate84.mjs:dashboard, metele-quick-actions-v12.mjs | Inicio personalizable único; indicadores y atajos derivados, no otro dashboard ni otro editor de preferencias | Alta; Home/navegación afectada |
+| DUP-08 | Seguridad: backup844.mjs, ultimate84.mjs:security/sync, store84.mjs, migration88.mjs, copias locales JSON y cloud v42.js | Centro único de copias y recuperación, conservar formatos compatibles y papelera; verificar 12 módulos, no reducir cobertura | Crítica; restauración real/paridad bloqueadas |
+| DUP-09 | Avisos: reminders821.js, reminders845.js, ultimate84.mjs:automation, push.js | Una configuración de avisos; canales local y push complementarios, consentimiento separado, no doble aviso | Media; no activar servicios ni duplicar cola |
+| DUP-10 | Simulación: simulator825.js, ultimate84.mjs:simulator | Simulador único sin defaults de 72 kg/fecha de referencia en cuenta nueva; no escribir metas | Media; revisar parche personalización vigente antes de afirmar defecto del candidato |
+| DUP-11 | Adaptación: adaptive823.js, ultimate84.mjs:adaptive, informe semanal y decisiones Coach | Reutilizar motor de recomendaciones y aprobación, situar contexto específico en Gym/Nutrición/Coach; no duplicar motores | Alta; no cambiar metas automáticamente |
+| DUP-12 | Revisión visual: visual824.js y ultimate84.mjs:visual; fotos y análisis de documentos tienen fines distintos | Una ruta de análisis por propósito; reutilizar preparación/consentimiento, no fusionar indiscriminadamente | Media; proveedor externo no activado |
+
+## Distinción esencial
+Running y Gym son disciplinas distintas. Salud es fuente/consulta de mediciones, Progreso es análisis de su evolución. Plan de dieta y alimentos consumidos no son la misma entidad. Informe semanal, informe de cierre de meta y gráficas exploran perspectivas diferentes. Vistas de lectura en distintas pantallas son válidas si comparten el mismo dato; no duplicar escritor, total, persistencia o lógica. Copia cifrada integral, exportación portátil y recuperación no son necesariamente equivalentes: preservar capacidades y formatos, centralizar experiencia sin perder alcance.
+
+## Decisión y orden
+DUP-01 y DUP-02 son requisitos de cierre explícitos. Continuar proyección no destructiva e inventario sintético. DUP-03–12 propuestas pendientes, no implementación autorizada. Revisar rutas realmente montadas y paquetes generados antes de ocultar algo. Actualizar registro de mejoras cuando propietario apruebe alcance. No borrar código histórico, no tocar operaciones bloqueadas, no migrar datos reales, no activar proveedor, no desplegar. El candidato estable y RC1 quedan recuperables.
