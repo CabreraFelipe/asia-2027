@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {createDockerInspectorExecutor} from './docker-executor.mjs';
+const image='sha256:'+'a'.repeat(64),id='b'.repeat(64),bytes=new Uint8Array(8).fill(7),ok=(s='')=>({exitCode:0,stderrBytes:0,stdout:Buffer.from(s)}),options=(signal=new AbortController().signal)=>({mime:'image/png',bytes,signal,deadlineMs:18000,maxStdout:1024,maxStderr:512});
+assert.throws(()=>createDockerInspectorExecutor({image:'latest'}));
+let calls=[],observed;
+const runner=createDockerInspectorExecutor({image,command:async(args,opts)=>{calls.push(args);if(args[0]==='create')return ok(id+'\n');if(args[0]==='start'){observed=opts.input;assert.deepEqual([...observed],[...bytes]);return ok('result')}return ok(id)}});
+assert.equal((await runner(options())).stdout.toString(),'result');assert.deepEqual(calls.map(x=>x[0]),['create','start','rm']);assert.ok(calls[0].includes(image)&&calls[0].includes('none')&&calls[0].includes('--read-only')&&calls[0].includes('--pull'));assert.deepEqual(calls[2],['rm','--force','--volumes',id]);assert.ok(observed.every(x=>x===0));assert.ok(bytes.every(x=>x===7));
+const aborted=new AbortController();aborted.abort();await assert.rejects(()=>runner(options(aborted.signal)));assert.equal(calls.length,3);
+let release;calls=[];const delayed=createDockerInspectorExecutor({image,command:async args=>{calls.push(args[0]);if(args[0]==='create')return new Promise(r=>release=r);return ok(id)}});const a=new AbortController(),job=delayed(options(a.signal));await assert.rejects(()=>delayed(options()));a.abort();release(ok(id));await assert.rejects(()=>job);assert.deepEqual(calls,['create','rm']);
+let count=0;const uncertain=createDockerInspectorExecutor({image,command:async args=>{count++;if(args[0]==='create')throw Error('failed');return ok()}});await assert.rejects(()=>uncertain(options()));await assert.rejects(()=>uncertain(options()));assert.equal(count,2);
+count=0;const failedCleanup=createDockerInspectorExecutor({image,command:async args=>{count++;if(args[0]==='create')return ok(id);if(args[0]==='rm')throw Error('failed');return ok('result')}});await assert.rejects(()=>failedCleanup(options()));await assert.rejects(()=>failedCleanup(options()));assert.equal(count,3);
+count=0;const failedStart=createDockerInspectorExecutor({image,command:async args=>{count++;if(args[0]==='create')return ok(id);if(args[0]==='start')throw Error('failed');return ok(id)}});await assert.rejects(()=>failedStart(options()));await assert.rejects(()=>failedStart(options()));assert.equal(count,6);
+console.log('Inspector executor: pinned image, separate lifecycle, cancellation, input clearing and fail-closed cleanup PASS');

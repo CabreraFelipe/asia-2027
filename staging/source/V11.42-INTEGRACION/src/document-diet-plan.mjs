@@ -37,10 +37,22 @@ export function validateDietPlanBook(raw){
  check(new TextEncoder().encode(JSON.stringify(b)).length<=768*1024,'Libro de dietas demasiado grande');
  return clone(b);
 }
+// New-plan calendar coverage, without reinterpretation of saved historical plans.
+export function dietScheduleCoverage(start,end,dayMap){
+ check(day(start)&&day(end)&&start<=end&&Date.parse(end)-Date.parse(start)<=365*86400000&&Array.isArray(dayMap)&&dayMap.length===7&&dayMap.every(i=>i===null||int(i,0,30)),'Revisá las fechas y los días del calendario.');
+ const occurrences=Array(7).fill(0);for(let d=start;d<=end;d=add(d))occurrences[weekday(d)]++;
+ return {occurrences,scheduledDays:occurrences.reduce((n,x,i)=>n+(dayMap[i]===null?0:x),0),missingWeekdays:dayMap.flatMap((i,w)=>i!==null&&!occurrences[w]?[w]:[])};
+}
+export function reviewDietMealEntry(meal,planId,date,choice,status){
+ check(meal&&Array.isArray(meal.alternatives)&&int(meal.index,0,11)&&id(planId)&&day(date)&&statuses.includes(status),'Elegí cómo fue esta comida.');
+ check(status==='skipped'||int(choice,0,meal.alternatives.length-1),'Elegí la alternativa que consumiste.');
+ return {planId,day:date,meal:meal.index,choice:status==='skipped'?null:choice,status};
+}
 export function reviewDietPlan(raw,document,config,today){
  const b=validateDietPlanBook(raw);
  check(day(today)&&exact(config,['id','start','end','dayMap']),'Configuración inválida');
  const p=validatePlan({id:config.id,created:today,start:config.start,end:config.end,dayMap:clone(config.dayMap),document:validateExtractedPlan(document)});
+ const coverage=dietScheduleCoverage(p.start,p.end,p.dayMap);check(coverage.scheduledDays>0&&coverage.missingWeekdays.length===0,'El período no incluye todos los días de dieta asignados. Revisá las fechas.');
  validateDietPlanBook({...b,plans:[...b.plans,p]});
  return {basis:JSON.stringify(b),plan:clone(p),view:{name:p.document.name,start:p.start,end:p.end,days:p.dayMap.map(i=>i===null?null:p.document.days[i]),notes:p.document.notes}};
 }
@@ -63,13 +75,27 @@ export function recordDietMeal(raw,entry,today,{confirmed=false}={}){
  return validateDietPlanBook({...b,logs:[...logs,next]});
 }
 export function dietAdherence(raw,from,to,today){
- const b=validateDietPlanBook(raw);
  check(day(from)&&day(to)&&day(today)&&from<=to&&to<=today&&Date.parse(to)-Date.parse(from)<=365*86400000,'Período inválido');
+ return dietAdherenceForPeriod(raw,from,to,today);
+}
+// Goal reports can span multiple years. Work is bounded by the validated plan windows,
+// not the elapsed calendar span. The daily/weekly entry point retains its original limit.
+export function dietAdherenceForPeriod(raw,from,to,today){
+ const periodDay=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+ check(periodDay(from)&&periodDay(to)&&periodDay(today)&&from<=to&&to<=today,'Período inválido');
+ const b=validateDietPlanBook(raw);
  const logs=new Map(b.logs.map(l=>[JSON.stringify([l.planId,l.day,l.meal]),l.status]));
  const result={scheduled:0,followed:0,partial:0,skipped:0,unrecorded:0};
- for(const p of b.plans)for(let d=from;d<=to;d=add(d)){
-  const row=schedule(p,d);if(!row)continue;
-  for(let i=0;i<row.sections.length;i++){result.scheduled++;result[logs.get(JSON.stringify([p.id,d,i]))??'unrecorded']++}
+ for(const plan of b.plans){
+  const start=from>plan.start?from:plan.start;
+  const end=to<plan.end?to:plan.end;
+  for(let date=start;date<=end;date=add(date)){
+   const row=schedule(plan,date);if(!row)continue;
+   for(let meal=0;meal<row.sections.length;meal++){
+    result.scheduled++;
+    result[logs.get(JSON.stringify([plan.id,date,meal]))??'unrecorded']++;
+   }
+  }
  }
  const recorded=result.followed+result.partial+result.skipped;
  return {...result,recorded,completionRate:result.scheduled?recorded/result.scheduled:null,followedRate:recorded?result.followed/recorded:null};

@@ -24,9 +24,10 @@ assert.match(publicIndex,/class="access-layout"/);assert.match(publicIndex,/id="
 const originalHtml=readFileSync('index.html','utf8'),packagedHtml=readFileSync(root+prefix+'diary/index.html','utf8');
 const scriptBlocks=html=>[...html.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)].map(m=>m[0]);
 const visibleMarkup=html=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link rel="manifest" href="manifest.json">/,'');
-const expectedPersonalHtml=personalBodyHTML(originalHtml);
+const {patchCardioHTMLV12,patchCardioGymV12}=await import('./patch-cardio-order-v12.mjs');
+const expectedPersonalHtml=patchCardioHTMLV12(personalBodyHTML(originalHtml));
 assert.notEqual(expectedPersonalHtml,originalHtml,'Personalización corporal ausente');
-assert.equal(visibleMarkup(packagedHtml),visibleMarkup(expectedPersonalHtml),'Conservar HTML y CSS salvo cambios corporales explícitos');
+assert.equal(visibleMarkup(packagedHtml),visibleMarkup(expectedPersonalHtml),'Conservar HTML y CSS salvo cambios corporales y de cardio explícitos');
 assert.ok(visibleMarkup(packagedHtml).includes('id="bodyControlV12"'));
 assert.ok(visibleMarkup(packagedHtml).includes('id="bodyGoalV12"'));
 const originalBlocks=scriptBlocks(expectedPersonalHtml),packagedBlocks=scriptBlocks(packagedHtml);
@@ -55,12 +56,16 @@ assert.equal(directive(shellCsp,'img-src'),"img-src 'self' data: blob:");
 assert.equal(directive(diaryCsp,'connect-src'),"connect-src 'none'");
 assert.equal(directive(diaryCsp,'worker-src'),"worker-src 'none'");
 assert.equal(readFileSync(root+prefix+'diary/gym571.js','utf8'),readFileSync('gym571.js','utf8'),'Gym original no debe modificarse');
-for(const n of ['push.js','rest533.js','gym53.js'])assert.equal(readFileSync(root+prefix+'diary/'+n,'utf8'),readFileSync(n,'utf8'),'Regresión de notificaciones: '+n);
-// Only the two explicitly approved product-header substitutions may differ.
+for(const n of ['push.js','rest533.js'])assert.equal(readFileSync(root+prefix+'diary/'+n,'utf8'),readFileSync(n,'utf8'),'Regresión de notificaciones: '+n);
+assert.equal(readFileSync(root+prefix+'diary/gym53.js','utf8'),patchCardioGymV12(readFileSync('gym53.js','utf8')),'Regresión fuera de cambios de cardio autorizados');
+// Only the explicitly approved product-header and weekly report substitutions may differ.
 // The rest of v4.js, including timers, notifications and shortcuts, remains byte-identical.
 let expectedV4=readFileSync('v4.js','utf8');
 for(const [from,to] of [["<img src=\"asia-icon-v4-180.png\" alt=\"Asia 2027\"><div><small>PROYECTO PERSONAL · V10.6</small>","<button class=\"metele-profile-placeholder\" id=\"meteleProfileV12\" type=\"button\" aria-label=\"Abrir mi perfil\" aria-controls=\"profile100\" data-named=\"false\"><svg class=\"metele-avatar-neutral\" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"><circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20v-1a7 7 0 0 1 14 0v1\"/></svg><span class=\"metele-avatar-initials\" aria-hidden=\"true\"></span></button><div><small class=\"metele-name-v12\">metele<span class=\"metele-dot-v12\" aria-hidden=\"true\"></span></small>"],["if(document.getElementById('release831'))document.querySelector('header .brand small').textContent='PROYECTO PERSONAL · V10.6';","// Preserve product identity in the candidate header."]]){assert.equal(expectedV4.split(from).length,2,'Marcador de marca único');expectedV4=expectedV4.replace(from,()=>to);}
-assert.equal(readFileSync(root+prefix+'diary/v4.js','utf8'),expectedV4,'Regresión fuera del encabezado Metele');
+const reportStart=expectedV4.indexOf('function weekReport(){'),reportEnd=expectedV4.indexOf(";$('weeklyDate').onchange=weekReport;",reportStart);
+assert.ok(reportStart>=0&&reportEnd>reportStart,'Marcador de informe semanal único');
+expectedV4=expectedV4.slice(0,reportStart)+readFileSync(new URL('../src/metele-weekly-report-v12.js',import.meta.url),'utf8').trimEnd()+expectedV4.slice(reportEnd);
+assert.equal(readFileSync(root+prefix+'diary/v4.js','utf8'),expectedV4,'Regresión fuera del encabezado y del informe semanal Metele');
 
 const originalReminders=readFileSync('reminders821.js','utf8');
 const expectedReminders=originalReminders.replace("cloudKeys.includes(k)?raw?.enabled?.[k]!==false:raw?.enabled?.[k]===true","raw?.enabled?.[k]===true").replace("typeof raw?.cloudEnabled?.[k]==='boolean'?raw.cloudEnabled[k]:raw?.enabled?.[k]!==false","typeof raw?.cloudEnabled?.[k]==='boolean'?raw.cloudEnabled[k]:raw?.enabled?.[k]===true").replace("Horarios en Uruguay. Elegí qué mostrar al abrir la app y qué programar en la nube.","Horarios en Uruguay. Cada cuenta elige sus propios avisos; los horarios sugeridos no activan notificaciones. Elegí qué mostrar al abrir la app y qué programar en la nube.");
@@ -171,6 +176,7 @@ await import('./gym-recovery1165.test.mjs');
 await import('./book-recovery1166.test.mjs');
 
 await import('./managed-sync1170.test.mjs');
+await import('./metele-update-v12.test.mjs');
 
 await import('./planning1173.test.mjs');
 
@@ -178,6 +184,8 @@ await import('./planning1173.test.mjs');
 // import original V10.6 and server classic modules that share global names.
 // Never reassign production validators or skip actual recovery verification.
 const {execFileSync:runIsolated1174}=await import('node:child_process');
+runIsolated1174(process.execPath,[new URL('./metele-pro-cardio-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-cardio-order-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./running1174.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./calendar1198.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 
@@ -200,6 +208,11 @@ runIsolated1174(process.execPath,[new URL('./coach-transport1181.test.mjs',impor
 runIsolated1174(process.execPath,[new URL('./coach-client-policy.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./nutrition-menu.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./notification-queue.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./notification-push-route.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./notification-device-revoke-route.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./notification-calendar-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./notification-client-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./notification-browser-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./notification-receiver.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./notification-webpush-provider.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./notification-end-to-end.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
@@ -210,6 +223,14 @@ runIsolated1174(process.execPath,[new URL('./document-import-provider.test.mjs',
 runIsolated1174(process.execPath,[new URL('./document-import-client.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./document-file-inspector.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./health-sources.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-goal-reports-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-goal-activity-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-goal-review-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-portraits.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-portrait-assets.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-brand-assets.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-portrait-profile.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-portrait-assembly.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./health-daily-adapter-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./health-ingestion-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./health-repository-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
@@ -217,6 +238,7 @@ runIsolated1174(process.execPath,[new URL('./health-source-view.test.mjs',import
 runIsolated1174(process.execPath,[new URL('./food-lookup.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./coach-provider-integration.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./personal-reminders.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./personal-goal-consumers-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./coach-context1181.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 
 runIsolated1174(process.execPath,[new URL('./coach-review1182.test.mjs',import.meta.url).pathname],{stdio:'inherit'});

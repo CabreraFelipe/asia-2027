@@ -9,10 +9,10 @@ for(const a of [A,B])db.prepare('INSERT INTO accounts_v11 VALUES(?)').run(a);
 const adapter={prepare(sql){let args=[];return {bind(...x){args=x;return this},async run(){return {success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}}}};
 const ident=accountId=>({ok:true,syntheticOnly:false,accountId,csrf:'fixture-csrf-123456789'});let session=ident(A),calls=0,mode='ok',safe=true;
 const diet={version:1,kind:'diet',name:'Dieta',notes:null,uncertainties:[],days:[{label:'Lunes',weekday:1,sections:[{label:'Desayuno',items:[{name:'Avena',quantity:'50 g',source:'50 g de avena'}]}]}]};
-const routine={version:1,kind:'routine',name:'Fuerza',notes:null,uncertainties:[],days:[{label:'Día A',weekday:null,sections:[{label:'Ejercicios',items:[{name:'Sentadilla con barra',sets:3,min:8,max:10,rest:null,source:'Sentadilla 3x8-10'}]}]}]};
+const routine={version:1,kind:'routine',name:'Fuerza',notes:null,uncertainties:[],days:[{label:'Día A',weekday:null,cardio:{state:'planned',order:'after',activity:'Cinta',minutes:null,source:'Cinta después de fuerza'},sections:[{label:'Ejercicios',items:[{name:'Sentadilla con barra',sets:3,min:8,max:10,rest:null,source:'Sentadilla 3x8-10'}]}]}]};
 const pdf=new TextEncoder().encode('%PDF-1.7 fixture'),png=Uint8Array.of(137,80,78,71,13,10,26,10,0,1);
 const inspectFile=async f=>({safe,mime:f.mime,bytes:new Uint8Array(f.bytes),pages:1,width:100,height:100});
-const fetchImpl=async(url,o)=>{calls++;assert.equal(url,'https://api.openai.com/v1/responses');const body=JSON.parse(o.body),part=body.input[0].content[0];assert.equal(body.store,false);assert.equal(body.text.format.strict,true);assert.equal(JSON.stringify(body).includes(session.accountId),false);assert.equal(o.redirect,'error');
+const fetchImpl=async(url,o)=>{calls++;assert.equal(url,'https://api.openai.com/v1/responses');const body=JSON.parse(o.body),part=body.input[0].content[0];assert.equal(body.store,false);assert.equal(body.text.format.strict,true);assert.match(body.instructions,/No representes cardio como una serie de fuerza/);const schema=body.text.format.schema.properties.result.anyOf[0].properties.plan.anyOf;assert.ok(!schema[0].properties.days.items.required.includes('cardio'));assert.ok(schema[1].properties.days.items.required.includes('cardio'));assert.equal(JSON.stringify(body).includes(session.accountId),false);assert.equal(o.redirect,'error');
  if(part.type==='input_file'){assert.equal(part.filename,'plan.pdf');assert.equal(part.file_data,'data:application/pdf;base64,'+Buffer.from(pdf).toString('base64'))}
  else{assert.equal(part.type,'input_image');assert.equal(part.image_url,'data:image/png;base64,'+Buffer.from(png).toString('base64'))}
  if(mode==='switch')session=ident(A);
@@ -30,4 +30,19 @@ mode='unreadable';assert.equal((await route.fetch(req(3))).status,503);assert.eq
 session=ident(B);safe=false;assert.equal((await route.fetch(req(1))).status,503);assert.equal(calls,3);
 safe=true;mode='switch';assert.equal((await route.fetch(req(2))).status,503);assert.equal(calls,4);
 assert.deepEqual(db.prepare('SELECT account_id,COUNT(*) n FROM document_import_reservations_v12 GROUP BY account_id ORDER BY account_id').all().map(x=>[x.account_id,x.n]),[[A,3],[B,2]]);
+// Session verification after asynchronous inspection, before the only upstream call.
+let entered,release;
+const delayed=()=>new Promise(resolve=>{release=resolve;entered()});
+const waitForInspection=()=>new Promise(resolve=>{entered=resolve});
+const raceRoute=createDocumentImportRoute({...opts,perDay:10,globalPerDay:20,inspectFile:async f=>{const snapshot=await inspectFile(f);await delayed();return snapshot}});
+session=ident(A);mode='ok';const previous=calls;
+let ready=waitForInspection(),pending=raceRoute.fetch(req(10));await ready;
+session=ident(B);release();assert.equal((await pending).status,503);assert.equal(calls,previous);
+session=ident(A);ready=waitForInspection();const controller=new AbortController();
+pending=raceRoute.fetch(new Request(req(11),{signal:controller.signal}));await ready;controller.abort();
+assert.equal((await pending).status,503);release();await new Promise(r=>setTimeout(r,0));assert.equal(calls,previous);
+const cancelled=new AbortController();cancelled.abort();
+assert.notEqual((await raceRoute.fetch(new Request(req(12),{signal:cancelled.signal}))).status,200);assert.equal(calls,previous);
+ready=waitForInspection();pending=raceRoute.fetch(req(13));await ready;release();
+assert.deepEqual(await (await pending).json(),{ok:true,plan:diet});assert.equal(calls,previous+1);
 db.close();console.log('Document extraction: authenticated gateway, independent SQLite quota, PDF/image structured requests, mandatory inspection and account switching PASS (mock inspector and upstream)');

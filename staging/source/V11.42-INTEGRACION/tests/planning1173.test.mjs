@@ -28,3 +28,10 @@ const agenda=p.agenda({settings:next,work:{},diet:{},body:{}},future,today);asse
 console.log('Personal planning: legacy preserved, opt-in dates, early programme, independent holiday calendar, stable slots and weekly agenda PASS');
 
 const weights=Object.fromEntries(Array.from({length:20},(_,i)=>['2027-04-'+String(i+11).padStart(2,'0'),{weight:80-i/10}]));weights['2027-05-01']={weight:100};const wt=ctx.weightTrend.trajectoryPersonalV12(weights,'2027-05-01');assert.equal(wt.pts.length,20);assert.ok(Math.abs(wt.slope+0.1)<1e-9);assert.equal(wt.count7,7);assert.equal(Object.hasOwn(wt,'gap'),false);assert.equal(Object.hasOwn(wt,'projected'),false);assert.equal(ctx.weightTrend.trajectoryPersonalV12({},'2027-05-01').slope,undefined);console.log('Neutral weight trend: closed-day measurements only, no inherited deadline or target PASS');
+
+// A personal weekly review is optional, including before a training plan exists.
+const later='2027-05-10',empty={goals101:{version:2,primary:'',items:[]}};
+for(const prefs of [{enabled:{weekly:true}},{cloudEnabled:{weekly:true}}]){const a=p.agenda({settings:{...empty,reminders821:prefs},body:{},diet:{},work:{}},later,later);assert.equal(a.planned,0);assert.equal(a.days[0].control,true);assert.ok(a.days.slice(1).every(d=>!d.control));assert.ok(a.days.every(d=>d.phase==='outside'));}
+const optedOut=p.agenda({settings:{...empty,reminders821:{enabled:{weekly:false},cloudEnabled:{weekly:false}}},body:{},diet:{},work:{}},later,later);assert.ok(optedOut.days.every(d=>!d.control));
+const oldFuture=p.agenda({settings:legacy,body:{},diet:{},work:{}},later,later);assert.ok(oldFuture.days.every(d=>!d.control));
+console.log('Personal weekly calendar: only explicit local or cloud opt-in, no inherited control, legacy range preserved PASS');

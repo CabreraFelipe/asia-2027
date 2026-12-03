@@ -10,7 +10,7 @@ const labels=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábad
 const statusLabels={followed:'Cumplida',partial:'Parcial',skipped:'No realizada'};
 const current=()=>check(!blocked600&&localStorage.getItem(key)===disk600,'El diario cambió. Volvé a abrirlo.');
 let busy=false;
-async function save(kind,proposal,expected){current();await P.review(kind,proposal);return P.apply(kind,proposal,expected)}
+async function save(kind,proposal,expected,stillCurrent=()=>true){current();await P.review(kind,proposal);current();check(stillCurrent(),'La revisión cambió. Revisá y confirmá nuevamente.');return P.apply(kind,proposal,expected)}
 function button(parent,text,fn){const b=n('button',text);b.type='button';b.onclick=fn;parent.append(b);return b}
 function field(parent,label,value,change,type='text'){const l=n('label',label),x=n('input');x.type=type;x.value=value??'';x.onchange=()=>change(x.value);l.append(x);parent.append(l);return x}
 function select(parent,label,options,value,change){const l=n('label',label),x=n('select');for(const [v,t] of options)x.add(new Option(t,v));x.value=value??'';x.onchange=()=>change(x.value);l.append(x);parent.append(l);return x}
@@ -20,33 +20,71 @@ function mount(kind,host){
  panel.className='card sectionfold';panel.id=kind==='diet'?'documentDietImportV12':'documentRoutineImportV12';status.setAttribute('role','status');
  file.type='file';file.accept='application/pdf,image/jpeg,image/png';consent.type='checkbox';cl.prepend(consent);
  panel.append(n('summary',kind==='diet'?'Importar mi dieta (PDF o foto)':'Importar mi rutina (PDF o foto)'),n('p','Revisá el resultado antes de guardarlo. No se modifican metas ni registros anteriores. El archivo puede contener datos privados: quitá los identificadores innecesarios antes de enviarlo.'),file,cl);
- let draft=null,generation=0,originDiary=null;
- function reset(){generation++;grant?.discard?.();draft=null;originDiary=null;file.value='';consent.checked=false;editor.replaceChildren();}
+ let draft=null,generation=0,originDiary=null,activeMark=null,editRevision=0;
+ const validFile=f=>f&&['application/pdf','image/jpeg','image/png'].includes(f.type)&&f.size>=8&&f.size<=10*1024*1024;
+ for(const event of ['input','change'])editor.addEventListener(event,()=>editRevision++,true);
+ editor.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.textContent!=='Revisar y guardar')editRevision++},true);
+ function invalidateAnalysis(){const wasActive=activeMark!==null&&activeMark===generation;generation++;if(wasActive)grant?.discard?.();}
+ function reset(){invalidateAnalysis();draft=null;originDiary=null;file.value='';consent.checked=false;editor.replaceChildren();}
  const analyze=button(panel,'Analizar archivo',async()=>{
-  if(busy)return;busy=true;analyze.disabled=true;const mark=++generation,selected=file.files?.[0];draft=null;editor.replaceChildren();status.textContent='Analizando documento…';
-  try{current();check(allowed()&&consent.checked&&selected&&selected.size<=10*1024*1024,'Seleccioná un archivo válido y autorizá su análisis.');
+  if(busy)return;busy=true;analyze.disabled=true;const mark=++generation,selected=file.files?.[0];activeMark=mark;draft=null;editor.replaceChildren();status.textContent='Analizando documento…';
+  try{current();check(allowed()&&consent.checked&&validFile(selected),'Seleccioná un PDF, JPG o PNG válido (hasta 10 MB) y autorizá su análisis.');
    const original=disk600,bytes=new Uint8Array(await selected.arrayBuffer());let result;
    try{check(mark===generation&&panel.open&&consent.checked&&file.files?.[0]===selected,'El archivo o consentimiento cambió');result=await grant.analyze({mime:selected.type,bytes},true)}finally{bytes.fill(0)}
-   if(mark!==generation||!panel.open)return;current();check(original===disk600,'El diario cambió durante el análisis.');check(result.kind===kind,'El archivo corresponde a otra sección.');draft=G.validateExtractedPlan(result);originDiary=original;render();status.textContent='Revisá cada dato antes de guardar.';
+   if(mark!==generation||!panel.open||!consent.checked||file.files?.[0]!==selected)return;current();check(original===disk600,'El diario cambió durante el análisis.');check(result.kind===kind,'El archivo corresponde a otra sección.');draft=G.validateExtractedPlan(result);originDiary=original;render();status.textContent='Revisá cada dato antes de guardar.';
   }catch(e){if(mark===generation)status.textContent='No se pudo completar el análisis. Revisá el archivo y la conexión.'}
-  finally{busy=false;analyze.disabled=!allowed();file.value='';consent.checked=false}
+  finally{activeMark=null;busy=false;analyze.disabled=!allowed();if(mark===generation){file.value='';consent.checked=false}}
  });
  button(panel,'Descartar borrador',()=>{reset();status.textContent='Borrador descartado.'});
  panel.append(editor,status);host.append(panel);
  analyze.disabled=!allowed();file.disabled=!allowed();consent.disabled=!allowed();if(!allowed())status.textContent='La importación por IA todavía no está habilitada para esta cuenta.';
- file.onchange=()=>{generation++;grant?.discard?.();draft=null;originDiary=null;consent.checked=false;editor.replaceChildren()};
- panel.addEventListener('toggle',()=>{if(!panel.open)reset()});window.addEventListener('pagehide',reset);
+ file.onchange=()=>{invalidateAnalysis();draft=null;originDiary=null;consent.checked=false;editor.replaceChildren();status.textContent=file.files?.[0]?(validFile(file.files[0])?'Autorizá el análisis del archivo seleccionado.':'Formato o tamaño no admitido. Elegí PDF, JPG o PNG de hasta 10 MB.'):'Seleccioná un archivo.'};
+ consent.onchange=()=>{if(!consent.checked&&activeMark!==null&&activeMark===generation){invalidateAnalysis();status.textContent='Análisis cancelado. Podés autorizarlo nuevamente.'}};
+ panel.addEventListener('toggle',()=>{if(!panel.open){reset();status.textContent=allowed()?'Seleccioná un archivo.':'La importación por IA todavía no está habilitada para esta cuenta.'}});window.addEventListener('pagehide',reset);
  function render(){
   editor.replaceChildren();const d=draft;if(!d)return;
-  field(editor,'Nombre del plan',d.name,v=>d.name=v);
-  field(editor,'Indicaciones originales (revisar)',d.notes,v=>d.notes=v.trim()||null);
+  let syncProgrammeName=()=>{},syncDayNames=()=>{};
+  const planName=field(editor,'Nombre del plan',d.name,v=>{d.name=v;syncProgrammeName(v)});
+  planName.oninput=planName.onchange;
+  const initialNotes=d.notes;
+  const notes=field(editor,'Indicaciones (revisar)',initialNotes,updateNotes);
+  const comparison=n('details');
+  comparison.append(n('summary','Ver transcripción inicial'),n('p',initialNotes??'El análisis no incluyó indicaciones.'));
+  button(comparison,'Restaurar texto',()=>{
+   notes.value=initialNotes??'';
+   updateNotes();
+   notes.focus();
+  });
+  comparison.hidden=true;
+  editor.append(comparison);
+  function updateNotes(){
+   d.notes=notes.value.trim()||null;
+   comparison.hidden=d.notes===initialNotes;
+   if(comparison.hidden)comparison.open=false;
+  }
+  notes.oninput=updateNotes;
+  if(kind==='routine')editor.append(n('p','Las indicaciones generales revisadas se conservarán en las plantillas. El texto de origen de cada ejercicio es una referencia; los valores revisados prevalecen. Las indicaciones en texto no se convierten automáticamente en cargas, repeticiones ni registros.'));
   for(const issue of d.uncertainties)editor.append(n('p','Revisar: '+issue));
-  if(d.uncertainties.length){const l=n('label','Revisé las incertidumbres y corregí los datos.'),c=n('input');c.type='checkbox';c.onchange=()=>{if(c.checked)d.uncertainties=[]};l.prepend(c);editor.append(l)}
+  const reviewedIssues=n('input');
+  if(d.uncertainties.length){const l=n('label','Revisé las incertidumbres y corregí los datos.');reviewedIssues.type='checkbox';l.prepend(reviewedIssues);editor.append(l)}
   const newExercises=new Map(),knownNames=Gym.names104(data.settings),known=new Set(knownNames);
   const catalogue=n('datalist');catalogue.id='documentExerciseNamesV12';for(const name of knownNames){const o=n('option');o.value=name;catalogue.append(o)}if(kind==='routine')editor.append(catalogue);
-  d.days.forEach(day=>{
-   const box=n('details');box.open=true;box.append(n('summary',day.label));field(box,'Nombre del día',day.label,v=>day.label=v);
+  d.days.forEach((day,dayIndex)=>{
+   const box=n('details'),summary=n('summary',day.label);box.open=true;box.append(summary);
+   const dayName=field(box,'Nombre del día',day.label,v=>{day.label=v;summary.textContent=v;syncDayNames(dayIndex,v)});
+   dayName.oninput=dayName.onchange;
    select(box,'Día de semana',[['','Sin día específico'],...labels.map((l,i)=>[String(i),l])],day.weekday===null?'':String(day.weekday),v=>day.weekday=v===''?null:Number(v));
+   if(kind==='routine'&&day.cardio){
+    const c=day.cardio,card=n('div');card.className='metric';card.append(n('strong','Cardio detectado'));
+    card.append(n('p',c.state==='unspecified'?'El documento no especifica cardio.':c.state==='none'?'El documento indica que no hay cardio.':'Cardio previsto en el documento.'));
+    if(c.state==='planned'){
+      select(card,'Orden del cardio',[['','Elegí antes o después'],['before','Antes de fuerza'],['after','Después de fuerza']],c.order??'',v=>c.order=v||null);
+      field(card,'Actividad (vacío = no indicada)',c.activity,v=>c.activity=v.trim()||null);
+      field(card,'Minutos previstos (vacío = no indicado)',c.minutes,v=>c.minutes=v===''?null:Number(v),'number');
+      card.append(n('p','Los minutos previstos no se registran como realizados. Para programar en calendario, confirmá la duración si no figura.'));
+     }
+    if(c.source)card.append(n('small','Texto de origen: '+c.source));box.append(card);
+   }
    for(const section of day.sections){field(box,'Comida o sección',section.label,v=>section.label=v);
     for(const option of section.alternatives??[{items:section.items}]){
      if(option.label!==undefined)field(box,'Alternativa',option.label,v=>option.label=v);
@@ -76,8 +114,13 @@ function mount(kind,host){
   }
   const config={start:date(),end:date(),dayMap:Array(7).fill(null)};
   if(kind==='diet'){
-   field(editor,'Inicio',config.start,v=>config.start=v,'date');field(editor,'Fin',config.end,v=>config.end=v,'date');
-   for(let w=0;w<7;w++){const ix=d.days.findIndex(x=>x.weekday===w);config.dayMap[w]=ix<0?null:ix;select(editor,labels[w],[['','Sin plan'],...d.days.map((x,i)=>[String(i),x.label])],ix<0?'':String(ix),v=>config.dayMap[w]=v===''?null:Number(v))}
+   const coverage=n('p');coverage.id='documentDietCoverageV12';coverage.setAttribute('role','status');
+   const showCoverage=()=>{try{const x=D.dietScheduleCoverage(config.start,config.end,config.dayMap);coverage.textContent=x.missingWeekdays.length?'Revisá las fechas: no hay '+x.missingWeekdays.map(w=>labels[w]).join(', ')+' en el período.':x.scheduledDays+' días con dieta prevista. '+(x.scheduledDays?'El resto queda sin plan.':'Asigná los días que correspondan.');}catch(e){coverage.textContent=e.message}};
+   field(editor,'Inicio',config.start,v=>{config.start=v;showCoverage()},'date');field(editor,'Fin',config.end,v=>{config.end=v;showCoverage()},'date');
+   const maps=[];for(let w=0;w<7;w++){const ix=d.days.findIndex(x=>x.weekday===w);config.dayMap[w]=ix<0?null:ix;maps.push(select(editor,labels[w],[['','Sin plan'],...d.days.map((x,i)=>[String(i),x.label])],ix<0?'':String(ix),v=>{config.dayMap[w]=v===''?null:Number(v);showCoverage()}))}
+   syncDayNames=(index,name)=>{for(const m of maps){const option=Array.from(m.options).find(o=>o.value===String(index));if(option)option.textContent=name;}};
+   if(d.days.length===1&&d.days[0].weekday===null)button(editor,'Usar este día tipo los siete días',()=>{config.dayMap.fill(0);for(const m of maps)m.value='0';showCoverage()});
+   editor.append(coverage);showCoverage();
   }
   const api={Gym,S:window.asiaSchedule829,T:window.asiaTraining102,R:window.asiaRunning1174,Sport:window.asiaSport1177};
   let scheduleRoutine=false;
@@ -85,34 +128,55 @@ function mount(kind,host){
   if(kind==='routine'){
    const l=n('label','Programar también en mi calendario (requiere calendario personal activo o período posterior al original)'),c=n('input');c.type='checkbox';l.prepend(c);editor.append(l);
    const fields=n('div');fields.hidden=true;editor.append(fields);c.onchange=()=>{scheduleRoutine=c.checked;fields.hidden=!c.checked};
-   field(fields,'Nombre del programa',routineConfig.name,v=>routineConfig.name=v);
+   let programmeEdited=false;
+   const programmeName=field(fields,'Nombre del programa',routineConfig.name,v=>{routineConfig.name=v;programmeEdited=true});
+   programmeName.oninput=programmeName.onchange;
+   syncProgrammeName=v=>{if(!programmeEdited){routineConfig.name=v;programmeName.value=v;}};
    field(fields,'Inicio',routineConfig.start,v=>routineConfig.start=v,'date');field(fields,'Fin',routineConfig.end,v=>routineConfig.end=v,'date');
    select(fields,'Objetivo',[['','Elegí'],...api.S.objectives.map(x=>[x,x])],'',v=>routineConfig.objective=v);
    select(fields,'Equipamiento',[['','Elegí'],...api.S.equipment.map(x=>[x,x])],'',v=>routineConfig.equipment=v);
    field(fields,'Tiempo disponible por sesión (minutos)',null,v=>routineConfig.minutes=v===''?null:Number(v),'number');
    const eq=n('label','Confirmo que tengo el material de todos los ejercicios importados'),ec=n('input');ec.type='checkbox';ec.onchange=()=>routineConfig.equipmentConfirmed=ec.checked;eq.prepend(ec);fields.append(eq);
   }
-  button(editor,'Revisar y guardar',async()=>{if(busy)return;busy=true;try{current();check(originDiary===disk600,'Cambió el diario. Analizá nuevamente.');const reviewed=G.validateExtractedPlan(d);let proposal,next,operation;const additions=kind==='routine'?[...new Set(reviewed.days.flatMap(x=>x.sections.flatMap(s=>s.items.map(i=>i.name))))].filter(x=>!known.has(x)).map(x=>{check(newExercises.has(x),'Actualizá las fichas de ejercicios nuevos');return newExercises.get(x)}):[];
+  button(editor,'Revisar y guardar',async()=>{if(busy)return;busy=true;const mark=generation,revision=editRevision,basis=originDiary;try{current();check(originDiary===disk600,'Cambió el diario. Analizá nuevamente.');const reviewed=G.validateExtractedPlan(d);if(reviewedIssues.checked)reviewed.uncertainties=[];let proposal,next,operation;const additions=kind==='routine'?[...new Set(reviewed.days.flatMap(x=>x.sections.flatMap(s=>s.items.map(i=>i.name))))].filter(x=>!known.has(x)).map(x=>{check(newExercises.has(x),'Actualizá las fichas de ejercicios nuevos');return newExercises.get(x)}):[];
    if(kind==='diet'){const id='dietplan-'+crypto.randomUUID().replaceAll('-','');proposal=D.reviewDietPlan(data.importedDietV12,reviewed,{id,...config},date());next={...data,importedDietV12:D.applyDietPlan(data.importedDietV12,proposal,date(),{confirmed:true})};operation='documentDiet'}
    else if(scheduleRoutine){const id='prog-'+crypto.randomUUID().replaceAll('-','');proposal=G.reviewRoutineProgramme(data,reviewed,{id,...routineConfig},date(),api,{additions});next=G.applyRoutineProgramme(data,proposal,date(),api,{confirmed:true});operation='documentRoutineProgramme'}
    else{proposal=G.reviewNativeRoutines(data,reviewed,Gym,{additions});next=G.applyNativeRoutines(data,proposal,Gym,{confirmed:true});operation='documentRoutine'}
    if(!confirm(kind==='diet'?'¿Guardar el menú y calendario revisados sin cambiar tus objetivos?':scheduleRoutine?'¿Guardar las plantillas y programar '+proposal.view.dates.length+' sesiones desde '+proposal.view.programme.start+' hasta '+proposal.view.programme.end+'?':'¿Guardar las nuevas plantillas Gym sin modificar las existentes?'))return;
-   await save(operation,proposal,next);reset();status.textContent='Guardado local verificado. La sincronización se realiza por separado.';window.asiaImportedDietRefresh?.();refresh();
-  }catch(e){status.textContent=e.message||'No se pudo guardar.'}finally{busy=false}});
+   await save(operation,proposal,next,()=>mark===generation&&revision===editRevision&&draft===d&&panel.open&&basis===disk600);if(mark===generation){reset();status.textContent='Guardado local verificado. La sincronización se realiza por separado.'}window.asiaImportedDietRefresh?.();refresh();
+  }catch(e){if(mark===generation)status.textContent=e.message||'No se pudo guardar.'}finally{busy=false}});
  }
 }
 mount('diet',document.getElementById('diet'));mount('routine',document.getElementById('training'));
 const host=document.getElementById('diet');if(!host)return;
-const panel=n('details'),content=n('div'),status=n('p'),dateInput=n('input');panel.id='importedDietTrackingV12';panel.className='card sectionfold';dateInput.type='date';dateInput.value=date();status.setAttribute('role','status');panel.append(n('summary','Mi dieta importada · seguimiento'),dateInput,content,status);host.append(panel);
+const panel=n('details'),content=n('div'),status=n('p'),dateInput=n('input'),nav=n('div');panel.id='importedDietTrackingV12';panel.className='card sectionfold';dateInput.type='date';dateInput.min='1900-01-01';dateInput.max='2199-12-31';dateInput.value=date();dateInput.setAttribute('aria-label','Fecha del seguimiento de dieta');status.setAttribute('role','status');
+const validDay=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=dateInput.min&&d<=dateInput.max&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+const changeDay=d=>{if(!validDay(d))return;dateInput.value=d;status.textContent='';render()};
+function shiftDay(offset){if(!validDay(dateInput.value))return;changeDay(new Date(Date.parse(dateInput.value)+offset*86400000).toISOString().slice(0,10))}
+const prev=button(nav,'Día anterior',()=>shiftDay(-1));
+nav.append(dateInput);
+const next=button(nav,'Día siguiente',()=>shiftDay(1)),todayButton=button(nav,'Hoy',()=>changeDay(date()));
+function updateNavigation(){const valid=validDay(dateInput.value);prev.disabled=!valid||dateInput.value===dateInput.min;next.disabled=!valid||dateInput.value===dateInput.max;todayButton.disabled=dateInput.value===date();}
+panel.append(n('summary','Mi dieta importada · seguimiento'),nav,content,status);host.append(panel);updateNavigation();
 function render(){
- content.replaceChildren();try{current();const today=date(),d=D.dietDay(data.importedDietV12,dateInput.value);if(!d){content.append(n('p','No hay dieta importada para esta fecha.'));return}
- content.append(n('h3',d.name));if(d.notes)content.append(n('p',d.notes));
+ content.replaceChildren();updateNavigation();try{current();check(validDay(dateInput.value),'Elegí una fecha válida.');const today=date(),d=D.dietDay(data.importedDietV12,dateInput.value);if(!d){content.append(n('p','No hay dieta importada para esta fecha.'));return}
+ content.append(n('h3',d.name));if(d.label)content.append(n('p',d.label));if(d.notes)content.append(n('p',d.notes));
  for(const meal of d.meals){const box=n('div');box.append(n('h4',meal.label));for(const [i,a] of meal.alternatives.entries())box.append(n('p',a.label+': '+a.items.map(x=>x.name+' · '+(x.quantity??'cantidad no indicada')).join(' + ')));
- let choice=meal.log?.choice??0,state=meal.log?.status??'followed';select(box,'Alternativa',meal.alternatives.map((a,i)=>[String(i),a.label]),String(choice),v=>choice=Number(v));select(box,'Cumplimiento',Object.entries(statusLabels),state,v=>state=v);
- button(box,'Registrar cumplimiento',async()=>{if(busy)return;busy=true;try{current();const b=D.validateDietPlanBook(data.importedDietV12),entry={planId:d.planId,day:d.day,meal:meal.index,choice:state==='skipped'?null:choice,status:state},nextBook=D.recordDietMeal(b,entry,date(),{confirmed:true}),p={basis:JSON.stringify(b),entry,view:D.dietDay(nextBook,d.day)};await save('documentDietLog',p,{...data,importedDietV12:nextBook});status.textContent='Cumplimiento guardado. No se registró una ingesta automáticamente.';render()}catch(e){status.textContent=e.message}finally{busy=false}});
- if(meal.log)box.append(n('p','Registrado: '+statusLabels[meal.log.status]));content.append(box)
+ if(d.day<=today){
+  let choice=meal.log?.choice??(meal.alternatives.length===1?0:null),state=meal.log?.status??'';
+  const choiceInput=select(box,'Alternativa consumida',[['','Elegí la alternativa'],...meal.alternatives.map((a,i)=>[String(i),a.label])],choice===null?'':String(choice),v=>{choice=v===''?null:Number(v);updateMeal()});
+  select(box,'¿Cómo fue esta comida?',[['','Elegí un estado'],...Object.entries(statusLabels)],state,v=>{state=v;updateMeal()});
+  const saveMeal=button(box,meal.log?'Actualizar registro':'Registrar cumplimiento',async()=>{if(busy)return;busy=true;try{current();const b=D.validateDietPlanBook(data.importedDietV12),entry=D.reviewDietMealEntry(meal,d.planId,d.day,choice,state),nextBook=D.recordDietMeal(b,entry,date(),{confirmed:true}),p={basis:JSON.stringify(b),entry,view:D.dietDay(nextBook,d.day)};await save('documentDietLog',p,{...data,importedDietV12:nextBook});if(dateInput.value===d.day)status.textContent='Cumplimiento guardado. No se registró una ingesta automáticamente.';render()}catch(e){if(dateInput.value===d.day)status.textContent=e.message}finally{busy=false}});
+  function updateMeal(){choiceInput.disabled=state==='skipped';try{D.reviewDietMealEntry(meal,d.planId,d.day,choice,state);saveMeal.disabled=false}catch{saveMeal.disabled=true}}
+  updateMeal();
+ }else box.append(n('p','Comida prevista. Podrás registrar lo realizado cuando llegue el día.'));
+ if(meal.log){
+   const chosen=meal.log.choice===null?null:meal.alternatives[meal.log.choice];
+   box.append(n('p','Registrado: '+statusLabels[meal.log.status]+(chosen?' · '+chosen.label:'')));
+  }else if(d.day<=today)box.append(n('p','Sin registrar'));
+  content.append(box)
  }
- if(d.day<=today){const r=D.dietAdherence(data.importedDietV12,d.day,d.day,today);content.append(n('p','Registradas: '+r.recorded+'/'+r.scheduled+' · Cumplidas: '+r.followed+' · Parciales: '+r.partial+' · No realizadas: '+r.skipped))}
+ if(d.day<=today){const r=D.dietAdherence(data.importedDietV12,d.day,d.day,today);content.append(n('p','Registradas: '+r.recorded+'/'+r.scheduled+' · Cumplidas: '+r.followed+' · Parciales: '+r.partial+' · No realizadas: '+r.skipped+' · Sin registrar: '+r.unrecorded),n('p','Las comidas sin registrar no se consideran incumplidas. El seguimiento no registra calorías automáticamente.'))}
  }catch(e){status.textContent=e.message}}
- dateInput.onchange=render;panel.addEventListener('toggle',()=>{if(panel.open)render()});window.asiaImportedDietRefresh=()=>{if(panel.open)render()};
+ dateInput.onchange=()=>{status.textContent='';render()};panel.addEventListener('toggle',()=>{if(panel.open)render()});window.asiaImportedDietRefresh=()=>{if(panel.open)render()};
 })();

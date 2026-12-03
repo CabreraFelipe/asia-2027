@@ -19,3 +19,28 @@ let allClassic={},allPro=seedGym();for(const e of C.entries.filter(x=>x.classic)
 const diary={body:{},diet:{},work:{},settings:next};inspectLegacy88(diary);const pair={preferences:{revision:0,payload:{}},gym:{revision:1,payload:pro}},phrase='frase sintetica catalogo';
 const result=await readPortable88(await makePortable88(diary,pair,phrase),phrase);assert.deepEqual(result.legacy,diary);assert.deepEqual(result.gym,pro);
 console.log('Shared catalog: 391 stable IDs, Spanish aliases, filters, explicit classic/PRO additions, immutable originals and encrypted restore PASS');
+
+// Catalog browsing: exact packaged UI, native catalog domain and a minimal DOM.
+// No exercise additions, persistence, backup or migration changes.
+{
+ class Element {
+  constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.attributes={};this.value='';this.checked=false;this.listeners={};this.disabled=false;this.hidden=false;this.textContent='';}
+  append(...xs){this.children.push(...xs)}
+  before(x){this.inserted=x}
+  add(x){this.children.push(x)}
+  setAttribute(k,v){this.attributes[k]=v}
+  replaceChildren(...xs){this.children=[...xs]}
+  addEventListener(k,fn){this.listeners[k]=fn}
+  focus(){this.focused=true}
+ }
+ const anchor=new Element('div'),root={createElement:tag=>new Element(tag),getElementById:id=>id==='exerciseLibrary104'?anchor:null};
+ const uiCtx=createContext({window:{asiaCatalog1178:C,asiaGym826:G},document:root,Option:class{constructor(text,value){this.text=text;this.value=value;}}});
+ runInContext(readFileSync(dir+'catalog1178-ui.js','utf8'),uiCtx);
+ const panel=anchor.inserted,find=(node,id)=>node.id===id?node:(node.children??[]).map(x=>find(x,id)).find(Boolean),get=id=>find(panel,id),query=get('catalogSearch1178'),category=get('catalogCategory1178'),reset=get('catalogReset1178'),count=get('catalogCount1178'),rows=get('catalogRows1178'),nav=get('catalogNavigation1178'),prev=get('catalogPrevious1178'),next=get('catalogNext1178');
+ assert.equal(count.textContent,'391 ejercicios · página 1 de 20');assert.equal(rows.children.length,20);assert.equal(count.attributes.role,'status');assert.ok(prev.disabled&&!next.disabled&&!nav.hidden&&reset.disabled);
+ await next.onclick();assert.equal(count.textContent,'391 ejercicios · página 2 de 20');assert.ok(!prev.disabled);assert.equal(get('catalogNext1178'),next);
+ query.value='sin coincidencia sintética zzzz';query.listeners.input();assert.equal(count.textContent,'0 ejercicios');assert.match(rows.children[0].textContent,/limpiá los filtros/);assert.ok(nav.hidden&&prev.disabled&&next.disabled&&!reset.disabled);
+ await reset.onclick();assert.equal(query.value,'');assert.ok(query.focused&&reset.disabled);assert.equal(count.textContent,'391 ejercicios · página 1 de 20');
+ category.value='Rendimiento deportivo';category.listeners.change();assert.equal(count.textContent,'24 ejercicios · página 1 de 2');await next.onclick();
+ const noMaterial=C.entries.find(e=>e.category==='Rendimiento deportivo'&&Array.isArray(e.required)&&!e.required.length);assert.ok(noMaterial);query.value=noMaterial.name;query.listeners.input();assert.equal(count.textContent,'1 ejercicio · página 1 de 1');assert.ok(nav.hidden);assert.match(rows.children[0].children[1].textContent,/Sin material/);
+}

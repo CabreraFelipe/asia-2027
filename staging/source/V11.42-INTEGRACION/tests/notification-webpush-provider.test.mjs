@@ -35,3 +35,12 @@ assert.equal((await send(sub,{...payload,due:now-300000})).status,'expired');
 assert.equal(requests.length,1);
 const gone=await createWebPushSender({...opts,fetcher:async()=>new Response(null,{status:410})});assert.deepEqual(await gone(sub,payload),{accepted:false,status:'gone'});
 console.log('Web Push provider: VAPID signature, independently decrypted payload, expiry and strict destinations PASS');
+// A provider that ignores abort and later returns 201 must not confirm delivery.
+for(const timeoutMs of [0,20001,1.5])await assert.rejects(()=>createWebPushSender({...opts,timeoutMs}));
+let release,signal,calls=0,cancelled=0;
+const stalled=await createWebPushSender({...opts,timeoutMs:10,fetcher:(_url,init)=>{calls++;signal=init.signal;return new Promise(resolve=>release=resolve)}});
+assert.deepEqual(await stalled(sub,payload),{accepted:false,status:'uncertain'});assert.equal(signal.aborted,true);assert.equal(calls,1);
+release(new Response(new ReadableStream({cancel(){cancelled++}}),{status:201}));await new Promise(r=>setImmediate(r));assert.equal(cancelled,1);assert.equal(calls,1);
+const offline=await createWebPushSender({...opts,fetcher:async()=>{throw Error('network failure')}});assert.deepEqual(await offline(sub,payload),{accepted:false,status:'uncertain'});
+const unread=await createWebPushSender({...opts,timeoutMs:10,fetcher:async()=>new Response(new ReadableStream({cancel(){return new Promise(()=>{})}}),{status:202})});assert.deepEqual(await unread(sub,payload),{accepted:true,status:'accepted'});
+console.log('Web Push provider: bounded response, late acknowledgement discarded, no automatic retry, nonblocking body cleanup PASS');

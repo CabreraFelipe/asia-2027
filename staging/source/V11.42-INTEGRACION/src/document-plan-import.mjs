@@ -12,11 +12,19 @@ export function validatePlanFile({mime,bytes}={}){
  check(prefix(bytes,signatures[mime]),'El contenido no coincide con el formato indicado');
  return {mime,bytes:new Uint8Array(bytes)};
 }
+// Cardio is an explicit observation from the document, not a prescription inferred by the app.
+function validateCardioObservation(x){
+ check(exact(x,['state','order','activity','minutes','source'])&&['unspecified','none','planned'].includes(x.state)&&nullable(x.order,v=>['before','after'].includes(v))&&nullable(x.activity,v=>txt(v,120))&&nullable(x.minutes,v=>int(v,1,360))&&nullable(x.source,v=>txt(v,300)),'Cardio del documento inválido');
+ if(x.state==='unspecified')check(x.order===null&&x.activity===null&&x.minutes===null&&x.source===null,'No inventes datos de cardio ausentes');
+ if(x.state==='none')check(x.order===null&&x.activity===null&&x.minutes===null&&x.source!==null,'Cardio excluido sin evidencia');
+ if(x.state==='planned')check(x.source!==null,'Cardio previsto sin texto de origen');
+}
 // Unknown quantities/doses remain null. Each extracted item retains a short source excerpt.
 export function validateExtractedPlan(x){
  check(exact(x,['version','kind','name','days','notes','uncertainties'])&&x.version===1&&['diet','routine'].includes(x.kind)&&txt(x.name,80)&&array(x.days,1,31)&&nullable(x.notes,s=>txt(s,1000))&&array(x.uncertainties,0,40)&&x.uncertainties.every(s=>txt(s,300)),'Plan extraído inválido');
  for(const day of x.days){
-  check(exact(day,['label','weekday','sections'])&&txt(day.label,80)&&nullable(day.weekday,n=>int(n,0,6))&&array(day.sections,1,12),'Día inválido');
+  check((exact(day,['label','weekday','sections'])||x.kind==='routine'&&exact(day,['label','weekday','sections','cardio']))&&txt(day.label,80)&&nullable(day.weekday,n=>int(n,0,6))&&array(day.sections,1,12),'Día inválido');
+  if(Object.hasOwn(day,'cardio'))validateCardioObservation(day.cardio);
   for(const section of day.sections){
    const simple=exact(section,['label','items'])&&array(section.items,1,30);
    const choices=x.kind==='diet'&&exact(section,['label','alternatives'])&&array(section.alternatives,1,8)&&section.alternatives.every(a=>exact(a,['label','items'])&&txt(a.label,80)&&array(a.items,1,30));
@@ -31,14 +39,15 @@ export function validateExtractedPlan(x){
  check(new TextEncoder().encode(JSON.stringify(x)).length<=120000,'Plan demasiado grande');
  return clone(x);
 }
-export async function extractDocumentPlan({enabled=false,consent=false,file,readSession,extract}={}){
+export async function extractDocumentPlan({enabled=false,consent=false,file,readSession,extract,signal}={}){
  check(enabled===true&&consent===true&&typeof readSession==='function'&&typeof extract==='function','Importación no habilitada o sin consentimiento');
- const s=await readSession();check(validSession(s),'Sesión inválida');
- const account=s.accountId,csrf=s.csrf,verified=async()=>{const f=await readSession();check(validSession(f)&&f.accountId===account&&f.csrf===csrf,'Cambió la sesión')};
+ const active=()=>check(!signal?.aborted,'Análisis descartado');active();
+ const s=await readSession();active();check(validSession(s),'Sesión inválida');
+ const account=s.accountId,csrf=s.csrf,verified=async()=>{active();const f=await readSession();active();check(validSession(f)&&f.accountId===account&&f.csrf===csrf,'Cambió la sesión')};
  const safe=validatePlanFile(file);try{
   await verified();
   // Adapter receives only the file, not account identity, diary or credentials.
-  const response=await extract(safe);
+  const response=await extract(safe,{signal,verifySession:verified});
   await verified();
   return validateExtractedPlan(response);
  }finally{safe.bytes.fill(0)}
@@ -46,7 +55,7 @@ export async function extractDocumentPlan({enabled=false,consent=false,file,read
 // Convert reviewed, fully specified strength rows into existing native routine templates.
 // Exact catalog mapping only: unknown or ambiguous names require explicit user correction.
 export function reviewNativeRoutines(data,plan,Gym,{additions=[]}={}){
- const p=validateExtractedPlan(plan);check(p.kind==='routine'&&p.uncertainties.length===0&&p.notes===null,'Revisá las incertidumbres o instrucciones no representables');
+ const p=validateExtractedPlan(plan);check(p.kind==='routine'&&p.uncertainties.length===0,'Revisá las incertidumbres antes de guardar');
  check(typeof Gym?.names104==='function'&&typeof Gym?.append==='function'&&typeof Gym?.templates==='function'&&typeof Gym?.compatibleSettings==='function','Gym no disponible');
  const settings=data.settings??{},original=new Set(Gym.names104(settings));let next=settings;const slots=[];
  const requested=new Set(p.days.flatMap(d=>d.sections.flatMap(s=>s.items.map(i=>i.name))));
@@ -58,14 +67,16 @@ export function reviewNativeRoutines(data,plan,Gym,{additions=[]}={}){
  }
  const known=new Set(Gym.names104(next));
  for(const day of p.days){
+  check(!day.cardio||day.cardio.state!=='planned'||day.cardio.order!==null,'Confirmá si el cardio previsto es antes o después de fuerza.');
   check(day.sections.length===1,'Separá o revisá las secciones del entrenamiento');
   const entries=day.sections[0].items.map(item=>{
    check(known.has(item.name)&&[item.sets,item.min,item.max,item.rest].every(v=>v!==null),'Confirmá el ejercicio, series, repeticiones y descanso');
-   return {exercise:item.name,sets:item.sets,min:item.min,max:item.max,rest:item.rest};
+   return {exercise:item.name,sets:item.sets,min:item.min,max:item.max,rest:item.rest,documentSourceV12:item.source};
   });
   const name=day.label;check(name.length<=64,'Nombre de rutina demasiado largo');
-  const slot=4+Gym.templates(next).length;next=Gym.append(next,{name,entries});
-  slots.push({slot,name,weekday:day.weekday,entries});
+  const c=day.cardio,cardio=c?.state==='planned'?{cardioPlanV12:c.order,cardioPrescriptionV12:{activity:c.activity,minutes:c.minutes,source:c.source}}:c?.state==='none'?{cardioPlanV12:'none'}:{};
+  const slot=4+Gym.templates(next).length,notes=p.notes===null?{}:{documentNotesV12:p.notes};next=Gym.append(next,{name,entries,...cardio,...notes});
+  slots.push({slot,name,weekday:day.weekday,entries,...cardio,...notes});
  }
  Gym.compatibleSettings(settings,next,data.work);
  return {basis:JSON.stringify([settings,data.work??{}]),draft:p,additions:clone(additions),view:slots};
@@ -76,7 +87,7 @@ export function applyNativeRoutines(data,review,Gym,{confirmed=false}={}){
  check(JSON.stringify(fresh.view)===JSON.stringify(review.view),'Cambió la revisión');
  let settings=data.settings??{};
  for(const item of fresh.additions)settings=Gym.add104(settings,item);
- for(const {name,entries} of fresh.view)settings=Gym.append(settings,{name,entries});
+ for(const {name,entries,cardioPlanV12,cardioPrescriptionV12,documentNotesV12} of fresh.view)settings=Gym.append(settings,{name,entries,...(cardioPlanV12===undefined?{}:{cardioPlanV12}),...(cardioPrescriptionV12===undefined?{}:{cardioPrescriptionV12}),...(documentNotesV12===undefined?{}:{documentNotesV12})});
  Gym.compatibleSettings(data.settings??{},settings,data.work);
  return {...data,settings};
 }
@@ -95,7 +106,8 @@ function prepareRoutineProgramme(data,document,config,today,{Gym,S,T,R,Sport},ad
  const previous=S.programmes(before);
  check(!previous.some(p=>p.id===config.id||!p.cancelled&&c.start<=p.end&&c.end>=p.start),'Ya existe un programa en esas fechas');
  const review=reviewNativeRoutines(data,p,Gym,{additions});
- check(review.view.every(r=>T.estimate(r.entries)<=c.minutes),'La duración orientativa de la rutina supera el tiempo confirmado');
+ check(review.view.every(r=>r.cardioPlanV12!=='before'&&r.cardioPlanV12!=='after'||r.cardioPrescriptionV12?.minutes!==null),'Confirmá los minutos de cardio antes de programar una duración total.');
+ check(review.view.every(r=>T.estimate(r.entries)+(r.cardioPrescriptionV12?.minutes??0)<=c.minutes),'La duración orientativa de fuerza y cardio supera el tiempo confirmado');
  const next=applyNativeRoutines(data,review,Gym,{confirmed:true}),days=review.view.map(r=>({weekday:r.weekday,slot:r.slot})).sort((a,b)=>(a.weekday+6)%7-(b.weekday+6)%7);
  const programme={id:config.id,name:c.name,start:c.start,end:c.end,objective:c.objective,equipment:c.equipment,minutes:c.minutes,days,cancelled:false};
  const settings={...next.settings,programmes102:[...previous,programme].sort((a,b)=>a.start.localeCompare(b.start))};

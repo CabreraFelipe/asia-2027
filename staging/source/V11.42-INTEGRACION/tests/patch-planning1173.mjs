@@ -7,7 +7,7 @@ export function personalBodyHTML(html){
   ["<p class=\"tiny\">Meta principal 72 kg · Aspiracional 70 kg. No se inventan mediciones.</p>","<p id=\"bodyGoalV12\" class=\"tiny\">No se inventan mediciones.</p>"],
   ["<span class=\"pill\" style=\"flex:none\">Control: lunes AM</span>","<span id=\"bodyControlV12\" class=\"pill\" style=\"flex:none\">Seguimiento personal</span>"],
   ["function bodyRender(){const today=date();","function bodyRender(){const today=date(),ref=window.asiaSchedule829.referenceAt(today,data.settings);"],
-  ["$('progress').style.width=valid(last)&&valid(base)&&base>72?","$('progress').parentElement.hidden=!ref;$('bodyControlV12').textContent=ref?'Control: lunes AM':'Seguimiento personal';$('bodyGoalV12').textContent=ref?'Meta principal 72 kg · Aspiracional 70 kg. No se inventan mediciones.':'Mediciones y evolución propias; sin objetivo de peso predefinido.';$('progress').style.width=ref&&valid(last)&&valid(base)&&base>72?"],
+  ["$('progress').style.width=valid(last)&&valid(base)&&base>72?","$('progress').parentElement.hidden=!ref;$('bodyControlV12').textContent=ref?'Control: lunes AM':'Seguimiento personal';$('bodyGoalV12').textContent=ref?'Meta principal 72 kg · Aspiracional 70 kg. No se inventan mediciones.':window.asiaPersonalGoalPolicyV12?.bodyGoalText(data.settings,window.asiaExtras830.goals101,today)??'Mediciones y evolución propias; sin objetivo de peso predefinido.';$('progress').style.width=ref&&valid(last)&&valid(base)&&base>72?"],
   ["let a=weights.filter(([d])=>d>=shift(today,-7)&&d<today)","if(!ref)$('statusText').textContent=valid(last)?'Última medición registrada: '+fmt(last)+' kg.':'Registrá tu primera medición para empezar.';let a=weights.filter(([d])=>d>=shift(today,-7)&&d<today)"],
   ["if(today>='2026-12-26'&&today<='2027-01-07')msg=","if(!ref)msg=a.length>=3&&b.length>=3?'Cambio entre promedios de los dos últimos bloques: '+fmt(m(a.map(x=>x[1].weight))-m(b.map(x=>x[1].weight)),2)+' kg.':'Necesitás al menos 3 pesajes por bloque de 7 días para comparar.';if(ref&&today>='2026-12-26'&&today<='2027-01-07')msg="],
   ["u,k==='weight'?72:null","u,k==='weight'&&ref?72:null"],
@@ -47,7 +47,8 @@ export function patchPlanning1173(web){
  ]);
  edit('planner820.js',[
  ["p=schedule.programmeAt(date,data?.settings)?'active':phase(date)","p=schedule.programmeAt(date,data?.settings)?'active':!schedule.referenceAt(date,data?.settings)?'outside':phase(date)"],
- ["control:i===0&&date>START&&date<=END","control:schedule.referenceAt(date,data?.settings)&&i===0&&date>START&&date<=END"]
+ ["control:i===0&&date>START&&date<=END","control:i===0&&(schedule.referenceAt(date,data?.settings)?date>START&&date<=END:data?.settings?.reminders821?.enabled?.weekly===true||data?.settings?.reminders821?.cloudEnabled?.weekly===true)"],
+ ["if(g)info.append(make('p',`Metas vigentes hoy (referencia, no histórico ni previsión): ${g.calories} kcal · ${g.protein} g proteína · ${g.steps} pasos. En vacaciones no son obligatorias; fuera del plan no se prescriben metas.`,'tiny'));","if(g){const x=window.asiaExtras830,parts=[];if(x.configuredNutritionV12(data.settings))parts.push(g.calories+' kcal',g.protein+' g proteína');if(x.configuredStepsV12(data.settings))parts.push(g.steps+' pasos');info.append(make('p',parts.length?'Metas configuradas hoy (no históricas): '+parts.join(' · ')+'.':'Sin objetivos de nutrición o pasos configurados.','tiny'));}"]
  ]);
  edit('v42.js',[
  ["window.asiaSchedule829.programmeAt(d,data.settings)?.name|| (d<","window.asiaSchedule829.programmeAt(d,data.settings)?.name|| (!window.asiaSchedule829.referenceAt(d,data.settings)?'Calendario personal · sin programa activo':d<"]

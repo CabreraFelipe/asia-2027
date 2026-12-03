@@ -13,6 +13,7 @@ export function createHybrid1187({bundle,api,state,persist,newId,transport=null,
  let phase='idle',epoch=0,local=null,input=null,reply=null,proposal=null,choice=null,expires=0;
  function read(){const x=state();check(x&&x.busy===false&&typeof x.disk==='string'&&x.data&&x.current&&typeof x.today==='string','Diario no disponible');return x}
  function live(mark){check(mark===epoch&&local&&now()<expires,'Revisión vencida o descartada');const s=read();check(s.disk===local.disk&&s.today===local.today&&eq(s.current,local.current),'Cambió el diario o los objetivos');return s}
+ function requireLive(mark){try{return live(mark)}catch(e){if(mark===epoch)discard();throw e}}
  function view(){return clone({phase,epoch,payload:phase==='consent'?input:null,reply,choice,options:input?.options??[],proposal:proposal?.view??null,expires:expires||null,available:transport?.available?.()===true});}
  function discard(){check(!['saving','unconfirmed'].includes(phase),'Verificá el guardado antes de continuar');epoch++;transport?.discard();persist.discard();local=input=reply=proposal=choice=null;expires=0;phase='idle'}
  function prepare({question,goal='',alternatives}){
@@ -22,21 +23,21 @@ export function createHybrid1187({bundle,api,state,persist,newId,transport=null,
   input=clone(validateHybridInput1187({version:2,question,goal,turns:[],options:options.map(x=>x.summary)}));local={disk:s.disk,today:s.today,current:clone(s.current),options};expires=now()+120000;phase='consent';return view();
  }
  function followUp(visible,answers){
-  check(phase==='answer'&&reply?.kind==='clarify'&&eq(visible,view())&&Array.isArray(answers)&&answers.length===reply.questions.length,'Respondé las preguntas visibles');live(epoch);
+  check(phase==='answer'&&reply?.kind==='clarify'&&eq(visible,view())&&Array.isArray(answers)&&answers.length===reply.questions.length,'Respondé las preguntas visibles');requireLive(epoch);
   const updated={...input,turns:[...input.turns,...reply.questions.map((question,i)=>({question,answer:answers[i]}))]};validateHybridInput1187(updated);
   input=clone(updated);reply=null;proposal=null;choice=null;phase='consent';expires=now()+120000;return view();
  }
  async function send(visible,confirmed){
-  check(phase==='consent'&&confirmed===true&&eq(visible,view())&&transport?.available?.()===true,'Revisá el contexto y autorizá el envío');const mark=epoch;live(mark);phase='sending';
+  check(phase==='consent'&&confirmed===true&&eq(visible,view())&&transport?.available?.()===true,'Revisá el contexto y autorizá el envío');const mark=epoch;requireLive(mark);phase='sending';
   try{const review=transport.preview(input);check(eq(review.payload,input)&&review.expiresAt>now(),'Contexto no autorizado');expires=Math.min(expires,review.expiresAt);const r=await transport.send(review,true);live(mark);check(eq(r.input,input),'Respuesta de otro contexto');const taken=await transport.take(r);live(mark);check(eq(taken,r),'Respuesta no vigente');reply=clone(validateHybridReply1187(r.reply,input));phase='answer';return view()}
   catch(e){if(mark===epoch)discard();throw e}
  }
  async function review(visible,selected,confirmed){
-  check(['answer','review'].includes(phase)&&reply?.kind==='proposal'&&eq(visible,view())&&confirmed===true,'Confirmá la alternativa que querés revisar');const mark=epoch,s=live(mark),option=local.options.find(x=>x.alias===selected);check(option,'Alternativa no disponible');proposal=null;persist.discard();phase='reviewing';
+  check(['answer','review'].includes(phase)&&reply?.kind==='proposal'&&eq(visible,view())&&confirmed===true,'Confirmá la alternativa que querés revisar');const mark=epoch,s=requireLive(mark),option=local.options.find(x=>x.alias===selected);check(option,'Alternativa no disponible');proposal=null;persist.discard();phase='reviewing';
   try{const p=option.p;bundle.apply(s.data,p,s.today,api,s.current);await persist.review('bundle',p);live(mark);choice=selected;proposal=clone(p);phase='review';return view()}catch(e){if(mark===epoch){persist.discard();phase='answer';choice=null;proposal=null}throw e}
  }
  async function apply(visible,accepted){
-  check(phase==='review'&&accepted===true&&eq(visible,view()),'Aceptá la revisión exacta');const s=live(epoch),p=proposal,next=bundle.apply(s.data,p,s.today,api,s.current);phase='saving';
+  check(phase==='review'&&accepted===true&&eq(visible,view()),'Aceptá la revisión exacta');const s=requireLive(epoch),p=proposal;let next;try{next=bundle.apply(s.data,p,s.today,api,s.current)}catch(e){discard();throw e}phase='saving';
   try{const ack=await persist.apply('bundle',p,next);check(ack?.localOnly===true&&Number.isSafeInteger(ack.revision),'Guardado no confirmado');phase='idle';discard();phase='saved';return view()}catch(e){phase='unconfirmed';throw e}
  }
  return Object.freeze({prepare,followUp,send,review,apply,discard,view});

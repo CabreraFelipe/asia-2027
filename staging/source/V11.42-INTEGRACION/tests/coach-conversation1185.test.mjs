@@ -18,3 +18,16 @@ const disabled=factory(null,false),d=disabled.prepare(selection);await assert.re
 const answer=sampleReply({...v.payload,routine:[v.payload.routine[0]]});assert.equal(answer.kind,'clarify');
 const real=factory({available:()=>true,preview:input=>({payload:input,expiresAt:clock+120000}),async send(review,consent){assert.equal(consent,true);return {input:review.payload,reply:{kind:'clarify',answer:'Falta información',questions:['¿Qué material tenés?'],operations:[]},expiresAt:review.expiresAt}},async take(x){return x},discard(){}},false);const rv=real.prepare(selection);assert.equal(rv.providerAvailable,true);const response=await real.send(rv,true,'provider');assert.equal(response.source,'provider');assert.equal(response.reply.kind,'clarify');assert.equal(writes,1);real.discard();
 console.log('Coach conversation: explicit synthetic mode, exact consent, edited operations, reject/apply, expiry, data minimization and history PASS');
+
+// Fresh independent fixture: the successful earlier commit removed one exercise.
+data=plain(original);disk=JSON.stringify(data);pending=null;
+const stale=factory();const sv=stale.prepare(selection);clock+=120001;
+await assert.rejects(()=>stale.send(sv,true,'synthetic'));assert.equal(stale.view().phase,'idle');assert.equal(stale.view().payload,null);
+const applyStale=factory(),av=applyStale.prepare(selection),ar=await applyStale.send(av,true,'synthetic'),ap=await applyStale.review(ar.edited,true);
+const savedDisk=disk;disk='changed';await assert.rejects(()=>applyStale.apply(ap,true));assert.equal(applyStale.view().phase,'idle');assert.equal(pending,null);assert.equal(writes,1);disk=savedDisk;
+const reviewStale=factory(),vv=reviewStale.prepare(selection),rr=await reviewStale.send(vv,true,'synthetic');
+clock+=120001;await assert.rejects(()=>reviewStale.review(rr.edited,true));assert.equal(reviewStale.view().phase,'idle');assert.equal(pending,null);
+let releaseAnswer;
+const late=factory({available:()=>true,preview:input=>({payload:input,expiresAt:clock+120000}),send:review=>new Promise(resolve=>{releaseAnswer=()=>resolve({input:review.payload,reply:{kind:'clarify',answer:'Respuesta tardía',questions:['¿Qué material tenés?'],operations:[]},expiresAt:review.expiresAt})}),async take(){throw Error('No consumir respuesta descartada')},discard(){}},false);
+const lv=late.prepare(selection),flight=late.send(lv,true,'provider');assert.ok(releaseAnswer);late.discard();releaseAnswer();await assert.rejects(()=>flight);assert.equal(late.view().phase,'idle');assert.equal(late.view().reply,null);assert.equal(writes,1);
+console.log('Coach conversation: stale consent/review/apply invalidation and late cancelled answer PASS');

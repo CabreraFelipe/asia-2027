@@ -17,3 +17,21 @@ const swapped=await createCoachTransport1181({origin,readSession:async()=>s,now:
 let release;const cancelled=await createCoachTransport1181({origin,readSession:async()=>session,now:()=>time,fetcher:async()=>new Promise(resolve=>{release=resolve})});const pending=cancelled.send(cancelled.preview(input),true);while(!release)await Promise.resolve();cancelled.discard();release(response());await assert.rejects(()=>pending);assert.equal(cancelled.available(),true);
 const timed=await createCoachTransport1181({origin,readSession:async()=>session,now:()=>time,timeoutMs:5,fetcher:()=>new Promise(()=>{})});await assert.rejects(()=>timed.send(timed.preview(input),true));assert.equal(timed.available(),true);
 console.log('Coach transport: exact reviewed payload, single use, expiration, no send on rejection, synthetic/other-account rejection PASS');
+
+let readCount=0,requestCount=0;
+const unavailable=await createCoachTransport1181({origin,readSession:async()=>{if(++readCount>1)throw Error('network');return session},now:()=>time,fetcher:async()=>{requestCount++;return response()}});
+await assert.rejects(()=>unavailable.send(unavailable.preview(input),true));assert.equal(requestCount,0);assert.equal(unavailable.available(),false);assert.throws(()=>unavailable.preview(input));
+const mutable={...session};
+const changedInPlace=await createCoachTransport1181({origin,readSession:async()=>mutable,now:()=>time,fetcher:async()=>{requestCount++;return response()}});
+const originalReview=changedInPlace.preview(input);mutable.accountId='acct_'+'b'.repeat(32);
+await assert.rejects(()=>changedInPlace.send(originalReview,true));assert.equal(requestCount,0);assert.equal(changedInPlace.available(),false);
+let lateSession,checks=0;
+const closing=await createCoachTransport1181({origin,readSession:async()=>++checks===1?session:new Promise(resolve=>{lateSession=resolve}),now:()=>time,fetcher:async()=>{requestCount++;return response()}});
+const closingWork=closing.send(closing.preview(input),true);while(!lateSession)await Promise.resolve();closing.close();lateSession(session);await assert.rejects(()=>closingWork);assert.equal(requestCount,0);assert.equal(closing.available(),false);
+let failTake=false;
+const takeFailure=await createCoachTransport1181({origin,readSession:async()=>{if(failTake)throw Error('offline');return session},now:()=>time,fetcher:async()=>response()});
+const takeResult=await takeFailure.send(takeFailure.preview(input),true);failTake=true;await assert.rejects(()=>takeFailure.take(takeResult));assert.equal(takeFailure.available(),false);assert.throws(()=>takeFailure.preview(input));
+let streamCancelled=false;
+const oversized=await createCoachTransport1181({origin,readSession:async()=>session,now:()=>time,fetcher:async()=>new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array(32001))},cancel(){streamCancelled=true}}),{headers:{'Content-Type':'application/json'}})});
+await assert.rejects(()=>oversized.send(oversized.preview(input),true));assert.equal(streamCancelled,true);assert.equal(oversized.available(),true);
+console.log('Coach transport: fail-closed session verification, immutable identity, close race, invalidated response and bounded stream PASS');

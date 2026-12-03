@@ -24,7 +24,15 @@ assert.equal(review.view[0].slot,4);
 assert.throws(()=>applyNativeRoutines(data,review,Gym));
 assert.throws(()=>applyNativeRoutines({...data,settings:{routines826:[]}},review,Gym,{confirmed:true}));
 const next=applyNativeRoutines(data,review,Gym,{confirmed:true});
-assert.deepEqual(Gym.templates(next.settings),[{name:'Piernas',entries:[{exercise:'Sentadilla con barra',sets:3,min:8,max:10,rest:120}]}]);
+assert.deepEqual(Gym.templates(next.settings),[{name:'Piernas',entries:[{exercise:'Sentadilla con barra',sets:3,min:8,max:10,rest:120,documentSourceV12:routine.days[0].sections[0].items[0].source}]}]);
+const notedRoutine=structuredClone(routine);notedRoutine.notes='Descenso controlado de 3 segundos';notedRoutine.days[0].sections[0].items[0].source='Sentadilla 3x8-10, tempo 3 segundos, 120 s';
+const notedReview=reviewNativeRoutines(data,notedRoutine,Gym);assert.equal(notedReview.view[0].documentNotesV12,notedRoutine.notes);assert.equal(notedReview.view[0].entries[0].documentSourceV12,notedRoutine.days[0].sections[0].items[0].source);
+assert.throws(()=>applyNativeRoutines(data,notedReview,Gym));
+const notedSaved=applyNativeRoutines(data,notedReview,Gym,{confirmed:true});assert.equal(Gym.templates(notedSaved.settings)[0].documentNotesV12,notedRoutine.notes);assert.deepEqual(Gym.templates(notedSaved.settings)[0].entries,notedReview.view[0].entries);
+for(const change of [r=>{r.view[0].documentNotesV12='Modificada'},r=>{r.view[0].entries[0].documentSourceV12='Modificado'}]){const bad=structuredClone(notedReview);change(bad);assert.throws(()=>applyNativeRoutines(data,bad,Gym,{confirmed:true}));}
+const uncertainNotes=structuredClone(notedRoutine);uncertainNotes.uncertainties=['Revisar tempo'];assert.throws(()=>reviewNativeRoutines(data,uncertainNotes,Gym));
+for(const notes of ['a'.repeat(1001),' ', 'texto\ninválido'])assert.throws(()=>reviewNativeRoutines(data,{...notedRoutine,notes},Gym));
+assert.deepEqual(data,{settings:{},work:{}});
 assert.deepEqual(data,{settings:{},work:{}});
 const missing=structuredClone(routine);missing.days[0].sections[0].items[0].rest=null;
 assert.throws(()=>reviewNativeRoutines(data,missing,Gym));
@@ -45,3 +53,12 @@ assert.throws(()=>reviewNativeRoutines(savedNew,unknown,Gym,{additions:[entry]})
 assert.throws(()=>applyNativeRoutines({...data,settings:savedNew.settings},added,Gym,{confirmed:true}));
 assert.deepEqual(data,{settings:{},work:{}});
 console.log('New imported exercises: explicit native library registration, validation, no overwrite and atomic routine creation PASS');
+
+const observed={state:'planned',order:'before',activity:'Bicicleta',minutes:15,source:'15 min bicicleta antes de fuerza'};
+const withCardio=structuredClone(routine);withCardio.days[0].cardio=observed;
+assert.deepEqual(validateExtractedPlan(withCardio),withCardio);const cardioReview=reviewNativeRoutines(data,withCardio,Gym);assert.equal(cardioReview.view[0].cardioPlanV12,'before');assert.deepEqual(cardioReview.view[0].cardioPrescriptionV12,{activity:'Bicicleta',minutes:15,source:observed.source});assert.deepEqual(Gym.templates(applyNativeRoutines(data,cardioReview,Gym,{confirmed:true}).settings)[0].cardioPrescriptionV12,cardioReview.view[0].cardioPrescriptionV12);const altered=structuredClone(cardioReview);altered.view[0].cardioPrescriptionV12.minutes=99;assert.throws(()=>applyNativeRoutines(data,altered,Gym,{confirmed:true}));
+const unknownDose=structuredClone(withCardio);Object.assign(unknownDose.days[0].cardio,{minutes:null,order:null,activity:null});assert.deepEqual(validateExtractedPlan(unknownDose),unknownDose);assert.throws(()=>reviewNativeRoutines(data,unknownDose,Gym),/cardio/);unknownDose.days[0].cardio.order='after';assert.equal(reviewNativeRoutines(data,unknownDose,Gym).view[0].cardioPrescriptionV12.minutes,null);
+for(const c of [{state:'unspecified',order:null,activity:null,minutes:null,source:null},{state:'none',order:null,activity:null,minutes:null,source:'Sin cardio'}]){const r=structuredClone(routine);r.days[0].cardio=c;assert.deepEqual(validateExtractedPlan(r),r);assert.equal(reviewNativeRoutines(data,r,Gym).view.length,1)}
+for(const change of [{state:'maybe'},{state:'unspecified'},{state:'none'},{source:null},{minutes:0},{minutes:361},{minutes:1.5},{order:'during'},{extra:'not allowed'}]){const r=structuredClone(withCardio);Object.assign(r.days[0].cardio,change);assert.throws(()=>validateExtractedPlan(r))}
+const mixed=structuredClone(diet);mixed.days[0].cardio=observed;assert.throws(()=>validateExtractedPlan(mixed));assert.deepEqual(data,{settings:{},work:{}});
+console.log('Document cardio: explicit evidence, absent versus none, unknown duration/order, diet isolation and native prescription mapping PASS');

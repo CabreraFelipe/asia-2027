@@ -17,7 +17,7 @@ if(anchor&&form&&window.asiaCoachPersist1184){
  const btn=(parent,id,label,fn)=>{const x=n('button',label);x.id='coachHybrid'+id+'1188';x.type='button';parent.append(x);x.onclick=()=>run(fn);return x};
  function run(fn){if(locked)return;locked=true;panel.setAttribute('aria-busy','true');status.textContent='';const disabled=new Map();
   const finish=()=>{for(const [x,was] of disabled)if(x.isConnected)x.disabled=was;locked=false;panel.setAttribute('aria-busy','false');if(c.view().phase==='unconfirmed')for(const x of panel.querySelectorAll('button,input,textarea,select'))x.disabled=true};
-  const fail=e=>{status.textContent=e.message||'No se completó';if(c.view().phase==='unconfirmed')out.replaceChildren(n('p','Guardado no confirmado. Cerrá y verificá la rama antes de reintentar.'))};
+  const fail=e=>{const v=c.view();if(v.phase==='unconfirmed')out.replaceChildren(n('p','Guardado no confirmado. Cerrá y verificá la rama antes de reintentar.'));else if(displayed&&JSON.stringify(v)!==JSON.stringify(displayed))draw(v);status.textContent=e.message||'No se completó'};
   try{const r=fn();if(r&&typeof r.then==='function'){for(const x of panel.querySelectorAll('button,input,textarea,select')){disabled.set(x,x.disabled);x.disabled=true}return Promise.resolve(r).catch(fail).finally(finish)}finish()}catch(e){fail(e);finish()}
  }
  function clearReview(){c.discard();displayed=c.view();out.replaceChildren()}
@@ -44,16 +44,16 @@ if(anchor&&form&&window.asiaCoachPersist1184){
    }else if(v.reply.kind==='proposal'){
     out.append(n('p',(mode.synthetic?'Alternativa de prueba: ':'Alternativa sugerida: ')+v.reply.choice+'. Podés elegir otra.'));
     const choice=n('select'),l=n('label','Alternativa a revisar');choice.id='ch1188-choice';l.htmlFor=choice.id;for(const o of v.options)choice.add(new Option('Alternativa '+o.alias.slice(1),o.alias));choice.value=v.choice??v.reply.choice;out.append(l,choice);
-    const confirmed=n('input'),cl=n('label','Confirmo la alternativa y los datos indicados');confirmed.type='checkbox';confirmed.id='ch1188-confirm';cl.htmlFor=confirmed.id;out.append(confirmed,cl);
+    const confirmed=n('input'),cl=n('label','Confirmo la alternativa y los datos indicados');confirmed.type='checkbox';confirmed.checked=v.phase==='review';confirmed.id='ch1188-confirm';cl.htmlFor=confirmed.id;out.append(confirmed,cl);
     btn(out,'Review','Revisar conjunto seleccionado',async()=>draw(await c.review(displayed,choice.value,confirmed.checked)));
     if(v.phase==='review'){
      const review=n('div');review.id='coachHybridReviewView1188';form.render(v.proposal,review);out.append(review);
-     const apply=btn(out,'Apply','Aceptar y guardar conjunto localmente',async()=>{if(choice.value!==displayed.choice)throw Error('Revisá la alternativa seleccionada');if(!confirm('¿Guardar este conjunto revisado sin modificar el historial?'))return;draw(await c.apply(displayed,true));alternatives=[];stamp=null;showList();refresh();status.textContent=mode.synthetic?'Conjunto de prueba guardado localmente.':'Conjunto guardado localmente.'});choice.onchange=()=>{apply.disabled=true};
+     const apply=btn(out,'Apply','Aceptar y guardar conjunto localmente',async()=>{if(!confirmed.checked||choice.value!==displayed.choice)throw Error('Revisá y confirmá la alternativa seleccionada');if(!confirm('¿Guardar este conjunto revisado sin modificar el historial?'))return;draw(await c.apply(displayed,true));alternatives=[];stamp=null;showList();refresh();status.textContent=mode.synthetic?'Conjunto de prueba guardado localmente.':'Conjunto guardado localmente.'});for(const x of [choice,confirmed])for(const event of ['input','change'])x.addEventListener(event,()=>{apply.disabled=true});
     }
    }
   }
   if(['consent','answer','review'].includes(v.phase))btn(out,'Reject','Descartar conversación (conservar alternativas)',()=>{clearReview();status.textContent='Conversación descartada. Sin cambios guardados.'});
  }
- question.addEventListener('input',()=>{if(!locked)clearReview()});goal.addEventListener('input',()=>{if(!locked)clearReview()});
+ for(const x of [question,goal])for(const event of ['input','change'])x.addEventListener(event,()=>{if(!locked)clearReview()});
  panel.ontoggle=()=>{if(!panel.open){try{clearReview()}catch{}}};showList();
 }

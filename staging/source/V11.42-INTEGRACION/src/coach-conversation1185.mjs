@@ -19,7 +19,8 @@ export function createConversation1185({context,api,getState,persist,newId,trans
  async function send(visible,accepted,mode){
   check(phase==='consent'&&accepted===true&&eq(visible,view())&&['provider','synthetic'].includes(mode),'Revisá y autorizá el contexto exacto');
   check(mode==='synthetic'?allowSynthetic===true:transport?.available?.()===true,'Proveedor de IA no disponible');
-  const mark=epoch;live(mark);phase='sending';try{
+  const mark=epoch;phase='sending';try{
+   live(mark);
    let r;
    if(mode==='synthetic'){r=sampleReply(local.input);}
    else{authorization=transport.preview(local.input);check(eq(authorization.payload,local.input)&&authorization.expiresAt>now(),'Contexto no autorizado');expires=Math.min(expires,authorization.expiresAt);const answer=await transport.send(authorization,true);live(mark);check(eq(answer.input,local.input),'Respuesta de otro contexto');const consumed=await transport.take(answer);live(mark);check(eq(answer,consumed),'Respuesta no vigente');r=answer.reply;}
@@ -28,11 +29,12 @@ export function createConversation1185({context,api,getState,persist,newId,trans
  }
  async function review(operations,confirmed){
   check(['answer','review'].includes(phase)&&reply?.kind==='proposal'&&confirmed===true,'Confirmá la técnica y el material');const mark=epoch;proposal=null;persist.discard();phase='reviewing';
-  try{const s=live(mark),r={...reply,operations:clone(operations)};validateReply(r,local.input);
+  let s;try{s=live(mark)}catch(e){discard();throw e}
+  try{const r={...reply,operations:clone(operations)};validateReply(r,local.input);
    const p=context.toNative(s.data,local,r,true,newId(),s.today,api);api.A.apply(s.data,p,s.today,api);await persist.review('strength',p);live(mark);proposal=clone(p);edited=clone(operations);phase='review';return view();
   }catch(e){if(mark===epoch){persist.discard();proposal=null;phase='answer'}throw e}
  }
- async function apply(visible,accepted){check(phase==='review'&&accepted===true&&eq(visible,view()),'Aceptá la propuesta exacta');const mark=epoch,s=live(mark),p=proposal,next=api.A.apply(s.data,p,s.today,api);phase='saving';
+ async function apply(visible,accepted){check(phase==='review'&&accepted===true&&eq(visible,view()),'Aceptá la propuesta exacta');const mark=epoch,p=proposal;let next;try{const s=live(mark);next=api.A.apply(s.data,p,s.today,api)}catch(e){discard();throw e}phase='saving';
   try{const ack=await persist.apply('strength',p,next);check(ack?.localOnly===true&&Number.isSafeInteger(ack.revision),'Guardado local no confirmado');phase='idle';discard();phase='saved';return view()}
   catch(e){phase='unconfirmed';throw e}
  }

@@ -1,0 +1,55 @@
+name: Metele - selectable cardio order
+on:
+  push:
+    branches: ['draft/metele-cardio-order']
+permissions:
+  contents: read
+jobs:
+  cardio:
+    if: github.repository == 'CabreraFelipe/asia-2027' && github.ref == 'refs/heads/draft/metele-cardio-order'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - run: node staging/source/V11.29-INTEGRACION/tests/build-candidate.mjs
+      - run: node staging/source/V11.39-INTEGRACION/tests/patch-candidate.mjs
+      - run: node staging/source/V11.40-INTEGRACION/tests/patch-candidate.mjs
+      - run: node staging/source/V11.42-INTEGRACION/tests/build.mjs
+      - run: node staging/source/V11.42-INTEGRACION/tests/package.test.mjs
+      - name: Chrome normal
+        run: node staging/source/V11.43-INTEGRACION/tests/package-browser.mjs
+      - name: Chrome recurso secundario lento
+        env:
+          ASIA_SLOW_DIARY: '1'
+        run: node staging/source/V11.43-INTEGRACION/tests/package-browser.mjs
+
+  document-inspector:
+    if: github.repository == 'CabreraFelipe/asia-2027' && github.ref == 'refs/heads/draft/metele-cardio-order'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Build isolated sanitizer test image
+        run: docker build -t metele-inspector-ci staging/source/V11.42-INTEGRACION/document-inspector
+      - name: Real sanitizer regression tests
+        run: timeout 90s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 32 --memory 512m --cpus 1 --tmpfs /tmp:rw,noexec,nosuid,size=96m --entrypoint /usr/bin/python3 metele-inspector-ci /app/test_inspector.py
+      - name: Create and review synthetic document fixtures
+        env:
+          INSPECTOR_TEST_IMAGE: metele-inspector-ci
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          timeout 30s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 32 --memory 512m --cpus 1 --entrypoint /usr/bin/python3 metele-inspector-ci /app/synthetic_fixtures.py | tar -x -C "$tmp"
+          node staging/source/V11.42-INTEGRACION/document-inspector/test_private_binding.mjs "$tmp/plan.png" "$tmp/plan.jpg" "$tmp/plan.pdf"
