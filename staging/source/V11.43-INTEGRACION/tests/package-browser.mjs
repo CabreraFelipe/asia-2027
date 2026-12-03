@@ -22,6 +22,10 @@ for(const [id,t,email,csrf] of [[A,ta,'a@example.invalid','a'.repeat(43)],[B,tb,
  db.prepare('INSERT INTO auth_oidc_sessions_v1111(token_digest,account_id,csrf,email_digest,created_at,expires_at) VALUES(?,?,?,?,?,?)').run(await digest(t),id,csrf,await digest(email),Date.now(),Date.now()+600000);
 }
 assert.deepEqual(db.prepare('SELECT account_id,enrollment_kind,envelope FROM managed_account_keys_v1152 ORDER BY account_id').all().map(row=>({...row})),[{account_id:C,enrollment_kind:'new',envelope:null}]);
+// Synthetic version switch exercises the actual reload without publishing a second package.
+const currentVersion=readFileSync(root+'assets/v11.42/entry.js','utf8').match(/^\/\/ asia-pilot-package-sha256: ([a-f0-9]{64})$/m)?.[1];
+assert.ok(currentVersion,'Huella de paquete no disponible');
+const nextVersion=currentVersion==='f'.repeat(64)?'e'.repeat(64):'f'.repeat(64);let useNextVersion=false;
 const objects=new Map(),mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json','.png':'image/png','.css':'text/css; charset=utf-8'};
 const env={STAGING_MODE:'asia-v1111-identity-private',STAGING_ORIGIN:origin,STAGING_ALLOW_V1142_TESTS:'true',STAGING_ALLOW_V1138_TESTS:'true',STAGING_ALLOW_V1139_TESTS:'true',STAGING_GOOGLE_CLIENT_ID:'test.apps.googleusercontent.com',STAGING_GOOGLE_CLIENT_SECRET:'synthetic-only',STAGING_ALLOWED_EMAILS:'a@example.invalid,b@example.invalid,c@example.invalid',STAGING_ALLOW_MANAGED_KEYS_1152:'true',STAGING_MANAGED_KEK_ID_1152:'ci-v1',STAGING_MANAGED_KEK_1152:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url'),
  STAGING_DB:{prepare(sql){let args=[];return {bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)||null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){return db.prepare(sql).run(...args)}}}},
@@ -45,6 +49,8 @@ try{
     res.end(await readFile(root+'assets/v11.42/diary/document-import-ui.js'));return;
    }
    if(['/__ci/a','/__ci/b','/__ci/c'].includes(u.pathname)){res.writeHead(200,{'Set-Cookie':'__Host-asia1111_session='+(u.pathname.endsWith('/a')?ta:u.pathname.endsWith('/b')?tb:tc)+'; Path=/; Secure; HttpOnly; SameSite=Lax','Cache-Control':'no-store'});res.end('fixture');return}
+   if(u.pathname==='/__ci/version-next'){useNextVersion=true;res.end(nextVersion);return}
+   if(u.pathname==='/__ci/version-current'){useNextVersion=false;res.end(currentVersion);return}
    if(u.pathname==='/__ci/offline'){res.end('offline');offline=true;return}
    if(u.pathname==='/__ci/head-fail'){failHead=true;res.end('fixture');return}
    if(u.pathname==='/__ci/head-resume'){failHead=false;res.end('fixture');return}
@@ -53,6 +59,10 @@ try{
    const r=await worker.fetch(new Request(u,{method:req.method,headers:req.headers,...(['GET','HEAD'].includes(req.method)?{}:chunks.length?{body:Buffer.concat(chunks)}:{})}),env);
    const h=Object.fromEntries(r.headers);if(r.headers.getSetCookie().length)h['set-cookie']=r.headers.getSetCookie();
    let body=Buffer.from(await r.arrayBuffer());
+   if(useNextVersion&&r.ok&&['/v11.42/entry.js','/v11.42/app.mjs'].includes(u.pathname)){
+    const source=body.toString('utf8');assert.ok(source.includes(currentVersion),'Huella ausente en fixture');
+    body=Buffer.from(source.replace(currentVersion,nextVersion));delete h['content-length'];
+   }
    if(slowMode&&!slowRequested&&u.pathname==='/v11.42/diary/index.html'&&r.ok){body=Buffer.from(body.toString('utf8').replace(/<\/body>/i,'<img alt="" src="/v11.42/diary/asia-icon-v4-192.png?v=12345678" style="width:1px;height:1px"></body>'));delete h['content-length'];}
    if(slowMode&&u.pathname==='/v11.42/diary/asia-icon-v4-192.png'&&u.search==='?v=12345678'){slowRequested=true;console.log('CI secondary image delayed');await sleep(20000);}
    if(r.status>=400&&r.status!==401)console.log('CI HTTP',r.status,u.pathname);res.writeHead(r.status,h);res.end(body);
@@ -404,7 +414,21 @@ try{
   check(d.getElementById('reminderTime821_weight').value==='06:35','Horario personalizado perdido');
 
   check(localStorage.getItem('asia2027-v1')===null,'Diario en almacenamiento nativo');
-  el('close1140').click();await wait(()=>!document.querySelector('iframe')&&!el('reconcile1140').disabled,'No cerró');
+  const versionPanel=el('meteleUpdateV12'),versionApply=el('meteleApplyUpdateV12'),versionCheck=el('meteleCheckUpdateV12'),versionLabel=el('meteleVersionV12'),versionStatus=versionPanel.querySelector('[role="status"]');
+  await wait(()=>!versionCheck.disabled&&versionStatus.textContent.includes('versión disponible'),'No detecta versión inicial');
+  check(versionApply.hidden&&versionLabel.textContent.includes('Versión aplicada:'),'Versión inicial incorrecta');
+  const versionBefore=versionLabel.textContent,newVersion=await (await fetch('/__ci/version-next')).text();
+  window.dispatchEvent(new Event('online'));await wait(()=>!versionCheck.disabled&&!versionApply.hidden,'Reconexión no detectó versión nueva');
+  check(versionApply.disabled&&versionLabel.textContent===versionBefore&&versionStatus.textContent.includes(newVersion.slice(0,12)),'Actualización disponible interrumpe edición o cambia versión aplicada');
+  el('close1140').click();await wait(()=>!document.querySelector('iframe')&&!el('reconcile1140').disabled&&!versionApply.disabled,'No cerró');
+  const originalConfirm=window.confirm;
+  try{
+   window.confirm=()=>false;versionApply.click();check(versionLabel.textContent===versionBefore&&!!el('shell1140'),'Cancelar actualiza aplicación');
+   window.confirm=()=>true;versionApply.click();await wait(()=>!versionCheck.disabled&&versionStatus.textContent.includes('cambios u operaciones pendientes'),'No bloqueó actualización con rama pendiente');
+   check(versionLabel.textContent===versionBefore&&!!el('shell1140'),'Actualización prematura');
+  }finally{window.confirm=originalConfirm}
+  const archiveField=el('phrase1141');archiveField.value='borrador sintético';archiveField.dispatchEvent(new Event('input',{bubbles:true}));check(versionApply.disabled,'Formulario de recuperación no protege actualización');
+  archiveField.value='';archiveField.dispatchEvent(new Event('input',{bubbles:true}));
   el('reconcile1140').click();await wait(()=>!el('reconcile1140').disabled,'No concilió');
   el('sync1140').click();await wait(()=>!el('apply1140').disabled,'Sync no preparado');el('apply1140').click();await wait(()=>el('message1140').textContent.includes('confirmada'),'Sync no completó');
   await navigator.serviceWorker.ready;await wait(()=>!!navigator.serviceWorker.controller,'SW sin control');
@@ -412,12 +436,19 @@ try{
   const entries=await (await caches.open(keys[0])).keys();check(entries.length===1&&new URL(entries[0].url).pathname==='/v11.42/offline.html','Caché privada');
   return true;
  }.toString()+')()',true);assert.equal(result,true);assert.ok(photoRequests.has(photoSource+'Barbell_Bench_Press_-_Medium_Grip/0.jpg'));assert.ok(photoRequests.has(photoSource+'Barbell_Bench_Press_-_Medium_Grip/1.jpg'));assert.deepEqual(unexpectedPhotoRequests,[],'Se permitió tráfico no autorizado a proveedor de fotos');if(slowMode)assert.ok(slowRequested,'Recurso lento no solicitado');
- await cmd('Page.navigate',{url:home});await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
+ // Confirm the new version from the real shell, after reconciliation and sync.
+ await ready("document.getElementById('meteleApplyUpdateV12')?.hidden===false&&!document.getElementById('meteleApplyUpdateV12').disabled");
+ await evalJS("window.confirm=()=>true;setTimeout(()=>document.getElementById('meteleApplyUpdateV12').click(),0);true");
+ await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
  const wrongPhrase=await evalJS('('+async function(){
   const el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m+' | '+(el('message1140')?.textContent||'sin mensaje')+' | '+(el('status1140')?.textContent||'sin estado'))};
   el('phrase').value='frase sintética incorrecta';el('openAccount').click();await wait(()=>!el('openAccount').disabled,'Frase incorrecta no rechazó');if(el('shell1140'))throw Error('Frase incorrecta abrió la bóveda');
   el('phrase').value='frase sintética paquete completo';el('openAccount').click();await wait(()=>!!el('open1140'),'Frase correcta no abrió');
   await wait(()=>document.querySelector('iframe')?.contentWindow?.asiaGym84Ready===true&&!el('close1140').disabled,'No reabrió diario');
+  const versionLabel=el('meteleVersionV12'),versionStatus=el('meteleUpdateV12').querySelector('[role="status"]');
+  await wait(()=>versionStatus.textContent.includes('versión disponible'),'Versión actualizada no reconocida');
+  const actualVersion=(await (await fetch('/v11.42/entry.js',{cache:'no-store',credentials:'omit'})).text()).split('asia-pilot-package-sha256: ').at(-1).trim().slice(0,12);
+  if(!versionLabel.textContent.endsWith(actualVersion)||!el('meteleApplyUpdateV12').hidden)throw Error('Recarga no adoptó versión sintética nueva');
   if(document.querySelector('iframe').contentDocument.getElementById('height').value!=='1.86')throw Error('Registro perdido tras reinicio');
   if(document.querySelector('iframe').contentDocument.querySelector('header .brand h1').textContent!=='Usuario A')throw Error('Nombre perdido al reabrir');
   const diaryA=document.querySelector('iframe').contentDocument;
@@ -435,7 +466,7 @@ try{
   if((await (await fetch('/v11.38/sync')).json()).head!==1)throw Error('Falta copia remota sintética');
   const fixtureDb=await new Promise((ok,fail)=>{const q=indexedDB.open('asia-v1134-unified-synthetic-staging',1);q.onsuccess=()=>ok(q.result);q.onerror=()=>fail(q.error)});
   try{await new Promise((ok,fail)=>{const t=fixtureDb.transaction('accounts','readwrite');t.objectStore('accounts').delete('acct_'+'a'.repeat(32));t.oncomplete=ok;t.onabort=()=>fail(t.error)})}finally{fixtureDb.close()}
-  await fetch('/__ci/head-fail');return true;
+  await fetch('/__ci/version-current');await fetch('/__ci/head-fail');return true;
  }.toString()+')()',true);assert.equal(wrongPhrase,true);
  await cmd('Page.navigate',{url:home});await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
  await cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
