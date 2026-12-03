@@ -55,3 +55,25 @@ assert.notEqual((await raceRoute.fetch(new Request(req(17),{signal:uploadAbort.s
 assert.equal(db.prepare('SELECT COUNT(*) n FROM document_import_reservations_v12').get().n,countBefore);
 assert.equal(calls,upstreamBefore);
 db.close();console.log('Document extraction: authenticated gateway, independent SQLite quota, PDF/image structured requests, mandatory inspection and account switching PASS (mock inspector and upstream)');
+
+// A response that arrives after cancellation still relinquishes its body.
+let resolveLate,startedLate,lateCancelled=false;
+const lateStarted=new Promise(resolve=>startedLate=resolve);
+const lateProvider=createDocumentProvider({...opts,fetchImpl:()=>{
+ startedLate();
+ return new Promise(resolve=>resolveLate=resolve);
+}});
+const lateAbort=new AbortController();
+const lateWork=lateProvider.extract({mime:'image/png',bytes:new Uint8Array([137,80,78,71,13,10,26,10])},{signal:lateAbort.signal});
+await lateStarted;
+lateAbort.abort();
+await assert.rejects(lateWork);
+resolveLate(new Response(new ReadableStream({cancel(){lateCancelled=true}}),{headers:{'Content-Type':'application/json'}}));
+await new Promise(resolve=>setImmediate(resolve));
+assert.ok(lateCancelled);
+
+// The deadline also cancels a pending read from an otherwise successful response.
+let bodyCancelled=false;
+const stalledProvider=createDocumentProvider({...opts,timeoutMs:30,inspectFile:async f=>({safe:true,mime:f.mime,bytes:f.bytes,pages:1,width:1,height:1}),fetchImpl:async()=>new Response(new ReadableStream({cancel(){bodyCancelled=true}}),{headers:{'Content-Type':'application/json'}})});
+await assert.rejects(()=>stalledProvider.extract({mime:'image/png',bytes:new Uint8Array([137,80,78,71,13,10,26,10])}));
+assert.ok(bodyCancelled);
