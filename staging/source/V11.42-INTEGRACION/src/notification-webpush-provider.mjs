@@ -23,8 +23,8 @@ export async function encryptWebPush(sub,plain){
  const header=new Uint8Array(21);header.set(salt);new DataView(header.buffer).setUint32(16,4096);header[20]=pub.length;
  return cat(header,pub,ciphertext);
 }
-export async function createWebPushSender({enabled=false,origins=[],privateKey,publicKey,subject,fetcher,now=Date.now}={}){
- check(enabled===true&&typeof fetcher==='function'&&typeof now==='function'&&Array.isArray(origins)&&origins.length>0&&origins.every(o=>typeof o==='string'&&new URL(o).protocol==='https:'&&new URL(o).origin===o),'Proveedor deshabilitado');
+export async function createWebPushSender({enabled=false,origins=[],privateKey,publicKey,subject,fetcher,now=Date.now,timeoutMs=8000}={}){
+ check(enabled===true&&typeof fetcher==='function'&&typeof now==='function'&&Array.isArray(origins)&&origins.length>0&&origins.every(o=>typeof o==='string'&&new URL(o).protocol==='https:'&&new URL(o).origin===o)&&Number.isSafeInteger(timeoutMs)&&timeoutMs>=1&&timeoutMs<=20000,'Proveedor deshabilitado');
  check(privateKey?.type==='private'&&privateKey.extractable===false&&privateKey.algorithm?.name==='ECDSA'&&privateKey.algorithm.namedCurve==='P-256'&&privateKey.usages.includes('sign')&&publicKey?.type==='public'&&publicKey.algorithm?.name==='ECDSA'&&publicKey.algorithm.namedCurve==='P-256','Claves VAPID inválidas');
  check(typeof subject==='string'&&subject.length<=256&&/^(mailto:[^\s@]+@[^\s@]+|https:\/\/[^\s]+)$/.test(subject),'Contacto VAPID inválido');
  const pub=new Uint8Array(await crypto.subtle.exportKey('raw',publicKey)),key=b64(pub);
@@ -41,8 +41,16 @@ export async function createWebPushSender({enabled=false,origins=[],privateKey,p
   const body=await encryptWebPush(sub,enc.encode(JSON.stringify(payload)));
   check(body.length<=4096,'Mensaje demasiado grande');
   const remaining=Math.min(ttl,Math.floor((payload.due+(payload.kind==='rest'?300000:3600000)-now())/1000));if(remaining<1)return {accepted:false,status:'expired'};
-  const r=await fetcher(sub.endpoint,{method:'POST',redirect:'error',headers:{Authorization:'vapid t='+unsigned+'.'+b64(sig)+', k='+key,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:String(remaining),Urgency:payload.kind==='rest'?'high':'normal'},body});
-  try{await r.body?.cancel()}catch{}
-  return {accepted:r.status===201||r.status===202,status:r.status===404||r.status===410?'gone':r.status===201||r.status===202?'accepted':'rejected'};
+  const controller=new AbortController();let timer;
+  // A provider response arriving after timeout is never a confirmed delivery.
+  // Cancel its unread body without waiting for an uncooperative stream.
+  const work=Promise.resolve().then(async()=>{
+   const r=await fetcher(sub.endpoint,{method:'POST',redirect:'error',signal:controller.signal,headers:{Authorization:'vapid t='+unsigned+'.'+b64(sig)+', k='+key,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:String(remaining),Urgency:payload.kind==='rest'?'high':'normal'},body});
+   try{void r.body?.cancel().catch(()=>{})}catch{}
+   if(controller.signal.aborted)return {accepted:false,status:'uncertain'};
+   return {accepted:r.status===201||r.status===202,status:r.status===404||r.status===410?'gone':r.status===201||r.status===202?'accepted':'rejected'};
+  }).catch(()=>({accepted:false,status:'uncertain'}));
+  const deadline=new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve({accepted:false,status:'uncertain'})},Math.min(timeoutMs,remaining*1000))});
+  try{return await Promise.race([work,deadline])}finally{clearTimeout(timer);controller.abort()}
  };
 }
