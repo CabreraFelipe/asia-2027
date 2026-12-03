@@ -47,6 +47,8 @@ export function readNutritionMetricsV12(args){
   const legacyWater=nonneg(d.legacy?.record?.water52);
   // Keep both detail sources, never choose one by fallback on a conflict.
   return {date:d.date,needsReview:d.needsReview,reviewReasons:[...d.reviewReasons],
+   // Read-only provenance metadata; no change to numerical coverage.
+   sourceKind:d.sourceKind,intakeOrigin:d.intakeOrigin,
    historicalOfficial:d.historicalOfficial,official,complete,
    completedKcal:complete?official.intakeKcal:null,completedProtein:complete?official.proteinG:null,
    legacyDetail:d.legacyDetail,proDetail:d.proDetail,legacyWater,

@@ -70,3 +70,35 @@ assert.equal(JSON.stringify(nArgs),nBefore);
 assert.deepEqual(readGymMetricsV12({...args,diary:{},gymRead:{revision:0,payload:{}}}).days,[]);
 assert.deepEqual(readNutritionMetricsV12({...nArgs,diary:{},preferencesRead:{revision:0,payload:{}}}).days,[]);
 console.log('History metrics: historical definitions, effective series, unknown durations, unresolved overlap, official nutrition and no writes PASS');
+
+
+// The reporting contract must retain water independently from food origin.
+// No legacy day is reclassified as a completed PRO intake just by matching totals.
+const waterOnly={water52:750,waterHistory880:{base:500,entries:[{at:1000,delta:250}]}};
+const separate=empty84();
+separate.foods.push({id:'native-water-day',day:'2026-11-28',meal:'Cena',name:'Arroz',source:'Manual',kcal:200,protein:4,carbs:null,fat:1,fiber:null});
+const waterArgs={...nArgs,diary:{diet:{'2026-11-28':waterOnly,'2026-11-29':{water52:0},'2026-11-30':{water52:500,unknown:true},'2026-12-01':{intakeKcal:0,proteinG:0,intakeComplete:true}}},preferencesRead:{revision:2,payload:separate}};
+const waterBefore=JSON.stringify(waterArgs),wm=readNutritionMetricsV12(waterArgs);
+assert.equal(wm.days[0].sourceKind,'hydration-only');
+assert.equal(wm.days[0].intakeOrigin,'pro-detail-only');
+assert.equal(wm.days[0].legacyWater,750);
+assert.equal(wm.days[0].proDetail.kcal,200);
+assert.equal(wm.days[0].official,null);
+assert.equal(wm.days[0].completedKcal,null);
+assert.equal(wm.days[0].complete,false);
+assert.equal(wm.days[0].needsReview,true);
+assert.equal(wm.days[1].legacyWater,0);
+assert.equal(wm.days[1].intakeOrigin,'hydration-only');
+assert.equal(wm.days[1].completedProtein,null);
+assert.equal(wm.days[2].intakeOrigin,'unverified');
+assert.equal(wm.days[2].legacyWater,500);
+assert.equal(wm.days[2].official,null);
+assert.equal(wm.days[3].sourceKind,'legacy-intake');
+assert.equal(wm.days[3].completedKcal,0);
+assert.equal(wm.days[3].complete,true);
+assert.equal(n.days[2].intakeOrigin,'review-required');
+assert.equal(n.days[2].completedKcal,null);
+assert.equal(n.days[3].intakeOrigin,'pro-detail-only');
+assert.ok(wm.days.every(d=>d.combinedIntake===null));
+assert.equal(JSON.stringify(waterArgs),waterBefore);
+console.log('Nutrition metric provenance: water, zero vs unknown, PRO detail and unresolved overlap preserved PASS');

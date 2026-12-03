@@ -56,3 +56,54 @@ export function prepareNutritionClosureV12(snapshot,request,rules){
   official:{...official,...copy(result.patch)},detail:copy(d.proDetail),foodRefs:d.proRows.map(r=>copy(r.ref)),
   requiresCutoverGate:true,requiresAtomicGoalAndTotals:true,writePerformed:false};
 }
+
+
+// Synthetic reopening contract only. The prior closure evidence below is
+// a fixture, not an authenticated/durable receipt or a storage format.
+// Never interpret legacy totals or matching food names as PRO provenance.
+export function prepareSyntheticNutritionReopenV12(snapshot,request,rules){
+ const {diaryRead,moduleRead,goalRead,priorClosure}=snapshot??{};
+ const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+ const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ check(request?.synthetic===true&&priorClosure?.synthetic===true,'Reapertura exclusivamente sintética');
+ check(typeof request.accountId==='string'&&/^acct_[a-f0-9]{32}$/.test(request.accountId)&&
+  [diaryRead,moduleRead,goalRead,priorClosure].every(r=>r?.accountId===request.accountId),'Cuenta no verificable');
+ check(moduleRead.name==='preferences'&&dateOK(request.date)&&goalRead.date===request.date&&priorClosure.date===request.date,'Fecha o módulo incompatible');
+ check([[diaryRead,request.expectedDiaryRevision],[moduleRead,request.expectedModuleRevision],[goalRead,request.expectedGoalRevision]]
+  .every(([r,n])=>rev(r.revision)&&r.revision===n),'Conflicto de revisión');
+ check(moduleRead.revision>0&&request.confirmed===true,'Reapertura requiere confirmación');
+ check(goalRead.verified===true&&typeof goalRead.vacation==='boolean'&&rules.coreRules.recordedTarget(goalRead.goals),'Metas de esa fecha no verificadas');
+ const basis=priorClosure.reviewBasis;
+ check(priorClosure.exactReviewProvided===true&&object(basis)&&basis.accountId===request.accountId&&basis.date===request.date&&
+  [basis.diaryRevision,basis.moduleRevision,basis.goalRevision].every(rev)&&
+  basis.diaryRevision<diaryRead.revision&&basis.moduleRevision<=moduleRead.revision&&basis.goalRevision<=goalRead.revision&&
+  typeof basis.vacation==='boolean'&&rules.coreRules.recordedTarget(basis.goals),'Origen de cierre no verificable');
+ const p=projectNutritionHistoryV12({diary:diaryRead.payload,preferencesRead:moduleRead,
+  validate84:rules.validate84,nativeRules:rules.nativeRules,totals84:rules.totals84});
+ const d=p.days.find(x=>x.date===request.date),old=d?.legacy?.record;
+ check(p.undated.length===0&&object(old)&&d.legacy.day===request.date&&old.intakeComplete===true&&
+  !Object.hasOwn(old,'foods52')&&d.copyCount===null&&d.trash.length===0&&d.proRows.length>0,'Registro clásico o cierre requiere conciliación');
+ // The old diary is never replaced. Unknown metadata blocks this fixture
+ // contract until its semantics have been audited.
+ const officialKeys=['intakeKcal','proteinG','intakeComplete','ad','nutritionGoal880'];
+ check(Object.keys(old).every(k=>officialKeys.includes(k)||['water52','waterHistory880'].includes(k)),'Metadatos no verificados');
+ check(d.proRows.every(r=>!r.record.id.startsWith('v6-food-')&&!Object.hasOwn(r.record,'legacyBasis')&&!Object.hasOwn(r.record,'legacySource')),'Procedencia no verificable');
+ const rows=d.proRows.map(r=>({ref:copy(r.ref),record:copy(r.record)}));
+ check(equal(rows,basis.foodRows),'La base exacta del cierre cambió');
+ const calculationRows=rows.map(({record:r})=>({name:r.name,basis:'Registro PRO',kcal:r.kcal,protein:r.protein,carbs:r.carbs,fat:r.fat}));
+ const totals=rules.nativeRules.total(calculationRows);
+ const open={intakeKcal:totals.intakeKcal,proteinG:totals.proteinG,intakeComplete:false};
+ const closed=rules.nativeRules.close({...open,foods52:calculationRows},open,copy(basis.goals),basis.vacation);
+ const verifiedOfficial={...open,...closed.patch};
+ check(closed.already===false&&equal(verifiedOfficial,basis.official)&&
+  officialKeys.every(k=>equal(old[k],verifiedOfficial[k])),'Cierre anterior no coincide');
+ check(equal(request.reviewedRecord,old)&&equal(request.reviewedBasis,basis),'La revisión de reapertura cambió');
+ // Preserve the full previous record and detail for a future durable backup.
+ // Keep official amounts open; do not duplicate foods in the classic diary.
+ return {status:'synthetic-reopen-proposed',accountId:request.accountId,date:request.date,
+  expectedDiaryRevision:diaryRead.revision,expectedModuleRevision:moduleRead.revision,expectedGoalRevision:goalRead.revision,
+  beforeRecord:copy(old),beforeClosure:copy(basis),beforeFoodRows:rows,
+  proposedPatch:{intakeComplete:false,ad:goalRead.vacation?'vac':'',nutritionGoal880:null},
+  requiresDurableRecovery:true,requiresAtomicRevalidation:true,requiresOfficialLocation:true,
+  requiresCutoverGate:true,canCommit:false,writePerformed:false};
+}
