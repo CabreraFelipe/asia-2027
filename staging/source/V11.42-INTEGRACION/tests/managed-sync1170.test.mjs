@@ -21,5 +21,16 @@ const race=async opts=>{const p=await prepare(opts);branch={phase:'editing'};ret
 await assert.rejects(syncManaged1170(options,{prepare:race,reconcile}),/rama pendiente/);assert.equal(commits,2);branch=null;
 const change=async opts=>{const p=await prepare(opts);session={...identity,csrf:'y'.repeat(43)};return p};
 await assert.rejects(syncManaged1170(options,{prepare:change,reconcile}),/sesión cambió/);assert.equal(commits,2);
+for(const outcome of ['empty','conflict']){
+ session=identity;kind=outcome;
+ await assert.rejects(syncManaged1170(options,{prepare:change,reconcile}),/sesión cambió/);
+ assert.equal(commits,2);
+}
+session=identity;
+await assert.rejects(syncManaged1170({...options,pending:{async inspect(){
+ session={...identity,csrf:'z'.repeat(43)};
+ return {phase:'editing'};
+}}},{prepare,reconcile}),/sesión cambió/);
+assert.equal(reconciles,1);
 assert.equal(calls,cancels);
 console.log('Managed sync: explicit reconcile, no automatic branch freeze or local replacement, conflict, retry, post-commit readback and stale session/branch PASS.');
