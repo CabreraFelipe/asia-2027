@@ -66,5 +66,5 @@ export function mountMaintenance({doc,anchor,controller,download=downloadEncrypt
  }
  retained.onchange=reviewed.onchange=reviewFile.onchange=freeze.onchange=render;
  async function run(fn){if(busy)return;busy=true;render();onChange();try{const task=fn();onChange();await task}catch(e){status.textContent='No se completó: '+e.message}finally{busy=false;render();onChange()}}
- root.append(fields,rows,actions,status);anchor.append(root);render();return Object.freeze({render,remove(){check(!busy,'Operación en curso');plan?.cancel();phrase.value=backupPhrase.value='';root.remove()}});
+ root.append(fields,rows,actions,status);anchor.append(root);render();return Object.freeze({render,get busy(){return busy||!!kind},remove(){check(!busy,'Operación en curso');plan?.cancel();phrase.value=backupPhrase.value='';root.remove()}});
 }

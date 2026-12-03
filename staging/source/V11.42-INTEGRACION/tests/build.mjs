@@ -288,7 +288,9 @@ for(const p of walk(web).sort()){
 for(const p of walk(server).sort()){
  const bytes=readFileSync(p);fingerprint.update(JSON.stringify(['server',relative(server,p),bytes.length])+String.fromCharCode(10));fingerprint.update(bytes);
 }
-const entryFile=web+'/entry.js',lf=String.fromCharCode(10);writeFileSync(entryFile,readFileSync(entryFile,'utf8')+lf+'// asia-pilot-package-sha256: '+fingerprint.digest('hex')+lf);
+const packageHash=fingerprint.digest('hex'),appFile=web+'/app.mjs',appText=readFileSync(appFile,'utf8'),hashMarker='__METELE_PACKAGE_HASH_V12__';
+if(appText.split(hashMarker).length!==2)throw Error('Marcador de versión local inválido');writeFileSync(appFile,appText.replace(hashMarker,packageHash));
+const entryFile=web+'/entry.js',lf=String.fromCharCode(10);writeFileSync(entryFile,readFileSync(entryFile,'utf8')+lf+'// asia-pilot-package-sha256: '+packageHash+lf);
 execFileSync(process.execPath,['--check',entryFile],{stdio:'inherit'});
 const paths=walk(web).map(p=>'/'+p.slice((out+'/assets/').length)).filter(p=>!p.endsWith('/diary/manifest.json'));
 writeFileSync(server+'/index.mjs',"import {createPwaWorker} from './staging/source/V11.42-INTEGRACION/src/worker.mjs';\nexport default createPwaWorker({assetPaths:new Set("+JSON.stringify(paths)+")});\n");
