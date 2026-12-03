@@ -41,3 +41,45 @@ for(const prefix of ['../dist/assets/v11.42/','../dist/assets/v11.42/diary/','..
  assert.equal(readFileSync(new URL(prefix+'gym84.mjs',import.meta.url),'utf8'),patchProCoreV12(root));assert.equal(readFileSync(new URL(prefix+'gym84_lab.mjs',import.meta.url),'utf8'),patchProLabV12(lab));
 }
 console.log('Gym84 cardio: routine defaults, planned day only, per-session override, order gates, actual minutes, no fictional logs, legacy/recovery and packaged parity PASS');
+
+// Exercise the actual candidate session renderer's selection branch with
+// synthetic element objects. This is not a browser or persistence test.
+const patchedLab=patchProLabV12(lab);
+const startAt=patchedLab.indexOf('function session(){'),endAt=patchedLab.indexOf('const s=state.active,p=card(',startAt);
+assert.ok(startAt>=0&&endAt>startAt);
+const selectionSource=patchedLab.slice(startAt,endAt)+'}';
+function selectionFixture(gym,initialDate,initialRoutine=r.id){
+ const actions=[];let renders=0;
+ const sel=(name,opts,value)=>({name,value:opts.some(([v])=>v===value)?value:''});
+ const input=(name,value)=>({name,value});
+ const elem=(tag,text)=>({tag,text});
+ const field=(label,control)=>({label,control});
+ const button=(label,click)=>({label,click,disabled:false});
+ const card=(title,...parts)=>({title,parts});
+ const factory=new Function('state','selected','when','sel','input','elem','field','button','card','cardioChoice84V12','render','commit','uid',selectionSource+';return session();');
+ const panel=factory(gym,initialRoutine,initialDate,sel,input,elem,field,button,card,cardioChoice84V12,()=>renders++,c=>actions.push(c),()=> 'synthetic-ui-id');
+ const start=panel.parts.find(p=>p.label==='Iniciar sesión');
+ return {panel,start,actions,renders:()=>renders,field:label=>panel.parts.find(p=>p.label===label)?.control};
+}
+const emptyDate=selectionFixture(state,'');
+assert.equal(emptyDate.start.disabled,true);
+assert.equal(emptyDate.field('Cardio previsto · cambiar solo hoy'),undefined);
+assert.throws(()=>emptyDate.start.click(),/válidas/);
+emptyDate.field('Fecha').value=date;emptyDate.field('Fecha').onchange();
+assert.equal(emptyDate.renders(),1);assert.deepEqual(emptyDate.actions,[]);
+const duplicate=selectionFixture(ambiguous,date);
+assert.equal(duplicate.start.disabled,true);
+assert.ok(duplicate.panel.parts.some(p=>p.text?.includes('varias planificaciones')));
+assert.throws(()=>duplicate.start.click(),/varias planificaciones/);
+const missingRoutine=selectionFixture(state,date,'missing-routine');
+assert.equal(missingRoutine.start.disabled,true);
+const normal=selectionFixture(state,date);
+assert.equal(normal.start.disabled,false);
+assert.equal(normal.field('Cardio previsto · cambiar solo hoy').value,'before');
+normal.field('Cardio previsto · cambiar solo hoy').value='after';normal.start.click();
+assert.deepEqual(normal.actions,[{type:'start',id:'synthetic-ui-id',routineId:r.id,date,cardioOrderV12:'after'}]);
+const unplanned=selectionFixture(state,'2027-04-06');
+assert.equal(unplanned.start.disabled,false);
+assert.equal(unplanned.field('Cardio previsto · cambiar solo hoy'),undefined);
+unplanned.start.click();assert.equal(Object.hasOwn(unplanned.actions[0],'cardioOrderV12'),false);
+console.log('Gym PRO selection renderer: empty date, missing routine, duplicate plan, explicit override and unplanned date PASS');
