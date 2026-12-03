@@ -4,6 +4,35 @@ const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const check=(ok,m)=>{if(!ok)throw Error(m)};
 const day=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const clone=x=>structuredClone(x);
+// Classify only observed source fields. This is evidence for later review,
+// not permission to merge, edit, close or discard any historical record.
+const intakeKeys=new Set(['foods52','intakeKcal','proteinG','intakeComplete','ad','nutritionGoal880']);
+const waterKeys=new Set(['water52','waterHistory880']);
+const boundedWater=n=>Number.isInteger(n)&&n>=0&&n<=10000;
+function verifiedWater(record){
+ if(!Object.hasOwn(record,'water52'))return false;
+ if(!Object.hasOwn(record,'waterHistory880'))return record.water52===null||boundedWater(record.water52);
+ const h=record.waterHistory880;
+ if(!obj(h)||Object.keys(h).some(k=>!['base','entries'].includes(k))||!boundedWater(h.base)||
+  !Array.isArray(h.entries)||h.entries.length>150||!boundedWater(record.water52))return false;
+ let total=h.base;
+ for(const e of h.entries){
+  if(!obj(e)||Object.keys(e).some(k=>!['at','delta'].includes(k))||
+   !Number.isSafeInteger(e.at)||e.at<0||!Number.isInteger(e.delta)||Math.abs(e.delta)>10000)return false;
+  total+=e.delta;
+  if(!boundedWater(total))return false;
+ }
+ return total===record.water52;
+}
+export function classifyNutritionDiaryRecordV12(record){
+ if(!obj(record))return 'unverified';
+ const keys=Object.keys(record);
+ if(!keys.length)return 'empty-record';
+ if(keys.some(k=>!intakeKeys.has(k)&&!waterKeys.has(k)))return 'unverified';
+ // Even explicitly empty/null intake fields are historical evidence.
+ if(keys.some(k=>intakeKeys.has(k)))return 'legacy-intake';
+ return verifiedWater(record)?'hydration-only':'unverified';
+}
 export function inventoryNutritionHistoryV12({diary,preferencesRead,validate84,nativeRules,totals84}={}){
  check(obj(diary)&&obj(diary.diet??{}),'Diario no verificable');
  check(typeof validate84==='function'&&typeof nativeRules?.total==='function'&&typeof nativeRules?.saved==='function'&&typeof totals84==='function','Reglas nutricionales no disponibles');
@@ -22,7 +51,7 @@ export function inventoryNutritionHistoryV12({diary,preferencesRead,validate84,n
    try{detail=nativeRules.total(record.foods52??[])}catch{issues.push({kind:'invalid-detail',key});}
    if(detail&&(official.intakeKcal!==detail.intakeKcal||official.proteinG!==detail.proteinG))issues.push({kind:'official-detail-difference',key});
   }
-  legacy.push({key,day:valid?key:null,record:clone(record),official,detail});
+  legacy.push({key,day:valid?key:null,record:clone(record),official,detail,sourceKind:valid?classifyNutritionDiaryRecordV12(record):'unverified'});
  }
  const pro=(prefs?.foods??[]).map(record=>{group(record.day).proIds.push(record.id);return clone(record)});
  const trash=(prefs?.trash??[]).filter(x=>x.area==='foods').map(x=>{group(x.item.day).trashedIds.push(x.item.id);return clone(x)});

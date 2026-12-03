@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {empty84,validate84,totals84} from '../../../../model84.mjs';
 import {importFoods84} from '../../../../integration84.mjs';
-import {inventoryNutritionHistoryV12} from '../src/metele-nutrition-history-inventory-v12.mjs';
+import {inventoryNutritionHistoryV12,classifyNutritionDiaryRecordV12} from '../src/metele-nutrition-history-inventory-v12.mjs';
 const require=createRequire(import.meta.url),nativeRules=require('../../../../nutrition817.js');
 const food={name:'Avena',basis:'50 g',kcal:190,protein:6,carbs:30,fat:4,source:'label',meal830:'Desayuno',fiber830:5,barcode830:'12345678',origin830:'Etiqueta revisada'};
 const diary={diet:{
@@ -43,3 +43,27 @@ assert.equal(empty.chronology.length,0);
 assert.throws(()=>inventoryNutritionHistoryV12({...args,preferencesRead:{revision:0,payload:prefs}}),/inicial/);
 assert.throws(()=>inventoryNutritionHistoryV12({...args,preferencesRead:null}),/no verificables/);
 console.log('Nutrition inventory: preserved details, official totals, macros, categories, copy markers, trash, preferences and unknowns PASS');
+
+const waterOnly={water52:500,waterHistory880:{base:250,entries:[{at:1000,delta:250}]}};
+const badWater={...waterOnly,water52:600};
+const classifications=[
+ [waterOnly,'hydration-only'],[{water52:0},'hydration-only'],[{water52:null},'hydration-only'],
+ [badWater,'unverified'],[{waterHistory880:{base:0,entries:[]}},'unverified'],
+ [{water52:-1},'unverified'],[{water52:1.5},'unverified'],
+ [{water52:500,extension:{keep:true}},'unverified'],
+ [{water52:500,foods52:[]},'legacy-intake'],[{intakeComplete:false},'legacy-intake'],
+ [{intakeKcal:null},'legacy-intake'],[{ad:'vac'},'legacy-intake'],[{nutritionGoal880:null},'legacy-intake'],
+ [{},'empty-record'],[null,'unverified'],
+ [{water52:500,waterHistory880:{base:250,entries:[{at:1000,delta:250,extra:true}]}},'unverified'],
+ [{water52:500,waterHistory880:{base:0,entries:[{at:1000,delta:-1},{at:2000,delta:501}]}},'unverified']
+];
+for(const [record,kind] of classifications){
+ const snapshot=JSON.stringify(record);
+ assert.equal(classifyNutritionDiaryRecordV12(record),kind);
+ assert.equal(JSON.stringify(record),snapshot);
+}
+const hydrationInventory=inventoryNutritionHistoryV12({...args,diary:{diet:{'2026-11-28':waterOnly}}});
+assert.equal(hydrationInventory.legacy[0].sourceKind,'hydration-only');
+assert.deepEqual(hydrationInventory.legacy[0].record,waterOnly);
+assert.equal(hydrationInventory.chronology.find(d=>d.day==='2026-11-28').needsReconciliation,true);
+console.log('Nutrition source classification: verified hydration, historical intake and unknown fields preserved; no gates relaxed PASS');

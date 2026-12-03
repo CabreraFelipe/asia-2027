@@ -60,7 +60,14 @@ export function projectNutritionHistoryV12(args){
   // detail is not a completed diary and never becomes an official total.
   const officialForDay=validOfficial&&!provenanceConflict&&!reviewReasons.includes('closure-incomplete')?official:null;
   const legacyRows=Array.isArray(legacy?.record?.foods52)?legacy.record.foods52.map((record,index)=>({ref:['legacy',date,index],record})):null;
-  return {date,legacy,legacyRows,proRows:pro.map(record=>({ref:['pro',record.id],record})),trash,
+  // Keep reconciliation unchanged: a classification is not proof of a safe
+  // writer transition, and a copy marker or trash still requires review.
+  const sourceKind=legacy?.sourceKind??'absent';
+  const intakeOrigin=sourceKind==='unverified'||sourceKind==='empty-record'?'unverified':
+   group?.copyCount!=null||trash.length?'review-required':
+   sourceKind==='legacy-intake'?(pro.length?'overlap':'legacy-intake'):
+   pro.length?'pro-detail-only':sourceKind;
+  return {date,legacy,legacyRows,sourceKind,intakeOrigin,proRows:pro.map(record=>({ref:['pro',record.id],record})),trash,
    historicalOfficial:official,officialForDay,legacyDetail:legacy?.detail??null,proDetail:group?.proDetail??null,
    copyCount:group?.copyCount??null,reviewReasons:[...new Set(reviewReasons)],needsReview:provenanceConflict||reviewReasons.length>0,combinedIntake:null};
  });
