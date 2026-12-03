@@ -1,17 +1,14 @@
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
+import {createDockerInspectorExecutor} from './docker-executor.mjs';
+import './test-executor.mjs';
 import {createPrivateInspectorBinding,parseInspectorFrame} from './private-binding.mjs';
 import {createDocumentFileInspector} from '../src/document-file-inspector.mjs';
 import {createDocumentProvider} from '../src/document-import-provider.mjs';
 const image=process.env.INSPECTOR_TEST_IMAGE;
 assert.ok(image,'CI image required');
-const run=({mime,bytes,signal,deadlineMs,maxStdout,maxStderr})=>new Promise((resolve,reject)=>{
- const child=spawn('docker',['run','--rm','-i','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit','32','--memory','512m','--cpus','1','--tmpfs','/tmp:rw,noexec,nosuid,size=96m',image,'--mime',mime],{stdio:['pipe','pipe','pipe']});
- let out=[],n=0,err=0,failed=false;const kill=()=>{failed=true;child.kill('SIGKILL')};const timer=setTimeout(kill,deadlineMs);
- signal.addEventListener('abort',kill,{once:true});if(signal.aborted)kill();
- child.stdout.on('data',v=>{n+=v.length;if(n>maxStdout)kill();else out.push(v)});child.stderr.on('data',v=>{err+=v.length;if(err>maxStderr)kill()});
- child.stdin.on('error',()=>{});child.on('error',reject);child.on('close',code=>{clearTimeout(timer);signal.removeEventListener('abort',kill);if(failed)return reject(Error('executor failed'));resolve({exitCode:code,stderrBytes:err,stdout:new Uint8Array(Buffer.concat(out))})});child.stdin.end(bytes);
-});
+const pinned=execFileSync('docker',['image','inspect','--format','{{.Id}}',image],{encoding:'utf8',timeout:5000}).trim();
+const run=createDockerInspectorExecutor({image:pinned});
 // Tiny PNG from actual generator; fixture files produced inside the isolated image.
 const fixtures=process.argv.slice(2);assert.equal(fixtures.length,3);
 const {readFileSync}=await import('node:fs');
