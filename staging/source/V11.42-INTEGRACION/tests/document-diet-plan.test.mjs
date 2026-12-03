@@ -119,3 +119,24 @@ assert.throws(()=>buildDietShoppingV12(tracked,shoppingReview,selection.map(x=>(
 assert.throws(()=>reviewDietShoppingV12(tracked,date,'2027-01-01'),/31/);
 assert.equal(JSON.stringify(tracked),shoppingBefore);
 console.log('Imported diet shopping: dates, exclusive alternatives, unknown quantities, no-plan days, stale review and no writes PASS');
+
+const groupingDoc=structuredClone(document);
+groupingDoc.days[0].sections=[{label:'Comida',items:[
+ {name:'Arroz',quantity:'100 g',source:'100 g arroz'},
+ {name:'Arroz',quantity:'0,25 kg',source:'0,25 kg arroz'},
+ {name:'Arroz cocido',quantity:'100 g',source:'100 g arroz cocido'},
+ {name:'Leche',quantity:'0.5 l',source:'0.5 l leche'},
+ {name:'Leche',quantity:'200 ml',source:'200 ml leche'},
+ {name:'Huevos',quantity:'2 unidades',source:'2 huevos'},
+ {name:'Huevos',quantity:'0,5 unidad',source:'medio huevo'},
+ {name:'Arroz',quantity:'1 taza',source:'1 taza arroz'},
+ {name:'Aceite',quantity:null,source:'Aceite'}
+]}];
+const groupingBook=applyDietPlan(book,reviewDietPlan(book,groupingDoc,config,date),date,{confirmed:true});
+const groupingReview=reviewDietShoppingV12(groupingBook,date,next);
+const groupedShopping=buildDietShoppingV12(groupingBook,groupingReview,[{day:date,meal:0,choice:0},{day:next,meal:0,choice:0}]);
+assert.deepEqual(groupedShopping.grouped.map(x=>[x.name,x.amount,x.unit]),[['Arroz',700,'g'],['Arroz cocido',200,'g'],['Leche',1400,'ml'],['Huevos',4,'unidades']]);
+assert.equal(groupedShopping.grouped[0].sources.length,4);
+assert.equal(groupedShopping.unresolved.length,6);
+assert.equal(groupedShopping.grouped.reduce((n,x)=>n+x.sources.length,0)+groupedShopping.unresolved.length,groupedShopping.rows.length);
+console.log('MET-005 grouping: metric conversion, exact labels, fractional counts, unresolved quantities and source conservation PASS');
