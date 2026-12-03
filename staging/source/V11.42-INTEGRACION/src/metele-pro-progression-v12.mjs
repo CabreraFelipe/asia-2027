@@ -25,3 +25,17 @@ export function reviewProProgressionV12({gym,validateGym,classicGym,date,routine
  if(decision.kind==='reduce')return output(decision.reason,decision);
  return output('Revisá las series efectivas y el RIR registrado. Gym PRO no conserva confirmación estructurada de técnica; no se propone aumentar carga ni repeticiones.',decision);
 }
+
+
+// Presentation rows are reusable by existing authorized Gym/history surfaces.
+// Never label absent RIR or discomfort as normal, and do not expose notes.
+export function proProgressionRowsV12(review){
+ check(review?.source==='PRO'&&Array.isArray(review.rows)&&review.target===null,'Revisión PRO inválida');
+ const show=v=>v===null||v===undefined?'Sin registro':String(v);
+ return review.rows.map(row=>({
+  date:row.date,
+  series:row.sets.map(t=>t.done?show(t.kg)+' kg × '+show(t.reps)+' · RIR '+show(t.rir):'Serie sin completar'),
+  discomfort:row.discomfort===null?'Molestia: sin registro':'Molestia: '+row.discomfort+'/10',
+  technique:'Técnica: sin confirmación estructurada'
+ }));
+}
