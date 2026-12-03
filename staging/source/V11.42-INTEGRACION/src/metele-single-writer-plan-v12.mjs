@@ -41,26 +41,48 @@ export function planGymWriteV12(snapshot,request,rules){
  return proposal(request,'gym',next);
 }
 const foodFields=new Set(['meal','name','source','kcal','protein','carbs','fat','fiber']);
+const nativeFood=f=>f&&typeof f.id==='string'&&!f.id.startsWith('v6-food-')&&!Object.hasOwn(f,'legacyBasis')&&!Object.hasOwn(f,'legacySource');
 export function planNutritionWriteV12(snapshot,request,rules){
  const {diary,read}=scope(snapshot,request,'preferences');
  check(typeof rules?.change84==='function','Motor Nutrición no disponible');
  const p=projectNutritionHistoryV12({diary,preferencesRead:read,validate84:rules.validate84,nativeRules:rules.nativeRules,totals84:rules.totals84});
- const group=p.days.find(d=>d.date===request.date);
- check(p.undated.length===0&&!group?.legacy&&!group?.needsReview,'Historial clásico requiere conciliación');
- const state=copy(read.payload),c=copy(request.command);
- // Do not truncate a full audit in this preparation phase.
+ const groupFor=date=>p.days.find(d=>d.date===date);
+ const state=copy(read.payload),c=copy(request.command),group=groupFor(request.date);
+ const clearDate=(g,allowTrash=false)=>!g?.legacy&&g?.copyCount==null&&(!g?.needsReview||allowTrash&&g.reviewReasons.every(r=>r==='review-provenance')&&g.trash.length>0);
+ check(p.undated.length===0&&clearDate(group,c.type==='restore'),'Historial clásico requiere conciliación');
+ // Neither the existing audit nor trash is silently truncated.
  check(state.audit.length<200,'Historial de auditoría requiere preservación');
- check(typeof request.recordId==='string'&&!state.trash.some(t=>t.area==='foods'&&t.item.id===request.recordId),'Identidad en papelera o inválida');
- let item;
- if(c.type==='create'){
-  check(obj(c.fields)&&Object.keys(c.fields).every(k=>foodFields.has(k))&&!state.foods.some(f=>f.id===request.recordId),'Identidad o campos incompatibles');
-  item={...c.fields,id:request.recordId,day:request.date};
- }else if(c.type==='edit'){
-  const old=state.foods.find(f=>f.id===request.recordId);
-  check(old?.day===request.date&&obj(c.fields)&&Object.keys(c.fields).length>0&&Object.keys(c.fields).every(k=>foodFields.has(k)),'Edición o identidad incompatible');
-  item={...old,...c.fields};
- }else throw Error('Operación Nutrición todavía no habilitada en el contrato');
- const next=rules.change84(state,{type:'upsert',area:'foods',item},request.now);
+ const trashClaims=id=>state.trash.map((t,index)=>({t,index})).filter(({t})=>t.area==='foods'&&t.item.id===id);
+ const occupied=id=>state.foods.some(f=>f.id===id)||trashClaims(id).length>0;
+ const validNewId=id=>typeof id==='string'&&/^[a-zA-Z0-9-]{1,100}$/.test(id)&&!id.startsWith('v6-food-')&&!occupied(id);
+ let action;
+ if(c.type==='copy'){
+  check(c.confirmed===true&&day(c.from)&&c.from!==request.date&&clearDate(groupFor(c.from)),'Copia requiere confirmación y origen conciliado');
+  const originals=state.foods.filter(f=>f.day===c.from&&(c.meal===null||f.meal===c.meal));
+  check(originals.length>0&&originals.every(nativeFood),'Origen no verificable');
+  check(Array.isArray(c.ids)&&c.ids.length===originals.length&&new Set(c.ids).size===c.ids.length&&c.ids.every(validNewId),'Identidades de copia incompatibles');
+  action={type:'copy',from:c.from,to:request.date,meal:c.meal,ids:c.ids};
+ }else{
+  check(typeof request.recordId==='string','Identidad inválida');
+  const old=state.foods.find(f=>f.id===request.recordId),claims=trashClaims(request.recordId);
+  if(c.type==='create'){
+   check(validNewId(request.recordId)&&obj(c.fields)&&Object.keys(c.fields).every(k=>foodFields.has(k)),'Identidad o campos incompatibles');
+   action={type:'upsert',area:'foods',item:{...c.fields,id:request.recordId,day:request.date}};
+  }else if(c.type==='edit'){
+   check(claims.length===0&&nativeFood(old)&&old.day===request.date&&obj(c.fields)&&Object.keys(c.fields).length>0&&Object.keys(c.fields).every(k=>foodFields.has(k)),'Edición o identidad incompatible');
+   action={type:'upsert',area:'foods',item:{...old,...c.fields}};
+  }else if(c.type==='delete'){
+   check(c.confirmed===true,'Eliminación requiere confirmación');
+   check(nativeFood(old)&&old.day===request.date&&claims.length===0,'Identidad no verificable');
+   check(state.trash.length<100,'Papelera llena; no se descartarán registros');
+   action={type:'delete',area:'foods',id:request.recordId};
+  }else if(c.type==='restore'){
+   check(c.confirmed===true,'Recuperación requiere confirmación');
+   check(!old&&claims.length===1&&nativeFood(claims[0].t.item)&&claims[0].t.item.day===request.date&&claims[0].t.at===c.deletedAt,'Identidad o versión de papelera incompatible');
+   action={type:'restore',index:claims[0].index};
+  }else throw Error('Operación Nutrición todavía no habilitada en el contrato');
+ }
+ const next=rules.change84(state,action,request.now);
  rules.validate84(next);
  return proposal(request,'preferences',next);
 }
