@@ -27,7 +27,7 @@ export async function dispatchNotificationBatch({enabled=false,db,key,origins=[]
   const claim=await db.prepare('INSERT INTO notification_delivery_v12(account_id,device_id,channel,kind,due,status) SELECT q.account_id,q.device_id,q.channel,json_extract(e.value,\'$.kind\'),json_extract(e.value,\'$.due\'),\'attempted\''+eligible+match+noClaim+' ON CONFLICT DO NOTHING').bind(t,t,...args(row)).run();
   check(claim?.success===true&&[0,1].includes(claim.meta?.changes),'Reserva no confirmada');
   if(!claim.meta.changes)continue;
-  report.claimed++;let outcome='failed';
+  report.claimed++;let outcome='failed',gone=null;
   try{
    const freshTime=now();check(clock(freshTime),'Reloj inválido');
    const current=await db.prepare('SELECT '+fields+eligible+match).bind(freshTime,freshTime,...args(row)).first();
@@ -44,11 +44,19 @@ export async function dispatchNotificationBatch({enabled=false,db,key,origins=[]
      // Generic payload: no health, food, account or diary data on the lock screen.
      const result=await send(sub,{version:1,kind:row.kind,due:row.due});
      outcome=result?.accepted===true?'accepted':'failed';
+     if(result?.accepted===false&&result.status==='gone')gone=latest;
     }
    }
   }catch{outcome='failed'}
   const done=await db.prepare("UPDATE notification_delivery_v12 SET status=? WHERE account_id=? AND device_id=? AND channel=? AND kind=? AND due=? AND status='attempted'").bind(outcome,row.account_id,row.device_id,row.channel,row.kind,row.due).run();
   check(done?.success===true&&done.meta?.changes===1,'Resultado no confirmado');
+  // Only a definitive provider rejection (404/410) retires the exact old binding.
+  // Existing triggers clear pending events and encrypted credentials atomically.
+  // A late result cannot revoke another device or a changed credential.
+  if(gone){
+   const retired=await db.prepare('UPDATE notification_devices_v12 SET revoked=1 WHERE account_id=? AND device_id=? AND revoked=0 AND EXISTS(SELECT 1 FROM notification_push_v12 WHERE account_id=? AND device_id=? AND endpoint_hash=? AND iv=? AND ciphertext=?)').bind(row.account_id,row.device_id,row.account_id,row.device_id,gone.endpoint_hash,gone.iv,gone.ciphertext).run();
+   check(retired?.success===true&&[0,1].includes(retired.meta?.changes),'Retiro de suscripción no confirmado');
+  }
   report[outcome]++;
  }
  return report;
