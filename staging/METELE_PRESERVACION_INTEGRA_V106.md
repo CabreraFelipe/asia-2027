@@ -18,8 +18,28 @@ weight, fat, fatMass, muscle, skeletal, visceral, water, protein, bmr, waist, hi
 Preservar el valor exacto almacenado, unidades originales y captura photo de cada fecha. Una captura comprimida ya guardada no equivale a recuperar el archivo original que nunca se conservó. No volver a calcular ni completar campos ausentes mediante IA.
 
 ### IndexedDB (12)
-gym, nutrition, progress, security, automation, preferences, planner, recovery, coach, adaptive, visual, simulator.
-El respaldo integral make844 utiliza readPair (preferences y gym) más diario, presentación y Coach clásico. Los otros diez módulos definidos en store84 no están demostrados como cubiertos por ese camino. Esto es una brecha de cobertura a comprobar; no demuestra que tengan datos ni que otros mecanismos no los cubran. No migrar credenciales, tokens ni permisos antiguos; identificar y preservar los registros asociados por vías autorizadas. Los nombres de módulos no son una autorización de copiar secretos.
+En V10.6, [store84.mjs](../store84.mjs) abre `asia2027-v84-dev` versión 1. Usa un único almacén `modules` con clave `name`. Cada fila contiene `{name, revision, payload}`. La lectura de una clave ausente devuelve revisión 0 y objeto vacío. Una fila escrita puede tener payload vacío y revisión positiva. Una lectura fallida no permite clasificar la fila como ausente. Las escrituras comparan la revisión esperada y la incrementan en una transacción. El payload admite objetos de datos de hasta 512 KiB con límites de profundidad y tamaño y rechazo de campos de credenciales.
+
+| Clave | Fuente y consumidores en el código V10.6 | Respaldo portátil V10.6 | Archivo integral V11.35 |
+|---|---|---|---|
+| gym | Gym PRO escribe el esquema de `gym84.mjs`: biblioteca, rutinas, sesiones, sesión activa, planificación y descanso. Lo usan `gym84_lab.mjs`, `gym826-ui.js` y `ultimate84.mjs`. | Sí, valida el esquema y exige finalizar la sesión activa. | Sí |
+| preferences | `model84.mjs` define el estado de bienestar, mediciones, alimentos, biblioteca, planes, preferencias, hilos, recordatorios e historial. Lo usan, entre otros, `ultimate84.mjs`, `library89.mjs`, `history810.mjs`, `nutrition827-ui.js` y `coach815.mjs`. | Sí, valida el estado. | Sí |
+| nutrition | Contrato genérico. La biblioteca nutricional de `nutrition827-ui.js` consulta preferences. | Fuera del par | Sí |
+| progress | Contrato genérico. Las series del diario tienen sus fuentes en `progress54.js` y `progress818.js`. | Fuera del par | Sí |
+| security | Contrato genérico. La política de exclusión de credenciales se aplica también a esta clave. | Fuera del par | Sí |
+| automation | Contrato genérico. Los recordatorios tienen consumidores separados en `reminders821.js` y `reminders845.js`. | Fuera del par | Sí |
+| planner | Contrato genérico. El planificador del diario se encuentra en `planner820.js`. | Fuera del par | Sí |
+| recovery | Contrato genérico. El cálculo de recuperación del diario se encuentra en `recovery819.js`. | Fuera del par | Sí |
+| coach | Contrato genérico. La memoria aprobada que lee `coach815.mjs` reside en preferences; `backup844.mjs` trata además las claves clásicas de Coach. | Fuera del par | Sí |
+| adaptive | Contrato genérico. El diario calcula los períodos en `adaptive823.js`. | Fuera del par | Sí |
+| visual | Contrato genérico. El diario tiene una superficie visual en `visual824.js`; las fotos del diario requieren inventario también en su fuente. | Fuera del par | Sí |
+| simulator | Contrato genérico. El simulador del diario se encuentra en `simulator825.js`. | Fuera del par | Sí |
+
+Para las diez claves con contrato genérico, la revisión de llamadas de la aplicación original no identificó un productor o lector de dominio que seleccione esa clave en `store84`. La tabla identifica superficies relacionadas cuando existen. La fuente comprobada para cada clave es su fila modular; el nombre de una pantalla no permite inferir dónde guarda sus datos. El contenido real de las doce claves sigue sin inventariar.
+
+- **Portátil histórico.** [backup844.mjs](../backup844.mjs) construye el par con `readPair()` y añade diario, presentación y Coach clásico. [restore846.mjs](../restore846.mjs) restaura el par con control de revisiones. Una copia antigua de este formato no contiene las otras diez filas modulares.
+- **Archivo integral del candidato.** [full-archive.mjs](source/V11.35-INTEGRACION/src/full-archive.mjs) recibe explícitamente los objetos de origen y recorre las doce claves. Conserva presencia, revisión de origen y payload, contrasta el par con el respaldo original y repite las lecturas antes de sellar la captura cifrada. El lector comprueba integridad y consistencia. Al preparar un destino vacío conserva los payloads presentes e inicia sus revisiones en 1. El [controlador](source/V11.40-INTEGRACION/src/controller.mjs) consume el lector. Esta cobertura corresponde a las fuentes locales conocidas; Salud remota requiere su propio inventario.
+- **Almacenamiento del candidato.** [encrypted-module-store.mjs](source/V11.28-INTEGRACION/src/encrypted-module-store.mjs) valida el nombre, cuenta y revisiones, cifra el mapa de módulos y conserva las claves ajenas a cada escritura. [offline-session.mjs](source/V11.37-INTEGRACION/src/offline-session.mjs) entrega ese contrato al diario. [sync.mjs](source/V11.36-INTEGRACION/src/sync.mjs) consulta las doce claves y toma las de revisión positiva. La sincronización opera por cuenta. La aceptación requiere además una copia independiente.
 
 ## Evidencia requerida por cada superficie
 - Fuente y alcance autorizado; contar registros y campos, fechas extremas, bytes de imágenes, diferencias y campos desconocidos sin publicar contenido personal.
