@@ -100,3 +100,30 @@ export function dietAdherenceForPeriod(raw,from,to,today){
  const recorded=result.followed+result.partial+result.skipped;
  return {...result,recorded,completionRate:result.scheduled?recorded/result.scheduled:null,followedRate:recorded?result.followed/recorded:null};
 }
+
+// MET-005: shopping from the saved dietary calendar, not adherence or intake.
+// Read-only; preserve source quantities as text. Never choose among alternatives silently.
+export function reviewDietShoppingV12(raw,from,to){
+ check(day(from)&&day(to)&&from<=to&&(Date.parse(to)-Date.parse(from))/86400000<31,'Elegí un período válido de hasta 31 días');
+ const book=validateDietPlanBook(raw),days=[];
+ for(let date=from;date<=to;date=add(date)){
+  const p=book.plans.find(p=>schedule(p,date)!==null),d=p?schedule(p,date):null;
+  days.push({day:date,planId:p?.id??null,name:p?.document.name??null,meals:d?d.sections.map((s,i)=>({index:i,label:s.label,alternatives:choices(s).map(a=>({label:a.label,items:a.items.map(x=>({name:x.name,quantity:x.quantity}))}))})):[]});
+ }
+ return {basis:JSON.stringify(book),from,to,days};
+}
+export function buildDietShoppingV12(raw,review,selected){
+ const fresh=reviewDietShoppingV12(raw,review?.from,review?.to);
+ check(review?.basis===fresh.basis&&JSON.stringify(review.days)===JSON.stringify(fresh.days),'Cambió la dieta; volvé a revisar.');
+ const expected=fresh.days.flatMap(d=>d.meals.map(m=>({day:d.day,meal:m.index,alternatives:m.alternatives,label:m.label})));
+ check(Array.isArray(selected)&&selected.length===expected.length,'Revisá todas las comidas del período');
+ const rows=[],omittedMeals=[],noPlanDays=fresh.days.filter(d=>!d.planId).map(d=>d.day);
+ for(const [i,m] of expected.entries()){
+  const s=selected[i];check(exact(s,['day','meal','choice'])&&s.day===m.day&&s.meal===m.meal&&(s.choice===null||int(s.choice,0,m.alternatives.length-1)),'Elegí una alternativa o excluí la comida.');
+  if(s.choice===null){omittedMeals.push({day:m.day,meal:m.label});continue}
+  const a=m.alternatives[s.choice];
+  for(const item of a.items)rows.push({day:m.day,meal:m.label,alternative:a.label,name:item.name,quantity:item.quantity,needsReview:true});
+ }
+ check(rows.length>0,'No hay alimentos seleccionados para comprar');
+ return {from:fresh.from,to:fresh.to,rows,noPlanDays,omittedMeals,reviewOnly:true};
+}
