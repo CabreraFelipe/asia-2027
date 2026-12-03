@@ -171,3 +171,36 @@ export function planCoordinatedWriteV12(snapshot,request,rules){
   requiresOfficialLocation:kind==='nutrition-close'&&!historical,
   canCommit:false,writePerformed:false};
 }
+
+
+// Evaluate an intentionally synthetic lost-response scenario for proposals
+// that would change only a module. This is not a receipt implementation,
+// authentication, persistence, or a mechanism for approving a real retry.
+// The exact JSON comparisons here concern synthetic fixture representations.
+export function inspectSyntheticOperationOutcomeV12(planned,evidence){
+ const result=status=>({status,autoRetry:false,canCommit:false,writePerformed:false,syntheticOnly:true});
+ if(!obj(planned)||planned.status!=='synthetic-proposal'||planned.canCommit!==false||
+  planned.writePerformed!==false||planned.requiresAtomicRevalidation!==true||
+  !['gym-active','gym-history','nutrition-edit'].includes(planned.kind)||
+  !obj(planned.plan?.nextPayload)||!obj(planned.preconditions))return result('unsupported-proposal');
+ const p=planned.preconditions;
+ if(![p.diaryRevision,p.moduleRevision,p.diaryVaultRevision,p.moduleVaultRevision,p.writerEpoch].every(revision)||
+  p.moduleRevision>=Number.MAX_SAFE_INTEGER-1||p.moduleVaultRevision>=Number.MAX_SAFE_INTEGER-1||
+  p.module!==(planned.kind==='nutrition-edit'?'preferences':'gym')||
+  (planned.kind==='nutrition-edit'?!revision(p.goalRevision):p.goalRevision!==null))return result('unsupported-proposal');
+ if(evidence?.synthetic!==true||!obj(evidence.receipt)||!obj(evidence.readback))return result('outcome-uncertain');
+ const {receipt,readback}=evidence;
+ if(receipt.synthetic!==true||readback.synthetic!==true||receipt.outcome!=='applied'||
+  receipt.operationId!==planned.operationId||receipt.accountId!==planned.accountId||
+  JSON.stringify(receipt.proposal)!==JSON.stringify(planned))return result('outcome-uncertain');
+ // No receipt is inferred from unchanged data or an advanced revision alone.
+ // A later read is not exact evidence of the expected immediate result.
+ const expected={diaryRevision:p.diaryRevision,moduleRevision:p.moduleRevision+1,module:p.module,
+  diaryVaultRevision:p.diaryVaultRevision,moduleVaultRevision:p.moduleVaultRevision+1,
+  writerEpoch:p.writerEpoch,goalRevision:p.goalRevision};
+ if(readback.accountId!==planned.accountId||readback.date!==planned.date||
+  !Object.entries(expected).every(([k,v])=>readback[k]===v)||
+  JSON.stringify(readback.payload)!==JSON.stringify(planned.plan.nextPayload))return result('outcome-uncertain');
+ // Matching synthetic evidence is not a verified production receipt.
+ return result('synthetic-evidence-matches');
+}

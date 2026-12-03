@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {seedGym,applyGym,validateGym} from '../../../../gym84.mjs';
-import {planFinalizedGymEditV12} from '../src/metele-single-writer-plan-v12.mjs';
+import {planFinalizedGymEditV12,planCoordinatedWriteV12} from '../src/metele-single-writer-plan-v12.mjs';
 const require=createRequire(import.meta.url);
 require('../../../../gym826.js');
 const rules={applyGym,validateGym,legacyRules:globalThis.asiaGym826,scheduleRules:require('../../../../schedule829.js')};
@@ -51,3 +51,39 @@ assert.throws(()=>planFinalizedGymEditV12(marker,request,rules),/conciliación/)
 const active=applyGym(gym,{type:'start',id:'session-b',routineId:'original-1',date:'2026-12-04'},800000);
 assert.throws(()=>planFinalizedGymEditV12({...snapshot,moduleRead:{...snapshot.moduleRead,payload:active}},request,rules),/sesión activa/);
 console.log('Finalized Gym edit proposals: identity, series, RIR, notes, watch unlink, recovery baseline and no writes PASS');
+
+
+// A coordinated historical edit must retain the exact previous session,
+// even when the new proposal is otherwise valid. These are synthetic
+// precondition tests, not a transactional writer or a recovery receipt.
+const expectedCoordination={diaryVaultRevision:11,moduleVaultRevision:12,writerEpoch:1};
+const coordination={...expectedCoordination,synthetic:true,accountId,writerMode:'pro-only'};
+const coordinatedSnapshot={...snapshot,coordination};
+const coordinatedRequest={...request,kind:'gym-history',operationId:'history-edit-a',expectedCoordination};
+const frozenInput=JSON.stringify({coordinatedSnapshot,coordinatedRequest});
+const historical=planCoordinatedWriteV12(coordinatedSnapshot,coordinatedRequest,rules);
+assert.equal(historical.operationId,'history-edit-a');
+assert.equal(historical.requiresAtomicRevalidation,true);
+assert.equal(historical.requiresDurableRecovery,true);
+assert.equal(historical.canCommit,false);
+assert.equal(historical.writePerformed,false);
+assert.deepEqual(historical.plan.beforeRecord,gym.sessions[0]);
+assert.deepEqual(historical.plan.nextPayload,result.nextPayload);
+assert.deepEqual(historical.preconditions,{diaryRevision:3,moduleRevision:4,module:'gym',...expectedCoordination,goalRevision:null});
+for(const k of Object.keys(expectedCoordination)){
+ assert.throws(()=>planCoordinatedWriteV12({...coordinatedSnapshot,coordination:{...coordination,[k]:coordination[k]+1}},coordinatedRequest,rules),/revisión coordinada/);
+}
+assert.throws(()=>planCoordinatedWriteV12({...coordinatedSnapshot,diaryRead:{...diaryRead,revision:4}},coordinatedRequest,rules),/revisión/);
+assert.throws(()=>planCoordinatedWriteV12({...coordinatedSnapshot,moduleRead:{...snapshot.moduleRead,revision:5}},coordinatedRequest,rules),/revisión/);
+assert.throws(()=>planCoordinatedWriteV12({...conflict,coordination},coordinatedRequest,rules),/conciliación/);
+const other='acct_'+'b'.repeat(32);
+assert.throws(()=>planCoordinatedWriteV12({...coordinatedSnapshot,moduleRead:{...snapshot.moduleRead,accountId:other}},coordinatedRequest,rules),/Cuenta/);
+const unlinkCoordinated=planCoordinatedWriteV12(coordinatedSnapshot,{...coordinatedRequest,operationId:'history-unlink-a',command:{type:'unlinkWatch',confirmed:true,expectedWatchId:'watch-a'}},rules);
+assert.equal(unlinkCoordinated.requiresDurableRecovery,true);
+assert.equal(unlinkCoordinated.plan.beforeRecord.watchId84,'watch-a');
+assert.equal(unlinkCoordinated.plan.nextPayload.sessions[0].watchId84,undefined);
+assert.equal(unlinkCoordinated.canCommit,false);
+historical.plan.beforeRecord.entries[0].series[0].kg=0;
+assert.equal(gym.sessions[0].entries[0].series[0].kg,50);
+assert.equal(JSON.stringify({coordinatedSnapshot,coordinatedRequest}),frozenInput);
+console.log('Coordinated Gym historical edit: exact recovery baseline, account and vault conflicts, watch unlink, no writes PASS');
