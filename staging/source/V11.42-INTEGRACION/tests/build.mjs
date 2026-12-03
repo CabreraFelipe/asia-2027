@@ -1,3 +1,4 @@
+import {weeklyRecoverySourceV12} from './weekly-recovery-source-v12.mjs';
 import {personalReminders,personalAgenda} from './personal-reminder-patch.mjs';
 // Produces a disposable deploy directory; never writes root/original files.
 import {cpSync,mkdirSync,readFileSync,writeFileSync,readdirSync,existsSync,statSync} from 'node:fs';
@@ -170,7 +171,7 @@ meteleReplace('<img src="asia-icon-v4-180.png" alt="Asia 2027"><div><small>PROYE
 meteleReplace("if(document.getElementById('release831'))document.querySelector('header .brand small').textContent='PROYECTO PERSONAL · V10.6';","// Preserve product identity in the candidate header.");
 const weeklyStart=meteleHeader.indexOf('function weekReport(){'),weeklyEnd=meteleHeader.indexOf(";$('weeklyDate').onchange=weekReport;",weeklyStart);
 if(weeklyStart<0||weeklyEnd<=weeklyStart)throw Error('Marcador informe semanal');
-meteleHeader=meteleHeader.slice(0,weeklyStart)+readFileSync(base+'/src/metele-weekly-report-v12.js','utf8').trimEnd()+meteleHeader.slice(weeklyEnd);
+meteleHeader=meteleHeader.slice(0,weeklyStart)+weeklyRecoverySourceV12(readFileSync('recovery819.js','utf8'),readFileSync(base+'/src/metele-weekly-recovery-v12.mjs','utf8'))+readFileSync(base+'/src/metele-weekly-report-v12.js','utf8').trimEnd()+meteleHeader.slice(weeklyEnd);
 // Explicit weekly preview / export shares the same verified PRO summary.
 meteleReplace("$('reportPreview').onclick=weekReport;$('reportPrint').onclick=()=>{if(!weekReport())return;", "let weeklyRequestBusyV12=false;async function requestWeeklyV12(print=false){if(weeklyRequestBusyV12)return;weeklyRequestBusyV12=true;try{if(!await weeklyWithProV12())return;if(!print)return;");
 meteleReplace("setTimeout(()=>document.body.classList.remove('printWeekly'),3000)}};window.addEventListener('afterprint'", "setTimeout(()=>document.body.classList.remove('printWeekly'),3000)}}finally{weeklyRequestBusyV12=false}};$('reportPreview').onclick=()=>requestWeeklyV12();$('reportPrint').onclick=()=>requestWeeklyV12(true);window.addEventListener('afterprint'");

@@ -1,3 +1,4 @@
+import {weeklyRecoverySourceV12} from './weekly-recovery-source-v12.mjs';
 import {personalReminders,personalAgenda} from './personal-reminder-patch.mjs';
 import {personalBodyHTML} from './patch-planning1173.mjs';
 import assert from 'node:assert/strict';
@@ -64,7 +65,7 @@ let expectedV4=readFileSync('v4.js','utf8');
 for(const [from,to] of [["<img src=\"asia-icon-v4-180.png\" alt=\"Asia 2027\"><div><small>PROYECTO PERSONAL · V10.6</small>","<button class=\"metele-profile-placeholder\" id=\"meteleProfileV12\" type=\"button\" aria-label=\"Abrir mi perfil\" aria-controls=\"profile100\" data-named=\"false\"><svg class=\"metele-avatar-neutral\" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"><circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20v-1a7 7 0 0 1 14 0v1\"/></svg><span class=\"metele-avatar-initials\" aria-hidden=\"true\"></span></button><div><small class=\"metele-name-v12\">metele<span class=\"metele-dot-v12\" aria-hidden=\"true\"></span></small>"],["if(document.getElementById('release831'))document.querySelector('header .brand small').textContent='PROYECTO PERSONAL · V10.6';","// Preserve product identity in the candidate header."]]){assert.equal(expectedV4.split(from).length,2,'Marcador de marca único');expectedV4=expectedV4.replace(from,()=>to);}
 const reportStart=expectedV4.indexOf('function weekReport(){'),reportEnd=expectedV4.indexOf(";$('weeklyDate').onchange=weekReport;",reportStart);
 assert.ok(reportStart>=0&&reportEnd>reportStart,'Marcador de informe semanal único');
-expectedV4=expectedV4.slice(0,reportStart)+readFileSync(new URL('../src/metele-weekly-report-v12.js',import.meta.url),'utf8').trimEnd()+expectedV4.slice(reportEnd);
+expectedV4=expectedV4.slice(0,reportStart)+weeklyRecoverySourceV12(readFileSync('recovery819.js','utf8'),readFileSync(new URL('../src/metele-weekly-recovery-v12.mjs',import.meta.url),'utf8'))+readFileSync(new URL('../src/metele-weekly-report-v12.js',import.meta.url),'utf8').trimEnd()+expectedV4.slice(reportEnd);
 // The approved report preview/print handlers are exact substitutions, not an exclusion.
 for(const [before,after] of [
  ["$('reportPreview').onclick=weekReport;$('reportPrint').onclick=()=>{if(!weekReport())return;", "let weeklyRequestBusyV12=false;async function requestWeeklyV12(print=false){if(weeklyRequestBusyV12)return;weeklyRequestBusyV12=true;try{if(!await weeklyWithProV12())return;if(!print)return;"],
@@ -238,6 +239,7 @@ runIsolated1174(process.execPath,[new URL('./document-file-inspector.test.mjs',i
 runIsolated1174(process.execPath,[new URL('./health-sources.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-goal-reports-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-goal-activity-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-weekly-recovery-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-weekly-performance-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-goal-review-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-portraits.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
