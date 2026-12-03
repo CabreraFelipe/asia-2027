@@ -614,13 +614,18 @@ try{
   try{w.confirm=()=>true;[...catRow.querySelectorAll('button')].find(x=>x.textContent==='Añadir a biblioteca clásica').click()}finally{w.confirm=originalConfirm}
   await wait(()=>diaryB.getElementById('catalogStatus1178').textContent.includes('Ficha añadida')&&el('status1140').textContent.includes('saved'),'Alta catálogo clásico no guardada');
   const coach=diaryB.getElementById('coachActions1179');coach.open=true;const ca=k=>diaryB.getElementById('ca1179-'+k),caStatus=diaryB.getElementById('coachStatus1179');let changeDay=obStart;while(![1,4].includes(new Date(changeDay+'T00:00:00Z').getUTCDay()))changeDay=addDay(changeDay,1);
-  if(['type','sets','min','max','rest'].some(k=>ca(k).value))throw Error('Ajuste manual precarga decisiones');
+  if(['type','sets','min','max','rest'].some(k=>ca(k).value)||!diaryB.getElementById('coachApply1179').disabled)throw Error('Ajuste manual precarga decisiones o permite aplicar sin revisión');
   ca('day').value=changeDay;diaryB.getElementById('coachLoad1179').click();if(!diaryB.getElementById('coachCurrent1179').textContent.includes('Fuerza manual B'))throw Error('Coach no cargó rutina: '+caStatus.textContent);
   const beforeCoach=goalRead();diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent.includes('Elegí la acción'),'Acción vacía aceptada');
   ca('type').value='remove';ca('type').dispatchEvent(new w.Event('change'));diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent.includes('Elegí la posición'),'Posición vacía aceptada');if(goalRead()!==beforeCoach)throw Error('Ajuste incompleto modificó diario');
   ca('type').value='dose';ca('type').dispatchEvent(new w.Event('change'));ca('at').value='0';diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent.includes('Ingresá series'),'Dosis vacía aceptada');if(goalRead()!==beforeCoach)throw Error('Dosis incompleta modificó diario');
   ca('type').value='remove';ca('type').dispatchEvent(new w.Event('change'));ca('at').value='0';ca('reason').value='Ajuste sintético B';diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent==='Propuesta sin guardar.','No revisó ajuste: '+caStatus.textContent);
-  diaryB.getElementById('coachReject1179').click();if(!caStatus.textContent.includes('Sin cambios'))throw Error('Rechazo de ajuste falló');diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent==='Propuesta sin guardar.','No repitió ajuste');
+  const caApply=diaryB.getElementById('coachApply1179'),caPreview=diaryB.getElementById('coachPreview1179');
+  if(caApply.disabled||!caPreview.textContent.includes('Antes y después'))throw Error('Revisión de ajuste no habilitada');
+  ca('reason').value='Cambio posterior';ca('reason').dispatchEvent(new w.Event('input'));if(!caApply.disabled||caPreview.textContent||!caStatus.textContent.includes('Revisá nuevamente'))throw Error('Edición conserva revisión anterior');
+  ca('reason').value='Ajuste sintético B';ca('reason').dispatchEvent(new w.Event('input'));if(!caApply.disabled||goalRead()!==beforeCoach)throw Error('Restaurar formulario reactivó una revisión anterior');
+  diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent==='Propuesta sin guardar.'&&!caApply.disabled,'No revisó tras edición');
+  diaryB.getElementById('coachReject1179').click();if(!caStatus.textContent.includes('Sin cambios')||!caApply.disabled||caPreview.textContent)throw Error('Rechazo de ajuste falló');diaryB.getElementById('coachReview1179').click();await wait(()=>caStatus.textContent==='Propuesta sin guardar.'&&!caApply.disabled,'No repitió ajuste');
   try{w.confirm=()=>true;diaryB.getElementById('coachApply1179').click()}finally{w.confirm=originalConfirm}
   await wait(()=>caStatus.textContent==='Ajuste guardado.'&&el('status1140').textContent.includes('saved'),'Ajuste no guardado: '+caStatus.textContent);
   if(goalRead()===beforeCoach)throw Error('Ajuste aceptado no modificó diario aislado');
