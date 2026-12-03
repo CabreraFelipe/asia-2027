@@ -28,13 +28,13 @@ if(anchor&&window.asiaCoachContext1181&&window.asiaCoachPersist1184){
    output.append(n('h3',v.source==='synthetic'?'Respuesta de prueba local':'Respuesta del Coach'),n('p',v.reply.answer),...v.reply.questions.map(q=>n('p',q)));
    if(v.reply.kind==='proposal'){
     const editor=n('div');editor.id='cc1185-editor';for(const [i,op] of v.edited.entries()){const box=n('fieldset'),legend=n('legend',(i+1)+'. '+({add:'Agregar',replace:'Sustituir',remove:'Quitar',move:'Reordenar',dose:'Cambiar dosis'})[op.type]);box.append(legend);const fields={};for(const k of ['at','to','sets','min','max','rest'])if(op[k]!==null)fields[k]=input(box,k,op[k],i);if(op.choice!==null){const x=n('select'),l=n('label','Ejercicio confirmado');x.id='cc1185-op-'+i+'-choice';l.htmlFor=x.id;for(const choice of v.choices)x.add(new Option(choice.name,choice.alias));x.value=op.choice;fields.choice=x;box.append(l,x);}operationFields.push({op,fields});editor.append(box);}
-    const confirmMaterial=n('input');confirmMaterial.type='checkbox';confirmMaterial.id='cc1185-material';const l=n('label','Confirmo la disponibilidad, técnica y cambios que reviso.');l.htmlFor=confirmMaterial.id;editor.append(confirmMaterial,l);
-    const read=()=>operationFields.map(({op,fields})=>({...op,...Object.fromEntries(Object.entries(fields).map(([k,x])=>[k,k==='choice'?x.value:Number(x.value)-(k==='at'||k==='to'?1:0)]))}));
+    const confirmMaterial=n('input');confirmMaterial.type='checkbox';confirmMaterial.checked=v.phase==='review';confirmMaterial.id='cc1185-material';const l=n('label','Confirmo la disponibilidad, técnica y cambios que reviso.');l.htmlFor=confirmMaterial.id;editor.append(confirmMaterial,l);
+    const read=()=>operationFields.map(({op,fields})=>({...op,...Object.fromEntries(Object.entries(fields).map(([k,x])=>{if(k==='choice')return [k,x.value];if(x.value.trim()===''||!Number.isSafeInteger(Number(x.value)))throw Error('Completá cada valor numérico con un número entero.');return [k,Number(x.value)-(k==='at'||k==='to'?1:0)]}))}));
     button(editor,'coachConversationReview1185','Revisar efecto en la rutina',async()=>draw(await c.review(read(),confirmMaterial.checked)));output.append(editor);
     if(v.phase==='review'){const p=v.proposal;output.append(n('h3','Antes y después · sin guardar'),n('p',p.programme+' · '+p.dates.join(', ')),n('p',p.beforeMinutes+' → '+p.afterMinutes+' min estimados'));
      for(const [label,r] of [['Antes',p.before],['Después',p.after]])output.append(n('h4',label+' · '+r.name),...r.entries.map(e=>n('p',e.exercise+' · '+e.sets+' × '+e.min+'–'+e.max+' · '+e.rest+' s')));
-     const apply=button(output,'coachConversationApply1185','Aceptar y guardar localmente',async()=>{if(JSON.stringify(read())!==JSON.stringify(displayed.edited))throw Error('Revisá nuevamente los cambios editados');if(!confirm('¿Guardar esta nueva versión en las fechas revisadas?'))return;draw(await c.apply(displayed,true));refresh();status.textContent=v.source==='synthetic'?'Propuesta de prueba guardada localmente. Sincronización independiente.':'Propuesta guardada localmente. Sincronización independiente.'});
-     editor.addEventListener('input',()=>{apply.disabled=true});
+     const apply=button(output,'coachConversationApply1185','Aceptar y guardar localmente',async()=>{if(!confirmMaterial.checked||JSON.stringify(read())!==JSON.stringify(displayed.edited))throw Error('Revisá y confirmá nuevamente los cambios editados');if(!confirm('¿Guardar esta nueva versión en las fechas revisadas?'))return;draw(await c.apply(displayed,true));refresh();status.textContent=v.source==='synthetic'?'Propuesta de prueba guardada localmente. Sincronización independiente.':'Propuesta guardada localmente. Sincronización independiente.'});
+     for(const event of ['input','change'])editor.addEventListener(event,()=>{apply.disabled=true});
     }
    }
   }
@@ -45,11 +45,11 @@ if(anchor&&window.asiaCoachContext1181&&window.asiaCoachPersist1184){
   const saved=new Map();
   const disable=()=>{for(const x of panel.querySelectorAll('button,input,textarea,select'))if(!saved.has(x)){saved.set(x,x.disabled);x.disabled=true}};
   const finish=()=>{for(const [x,was] of saved)if(x.isConnected)x.disabled=was;locked=false;panel.setAttribute('aria-busy','false');if(c.view().phase==='unconfirmed')prep.disabled=true};
-  const fail=e=>{status.textContent=e.message||'No se completó la operación.';if(c.view().phase==='unconfirmed')output.replaceChildren(n('p','Guardado no confirmado. Cerrá y verificá la rama antes de volver a editar.'))};
+  const fail=e=>{const v=c.view();if(v.phase==='unconfirmed')output.replaceChildren(n('p','Guardado no confirmado. Cerrá y verificá la rama antes de volver a editar.'));else if(displayed&&JSON.stringify(v)!==JSON.stringify(displayed))draw(v);status.textContent=e.message||'No se completó la operación.'};
   try{const result=fn();if(result&&typeof result.then==='function'){disable();return Promise.resolve(result).catch(fail).finally(finish)}finish()}
   catch(e){fail(e);finish()}
  }
  prep.onclick=()=>run(()=>{const selection={day:day.value,scope:scope.value,question:question.value,goal:goal.value,availableExercises:[...choices.selectedOptions].map(x=>x.value)};draw(c.prepare(selection));status.textContent='Contexto revisable. No se enviaron datos.'});
- for(const x of [question,goal,day,scope,choices])x.addEventListener('input',()=>{try{c.discard();draw(c.view());status.textContent='Consulta modificada; revisá nuevamente.'}catch{}});
+ for(const x of [question,goal,day,scope,choices])for(const event of ['input','change'])x.addEventListener(event,()=>{try{c.discard();draw(c.view());status.textContent='Consulta modificada; revisá nuevamente.'}catch{}});
  panel.ontoggle=()=>{if(panel.open)refreshChoices();else{try{c.discard();draw(c.view())}catch{}}};refreshChoices();
 }
