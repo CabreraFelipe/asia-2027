@@ -127,6 +127,52 @@ try{
   return 'PASS';
  })()`);
  assert.equal(longHistory,'PASS','Historial largo Running en Chrome');
+ // Running review cancellation: packaged UI + real domain, isolated synthetic read promises.
+ await cmd('Page.navigate',{url:'about:blank'});
+ await ready("location.href==='about:blank'&&document.readyState==='complete'");
+ const runningReview=await evalJS(`(async()=>{
+  ${runDomain}
+  const R=window.asiaRunning1174,today='2026-12-02',date=()=>today,id='goal-'+'a'.repeat(32),pid='runplan-'+'b'.repeat(32);
+  const goals={version:2,primary:id,items:[{id,title:'Meta sintética',kind:'Running',target:'10 km',motivation:'',start:today,deadline:'2027-01-30',status:'Activa',closedOn:'',result:''}]};
+  const settings={goals101:goals,personalCalendar1173:today},S={planned:()=>null};
+  window.asiaExtras830={goals101:()=>goals};window.asiaSchedule829=S;window.asiaNutrition103={};
+  for(const name of ['training','home42']){const e=document.createElement('div');e.id=name;document.body.append(e)}
+  let data={settings,running1174:R.addTarget(undefined,{goalId:id,distanceM:10000,raceDate:'2027-01-30',targetSeconds:3000},goals),work:{}},refresh=()=>{},pending=null,reads=0,writes=0,discards=0;
+  const persist=()=>{writes++;throw Error('No guardar en revisión')},confirm=()=>false;
+  window.asiaCoachPersist1184={review:(kind,request)=>{reads++;return new Promise((resolve,reject)=>{pending={kind,request,resolve,reject}})},apply:()=>{writes++;throw Error('No aplicar en revisión')},discard:()=>{discards++}};
+  const check=(ok,msg)=>{if(!ok)throw Error(msg)},tick=()=>new Promise(r=>setTimeout(r,0)),get=id=>document.getElementById(id);
+  const finish=async(fail=false)=>{check(!!pending,'Revisión no iniciada');const p=pending;pending=null;if(fail)p.reject(Error('Lectura sintética fallida'));else p.resolve();await tick();};
+  ${runUI}
+  const panel=get('running1174'),generate=get('runGenerate1174'),activate=get('runActivate1174'),preview=get('runPreview1174'),review=get('runReviewRecovery1197'),apply=get('runApplyRecovery1197'),reject=get('runRejectRecovery1197'),recPreview=get('runRecoveryPreview1197'),recPanel=recPreview.closest('details'),consent=get('runRecoveryConfirm1197'),recoveryStart=get('runRecoveryStart1197');
+  const edit=(field,value)=>{field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}))};
+  const planForm={goalId:id,start:today,end:'2027-01-20',days:[1,3,6],weeklyMinutes:120,longestMinutes:45,profile:{level:'Habitual',surface:'Exterior',availableMinutes:45,progress:false,symptoms:'Sin síntomas preocupantes',quality:'Intervalos'}};
+  panel.open=true;await tick();
+  for(const [k,v] of Object.entries({runPlanGoal1174:id,runStart1174:today,runEnd1174:planForm.end,runVolume1174:'120',runLongest1174:'45',runLevel1175:'Habitual',runSurface1175:'Exterior',runAvailable1175:'45',runSymptoms1175:'Sin síntomas preocupantes',runQuality1196:'Intervalos'}))get(k).value=v;
+  for(const day of planForm.days)get('runWeekday1174-'+day).checked=true;
+  const beforeQuality=JSON.stringify(data),volume=get('runVolume1174');
+  generate.click();check(pending?.kind==='runningQuality'&&activate.disabled,'Revisión calidad no iniciada');
+  edit(volume,'130');edit(volume,'120');await finish();check(activate.disabled&&!preview.textContent,'Edición revertida restauró revisión calidad');
+  generate.click();check(!!pending,'No se puede volver a revisar calidad');panel.open=false;await tick();await finish(true);check(activate.disabled&&!preview.textContent&&!get('runStatus1174').textContent.includes('Lectura sintética fallida'),'Error obsoleto después del cierre');
+  panel.open=true;await tick();generate.click();await finish();check(!activate.disabled&&preview.textContent.includes('Borrador'),'Revisión nueva de calidad no disponible');
+  panel.open=false;await tick();check(activate.disabled&&!preview.textContent&&JSON.stringify(data)===beforeQuality,'Cerrar revisión calidad altera datos');
+  // Seed an active block with the actual domain; no application storage or provider.
+  data={...data,running1174:R.activate(data.running1174,R.draft(planForm,data.running1174,goals,settings,today,S),pid,goals,settings,today,S)};
+  const beforeRecovery=JSON.stringify(data);
+  panel.open=true;recPanel.open=true;await tick();refresh();get('runRecoveryPlan1197').value=pid;recoveryStart.value='2026-12-12';consent.checked=true;
+  check(apply.disabled,'Recuperación aplicable sin revisión');
+  review.click();check(pending?.kind==='runningRecovery','Revisión recuperación no iniciada');
+  consent.checked=false;consent.dispatchEvent(new Event('change',{bubbles:true}));consent.checked=true;consent.dispatchEvent(new Event('change',{bubbles:true}));await finish();check(apply.disabled&&!recPreview.textContent,'Revocar consentimiento restauró recuperación');
+  review.click();check(!!pending,'No se puede volver a revisar recuperación');reject.click();await finish();check(apply.disabled&&!recPreview.textContent&&discards===0,'Descartar lectura pendiente conservó propuesta o tocó revisión compartida');
+  review.click();recPanel.open=false;await tick();await finish();check(apply.disabled&&!recPreview.textContent,'Cerrar recuperación restauró revisión');
+  recPanel.open=true;await tick();review.click();await finish();check(!apply.disabled&&recPreview.textContent.includes('Antes y después'),'Revisión nueva de recuperación no disponible');
+  apply.click();await tick();check(!apply.disabled&&JSON.stringify(data)===beforeRecovery,'Rechazar confirmación alteró recuperación');
+  reject.click();check(apply.disabled&&!recPreview.textContent&&discards===1,'Descartar propuesta revisada no limpió estado');
+  review.click();await finish();check(!apply.disabled,'Revisión tras descartar no disponible');
+  data={...data,work:{'2026-12-03_1':{}}};refresh();check(apply.disabled&&!recPreview.textContent,'Cambio de diario conserva revisión');
+  check(JSON.stringify({...data,work:{}})===beforeRecovery&&writes===0&&reads===8,'Las revisiones modificaron registros o número de consultas inesperado: '+reads);
+  return 'PASS';
+ })()`,true);
+ assert.equal(runningReview,'PASS','Running: revisión asíncrona, cancelación y recuperación sin guardar');
  // Exercise the packaged local meal planner with an anonymous, synthetic library.
  await cmd('Page.navigate',{url:'about:blank'});
  await ready("location.href==='about:blank'&&document.readyState==='complete'");
