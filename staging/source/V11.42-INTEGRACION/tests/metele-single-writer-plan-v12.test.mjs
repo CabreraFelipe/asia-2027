@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {seedGym,applyGym,validateGym} from '../../../../gym84.mjs';
 import {empty84,validate84,totals84,change84} from '../../../../model84.mjs';
-import {planGymWriteV12,planNutritionWriteV12,planCoordinatedWriteV12} from '../src/metele-single-writer-plan-v12.mjs';
+import {planGymWriteV12,planNutritionWriteV12,planCoordinatedWriteV12,inspectSyntheticOperationOutcomeV12} from '../src/metele-single-writer-plan-v12.mjs';
 const require=createRequire(import.meta.url);
 require('../../../../gym826.js');
 const gymRules={applyGym,validateGym,legacyRules:globalThis.asiaGym826,scheduleRules:require('../../../../schedule829.js')};
@@ -132,3 +132,39 @@ assert.equal(closePlan.canCommit,false);
 assert.throws(()=>planCoordinatedWriteV12({...nc,coordination:{...coordination,moduleVaultRevision:13}},closeRequest,closeRules),/revisión coordinada/);
 assert.equal(nc.moduleRead.payload.foods[0].kcal,200);
 console.log('Coordinated synthetic proposals: both vault revisions, writer epoch, scoped parity, goals and closure; never executable PASS');
+
+
+// Lost-response examples: no automatic retry, even without a receipt.
+const receiptFixture={synthetic:true,operationId:coordinated.operationId,accountId,outcome:'applied',proposal:structuredClone(coordinated)};
+const rbFixture={synthetic:true,accountId,date,...coordinated.preconditions,moduleRevision:4,moduleVaultRevision:13,payload:structuredClone(coordinated.plan.nextPayload)};
+const evidence={synthetic:true,receipt:receiptFixture,readback:rbFixture};
+const outcomeBefore=JSON.stringify({coordinated,evidence});
+const inspect=e=>inspectSyntheticOperationOutcomeV12(coordinated,e);
+assert.deepEqual(inspect(evidence),{status:'synthetic-evidence-matches',autoRetry:false,canCommit:false,writePerformed:false,syntheticOnly:true});
+for(const e of [null,{}, {...evidence,synthetic:false},{...evidence,receipt:null},{...evidence,readback:null},
+ {...evidence,receipt:{...receiptFixture,operationId:'other'}},
+ {...evidence,receipt:{...receiptFixture,accountId:other}},
+ {...evidence,receipt:{...receiptFixture,outcome:'rejected'}},
+ {...evidence,receipt:{...receiptFixture,proposal:{...coordinated,date:'2026-12-04'}}},
+ {...evidence,readback:{...rbFixture,accountId:other}},
+ {...evidence,readback:{...rbFixture,date:'2026-12-04'}},
+ {...evidence,readback:{...rbFixture,moduleRevision:5}},
+ {...evidence,readback:{...rbFixture,moduleVaultRevision:14}},
+ {...evidence,readback:{...rbFixture,diaryVaultRevision:12}},
+ {...evidence,readback:{...rbFixture,writerEpoch:2}},
+ {...evidence,readback:{...rbFixture,payload:cs.moduleRead.payload}}]){
+ assert.equal(inspect(e).status,'outcome-uncertain');
+ assert.equal(inspect(e).autoRetry,false);
+ assert.equal(inspect(e).writePerformed,false);
+}
+assert.equal(inspectSyntheticOperationOutcomeV12(closePlan,evidence).status,'unsupported-proposal');
+const changedPlan=structuredClone(coordinated);
+changedPlan.plan.nextPayload.active.entries[0].series[0].kg=99;
+assert.equal(inspectSyntheticOperationOutcomeV12(changedPlan,evidence).status,'outcome-uncertain');
+const editPlan=planCoordinatedWriteV12(nc,ncr,nutritionRules);
+const editEvidence={synthetic:true,receipt:{synthetic:true,accountId,operationId:editPlan.operationId,outcome:'applied',proposal:structuredClone(editPlan)},
+ readback:{synthetic:true,accountId,date,...editPlan.preconditions,moduleRevision:6,moduleVaultRevision:13,payload:structuredClone(editPlan.plan.nextPayload)}};
+assert.equal(inspectSyntheticOperationOutcomeV12(editPlan,editEvidence).status,'synthetic-evidence-matches');
+assert.equal(inspectSyntheticOperationOutcomeV12(editPlan,{...editEvidence,readback:{...editEvidence.readback,goalRevision:6}}).status,'outcome-uncertain');
+assert.equal(JSON.stringify({coordinated,evidence}),outcomeBefore);
+console.log('Synthetic operation outcome: exact receipt/readback, same ID different content, uncertain response, no retries or commits PASS');
