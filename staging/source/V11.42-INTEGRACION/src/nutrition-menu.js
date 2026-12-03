@@ -71,7 +71,42 @@ function createShoppingDraftV12(settings,menu,expectedBasis,M){
  return {ingredients:[...groups.values()],favoritesToReview:review,reviewOnly:true};
 }
 
-return Object.freeze({shoppingBasisV12,createShoppingDraftV12});
+
+const dayV12=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='1900-01-01'&&d<='2199-12-31'&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+const shiftV12=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+function shoppingDatesV12(start,end){
+ check(dayV12(start)&&dayV12(end)&&start<=end,'Revisá las fechas de compra');
+ const days=(Date.parse(end)-Date.parse(start))/86400000+1;
+ check(days<=31,'Elegí un período de hasta 31 días');
+ return Array.from({length:days},(_,i)=>shiftV12(start,i));
+}
+function shoppingPeriodV12(today,kind,start=today,end=today){
+ check(dayV12(today),'Fecha actual inválida');
+ if(kind==='today')return shoppingDatesV12(today,today);
+ if(kind==='week'){const offset=(new Date(today).getUTCDay()+6)%7;return shoppingDatesV12(shiftV12(today,-offset),shiftV12(today,6-offset))}
+ if(kind==='next7')return shoppingDatesV12(today,shiftV12(today,6));
+ check(kind==='custom','Período inválido');
+ return shoppingDatesV12(start,end);
+}
+function createShoppingPeriodV12(settings,start,end,days,expectedBasis,M){
+ const dates=shoppingDatesV12(start,end);
+ check(Array.isArray(days)&&days.length===dates.length&&days.every((x,i)=>x&&x.day===dates[i]&&Object.hasOwn(x,'menu')),'Confirmá un menú o indicá que no hay menú para cada día');
+ const ingredients=new Map(),favoritesToReview=[],omittedDays=[];
+ for(const {day,menu} of days){
+  if(menu===null){omittedDays.push(day);continue}
+  const d=createShoppingDraftV12(settings,menu,expectedBasis,M);
+  for(const item of d.ingredients){
+   const old=ingredients.get(item.key);
+   if(old)old.factor=sum(old.factor,item.factor);
+   else ingredients.set(item.key,{...item});
+  }
+  favoritesToReview.push(...d.favoritesToReview.map(x=>({...x,day})));
+ }
+ check(omittedDays.length<dates.length,'Elegí al menos un menú para el período');
+ check(expectedBasis===snapshot(settings),'Cambió la biblioteca o estrategia; volvé a comparar.');
+ return {start,end,days:dates.length,coveredDays:dates.length-omittedDays.length,omittedDays,ingredients:[...ingredients.values()],favoritesToReview,reviewOnly:true};
+}
+return Object.freeze({shoppingBasisV12,createShoppingDraftV12,shoppingPeriodV12,createShoppingPeriodV12});
 })();
 root.asiaNutritionMenu=Object.freeze({meals,library,evaluate,compare,maxItems,maxAlternatives,...shoppingV12});
 })(globalThis);
