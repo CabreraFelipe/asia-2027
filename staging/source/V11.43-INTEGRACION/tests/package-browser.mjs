@@ -412,7 +412,7 @@ try{
  await cmd('Emulation.clearDeviceMetricsOverride');
  await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sync_v1138_objects WHERE account_id=?').get(A).n,1);
- const isolation=await evalJS('('+async function(){
+ const expectedExtendedDeadline=await evalJS('('+async function(){
   const el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m+' | '+(el('message1140')?.textContent||'sin mensaje')+' | '+(el('status1140')?.textContent||'sin estado'))};
   if((await fetch('/v11.42/diary/index.html')).status!==401)throw Error('Logout no revocó acceso');
   await fetch('/__ci/b');el('phrase').value='frase sintética paquete completo';el('openAccount').click();await wait(()=>!!el('open1140'),'B no abrió shell');
@@ -439,7 +439,12 @@ try{
   const weeklyView=diaryB.getElementById('weeklyView');if(!weeklyView.querySelector('.weeklyReportV12')||!weeklyView.textContent.includes('Informe semanal')||weeklyView.textContent.includes('72 kg')||weeklyView.textContent.includes('Asia 2027'))throw Error('Informe semanal personal contiene referencia ajena');
   if(weeklyView.querySelector('#weeklyImportedDietV12'))throw Error('Cuenta nueva muestra seguimiento de dieta inexistente');
    if(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')!==weeklyBefore)throw Error('Vista de informe semanal alteró diario');
-  for(const [k,v] of Object.entries({title:'Mi meta B',kind:'Fuerza',target:'5 dominadas',motivation:'Constancia',deadline:'2027-08-01'}))diaryB.getElementById('goal101-'+k).value=v;
+  const todayB=diaryB.getElementById('runDay1174').value;
+  const addDay=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+  const raceDate=addDay(todayB,35);
+  const strengthDeadline=addDay(todayB,60);
+  const extendedDeadline=addDay(todayB,90);
+  for(const [k,v] of Object.entries({title:'Mi meta B',kind:'Fuerza',target:'5 dominadas',motivation:'Constancia',deadline:strengthDeadline}))diaryB.getElementById('goal101-'+k).value=v;
   diaryB.getElementById('goalForm101').requestSubmit();await wait(()=>diaryB.getElementById('goalBrand101').textContent==='Meta principal · Mi meta B'&&!diaryB.getElementById('countdown').hidden&&el('status1140').textContent.includes('saved'),'Primera meta propia no guardada o sin cuenta regresiva');
   await wait(()=>!!w.asiaGoalLifecycleV12,'Interfaz de informes no disponible');
   const goalRead=()=>{const raw=globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1');if(typeof raw!=='string'||w.localStorage.getItem('asia2027-v1')!==null||localStorage.getItem('asia2027-v1')!==null)throw Error('Diario metas no verificado');return raw};
@@ -447,17 +452,17 @@ try{
   await wait(()=>diaryB.getElementById('goalActive101').textContent.includes('Meta de informe B')&&el('status1140').textContent.includes('saved'),'Meta de informe no guardada');
   const goalId=JSON.parse(goalRead()).settings.goals101.items.find(x=>x.title==='Meta de informe B').id;
   const actionGoal=kind=>diaryB.querySelector('[data-goal-id="'+goalId+'"][data-goal-lifecycle="'+kind+'"]');
-  const goalBefore=goalRead();actionGoal('extend').click();diaryB.getElementById('goalLifecycleDeadlineV12').value='2027-10-01';diaryB.getElementById('goalLifecycleReviewV12').click();
+  const goalBefore=goalRead();actionGoal('extend').click();diaryB.getElementById('goalLifecycleDeadlineV12').value=extendedDeadline;diaryB.getElementById('goalLifecycleReviewV12').click();
   await wait(()=>!!diaryB.getElementById('goalLifecycleApplyV12'),'No revisó extensión');
   if(goalRead()!==goalBefore)throw Error('Revisar extensión escribió sin autorización');
-  diaryB.getElementById('goalLifecycleApplyV12').click();await wait(()=>diaryB.getElementById('goalReportsV12').textContent.includes('2027-10-01')&&el('status1140').textContent.includes('saved'),'Extensión no guardada');
+  diaryB.getElementById('goalLifecycleApplyV12').click();await wait(()=>diaryB.getElementById('goalReportsV12').textContent.includes(extendedDeadline)&&el('status1140').textContent.includes('saved'),'Extensión no guardada');
   const extendedGoal=goalRead();actionGoal('close').click();diaryB.getElementById('goalLifecycleOutcomeV12').value='partial';diaryB.getElementById('goalLifecycleReflectionV12').value='Aprendizaje B';
    const nutritionChoice=diaryB.getElementById('goalLifecycleInclude-nutrition'),reviewGoal=diaryB.getElementById('goalLifecycleReviewV12');
    if(!nutritionChoice||nutritionChoice.checked)throw Error('Nutrición no es opcional o heredó selección');
    reviewGoal.click();await wait(()=>!!diaryB.getElementById('goalLifecycleApplyV12'),'No revisó cierre sin nutrición');
    if(diaryB.getElementById('goalLifecyclePreviewV12').textContent.includes('Dieta importada del período'))throw Error('Indicador no seleccionado aparece en revisión');
    const emptyPreview=diaryB.getElementById('goalLifecyclePreviewV12').textContent;
-   if(!emptyPreview.includes('Fecha objetivo: 2027-10-01')||!emptyPreview.includes('No elegiste indicadores para este informe.'))throw Error('Fecha de meta o ausencia explícita de indicadores no visible');
+   if(!emptyPreview.includes('Fecha objetivo: '+extendedDeadline)||!emptyPreview.includes('No elegiste indicadores para este informe.'))throw Error('Fecha de meta o ausencia explícita de indicadores no visible');
    nutritionChoice.click();if(diaryB.getElementById('goalLifecycleApplyV12'))throw Error('Cambiar indicadores no invalidó revisión');
    for(const id of ['running','strength','sport'])diaryB.getElementById('goalLifecycleInclude-'+id).click();
    reviewGoal.click();
@@ -485,7 +490,7 @@ try{
   const cardioB=JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')).settings,firstProgram=cardioB.programmes102[0],firstSlot=firstProgram.days[0].slot;
   if(cardioB.routines826[firstSlot-4].cardioPlanV12!=='before'||cardioB.routines826[firstProgram.days[1].slot-4].cardioPlanV12!=='none')throw Error('Cardio no configurado por día de programa');
   diaryB.getElementById('homeRunning1174').click();diaryB.getElementById('runCreateGoal1174').click();
-  for(const [k,v] of Object.entries({title:'10K enero',kind:'Running',target:'10 km',deadline:'2027-01-07'}))diaryB.getElementById('goal101-'+k).value=v;
+  for(const [k,v] of Object.entries({title:'10K de prueba',kind:'Running',target:'10 km',deadline:raceDate}))diaryB.getElementById('goal101-'+k).value=v;
   diaryB.getElementById('goalForm101').requestSubmit();diaryB.getElementById('homeRunning1174').click();
   const rg=diaryB.getElementById('runGoal1174');if(!rg.value)throw Error('Meta Running no asociada');
   const distanceInput=diaryB.getElementById('runDistance1174'),timeInput=diaryB.getElementById('runTime1174');
@@ -495,7 +500,7 @@ try{
   diaryB.getElementById('runSaveGoal1174').click();
   if(!diaryB.getElementById('runStatus1174').textContent.includes('Ingresá la distancia'))throw Error('Distancia ausente aceptada');
   distanceInput.value='10';
-  diaryB.getElementById('runRace1174').value='2027-01-07';diaryB.getElementById('runTargetTime1174').value='50';
+  diaryB.getElementById('runRace1174').value=raceDate;diaryB.getElementById('runTargetTime1174').value='50';
   try{w.confirm=()=>true;diaryB.getElementById('runSaveGoal1174').click()}finally{w.confirm=originalConfirm}
   if(!diaryB.getElementById('runTargets1174').textContent.includes('5:00 min/km'))throw Error('Objetivo running no guardado');
   diaryB.getElementById('runKm1174').value='5';diaryB.getElementById('runMinutes1174').value='30';diaryB.getElementById('runSave1174').click();
@@ -509,8 +514,6 @@ try{
   if(!runHistory.textContent.includes('Carreras 1–1 de 1')||!runHistory.textContent.includes('Rodaje suave · 30 min 0 s')||!diaryB.getElementById('runHistoryPrev1174').disabled||!diaryB.getElementById('runHistoryNext1174').disabled)throw Error('Historial de carrera único incorrecto');
   const runDetails=runHistory.querySelector('details');if(!runDetails||!runDetails.querySelector('summary'))throw Error('Detalle de carrera ausente');
   runDetails.open=true;if(goalRead()!==historyBefore)throw Error('Consultar carrera alteró el diario');
-  const todayB=diaryB.getElementById('runDay1174').value;
-  const addDay=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
   for(const [k,v] of Object.entries({runStart1174:todayB,runEnd1174:addDay(todayB,14),runVolume1174:'90',runLongest1174:'40',runLevel1175:'Habitual',runSurface1175:'Cinta',runAvailable1175:'40',runSymptoms1175:'Sin síntomas preocupantes',runNutritionAction1175:'Guardar sin aplicar',runEnergy1175:'2300',runProtein1175:'110',runFat1175:'65','runShare1175-0':'20','runShare1175-1':'30','runShare1175-2':'20','runShare1175-3':'30'}))diaryB.getElementById(k).value=v;
   weekdays[3].checked=true;weekdays[6].checked=true;
   const runNutritionBefore=goalRead(),runNutritionAction=diaryB.getElementById('runNutritionAction1175'),runNutritionPreview=diaryB.getElementById('runPreview1174');
@@ -687,8 +690,8 @@ try{
   el('close1140').click();await wait(()=>!document.querySelector('iframe')&&!el('reconcile1140').disabled,'B no cerró');
   const {openOfflineRepository}=await import('/v11.42/staging/source/V11.37-INTEGRACION/src/offline-repository.mjs');
   const repo=await openOfflineRepository();try{await repo.freeze('acct_'+'b'.repeat(32));}finally{repo.close()}
-  return true;
- }.toString()+')()',true);assert.equal(isolation,true);
+  return extendedDeadline;
+ }.toString()+')()',true);assert.match(expectedExtendedDeadline,/^\d{4}-\d{2}-\d{2}$/);
  await cmd('Page.navigate',{url:home});await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
  const recovery=await evalJS('('+async function(){
   const el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m+' | '+(el('message1140')?.textContent||'sin mensaje'))};
@@ -703,7 +706,7 @@ try{
   return true;
  }.toString()+')()',true);assert.equal(recovery,true);
  await cmd('Page.navigate',{url:home});await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
- const advanced=await evalJS('('+async function(){
+ const advanced=await evalJS('('+async function(extendedDeadline){
   const el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m)};
   el('advancedUnlock').checked=true;el('phrase').value='frase sintética paquete completo';el('openAccount').click();await wait(()=>el('unlock').hidden&&!!el('open1140')&&!el('open1140').disabled,'Herramientas avanzadas no disponibles');
   if(document.querySelector('iframe')||!el('maintenance1141')||!el('import1141')||!el('restore1141')||!el('review1167')||el('review1167').disabled||!el('reviewFile1167').disabled||!el('recover1169')||el('recover1169').disabled||!el('reload1169').hidden)throw Error('Apertura avanzada no preservó recuperación');
@@ -712,7 +715,7 @@ try{
   await wait(()=>d.getElementById('goalReportsV12')?.textContent.includes('Aprendizaje B'),'Informe de meta perdido al reabrir');
    const reportHistory=d.getElementById('goalReportsV12');reportHistory.open=true;
    if(!reportHistory.textContent.includes('Sin comidas previstas')||!reportHistory.textContent.includes('Cumplimiento no evaluable sin registros'))throw Error('Indicadores nutricionales perdidos al reabrir');
-   for(const label of ['Fecha objetivo: 2027-10-01','Sin duración registrada','Sin ritmo evaluable','registros clásicos','Sin tiempo registrado','perfiles vinculados'])if(!reportHistory.textContent.includes(label))throw Error('Detalle guardado no visible al reabrir: '+label);
+   for(const label of ['Fecha objetivo: '+extendedDeadline,'Sin duración registrada','Sin ritmo evaluable','registros clásicos','Sin tiempo registrado','perfiles vinculados'])if(!reportHistory.textContent.includes(label))throw Error('Detalle guardado no visible al reabrir: '+label);
    const exportButton=reportHistory.querySelector('button[id^="goalPdf-"]'),dw=d.defaultView;
    if(!exportButton)throw Error('Exportación PDF ausente');
    const priorDiary=globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1'),priorConfirm=dw.confirm,priorCreate=dw.URL.createObjectURL,priorClick=dw.HTMLAnchorElement.prototype.click;
@@ -727,7 +730,7 @@ try{
    const pdfHeader=new TextDecoder().decode(await pdfBlob.slice(0,8).arrayBuffer());
    if(pdfHeader!=='%PDF-1.4'||globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')!==priorDiary)throw Error('PDF incorrecto o exportación alteró diario');
   if(!d.getElementById('pilotGoals1149').hidden||d.getElementById('goalBrand101').textContent!=='Meta principal · Mi meta B'||d.getElementById('goalActive101').textContent.includes('Asia 2027'))throw Error('Meta v2 perdida o heredada');d.getElementById('training102').open=true;await wait(()=>d.getElementById('programList102').textContent.includes('Mi próximo programa')&&d.getElementById('activatePersonal1173').hidden,'Calendario propio no persistió');d.getElementById('homeRunning1174').click();if(!d.getElementById('runHistory1174').textContent.includes('6:00 min/km')||!d.getElementById('runTargets1174').textContent.includes('5:00 min/km'))throw Error('Running no persistió');if(!d.getElementById('runAgenda1174').textContent.includes('Rodaje suave'))throw Error('Plan running no persistió');d.getElementById('nutrition103').open=true;await wait(()=>d.getElementById('nutrition103').textContent.includes('Estrategia running')&&d.getElementById('nutrition103').textContent.includes('Estrategia Plan manual B'),'Estrategia nutricional no persistió');d.getElementById('goals101').open=true;await wait(()=>d.getElementById('goalActive101').textContent.includes('Plan manual B'),'Meta onboarding perdida');d.getElementById('training102').open=false;d.getElementById('training102').open=true;await wait(()=>d.getElementById('programList102').textContent.includes('Fuerza manual B'),'Fuerza onboarding perdida');d.getElementById('sport1177').open=true;await wait(()=>d.getElementById('sportHistory1177').textContent.includes('Deportivo')&&d.getElementById('sp1177-profile').textContent.includes('Fútbol'),'Perfil/plan deportivo no persistió');d.getElementById('exerciseLibrary104').open=true;const search=d.getElementById('exerciseSearch104');search.value='Remo inclinado con dos mancuernas';search.dispatchEvent(new d.defaultView.Event('input'));await wait(()=>d.getElementById('exerciseList104').textContent.includes('Remo inclinado con dos mancuernas'),'Ficha de catálogo no persistió');d.getElementById('coachActions1179').open=true;await wait(()=>d.getElementById('coachHistory1179').textContent.includes('Ajuste sintético B'),'Versión del Coach no persistió');await wait(()=>d.getElementById('nutrition103').textContent.includes('Conjunto nutricional B')&&d.getElementById('nutrition103').textContent.includes('Alternativa híbrida B2')&&!d.getElementById('nutrition103').textContent.includes('Alternativa híbrida B1'),'Estrategia conjunta no persistió');const bundleRestored=d.getElementById('coachBundle1180');bundleRestored.open=true;const bg=d.getElementById('cb1180-runGoal');await wait(()=>[...bg.options].some(o=>o.textContent==='Plan manual B'),'Meta conjunta no persistió');bg.value=[...bg.options].find(o=>o.textContent==='Plan manual B').value;bg.dispatchEvent(new d.defaultView.Event('change'));await wait(()=>d.getElementById('cb1180-runReplace').options.length===3,'Bloque Running conjunto no persistió');return true;
- }.toString()+')()',true);assert.equal(advanced,true);
+ }.toString()+')('+JSON.stringify(expectedExtendedDeadline)+')',true);assert.equal(advanced,true);
  const finishB=await evalJS('('+async function(){
   const el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m)};
   el('close1140').click();await wait(()=>!document.querySelector('iframe')&&!el('reconcile1140').disabled,'B no cerró');el('reconcile1140').click();await wait(()=>!el('logout1140').disabled,'B no concilió');el('logout1140').click();return true;
