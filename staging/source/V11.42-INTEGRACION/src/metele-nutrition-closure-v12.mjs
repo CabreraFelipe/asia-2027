@@ -19,15 +19,20 @@ export function prepareNutritionClosureV12(snapshot,request,rules){
   validate84:rules.validate84,nativeRules:rules.nativeRules,totals84:rules.totals84});
  const d=p.days.find(x=>x.date===request.date);
  check(p.undated.length===0&&d,'Día no verificable');
+ // Only a synthetic review may exercise coexistence with a verified water-only
+ // day. The original gate remains for every other record and real writer.
+ const hydrationFixture=request.synthetic===true&&d.sourceKind==='hydration-only'&&
+  d.intakeOrigin==='pro-detail-only'&&d.copyCount===null&&d.trash.length===0&&
+  d.proRows.length>0&&d.reviewReasons.every(reason=>reason==='review-provenance');
  // Closed historical records are read-only here, even if detail differs.
- if(d.legacy){
+ if(d.legacy&&!hydrationFixture){
   const old=d.legacy.record;
   if(old?.intakeComplete===true&&d.copyCount===null&&!d.proRows.length&&!d.trash.length){
    return {status:'historical-preserved',record:copy(old),historicalGoal:copy(old.nutritionGoal880??null),writePerformed:false};
   }
   throw Error('Registro clásico requiere conciliación');
  }
- check(!d.needsReview&&d.copyCount===null&&d.trash.length===0&&d.proRows.length>0,'Detalle requiere conciliación');
+ check((!d.needsReview||hydrationFixture)&&d.copyCount===null&&d.trash.length===0&&d.proRows.length>0,'Detalle requiere conciliación');
  check(!d.proRows.some(r=>r.record.id.startsWith('v6-food-')||Object.hasOwn(r.record,'legacyBasis')||Object.hasOwn(r.record,'legacySource')),'Procedencia no verificable');
  check(goalRead.verified===true&&typeof goalRead.vacation==='boolean'&&rules.coreRules.recordedTarget(goalRead.goals),'Metas de esa fecha no verificadas');
  // The original rule requires a nonempty basis label. The following label
@@ -46,6 +51,7 @@ export function prepareNutritionClosureV12(snapshot,request,rules){
   goals:copy(goalRead.goals),vacation:goalRead.vacation,
   foodRows:d.proRows.map(r=>({ref:copy(r.ref),record:copy(r.record)})),
   official:copy({...official,...result.patch})};
+ if(hydrationFixture)reviewBasis.beforeHydrationRecord=copy(d.legacy.record);
  const exactReviewProvided=Object.hasOwn(request,'reviewedBasis');
  // This is conservative comparison of JSON-shaped synthetic fixtures.
  // Different ordering is rejected as well; no equivalence is inferred.
@@ -54,7 +60,8 @@ export function prepareNutritionClosureV12(snapshot,request,rules){
   reviewBasis,exactReviewProvided,requiresExactReview:true,
   expectedDiaryRevision:request.expectedDiaryRevision,expectedModuleRevision:request.expectedModuleRevision,expectedGoalRevision:request.expectedGoalRevision,
   official:{...official,...copy(result.patch)},detail:copy(d.proDetail),foodRefs:d.proRows.map(r=>copy(r.ref)),
-  requiresCutoverGate:true,requiresAtomicGoalAndTotals:true,writePerformed:false};
+  requiresCutoverGate:true,requiresAtomicGoalAndTotals:true,writePerformed:false,
+  ...(hydrationFixture?{syntheticOnly:true,requiresPreserveHydration:true,beforeHydrationRecord:copy(d.legacy.record)}:{})};
 }
 
 
