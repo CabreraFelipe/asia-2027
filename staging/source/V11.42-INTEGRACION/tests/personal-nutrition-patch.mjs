@@ -87,6 +87,18 @@ const changes={
   ],
   "nutrition52.js": [
     [
+      "water.id='water52';water.innerHTML=",
+      "water.id='water52';water.open=true;water.innerHTML="
+    ],
+    [
+      "id=\"waterToday880\">Hoy</button></div>",
+      "id=\"waterToday880\">Hoy</button><button class=\"secondary\" type=\"button\" id=\"waterDiaryDateV12\">Usar fecha del diario</button></div>"
+    ],
+    [
+      "el('waterDate52').onchange=changeWater880;",
+      "el('waterDiaryDateV12').onclick=()=>{const d=selected();if(!dayOK(d)||d>date())return waterMessage880('Elegí una fecha válida en el diario.');el('waterDate52').value=d;changeWater880();};el('waterDate52').onchange=changeWater880;"
+    ],
+    [
       "function renderWater880(){el('waterDate52').max=date();const r=data.diet[waterDay880]||{},v=r.water52;el('waterTotal52').textContent=num(v,0,10000)?fmt(v)+' ml':'—';",
       "function renderWater880(){el('waterDate52').max=date();const validDate=dayOK(waterDay880)&&waterDay880<=date(),r=validDate?(data.diet[waterDay880]||{}):{},v=r.water52,known=Number.isInteger(v)&&num(v,0,10000),label=validDate?(waterDay880===date()?'Hoy':waterDay880):'Fecha inválida';el('water52').querySelector('summary').textContent='Hidratación · '+label+' · '+(known?fmt(v)+' ml':'Sin registro');el('waterTotal52').textContent=known?fmt(v)+' ml':'—';for(const id of ['water100880','water25052','water50052','waterAdd880','waterSub880','waterSave52','waterClear52','waterValue52'])el(id).disabled=!validDate;if(!validDate){for(const id of ['waterMinus100880','waterMinus250880','waterMinus500880'])el(id).disabled=true;el('waterHistory880').replaceChildren();waterMessage880('Elegí una fecha válida, no futura.');return;}"
     ],

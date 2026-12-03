@@ -329,10 +329,14 @@ try{
   // Read-only native hydration summary, no invented default or recorded zero.
   const waterDate=d.getElementById('waterDate52'),waterSummary=d.querySelector('#water52 > summary'),waterPlus=d.getElementById('water25052'),waterToday=waterDate.value;
   check(waterSummary.textContent.includes('Hoy')&&waterSummary.textContent.includes('Sin registro')&&!waterPlus.disabled,'Hidratación inicial sin dato');
+  check(d.getElementById('water52').open,'Hidratación nativa visible sin desplegar');
   const selectWater=value=>{waterDate.value=value;waterDate.dispatchEvent(new d.defaultView.Event('change',{bubbles:true}));};
   selectWater('');check(waterPlus.disabled&&d.getElementById('waterSave52').disabled&&d.getElementById('waterClear52').disabled&&waterSummary.textContent.includes('Fecha inválida'),'Fecha vacía no habilita escritura');
   selectWater('1900-01-01');check(waterSummary.textContent.includes('1900-01-01')&&!waterPlus.disabled,'Fecha histórica explícita');
+  d.getElementById('waterDiaryDateV12').click();check(waterDate.value===d.getElementById('day').value&&!waterPlus.disabled,'Vincular explícitamente la fecha de hidratación al diario');
+  selectWater('2199-12-31');check(waterPlus.disabled&&waterSummary.textContent.includes('Fecha inválida'),'Fecha futura no permite escribir');
   d.getElementById('waterToday880').click();check(waterDate.value===waterToday&&waterSummary.textContent.includes('Hoy')&&!waterPlus.disabled,'Volver a hoy recupera controles');
+  d.getElementById('water52').open=false;selectWater(waterToday);check(!d.getElementById('water52').open&&waterSummary.textContent.includes('Hoy'),'Respetar plegado manual del usuario');d.getElementById('water52').open=true;
 
   const routine=d.getElementById('routine');routine.value='0';routine.dispatchEvent(new Event('change'));
   const reference=d.querySelector('.gymPhoto571[data-photo="Barbell_Bench_Press_-_Medium_Grip"]');
