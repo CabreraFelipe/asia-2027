@@ -69,3 +69,30 @@ export function inventoryNutritionHistoryV12({diary,preferencesRead,validate84,n
   settings:clone(diary.settings??{}),importedDiet:clone(diary.importedDietV12),
   preferencesPayload:clone(preferencesRead.payload),sourceCounts:{legacyDays:legacy.length,proFoods:pro.length,trashedFoods:trash.length},readOnly:true};
 }
+
+
+// Shared read-only hydration card contract. The caller supplies an already
+// authenticated diary read and an explicit date; this does not authenticate
+// the caller, configure goals, register water or mount a second interface.
+// Only the original diary water fields contribute to the displayed total.
+export function readHydrationDayV12({diaryRead,accountId,date,goalRead}={}){
+ check(typeof accountId==='string'&&/^acct_[a-f0-9]{32}$/.test(accountId)&&diaryRead?.accountId===accountId,'Cuenta no verificable');
+ check(day(date)&&Number.isSafeInteger(diaryRead.revision)&&diaryRead.revision>=0&&obj(diaryRead.payload)&&obj(diaryRead.payload.diet??{}),'Lectura o fecha no verificable');
+ const diet=diaryRead.payload.diet??{},present=Object.hasOwn(diet,date),r=diet[date];
+ let status='unrecorded',historyStatus='absent',registeredMl=null;
+ if(present&&!obj(r)){status='review-required';historyStatus='unverified';}
+ else if(present&&(Object.hasOwn(r,'water52')||Object.hasOwn(r,'waterHistory880'))){
+  if(boundedWater(r.water52))registeredMl=r.water52;
+  if(!verifiedWater(r)){status='review-required';historyStatus='unverified';}
+  else if(r.water52!==null){status='recorded';historyStatus=Object.hasOwn(r,'waterHistory880')?'verified-ledger':'total-only';}
+ }
+ // A goal is optional and date-scoped. Do not infer a goal from age,
+ // historical nutrition targets or the account's current settings.
+ const goalMl=goalRead?.accountId===accountId&&goalRead.date===date&&goalRead.verified===true&&
+  Number.isInteger(goalRead.ml)&&goalRead.ml>0&&goalRead.ml<=10000?goalRead.ml:null;
+ const progress=status==='recorded'&&goalMl!==null?Math.min(1,registeredMl/goalMl):null;
+ return {accountId,date,diaryRevision:diaryRead.revision,status,historyStatus,registeredMl,goalMl,progress,
+  remainingMl:progress===null?null:Math.max(0,goalMl-registeredMl),
+  goalReached:progress===null?null:registeredMl>=goalMl,
+  readOnly:true,canCommit:false,writePerformed:false};
+}
