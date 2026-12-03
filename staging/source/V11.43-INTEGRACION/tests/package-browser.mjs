@@ -423,7 +423,13 @@ try{
   const versionBefore=versionLabel.textContent,newVersion=await (await fetch('/__ci/version-next')).text();
   window.dispatchEvent(new Event('online'));await wait(()=>!versionCheck.disabled&&!versionApply.hidden,'Reconexión no detectó versión nueva');
   check(versionApply.disabled&&versionLabel.textContent===versionBefore&&versionStatus.textContent.includes(newVersion.slice(0,12)),'Actualización disponible interrumpe edición o cambia versión aplicada');
+  const closedFixture=globalThis.__asiaCandidateFixture;closedFixture.sessionStorage.setItem('ci-isolation','synthetic-A');
   el('close1140').click();await wait(()=>!document.querySelector('iframe')&&!el('reconcile1140').disabled&&!versionApply.disabled,'No cerró');
+  for(const storage of [closedFixture.storage,closedFixture.sessionStorage]){
+   let rejected=false;try{storage.getItem('ci-isolation')}catch{rejected=true}
+   check(rejected,'Adaptador del diario cerrado devolvió datos');
+  }
+  check(!globalThis.__asiaCandidateFixture,'El cierre conservó la referencia al diario');
   const originalConfirm=window.confirm;
   try{
    window.confirm=()=>false;versionApply.click();check(versionLabel.textContent===versionBefore&&!!el('shell1140'),'Cancelar actualiza aplicación');
@@ -1031,9 +1037,10 @@ try{
  }.toString()+')()',true);assert.equal(pendingCAS,true);
 
 
+ await evalJS("globalThis.ciRevokedFixture=globalThis.__asiaCandidateFixture;ciRevokedFixture.sessionStorage.setItem('ci-isolation','synthetic-C');true");
  db.prepare('DELETE FROM auth_oidc_sessions_v1111 WHERE account_id=?').run(C);
- await evalJS("window.dispatchEvent(new Event('focus'));true",true);await ready("document.getElementById('status1140')?.textContent==='Sesión bloqueada'&&document.querySelector('iframe')?.hidden===true&&!document.getElementById('unlock1172').hidden");
- assert.equal(await evalJS("(()=>{try{globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1');return false}catch{return true}})()"),true);
+ await evalJS("window.dispatchEvent(new Event('focus'));true",true);await ready("document.getElementById('status1140')?.textContent==='Sesión bloqueada'&&!document.querySelector('iframe')&&!globalThis.__asiaCandidateFixture&&!document.getElementById('unlock1172').hidden");
+ assert.equal(await evalJS("(()=>{return [ciRevokedFixture.storage,ciRevokedFixture.sessionStorage].every(store=>{try{store.getItem('asia2027-v1');return false}catch{return true}})})()"),true);
  await evalJS("fetch('/__ci/offline').then(r=>r.text())",true);await cmd('Page.navigate',{url:home});await ready("document.body?.textContent.includes('Volvé a conectarte para verificar tu cuenta')");
  console.log('Chrome paquete generado: autorización, diario, guardado, conciliación, Worker sync, logout, aislamiento, caché pública y fallback offline.');
 }finally{ws?.close();chrome?.kill();if(chrome&&chrome.exitCode===null)await Promise.race([once(chrome,'exit'),sleep(3000)]);server?.closeAllConnections();server?.close();db.close();await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100})}

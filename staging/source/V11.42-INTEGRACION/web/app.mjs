@@ -17,7 +17,7 @@ export async function start(passphrase,{maintenanceOnly=false,expectedIdentity=n
  const repository=await openUnifiedRepository(),pending=await openOfflineRepository();let shell,panel,versionMonitor,writer,stopProbe=()=>{};
  const mount=async fixture=>{
   if(globalThis.__asiaCandidateFixture)throw Error('Diario ya abierto');globalThis.__asiaCandidateFixture=fixture;
-  const frame=document.createElement('iframe');frame.title='Diario original Asia V10.6';frame.src='/v11.42/diary/index.html';frame.inert=true;
+  const frame=document.createElement('iframe');frame.title='Diario original Asia V10.6';frame.src='/v11.42/diary/index.html';frame.inert=true;frame.hidden=true;
   const remove=()=>{frame.remove();delete globalThis.__asiaCandidateFixture};document.getElementById('diary').append(frame);
   // The original diary may have nonessential resources still loading after its
   // essential modules are ready. The global load event is not a security gate.
@@ -31,7 +31,7 @@ export async function start(passphrase,{maintenanceOnly=false,expectedIdentity=n
      // A false value alone means pending, not a terminal verification failure.
      const code=win.asiaPilotGymDiagnostic;
      if(win.asiaGym84Ready===false&&['READ','REVISION','INITIAL','SCHEMA','LEASE','SESSION','ADAPTER','OTHER'].includes(code))throw Error('Gym cifrado no verificado ('+code+').');
-     if(doc.readyState!=='loading'&&win.asiaGym84Ready===true){frame.inert=false;return {remove,hide(){frame.inert=true;frame.hidden=true}}}
+     if(doc.readyState!=='loading'&&win.asiaGym84Ready===true){return {remove,show(){frame.hidden=false;frame.inert=false}}}
     }
     await new Promise(r=>setTimeout(r,100));
    }
