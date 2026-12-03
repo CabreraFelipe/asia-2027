@@ -38,7 +38,20 @@ export function prepareNutritionClosureV12(snapshot,request,rules){
  check(request.reviewedTotals?.intakeComplete===false&&rules.nativeRules.same(official,request.reviewedTotals),'Totales revisados no coinciden');
  const result=rules.nativeRules.close({...official,foods52:calculationRows},official,copy(goalRead.goals),goalRead.vacation);
  check(result.already===false&&result.patch?.intakeComplete===true,'Cierre no verificable');
+ // The total alone is insufficient to identify a reviewed closure. Keep
+ // the exact ordered source payloads and goal context in this synthetic
+ // review basis. No persistent marker or actual writer is defined here.
+ const reviewBasis={accountId:request.accountId,date:request.date,
+  diaryRevision:diaryRead.revision,moduleRevision:moduleRead.revision,goalRevision:goalRead.revision,
+  goals:copy(goalRead.goals),vacation:goalRead.vacation,
+  foodRows:d.proRows.map(r=>({ref:copy(r.ref),record:copy(r.record)})),
+  official:copy({...official,...result.patch})};
+ const exactReviewProvided=Object.hasOwn(request,'reviewedBasis');
+ // This is conservative comparison of JSON-shaped synthetic fixtures.
+ // Different ordering is rejected as well; no equivalence is inferred.
+ if(exactReviewProvided)check(JSON.stringify(request.reviewedBasis)===JSON.stringify(reviewBasis),'La base exacta revisada cambió');
  return {status:'closure-proposed',accountId:request.accountId,date:request.date,
+  reviewBasis,exactReviewProvided,requiresExactReview:true,
   expectedDiaryRevision:request.expectedDiaryRevision,expectedModuleRevision:request.expectedModuleRevision,expectedGoalRevision:request.expectedGoalRevision,
   official:{...official,...copy(result.patch)},detail:copy(d.proDetail),foodRefs:d.proRows.map(r=>copy(r.ref)),
   requiresCutoverGate:true,requiresAtomicGoalAndTotals:true,writePerformed:false};
