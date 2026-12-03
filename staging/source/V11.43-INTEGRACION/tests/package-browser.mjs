@@ -326,6 +326,14 @@ try{
   if(document.querySelector('iframe').contentDocument.querySelector('img[src*="12345678"]'))check(document.querySelector('iframe').contentDocument.readyState!=='complete','La prueba no ejercitó apertura con carga secundaria pendiente');
   const d=document.querySelector('iframe').contentDocument;
   check(!d.getElementById('pilotGoals1149').hidden,'Alta local vacía sin opción explícita de metas');
+  // Read-only native hydration summary, no invented default or recorded zero.
+  const waterDate=d.getElementById('waterDate52'),waterSummary=d.querySelector('#water52 > summary'),waterPlus=d.getElementById('water25052'),waterToday=waterDate.value;
+  check(waterSummary.textContent.includes('Hoy')&&waterSummary.textContent.includes('Sin registro')&&!waterPlus.disabled,'Hidratación inicial sin dato');
+  const selectWater=value=>{waterDate.value=value;waterDate.dispatchEvent(new d.defaultView.Event('change',{bubbles:true}));};
+  selectWater('');check(waterPlus.disabled&&d.getElementById('waterSave52').disabled&&d.getElementById('waterClear52').disabled&&waterSummary.textContent.includes('Fecha inválida'),'Fecha vacía no habilita escritura');
+  selectWater('1900-01-01');check(waterSummary.textContent.includes('1900-01-01')&&!waterPlus.disabled,'Fecha histórica explícita');
+  d.getElementById('waterToday880').click();check(waterDate.value===waterToday&&waterSummary.textContent.includes('Hoy')&&!waterPlus.disabled,'Volver a hoy recupera controles');
+
   const routine=d.getElementById('routine');routine.value='0';routine.dispatchEvent(new Event('change'));
   const reference=d.querySelector('.gymPhoto571[data-photo="Barbell_Bench_Press_-_Medium_Grip"]');
   check(reference,'Referencia original de press banca no disponible');
