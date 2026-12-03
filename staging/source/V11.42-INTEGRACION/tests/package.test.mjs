@@ -65,6 +65,11 @@ for(const [from,to] of [["<img src=\"asia-icon-v4-180.png\" alt=\"Asia 2027\"><d
 const reportStart=expectedV4.indexOf('function weekReport(){'),reportEnd=expectedV4.indexOf(";$('weeklyDate').onchange=weekReport;",reportStart);
 assert.ok(reportStart>=0&&reportEnd>reportStart,'Marcador de informe semanal único');
 expectedV4=expectedV4.slice(0,reportStart)+readFileSync(new URL('../src/metele-weekly-report-v12.js',import.meta.url),'utf8').trimEnd()+expectedV4.slice(reportEnd);
+// The approved report preview/print handlers are exact substitutions, not an exclusion.
+for(const [before,after] of [
+ ["$('reportPreview').onclick=weekReport;$('reportPrint').onclick=()=>{if(!weekReport())return;", "let weeklyRequestBusyV12=false;async function requestWeeklyV12(print=false){if(weeklyRequestBusyV12)return;weeklyRequestBusyV12=true;try{if(!await weeklyWithProV12())return;if(!print)return;"],
+ ["setTimeout(()=>document.body.classList.remove('printWeekly'),3000)}};window.addEventListener('afterprint'", "setTimeout(()=>document.body.classList.remove('printWeekly'),3000)}}finally{weeklyRequestBusyV12=false}};$('reportPreview').onclick=()=>requestWeeklyV12();$('reportPrint').onclick=()=>requestWeeklyV12(true);window.addEventListener('afterprint'"]
+]){assert.equal(expectedV4.split(before).length,2,'Marcador de acción de informe único');expectedV4=expectedV4.replace(before,()=>after);}
 assert.equal(readFileSync(root+prefix+'diary/v4.js','utf8'),expectedV4,'Regresión fuera del encabezado y del informe semanal Metele');
 
 const originalReminders=readFileSync('reminders821.js','utf8');
