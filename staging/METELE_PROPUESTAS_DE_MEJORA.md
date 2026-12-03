@@ -7,10 +7,10 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 | MET-001 | Comparar el reparto semanal del plan antes de aceptarlo | implementada | Alta · V12.0 |
 | MET-002 | Explorar Metele con un diario ficticio antes del registro | pospuesta | Posterior a V12.0 |
 | MET-003 | Comparar una indicación editada con su transcripción | implementada | Media |
-| MET-004 | Sugerencia de progresión por ejercicio | pendiente | Alta · después de V12.0 |
-| MET-005 | Lista de compras desde menú confirmado | pendiente | Media · después de V12.0 |
-| MET-006 | Revisión semanal de carga y recuperación explicable | pendiente | Alta · después de V12.0 |
-| MET-007 | Registro rápido contextual | pendiente | Alta · después de V12.0 |
+| MET-004 | Sugerencia de progresión por ejercicio | aprobada | Alta · V12.0 |
+| MET-005 | Lista de compras desde menú confirmado | aprobada | Media · V12.0 |
+| MET-006 | Revisión semanal de carga y recuperación explicable | aprobada | Alta · V12.0 |
+| MET-007 | Registro rápido contextual | aprobada | Alta · V12.0 |
 
 ## MET-001 · Comparar el reparto semanal del plan antes de aceptarlo
 
@@ -61,8 +61,8 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 | Prioridad recomendada | Media, después de resolver las indicaciones de rutina que la plantilla nativa aún no admite. |
 | Estado | implementada en el candidato · aprobada explícitamente por el propietario el 2 de diciembre de 2026. [Commit y prueba de regresión](https://github.com/CabreraFelipe/asia-2027/commit/f694792b2fde0d43348874f8085b4b7e9b63f0ef). Chromium verificó edición, restauración, valor ausente, cambio de documento y descarte con datos sintéticos de rutina y dieta. |
 
-## Exploración posterior a V12.0 — 3/12/2026
-El propietario pidió adelantar trabajo del roadmap de mejoras. Se prepara diseño funcional, sin aprobar implícitamente implementaciones individuales ni ampliar RC1. Revisión de fuentes del SHA 84b1aec: gym84.mjs ya contiene series efectivas/calentamiento, RIR, descanso, volumen, récords y estimación 1RM; recovery819.js ya resume carga y recuperación con cobertura y datos manuales; ultimate84.mjs ya tiene dashboard configurable, estrategias y recordatorios; nutrition-menu.js ya genera alternativas desde recetas/biblioteca; ROADMAP_RUNNING_V12.md ya contempla carga, planes híbridos y wearable. No recrear estas capacidades. La revisión es parcial y deberá comprobar consumidores y solapamientos antes de implementar. No activar Coach real, Salud, proveedores ni operaciones bloqueadas.
+## Ampliación de V12.0 — 3/12/2026
+El propietario pidió adelantar trabajo y corrigió expresamente el alcance: las cuatro mejoras MET-004–007 pertenecen a V12.0, no a versiones posteriores. Se aprueba su incorporación funcional por separado; RC1 permanece congelado para el piloto sintético. No se extiende automáticamente la autorización de despliegue de RC1 a futuros candidatos ni se levantan restricciones previas. Revisión de fuentes del SHA 84b1aec: gym84.mjs ya contiene series efectivas/calentamiento, RIR, descanso, volumen, récords y estimación 1RM; recovery819.js ya resume carga y recuperación con cobertura y datos manuales; ultimate84.mjs ya tiene dashboard configurable, estrategias y recordatorios; nutrition-menu.js ya genera alternativas desde recetas/biblioteca; ROADMAP_RUNNING_V12.md ya contempla carga, planes híbridos y wearable. No recrear estas capacidades. La revisión es parcial y deberá comprobar consumidores y solapamientos antes de implementar. No activar Coach real, Salud, proveedores ni operaciones bloqueadas.
 
 ### MET-004 · Sugerencia de progresión por ejercicio
 - Problema: los récords y series previas informan, pero convertirlos en una decisión de carga puede requerir cálculo manual. Comprobar primero las recomendaciones ya existentes en las vistas clásicas y PRO; no crear un segundo motor.
@@ -70,7 +70,7 @@ El propietario pidió adelantar trabajo del roadmap de mejoras. Se prepara dise�
 - Ejemplo visual: **Última sesión: 60 kg · 3×10 · RIR 2** / **Próxima: revisar 62,5 kg** (ejemplo de interfaz, no regla universal). Mostrar evidencia y motivo; con datos insuficientes o dolor declarado no sugerir incremento. Permitir mantener carga y descartar. No inferir RIR ausente ni tratar calentamiento, ejercicios diferentes o registros incompletos como series comparables.
 - Beneficio: menos cálculo manual y decisiones transparentes.
 - Complejidad: media; depende de revisar historial y recomendaciones existentes, unidades y equipamiento. Riesgo de progresión excesiva y duplicación clásica/PRO. Casos mínimos: sin historial, RIR ausente, calentamiento, cambios de variante, carga disponible, objetivo cambiado, sesión incompleta, cuenta nueva y aislamiento.
-- Impacto: ninguno sobre RC1; propuesta posterior a V12.0. Prioridad alta. Estado pendiente; diseño 3/12/2026, sin aprobación individual, implementación o pruebas.
+- Impacto: V12.0, sin modificar RC1. Prioridad alta. Estado aprobada por el propietario el 3/12/2026; implementación y pruebas pendientes.
 
 ### MET-005 · Lista de compras desde menú confirmado
 - Problema: el menú actual ofrece combinaciones desde recetas y biblioteca; convertirlas en compras puede implicar transcripción manual. Revisar primero si alguna superficie ya exporta ingredientes.
@@ -78,7 +78,7 @@ El propietario pidió adelantar trabajo del roadmap de mejoras. Se prepara dise�
 - Ejemplo visual: **Menú elegido → Lista de compras**; arroz 300 g, pollo 600 g (cantidades ficticias), un alimento sin cantidad → revisar. Marcar comprado localmente o exportar bajo decisión del usuario; sin compra automática.
 - Beneficio: llevar el plan nutricional a la práctica y reducir transcripción.
 - Complejidad: media; identificación de ingredientes, porciones, unidades, recetas y persistencia requieren contrato. Riesgo de duplicados, alergias y cantidades erróneas; conservar restricciones declaradas, no inferir seguridad alimentaria. Pruebas: porciones fraccionarias, unidades incompatibles, receta sin cantidad, edición/cancelación, aislamiento y ausencia de objetivos.
-- Impacto: fuera de RC1 y V12.0; prioridad media. Estado pendiente, 3/12/2026, sin implementación.
+- Impacto: V12.0, fuera de RC1; prioridad media. Estado aprobada el 3/12/2026; implementación pendiente.
 
 ### MET-006 · Revisión semanal de carga y recuperación explicable
 - Problema: ya existe resumen descriptivo muscular y bienestar; falta verificar si la revisión integrada de fuerza/running y cobertura semanal evita fragmentación. No sustituir recovery819.js ni añadir un puntaje arbitrario.
@@ -86,7 +86,7 @@ El propietario pidió adelantar trabajo del roadmap de mejoras. Se prepara dise�
 - Ejemplo visual: **Semana: 3 sesiones de fuerza / 2 carreras / sueño registrado 4 de 7 días**. Mostrar comparación solo si ambas semanas tienen cobertura comparable; sin datos suficientes, mostrar esa limitación. No afirmar diagnóstico ni preparación médica.
 - Beneficio: detectar patrones y preparar una conversación informada con el Coach sin dependencia de IA.
 - Complejidad: media-alta, requiere reconciliar fuentes, fechas, disciplinas, deduplicación y privacidad. Pruebas: semana incompleta, datos nulos, cruce de año, actividades manuales y duplicadas, cuentas separadas; no activar integración Salud bloqueada.
-- Impacto: diseño posterior a V12.0, prioridad alta, estado pendiente, 3/12/2026. No implementar ni introducir puntuaciones clínicas.
+- Impacto: V12.0, prioridad alta, estado aprobada el 3/12/2026. Implementación pendiente; no introducir puntuaciones clínicas.
 
 ### MET-007 · Registro rápido contextual
 - Problema: dashboard y accesos existentes deben revisarse en teléfono antes de asumir fricción; una acción repetida puede requerir demasiados pasos.
@@ -94,6 +94,9 @@ El propietario pidió adelantar trabajo del roadmap de mejoras. Se prepara dise�
 - Ejemplo visual: **Continuar entrenamiento** cuando haya sesión activa; en otro caso, **Registrar comida · Carrera · Medición**, según acciones configuradas. Reutilizar navegación, accesibilidad y guardas de diario desbloqueado.
 - Beneficio: reducir interacciones sin sacrificar validación.
 - Complejidad: media, depende de mapa de navegación y aceptación física; riesgo de duplicar entradas, mostrar datos tras bloqueo o romper foco/teclado. Pruebas: cuenta nueva, sesión activa, cierre, offline, cambios pendientes, navegación de regreso, móvil y lector de pantalla.
-- Impacto: propuesta fuera de RC1, prioridad alta posterior a V12.0; estado pendiente, 3/12/2026. No modificar Home, identidad visual ni navegación bloqueada.
+- Impacto: V12.0, fuera de RC1, prioridad alta; estado aprobada el 3/12/2026. Implementación pendiente. No modificar las operaciones de Home, identidad visual o navegación sujetas a restricciones vigentes.
 
 Orden recomendado: MET-004 primero por reutilización de Gym; MET-007 tras observar uso físico; MET-005 y MET-006 según feedback y dependencias. Las otras ideas del roadmap (IA proactiva, foto de comidas, voz, wearables y observabilidad) requieren revisión de alcance, privacidad, costes y aprobación específica antes de incorporarlas; no darlas por ausentes ni aprobadas. El presente registro es diseño y deduplicación, no código de producto, cambios de CI, despliegue o acceso a datos.
+
+### Revisión adicional MET-004 — motor ya existente
+La fuente original adaptive823.js (SHA 84b1aec) implementa progression gym(): historial reciente de hasta tres sesiones comparables, rango explícito, técnica confirmada, RIR por serie y agregado, descanso/bienestar, propuesta de repeticiones, subida solo tras dos sesiones al máximo del rango con margen e incremento disponible ≤5%, detección descriptiva de tres sesiones iguales, y preparación reversible sin marcar ni guardar series. El wrapper de navegador consulta además la advertencia de recuperación. gym84.mjs ya calcula volumen y 1RM; gym84_lab.mjs presenta historial y registros PRO. MET-004 debe mejorar la presentación y comprobar cobertura del flujo PRO, reutilizando la lógica existente; no implementar otro algoritmo ni rebajar requisitos de seguridad. Falta revisar el empaquetado y los consumidores reales de RC1, después definir el cambio y pruebas. Las recomendaciones médicas y servicios bloqueados quedan fuera de esta autorización. La demo MET-002 conserva su aplazamiento previo. Las demás ideas generales se desglosarán antes de comprometer alcance, sin retrasar publicación del piloto RC1. 
