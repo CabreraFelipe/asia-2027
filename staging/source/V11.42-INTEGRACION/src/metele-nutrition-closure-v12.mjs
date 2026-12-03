@@ -3,6 +3,7 @@
 // The future writer must atomically revalidate all revisions and store the
 // goal snapshot with the official totals, not recalculate historical goals.
 import {projectNutritionHistoryV12} from './metele-unified-history-projection-v12.mjs';
+import {readHydrationDayV12} from './metele-nutrition-history-inventory-v12.mjs';
 const check=(ok,m)=>{if(!ok)throw Error(m)};
 const dateOK=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
 const rev=x=>Number.isSafeInteger(x)&&x>=0&&x<Number.MAX_SAFE_INTEGER;
@@ -94,6 +95,10 @@ export function prepareSyntheticNutritionReopenV12(snapshot,request,rules){
  // contract until its semantics have been audited.
  const officialKeys=['intakeKcal','proteinG','intakeComplete','ad','nutritionGoal880'];
  check(Object.keys(old).every(k=>officialKeys.includes(k)||['water52','waterHistory880'].includes(k)),'Metadatos no verificados');
+ // Exact review is not proof of a valid water ledger. Never prepare a
+ // reopening that would carry an inconsistent hydration history forward.
+ const hydration=readHydrationDayV12({diaryRead,accountId:request.accountId,date:request.date});
+ check(hydration.status!=='review-required','Historial de hidratación requiere revisión');
  check(d.proRows.every(r=>!r.record.id.startsWith('v6-food-')&&!Object.hasOwn(r.record,'legacyBasis')&&!Object.hasOwn(r.record,'legacySource')),'Procedencia no verificable');
  const rows=d.proRows.map(r=>({ref:copy(r.ref),record:copy(r.record)}));
  check(equal(rows,basis.foodRows),'La base exacta del cierre cambió');

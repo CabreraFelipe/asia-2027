@@ -116,7 +116,36 @@ assert.throws(()=>prepareSyntheticNutritionReopenV12(changeRecord({foods52:[]}),
 assert.throws(()=>prepareSyntheticNutritionReopenV12(changeRecord({intakeComplete:false}),reopenRequest,rules),/conciliación/);
 assert.throws(()=>prepareSyntheticNutritionReopenV12(changeRecord({unknown:true}),reopenRequest,rules),/Metadatos/);
 assert.throws(()=>prepareSyntheticNutritionReopenV12(changeRecord({intakeKcal:1999}),reopenRequest,rules),/Cierre anterior/);
-assert.throws(()=>prepareSyntheticNutritionReopenV12(changeRecord({water52:800}),reopenRequest,rules),/revisión de reapertura/);
+assert.throws(()=>prepareSyntheticNutritionReopenV12(changeRecord({water52:800}),reopenRequest,rules),/hidratación/);
+// Even a freshly confirmed review cannot legitimize an inconsistent ledger.
+for(const patch of [{water52:800},{waterHistory880:null},{water52:'750'},
+ {waterHistory880:{base:500,entries:[{at:1000,delta:250},{at:2000,delta:-1000}]}},
+ {waterHistory880:{base:500,entries:[{at:1000,delta:250,unknown:true}]}}]){
+ const changed=changeRecord(patch),reviewedRecord=structuredClone(changed.diaryRead.payload.diet[date]);
+ const unchanged=JSON.stringify(changed);
+ assert.throws(()=>prepareSyntheticNutritionReopenV12(changed,{...reopenRequest,reviewedRecord},rules),/hidratación/);
+ assert.equal(JSON.stringify(changed),unchanged);
+}
+// A legitimate new movement after closure must survive reopening unchanged.
+const updatedWater={water52:1000,waterHistory880:{base:500,entries:[{at:1000,delta:250},{at:2000,delta:250}]}};
+const updatedSnapshot=changeRecord(updatedWater);
+const updatedRecord=structuredClone(updatedSnapshot.diaryRead.payload.diet[date]);
+assert.throws(()=>prepareSyntheticNutritionReopenV12(updatedSnapshot,reopenRequest,rules),/revisión de reapertura/);
+const updatedReopen=prepareSyntheticNutritionReopenV12(updatedSnapshot,{...reopenRequest,reviewedRecord:updatedRecord},rules);
+assert.deepEqual(updatedReopen.beforeRecord,updatedRecord);
+assert.equal(updatedReopen.canCommit,false);
+assert.equal(updatedReopen.writePerformed,false);
+assert.deepEqual({...updatedRecord,...updatedReopen.proposedPatch}.waterHistory880,updatedWater.waterHistory880);
+assert.equal({...updatedRecord,...updatedReopen.proposedPatch}.water52,1000);
+assert.deepEqual(updatedSnapshot.diaryRead.payload.diet[date],updatedRecord);
+const {water52:ignoredTotal,waterHistory880:ignoredHistory,...noWaterRecord}=closedRecord;
+for(const record of [noWaterRecord,{...noWaterRecord,water52:0},{...noWaterRecord,water52:null},{...noWaterRecord,water52:750}]){
+ const noLedger={...reopenSnapshot,diaryRead:{...reopenSnapshot.diaryRead,payload:{diet:{[date]:record}}}};
+ const proposal=prepareSyntheticNutritionReopenV12(noLedger,{...reopenRequest,reviewedRecord:structuredClone(record)},rules);
+ assert.deepEqual(proposal.beforeRecord,record);
+ assert.equal(Object.hasOwn(proposal.proposedPatch,'water52'),false);
+ assert.equal(Object.hasOwn(proposal.proposedPatch,'waterHistory880'),false);
+}
 const differentFood=structuredClone(prefs);differentFood.foods[0].name='Otra comida';
 assert.throws(()=>prepareSyntheticNutritionReopenV12({...reopenSnapshot,moduleRead:{...snapshot.moduleRead,payload:differentFood}},reopenRequest,rules),/base exacta/);
 assert.throws(()=>prepareSyntheticNutritionReopenV12({...reopenSnapshot,moduleRead:{...snapshot.moduleRead,payload:trashed}},reopenRequest,rules),/conciliación/);
