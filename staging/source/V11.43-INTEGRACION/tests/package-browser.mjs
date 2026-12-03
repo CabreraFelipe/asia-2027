@@ -430,8 +430,12 @@ try{
    window.confirm=()=>true;versionApply.click();await wait(()=>!versionCheck.disabled&&versionStatus.textContent.includes('cambios u operaciones pendientes'),'No bloqueó actualización con rama pendiente');
    check(versionLabel.textContent===versionBefore&&!!el('shell1140'),'Actualización prematura');
   }finally{window.confirm=originalConfirm}
-  const archiveField=el('phrase1141');archiveField.value='borrador sintético';archiveField.dispatchEvent(new Event('input',{bubbles:true}));check(versionApply.disabled,'Formulario de recuperación no protege actualización');
-  archiveField.value='';archiveField.dispatchEvent(new Event('input',{bubbles:true}));
+  const maintenance=el('maintenance1141'),archiveField=el('phrase1141'),backupField=el('backupPhrase1141'),archiveFile=el('archive1141');
+  maintenance.open=true;await new Promise(r=>setTimeout(r,50));
+  archiveField.value='borrador sintético';backupField.value='respaldo sintético';const transfer=new DataTransfer();transfer.items.add(new File(['{}'],'synthetic.json',{type:'application/json'}));archiveFile.files=transfer.files;archiveField.dispatchEvent(new Event('input',{bubbles:true}));check(versionApply.disabled,'Formulario de recuperación no protege actualización');
+  maintenance.open=false;await wait(()=>!archiveField.value&&!backupField.value&&!archiveFile.files.length&&!versionApply.disabled,'Cerrar recuperación no limpió borrador ni desbloqueó actualización');
+  maintenance.open=true;await new Promise(r=>setTimeout(r,50));check(!archiveField.value&&!backupField.value&&!archiveFile.files.length,'Reabrir recuperación recuperó secretos del borrador');
+  maintenance.open=false;
   el('reconcile1140').click();await wait(()=>!el('reconcile1140').disabled,'No concilió');
   el('sync1140').click();await wait(()=>!el('apply1140').disabled,'Sync no preparado');el('apply1140').click();await wait(()=>el('message1140').textContent.includes('confirmada'),'Sync no completó');
   await navigator.serviceWorker.ready;await wait(()=>!!navigator.serviceWorker.controller,'SW sin control');
