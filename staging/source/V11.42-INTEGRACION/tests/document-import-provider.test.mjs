@@ -45,4 +45,13 @@ const cancelled=new AbortController();cancelled.abort();
 assert.notEqual((await raceRoute.fetch(new Request(req(12),{signal:cancelled.signal}))).status,200);assert.equal(calls,previous);
 ready=waitForInspection();pending=raceRoute.fetch(req(13));await ready;release();
 assert.deepEqual(await (await pending).json(),{ok:true,plan:diet});assert.equal(calls,previous+1);
+// Reject incomplete or malformed uploads before quota reservation or provider invocation.
+const countBefore=db.prepare('SELECT COUNT(*) n FROM document_import_reservations_v12').get().n,upstreamBefore=calls;
+assert.equal((await raceRoute.fetch(req(14,pdf,'application/pdf',{'Content-Length':String(pdf.length+1)}))).status,400);
+assert.equal((await raceRoute.fetch(req(15,pdf,'application/pdf',{'Content-Length':'10485761'}))).status,413);
+assert.equal((await raceRoute.fetch(req(16,png,'application/pdf'))).status,400);
+const uploadAbort=new AbortController();uploadAbort.abort();
+assert.notEqual((await raceRoute.fetch(new Request(req(17),{signal:uploadAbort.signal}))).status,200);
+assert.equal(db.prepare('SELECT COUNT(*) n FROM document_import_reservations_v12').get().n,countBefore);
+assert.equal(calls,upstreamBefore);
 db.close();console.log('Document extraction: authenticated gateway, independent SQLite quota, PDF/image structured requests, mandatory inspection and account switching PASS (mock inspector and upstream)');
