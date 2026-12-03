@@ -132,7 +132,7 @@ const changes={
     ],
     [
       "if(!confirm(historical+'¿Registraste todo lo que comiste, incluyendo bebidas, aceite y extras? Se evalúa con '+g.calories+' kcal / '+g.protein+' g.'))return;",
-      "if(!confirm((configured?historical:'')+'¿Registraste todo lo que comiste, incluyendo bebidas, aceite y extras? '+(configured?'Se evalúa con '+g.calories+' kcal / '+g.protein+' g.':'Se guardará como completo, sin evaluación ni metas inventadas.')))return;"
+      "if(!confirm((configured?historical:'')+'¿Registraste todo lo que comiste, incluyendo bebidas, aceite y extras? '+(configured?'Se evalúa con '+g.calories+' kcal / '+g.protein+' g.':'Se guardará como completo, sin evaluación ni metas inventadas.')+(d===date()&&!Object.hasOwn(r,'waterHistory880')&&(!Object.hasOwn(r,'water52')||r.water52===null)?'\\n\\nTodavía no registraste agua hoy. Podés hacerlo en Hidratación o cerrar el día igualmente.':'')))return;"
     ],
     [
       "mealMsg880('Día cerrado y cumplimiento guardado.');",

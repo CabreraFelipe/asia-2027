@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {empty84,validate84,totals84} from '../../../../model84.mjs';
@@ -229,3 +230,22 @@ assert.equal(hydrationCoordinated.requiresOfficialLocation,true);
 assert.equal(hydrationCoordinated.plan.exactReviewProvided,true);
 assert.equal(JSON.stringify({hydrationSnapshot,hydrationRequest}),hydrationBefore);
 console.log('Synthetic closure on hydration-only day: exact water baseline, preserved ledger, no relaxed real writer gates PASS');
+
+
+ // Exercise only the confirmation statement from the actual packaged nutrition
+ // closure, keeping the real branch and the cancellation semantics.
+ const packagedClosure=readFileSync(new URL('../dist/assets/v11.42/diary/nutrition52.js',import.meta.url),'utf8');
+ const confirmStart=packagedClosure.indexOf("if(!confirm((configured?historical:"),confirmEnd=packagedClosure.indexOf("if(patch(result.patch))",confirmStart);
+ assert.ok(confirmStart>=0&&confirmEnd>confirmStart);
+ const confirmClose=new Function('d','r','date','configured','historical','g','confirm',packagedClosure.slice(confirmStart,confirmEnd)+'return true;');
+ const notice='Todavía no registraste agua hoy.';
+ for(const [record,day,expected] of [[{},date,true],[{water52:null},date,true],[{water52:0},date,false],[{water52:250},date,false],[{water52:250,waterHistory880:null},date,false],[{},'2026-12-02',false]]){
+  for(const configured of [true,false]){
+   let message='',calls=0;const before=JSON.stringify(record),args=[day,record,()=>date,configured,'',{calories:2000,protein:150}];
+   assert.equal(confirmClose(...args,m=>{message=m;calls++;return true}),true);
+   assert.equal(message.includes(notice),expected);assert.equal(calls,1);
+   assert.equal(confirmClose(...args,()=>false),undefined);
+   assert.equal(JSON.stringify(record),before);
+  }
+ }
+ console.log('Hydration close reminder: date-specific, explicit zero, optional closure and no mutation PASS');
