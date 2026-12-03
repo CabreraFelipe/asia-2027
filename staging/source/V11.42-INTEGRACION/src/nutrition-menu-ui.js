@@ -23,10 +23,11 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
  button(panel,'nutritionMenuCompare','Comparar menús diarios',()=>{output.replaceChildren();current();if(hasDraft())throw Error('Añadí o limpiá las alternativas pendientes antes de comparar');const r=M.compare(data.settings,strategy.value,options,N);output.replaceChildren(n('h3','Comparación · '+r.strategy.name),n('p',r.combinations+' combinaciones revisadas. Se ordenan por cercanía a tus referencias de energía y proteína; no por calidad dietética.'),n('p','Referencia: '+r.strategy.calories+' kcal · '+r.strategy.protein+' g proteína · '+r.strategy.fat+' g grasas · '+r.strategy.carbs+' g carbohidratos orientativos'));
  const shoppingBasis=M.shoppingBasisV12(data.settings);
  function shoppingPanel(parent,menu,j){
-  const list=n('div');list.id='nutritionShoppingList-'+j;
+  const list=n('div');list.id='nutritionShoppingList-'+j;list.hidden=true;
   const show=button(parent,'nutritionShoppingGenerate-'+j,'Preparar lista de compras',()=>{
    current();if(!parent.isConnected||!output.contains(parent))throw Error('Volvé a comparar el menú.');
    const draft=M.createShoppingDraftV12(data.settings,menu,shoppingBasis,M);
+   list.hidden=false;show.setAttribute('aria-expanded','true');
    list.replaceChildren(n('h4','Lista de compras · borrador'),n('p','Revisá las cantidades y las bases originales. Los ingredientes de recetas distintas se conservan separados. No se guarda ninguna compra ni ingesta.'));
    const quantity=f=>f.denominator===1?String(f.numerator):f.numerator+'/'+f.denominator;
    const section=(title,rows,describe)=>{
@@ -40,8 +41,10 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
    };
    section('Ingredientes de recetas',draft.ingredients,x=>x.name+' · '+quantity(x.factor)+' × ('+x.basis+') · '+x.recipe);
    section('Alimentos o platos a revisar',draft.favoritesToReview,x=>x.name+' · '+quantity(x.factor)+' × ('+x.basis+')');
+   button(list,'nutritionShoppingClose-'+j,'Cerrar lista de compras',()=>{list.replaceChildren();list.hidden=true;show.setAttribute('aria-expanded','false');show.focus();});
    status.textContent='Lista de revisión generada para la opción '+(j+1)+'.';
   });
+  show.setAttribute('aria-expanded','false');show.setAttribute('aria-controls',list.id);
   parent.append(list);
  }
  r.menus.forEach((menu,j)=>{const box=n('details');box.open=j===0;box.append(n('summary','Opción '+(j+1)+' · '+format(menu.totals)),n('p','Diferencia: '+menu.delta.kcal+' kcal · '+menu.delta.protein+' g proteína'));menu.selections.forEach((m,i)=>box.append(n('h4',M.meals[i]),...m.rows.map(x=>n('p',x.factor+' × '+x.name+' · '+x.basis+' · '+x.kcal+' kcal · '+x.protein+' g proteína')),n('p',format(m.totals))));shoppingPanel(box,menu,j);output.append(box)});status.textContent='Borradores de menú. No se han guardado comidas ni cambiado metas.'});
