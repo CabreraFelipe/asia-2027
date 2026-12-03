@@ -29,7 +29,12 @@ export function inventoryGymConfigurationV12({diary,gymRead,validateGym,legacyRu
   const present=Object.hasOwn(settings,key);
   let status=present?'verified':'absent';
   if(present){
-   try{owner[method](clone(settings))}catch{status='invalid';issues.push({kind:'configuration-invalid',key});}
+   try{
+    // The classic readers use nullish defaults. An explicitly present null
+    // is not evidence of an empty/verified configuration at cutover.
+    check(settings[key]!==null&&settings[key]!==undefined,'Configuración presente sin valor');
+    owner[method](clone(settings));
+   }catch{status='invalid';issues.push({kind:'configuration-invalid',key});}
   }
   classic[key]={status,raw:present?clone(settings[key]):null};
  }

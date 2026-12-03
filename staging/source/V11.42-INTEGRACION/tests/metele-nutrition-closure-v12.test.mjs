@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {empty84,validate84,totals84} from '../../../../model84.mjs';
 import {importFoods84} from '../../../../integration84.mjs';
+import {planCoordinatedWriteV12,inspectSyntheticOperationOutcomeV12} from '../src/metele-single-writer-plan-v12.mjs';
 import {prepareNutritionClosureV12,prepareSyntheticNutritionReopenV12} from '../src/metele-nutrition-closure-v12.mjs';
 const require=createRequire(import.meta.url);
 const rules={validate84,totals84,nativeRules:require('../../../../nutrition817.js'),coreRules:require('../../../../core105.js')};
@@ -126,3 +127,38 @@ reopened.beforeRecord.water52=0;
 assert.equal(closedRecord.water52,750);
 assert.equal(JSON.stringify({reopenSnapshot,reopenRequest}),reopenBefore);
 console.log('Synthetic nutrition reopening: prior exact closure, preserved water and totals, explicit review and recovery, no writes PASS');
+
+
+// Reopening must pass the same synthetic account, writer-epoch and vault
+// checks as Gym and ordinary nutrition proposals. No transaction is invoked.
+const expectedCoordination={diaryVaultRevision:11,moduleVaultRevision:12,writerEpoch:1};
+const coordination={...expectedCoordination,synthetic:true,accountId,writerMode:'pro-only'};
+const coordinatedReopenSnapshot={...reopenSnapshot,coordination};
+const coordinatedReopenRequest={...reopenRequest,kind:'nutrition-reopen',operationId:'reopen-day-a',now:2000,expectedCoordination};
+const coordinatedBefore=JSON.stringify({coordinatedReopenSnapshot,coordinatedReopenRequest});
+const coordinatedReopen=planCoordinatedWriteV12(coordinatedReopenSnapshot,coordinatedReopenRequest,rules);
+assert.equal(coordinatedReopen.status,'synthetic-proposal');
+assert.equal(coordinatedReopen.kind,'nutrition-reopen');
+assert.equal(coordinatedReopen.operationId,'reopen-day-a');
+assert.equal(coordinatedReopen.canCommit,false);
+assert.equal(coordinatedReopen.writePerformed,false);
+assert.equal(coordinatedReopen.requiresAtomicRevalidation,true);
+assert.equal(coordinatedReopen.requiresDurableRecovery,true);
+assert.equal(coordinatedReopen.requiresOfficialLocation,true);
+assert.deepEqual(coordinatedReopen.preconditions,{diaryRevision:4,moduleRevision:4,module:'preferences',...expectedCoordination,goalRevision:5});
+assert.deepEqual(coordinatedReopen.plan.beforeRecord,closedRecord);
+assert.deepEqual(coordinatedReopen.plan.beforeClosure,priorClosure.reviewBasis);
+assert.deepEqual(coordinatedReopen.plan.proposedPatch,{intakeComplete:false,ad:'',nutritionGoal880:null});
+for(const k of Object.keys(expectedCoordination)){
+ assert.throws(()=>planCoordinatedWriteV12({...coordinatedReopenSnapshot,coordination:{...coordination,[k]:coordination[k]+1}},coordinatedReopenRequest,rules),/revisión coordinada/);
+}
+assert.throws(()=>planCoordinatedWriteV12({...coordinatedReopenSnapshot,coordination:{...coordination,writerMode:'dual'}},coordinatedReopenRequest,rules),/escritor/);
+assert.throws(()=>planCoordinatedWriteV12({...coordinatedReopenSnapshot,goalRead:{...snapshot.goalRead,revision:6}},coordinatedReopenRequest,rules),/Metas/);
+assert.throws(()=>planCoordinatedWriteV12({...coordinatedReopenSnapshot,diaryRead:{...reopenSnapshot.diaryRead,revision:5}},coordinatedReopenRequest,rules),/revisión/);
+assert.throws(()=>planCoordinatedWriteV12(coordinatedReopenSnapshot,{...coordinatedReopenRequest,confirmed:false},rules),/confirmación/);
+assert.throws(()=>planCoordinatedWriteV12(coordinatedReopenSnapshot,{...coordinatedReopenRequest,synthetic:false},rules),/sintética/);
+assert.throws(()=>planCoordinatedWriteV12(coordinatedReopenSnapshot,{...coordinatedReopenRequest,operationId:''},rules),/Identidad/);
+assert.equal(inspectSyntheticOperationOutcomeV12(coordinatedReopen,null).status,'unsupported-proposal');
+assert.equal(inspectSyntheticOperationOutcomeV12(coordinatedReopen,null).autoRetry,false);
+assert.equal(JSON.stringify({coordinatedReopenSnapshot,coordinatedReopenRequest}),coordinatedBefore);
+console.log('Coordinated synthetic reopening: vault and goal revisions, explicit review, durable backup requirement, no commit or retry PASS');
