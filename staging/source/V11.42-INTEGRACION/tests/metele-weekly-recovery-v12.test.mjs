@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {weeklyRecoveryV12} from '../src/metele-weekly-recovery-v12.mjs';
+const require=createRequire(import.meta.url),recoveryApi=require('../../../../recovery819.js');
+const end='2026-12-06',today='2026-12-07',diet={};
+for(let i=0;i<14;i++){
+ const d=new Date(Date.parse(end)-i*86400000).toISOString().slice(0,10);
+ diet[d]={sleep:i<7?'7.5':'7',recovery:i<7?'4':'3',fatigue43:i<7?'2':'3'};
+}
+diet[today]={sleep:'20',recovery:'5',fatigue43:'1'};
+const diary={diet},before=JSON.stringify(diary);
+const run=d=>weeklyRecoveryV12({diary:d,end,today,recoveryApi});
+const result=run(diary);
+assert.equal(result.current.from,'2026-11-30');
+assert.equal(result.previous.from,'2026-11-23');
+assert.equal(result.previous.to,'2026-11-29');
+assert.deepEqual(result.current.metrics.sleep,{days:7,mean:7.5});
+assert.equal(result.comparison.sleep.delta,.5);
+assert.equal(result.comparison.recovery.delta,1);
+assert.equal(result.comparison.fatigue.delta,-1);
+const partial=structuredClone(diary);
+delete partial.diet[end].sleep;
+partial.diet[end].fatigue43='3.5';
+partial.diet['2026-11-29'].recovery='9';
+const x=run(partial);
+assert.equal(x.current.metrics.sleep.days,6);
+assert.equal(x.current.metrics.fatigue.days,6);
+assert.equal(x.previous.metrics.recovery.days,6);
+for(const k of ['sleep','recovery','fatigue'])assert.equal(x.comparison[k].delta,null);
+const empty=run({});assert.deepEqual(empty.current.metrics.sleep,{days:0,mean:null});
+assert.equal(empty.descriptiveOnly,true);
+assert.throws(()=>weeklyRecoveryV12({diary,end:today,today,recoveryApi}),/cerrada/);
+assert.throws(()=>weeklyRecoveryV12({diary,end,today}),/no disponible/);
+assert.equal(JSON.stringify(diary),before);
+console.log('Weekly recovery: native rules, full-coverage comparison, invalid and missing records, no today or writes PASS');
