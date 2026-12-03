@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {createNotificationClient} from '../src/notification-client-v12.mjs';
+const origin='https://app.example.test',session={ok:true,syntheticOnly:false,accountId:'acct_'+'a'.repeat(32),deviceId:'dev_'+'b'.repeat(32),csrf:'fixture-csrf-123456789'},start=1700000000000;
+let time=start,s={...session},revision=0,events=[],calls=[],failWrite=false,wrongAck=false;
+const next=[{kind:'gym',due:start+3600000}];
+const fetcher=async(url,opts)=>{assert.equal(url,origin+'/v12/notifications/queue');assert.equal(opts.credentials,'same-origin');assert.equal(opts.headers['X-Asia-CSRF'],session.csrf);const body=JSON.parse(opts.body);calls.push(body);if(body.op==='read')return Response.json({ok:true,revision,events});if(failWrite||body.expected!==revision)return Response.json({ok:false},{status:409});revision++;events=body.events;return Response.json({ok:true,revision:wrongAck?revision+1:revision,events,status:'stored-not-delivered'})};
+const config={enabled:true,origin,readSession:async()=>s,fetcher,now:()=>time};
+await assert.rejects(()=>createNotificationClient({...config,enabled:false}));
+const c=await createNotificationClient(config),p=await c.prepare('agenda',next);assert.deepEqual(calls,[{op:'read',channel:'agenda'}]);await assert.rejects(()=>c.apply(p,false));await assert.rejects(()=>c.apply({...p,events:[]},true));assert.equal(calls.length,1);assert.equal((await c.apply(p,true)).status,'stored-not-delivered');await assert.rejects(()=>c.apply(p,true));assert.equal(revision,1);
+const clear=await c.prepare('agenda',[]);assert.deepEqual(clear.previous,next);await c.apply(clear,true);assert.equal(revision,2);assert.deepEqual(events,[]);
+const expired=await c.prepare('agenda',next);time+=120001;await assert.rejects(()=>c.apply(expired,true));assert.equal(revision,2);time=start;
+const conflict=await c.prepare('agenda',next);failWrite=true;await assert.rejects(()=>c.apply(conflict,true));failWrite=false;await assert.rejects(()=>c.apply(conflict,true));assert.equal(revision,2);
+const uncertain=await c.prepare('agenda',next);wrongAck=true;await assert.rejects(()=>c.apply(uncertain,true));wrongAck=false;assert.equal(revision,3);await assert.rejects(()=>c.apply(uncertain,true));const refreshed=await c.prepare('agenda',[]);assert.equal(refreshed.expected,3);
+s.deviceId='dev_'+'c'.repeat(32);await assert.rejects(()=>c.apply(refreshed,true));assert.equal(c.available(),false);assert.equal(revision,3);s={...session};
+const timed=await createNotificationClient({...config,timeoutMs:5,fetcher:()=>new Promise(()=>{})});await assert.rejects(()=>timed.prepare('agenda',next));
+const pending=await createNotificationClient({...config,fetcher:async()=>Response.json({ok:true,revision:0,events:[],secret:'no'})});await assert.rejects(()=>pending.prepare('agenda',next));
+console.log('Notification queue client: exact review, no automatic write, clear, expiry, conflict, ambiguous ack, device switch and bounded response PASS');
