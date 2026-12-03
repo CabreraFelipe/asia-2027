@@ -7,7 +7,7 @@
 <script>
 'use strict';
 const key='synthetic-document-review',disk600=localStorage.getItem(key),blocked600=false,data={settings:{}};
-const date=()=>'2026-12-02';
+const date=()=>'2026-12-02',refresh=()=>{};
 let extracted,reviewCalls=0,reviewedNotes,discardCalls=0,holdAnalysis=false,pendingAnalysis=null;
 const asiaCandidateSession={documentImport:{
   mode:'provider',available:()=>true,discard(){discardCalls++},analyze:async()=>{if(!holdAnalysis)return structuredClone(extracted);return new Promise(resolve=>{pendingAnalysis=()=>{pendingAnalysis=null;resolve(structuredClone(extracted))}})}
@@ -37,7 +37,7 @@ async function run(kind){
   extracted={version:1,kind,name:'Plan de prueba',notes:'Indicación inicial de prueba',uncertainties:['Verificar cantidad'],days:[{label:'Día A',weekday:null,sections:[{label:'Grupo',items:[item]}]}]};
   async function analyze(){
     const file=panel.querySelector('input[type=file]'),files=new DataTransfer();
-    files.items.add(new File(['ejemplo'],'prueba.pdf',{type:'application/pdf'}));
+    files.items.add(new File(['ejemplo!'],'prueba.pdf',{type:'application/pdf'}));
     file.files=files.files;file.dispatchEvent(new Event('change'));
     panel.querySelector('input[type=checkbox]').checked=true;
     await button('Analizar archivo').onclick();
@@ -92,7 +92,7 @@ async function reviewCancellation(){
   const button=(p,t)=>Array.from(p.querySelectorAll('button')).find(b=>b.textContent===t);
   const file=diet.querySelector('input[type=file]'),consent=diet.querySelector('input[type=checkbox]'),status=diet.querySelector('[role=status]');
   const check=(ok,msg)=>{if(!ok)throw Error('Cancelación · '+msg)};
-  const choose=name=>{const files=new DataTransfer();files.items.add(new File(['ejemplo'],name,{type:'application/pdf'}));file.files=files.files;file.dispatchEvent(new Event('change'));};
+  const choose=name=>{const files=new DataTransfer();files.items.add(new File(['ejemplo!'],name,{type:'application/pdf'}));file.files=files.files;file.dispatchEvent(new Event('change'));};
   const authorize=()=>{consent.checked=true;consent.dispatchEvent(new Event('change'))};
   const until=async f=>{for(let i=0;i<100;i++){if(f())return;await new Promise(r=>setTimeout(r,10))}throw Error('Análisis sintético no iniciado')};
   extracted={version:1,kind:'diet',name:'Dieta sintética',notes:null,uncertainties:[],days:[{label:'Día',weekday:null,sections:[{label:'Comida',items:[{name:'Alimento',quantity:null,source:'Ejemplo'}]}]}]};
@@ -117,10 +117,39 @@ async function reviewCancellation(){
   await button(diet,'Analizar archivo').onclick();check(!!button(diet,'Revisar y guardar')&&!file.files.length&&!consent.checked,'Reintento válido tras cancelar');
   button(diet,'Descartar borrador').click();
 }
+async function reviewSaveCancellation(){
+ const panel=document.getElementById('documentRoutineImportV12'),file=panel.querySelector('input[type=file]'),consent=panel.querySelector('input[type=checkbox]'),status=panel.querySelector('[role=status]');
+ const button=text=>Array.from(panel.querySelectorAll('button')).find(b=>b.textContent===text),check=(ok,msg)=>{if(!ok)throw Error('Guardado · '+msg)};
+ const choose=(type,text)=>{const transfer=new DataTransfer();transfer.items.add(new File([text],'sintetico',{type}));file.files=transfer.files;file.dispatchEvent(new Event('change'));consent.checked=true};
+ extracted={version:1,kind:'routine',name:'Plan sintético',notes:null,uncertainties:[],days:[{label:'Día',weekday:null,sections:[{label:'Grupo',items:[{name:'Ejercicio de prueba',sets:2,min:8,max:10,rest:60,source:'Ejemplo'}]}]}]};
+ panel.open=true;await new Promise(r=>setTimeout(r,0));holdAnalysis=true;
+ for(const [type,content] of [['text/plain','contenido inválido'],['application/pdf','']]){
+  choose(type,content);await button('Analizar archivo').onclick();check(!pendingAnalysis&&!button('Revisar y guardar'),'Archivo inválido enviado');
+ }
+ holdAnalysis=false;
+ const load=async()=>{choose('application/pdf','%PDF-1.7');await button('Analizar archivo').onclick();check(!!button('Revisar y guardar'),'Borrador no disponible')};
+ let reviewDone=null,applies=0;
+ window.asiaDocumentPlan.reviewNativeRoutines=()=>({view:{kind:'synthetic'}});
+ window.asiaDocumentPlan.applyNativeRoutines=()=>data;
+ window.asiaCoachPersist1184.review=()=>new Promise(resolve=>{reviewDone=()=>{reviewDone=null;resolve()}});
+ window.asiaCoachPersist1184.apply=async()=>{applies++};
+ const oldConfirm=window.confirm;window.confirm=()=>true;
+ try{
+  await load();let work=button('Revisar y guardar').onclick();check(!!reviewDone,'Revisión no iniciada');
+  const name=Array.from(panel.querySelectorAll('label')).find(l=>l.textContent==='Nombre del plan').querySelector('input');
+  name.value='Otro nombre';name.dispatchEvent(new Event('input'));name.value='Plan sintético';name.dispatchEvent(new Event('input'));
+  reviewDone();await work;check(applies===0&&status.textContent.includes('revisión cambió'),'Editar y revertir confirmó borrador anterior');
+  work=button('Revisar y guardar').onclick();button('Descartar borrador').click();reviewDone();await work;
+  check(applies===0&&!button('Revisar y guardar')&&status.textContent==='Borrador descartado.','Descartar no detuvo guardado o alteró mensaje');
+  await load();work=button('Revisar y guardar').onclick();panel.open=false;panel.dispatchEvent(new Event('toggle'));reviewDone();await work;check(applies===0&&!button('Revisar y guardar'),'Cerrar no detuvo guardado');
+  panel.open=true;await new Promise(r=>setTimeout(r,0));await load();work=button('Revisar y guardar').onclick();reviewDone();await work;
+  check(applies===1&&!button('Revisar y guardar')&&status.textContent.includes('Guardado local verificado'),'Revisión nueva no se pudo confirmar');
+ }finally{window.confirm=oldConfirm}
+}
 (async()=>{
   const result=document.getElementById('result');
   try{
-    await run('routine');await run('diet');await reviewCancellation();
+    await run('routine');await run('diet');await reviewCancellation();await reviewSaveCancellation();
     const panel=document.getElementById('importedDietTrackingV12'),dateField=panel.querySelector('input[type=date]');
     const before=localStorage.getItem(key);panel.open=true;dateField.dispatchEvent(new Event('change'));
     if(dateField.getAttribute('aria-label')!=='Fecha del seguimiento de dieta'||!panel.textContent.includes('Registrado: Cumplida · Opción B')||!panel.textContent.includes('Registrado: No realizada')||!panel.textContent.includes('Sin registrar: 1')||!panel.textContent.includes('no se consideran incumplidas')||!panel.textContent.includes('cantidad no indicada'))throw Error('Seguimiento de dieta incompleto');

@@ -10,7 +10,7 @@ const labels=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábad
 const statusLabels={followed:'Cumplida',partial:'Parcial',skipped:'No realizada'};
 const current=()=>check(!blocked600&&localStorage.getItem(key)===disk600,'El diario cambió. Volvé a abrirlo.');
 let busy=false;
-async function save(kind,proposal,expected){current();await P.review(kind,proposal);return P.apply(kind,proposal,expected)}
+async function save(kind,proposal,expected,stillCurrent=()=>true){current();await P.review(kind,proposal);current();check(stillCurrent(),'La revisión cambió. Revisá y confirmá nuevamente.');return P.apply(kind,proposal,expected)}
 function button(parent,text,fn){const b=n('button',text);b.type='button';b.onclick=fn;parent.append(b);return b}
 function field(parent,label,value,change,type='text'){const l=n('label',label),x=n('input');x.type=type;x.value=value??'';x.onchange=()=>change(x.value);l.append(x);parent.append(l);return x}
 function select(parent,label,options,value,change){const l=n('label',label),x=n('select');for(const [v,t] of options)x.add(new Option(t,v));x.value=value??'';x.onchange=()=>change(x.value);l.append(x);parent.append(l);return x}
@@ -20,12 +20,15 @@ function mount(kind,host){
  panel.className='card sectionfold';panel.id=kind==='diet'?'documentDietImportV12':'documentRoutineImportV12';status.setAttribute('role','status');
  file.type='file';file.accept='application/pdf,image/jpeg,image/png';consent.type='checkbox';cl.prepend(consent);
  panel.append(n('summary',kind==='diet'?'Importar mi dieta (PDF o foto)':'Importar mi rutina (PDF o foto)'),n('p','Revisá el resultado antes de guardarlo. No se modifican metas ni registros anteriores. El archivo puede contener datos privados: quitá los identificadores innecesarios antes de enviarlo.'),file,cl);
- let draft=null,generation=0,originDiary=null,activeMark=null;
+ let draft=null,generation=0,originDiary=null,activeMark=null,editRevision=0;
+ const validFile=f=>f&&['application/pdf','image/jpeg','image/png'].includes(f.type)&&f.size>=8&&f.size<=10*1024*1024;
+ for(const event of ['input','change'])editor.addEventListener(event,()=>editRevision++,true);
+ editor.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.textContent!=='Revisar y guardar')editRevision++},true);
  function invalidateAnalysis(){const wasActive=activeMark!==null&&activeMark===generation;generation++;if(wasActive)grant?.discard?.();}
  function reset(){invalidateAnalysis();draft=null;originDiary=null;file.value='';consent.checked=false;editor.replaceChildren();}
  const analyze=button(panel,'Analizar archivo',async()=>{
   if(busy)return;busy=true;analyze.disabled=true;const mark=++generation,selected=file.files?.[0];activeMark=mark;draft=null;editor.replaceChildren();status.textContent='Analizando documento…';
-  try{current();check(allowed()&&consent.checked&&selected&&selected.size<=10*1024*1024,'Seleccioná un archivo válido y autorizá su análisis.');
+  try{current();check(allowed()&&consent.checked&&validFile(selected),'Seleccioná un PDF, JPG o PNG válido (hasta 10 MB) y autorizá su análisis.');
    const original=disk600,bytes=new Uint8Array(await selected.arrayBuffer());let result;
    try{check(mark===generation&&panel.open&&consent.checked&&file.files?.[0]===selected,'El archivo o consentimiento cambió');result=await grant.analyze({mime:selected.type,bytes},true)}finally{bytes.fill(0)}
    if(mark!==generation||!panel.open||!consent.checked||file.files?.[0]!==selected)return;current();check(original===disk600,'El diario cambió durante el análisis.');check(result.kind===kind,'El archivo corresponde a otra sección.');draft=G.validateExtractedPlan(result);originDiary=original;render();status.textContent='Revisá cada dato antes de guardar.';
@@ -35,7 +38,7 @@ function mount(kind,host){
  button(panel,'Descartar borrador',()=>{reset();status.textContent='Borrador descartado.'});
  panel.append(editor,status);host.append(panel);
  analyze.disabled=!allowed();file.disabled=!allowed();consent.disabled=!allowed();if(!allowed())status.textContent='La importación por IA todavía no está habilitada para esta cuenta.';
- file.onchange=()=>{invalidateAnalysis();draft=null;originDiary=null;consent.checked=false;editor.replaceChildren();status.textContent=file.files?.[0]?'Autorizá el análisis del archivo seleccionado.':'Seleccioná un archivo.'};
+ file.onchange=()=>{invalidateAnalysis();draft=null;originDiary=null;consent.checked=false;editor.replaceChildren();status.textContent=file.files?.[0]?(validFile(file.files[0])?'Autorizá el análisis del archivo seleccionado.':'Formato o tamaño no admitido. Elegí PDF, JPG o PNG de hasta 10 MB.'):'Seleccioná un archivo.'};
  consent.onchange=()=>{if(!consent.checked&&activeMark!==null&&activeMark===generation){invalidateAnalysis();status.textContent='Análisis cancelado. Podés autorizarlo nuevamente.'}};
  panel.addEventListener('toggle',()=>{if(!panel.open){reset();status.textContent=allowed()?'Seleccioná un archivo.':'La importación por IA todavía no está habilitada para esta cuenta.'}});window.addEventListener('pagehide',reset);
  function render(){
@@ -135,13 +138,13 @@ function mount(kind,host){
    field(fields,'Tiempo disponible por sesión (minutos)',null,v=>routineConfig.minutes=v===''?null:Number(v),'number');
    const eq=n('label','Confirmo que tengo el material de todos los ejercicios importados'),ec=n('input');ec.type='checkbox';ec.onchange=()=>routineConfig.equipmentConfirmed=ec.checked;eq.prepend(ec);fields.append(eq);
   }
-  button(editor,'Revisar y guardar',async()=>{if(busy)return;busy=true;try{current();check(originDiary===disk600,'Cambió el diario. Analizá nuevamente.');const reviewed=G.validateExtractedPlan(d);if(reviewedIssues.checked)reviewed.uncertainties=[];let proposal,next,operation;const additions=kind==='routine'?[...new Set(reviewed.days.flatMap(x=>x.sections.flatMap(s=>s.items.map(i=>i.name))))].filter(x=>!known.has(x)).map(x=>{check(newExercises.has(x),'Actualizá las fichas de ejercicios nuevos');return newExercises.get(x)}):[];
+  button(editor,'Revisar y guardar',async()=>{if(busy)return;busy=true;const mark=generation,revision=editRevision,basis=originDiary;try{current();check(originDiary===disk600,'Cambió el diario. Analizá nuevamente.');const reviewed=G.validateExtractedPlan(d);if(reviewedIssues.checked)reviewed.uncertainties=[];let proposal,next,operation;const additions=kind==='routine'?[...new Set(reviewed.days.flatMap(x=>x.sections.flatMap(s=>s.items.map(i=>i.name))))].filter(x=>!known.has(x)).map(x=>{check(newExercises.has(x),'Actualizá las fichas de ejercicios nuevos');return newExercises.get(x)}):[];
    if(kind==='diet'){const id='dietplan-'+crypto.randomUUID().replaceAll('-','');proposal=D.reviewDietPlan(data.importedDietV12,reviewed,{id,...config},date());next={...data,importedDietV12:D.applyDietPlan(data.importedDietV12,proposal,date(),{confirmed:true})};operation='documentDiet'}
    else if(scheduleRoutine){const id='prog-'+crypto.randomUUID().replaceAll('-','');proposal=G.reviewRoutineProgramme(data,reviewed,{id,...routineConfig},date(),api,{additions});next=G.applyRoutineProgramme(data,proposal,date(),api,{confirmed:true});operation='documentRoutineProgramme'}
    else{proposal=G.reviewNativeRoutines(data,reviewed,Gym,{additions});next=G.applyNativeRoutines(data,proposal,Gym,{confirmed:true});operation='documentRoutine'}
    if(!confirm(kind==='diet'?'¿Guardar el menú y calendario revisados sin cambiar tus objetivos?':scheduleRoutine?'¿Guardar las plantillas y programar '+proposal.view.dates.length+' sesiones desde '+proposal.view.programme.start+' hasta '+proposal.view.programme.end+'?':'¿Guardar las nuevas plantillas Gym sin modificar las existentes?'))return;
-   await save(operation,proposal,next);reset();status.textContent='Guardado local verificado. La sincronización se realiza por separado.';window.asiaImportedDietRefresh?.();refresh();
-  }catch(e){status.textContent=e.message||'No se pudo guardar.'}finally{busy=false}});
+   await save(operation,proposal,next,()=>mark===generation&&revision===editRevision&&draft===d&&panel.open&&basis===disk600);if(mark===generation){reset();status.textContent='Guardado local verificado. La sincronización se realiza por separado.'}window.asiaImportedDietRefresh?.();refresh();
+  }catch(e){if(mark===generation)status.textContent=e.message||'No se pudo guardar.'}finally{busy=false}});
  }
 }
 mount('diet',document.getElementById('diet'));mount('routine',document.getElementById('training'));
