@@ -35,3 +35,17 @@ const changed=applyGym(gym,{type:'routine',routine:{...routine,entries:[{...rout
 assert.match(reviewProProgressionV12({...args,gym:changed}).reason,/Cambió/);
 assert.throws(()=>reviewProProgressionV12({...args,entryId:'missing'}),/no disponible/);
 console.log('PRO progression: validated native history, warmup exclusion, no inferred technique, pain and ambiguity guards, no writes PASS');
+
+const {proProgressionRowsV12}=await import('../src/metele-pro-progression-v12.mjs');
+const presented=proProgressionRowsV12(result);
+assert.equal(presented[0].date,'2026-12-01');
+assert.deepEqual(presented[0].series,['60 kg × 12 · RIR 3','60 kg × 12 · RIR 3']);
+assert.equal(presented[0].technique,'Técnica: sin confirmación estructurada');
+assert.equal(presented[0].discomfort,'Molestia: 0/10');
+const unknown=record(gym,'session-unknown','2026-12-02',{rir:null,discomfort:null,complete:false});
+const unknownRows=proProgressionRowsV12(reviewProProgressionV12({...args,gym:unknown}));
+assert.equal(unknownRows[0].series[0],'60 kg × 12 · RIR Sin registro');
+assert.equal(unknownRows[0].series[1],'Serie sin completar');
+assert.equal(unknownRows[0].discomfort,'Molestia: sin registro');
+assert.throws(()=>proProgressionRowsV12({...result,target:[{kg:65,reps:8}]}),/inválida/);
+console.log('PRO history presentation: absent evidence explicit, no target or notes exposed PASS');
