@@ -122,7 +122,7 @@ assert.ok(ledgerStart>=0&&renderStart>ledgerStart&&summaryEnd>renderStart);
 const renderSummary=new Function('data','waterDay880','date','dayOK','num','fmt','el',packagedWater.slice(ledgerStart,summaryEnd)+'}renderWater880();');
 function summaryFor(record,selected=today){
  const diet=record===undefined?{}:{[today]:record},data={diet},before=JSON.stringify(data),summary={},nodes={water52:{querySelector:()=>summary},waterDate52:{},waterTotal52:{}};
- renderSummary(data,selected,()=>today,d=>/^\\d{4}-\\d{2}-\\d{2}$/.test(d), (v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max,String,id=>nodes[id]);
+ renderSummary(data,selected,()=>today,d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d, (v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max,String,id=>nodes[id]);
  assert.equal(JSON.stringify(data),before);
  return [summary.textContent,nodes.waterTotal52.textContent];
 }
