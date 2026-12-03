@@ -11,7 +11,19 @@ function weekReport(){const input=$('weeklyDate'),today=date(),selected=validDat
  report+=cards([['Peso medio',r.weight.value===null?'—':fmt(r.weight.value,2)+' kg',r.weight.count+'/7 días con peso'],['Cambio semanal',delta,weightChange===null?'Faltan ≥3 pesajes por semana':'Frente a la semana anterior'],['Entrenamiento',String(sessions),series+' series válidas']]);
  report+='<h2>Movimiento y entrenamiento</h2>'+table([['Rutinas previstas con series',c.planned?c.matched+'/'+c.planned:'Sin previstas'],['Otras sesiones con series',String(c.optional)],['Pasos promedio',metric(r.steps,'pasos',0)],['Minutos de cardio',c.cardio.value===null?'Sin datos':fmt(c.cardio.value,0)+' min · '+c.cardio.count+' sesiones con dato']]);
  if(c.sessions.length)report+='<h3>Sesiones registradas</h3>'+table(c.sessions.map(w=>[w.day+' · '+(routines[w.routine]?.name||'Rutina '+(w.routine+1)),w.sets+' series · '+(w.matching?'prevista':'otra / opcional')]));
- report+='<p class="tiny">Una sesión con series no equivale a una sesión completa. Pasos: registro guardado de Apple Salud o manual, sin sumar ambas fuentes.</p><h2>Nutrición y recuperación</h2>'+table([['Calorías medias (días completos)',metric(r.kcal,'kcal',0)],['Proteína media (días completos)',metric(r.protein,'g')],['Sueño promedio',metric(r.sleep,'h')],['Recuperación promedio',metric(c.recovery,'/5')]]);
+ // The native Running domain already separates surfaces and uses exact metres/seconds.
+ // No merging with classic cardio, gym or wearable activity: sources may overlap.
+ if(window.asiaRunning1174&&typeof window.asiaRunning1174.metrics==='function'&&typeof window.asiaRunning1174.validate==='function'){
+  try{
+   const running=window.asiaRunning1174.validate(data.running1174,book),stats=window.asiaRunning1174.metrics(running,c.end);
+   const duration=seconds=>Math.floor(seconds/60)+' min '+String(seconds%60).padStart(2,'0')+' s';
+   const pace=seconds=>seconds===null?'Sin datos':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' min/km';
+   report+='<h3>Running · registros propios</h3>'+table([['Sesiones registradas',String(stats.sessions)],['Distancia registrada',stats.sessions?fmt(stats.distanceM/1000,2)+' km':'Sin registros'],['Tiempo registrado',stats.sessions?duration(stats.seconds):'Sin registros'],['Mayor distancia registrada',stats.sessions?fmt(stats.longestM/1000,2)+' km':'Sin registros']]);
+   if(stats.sessions)report+=table(Object.entries(stats.byMode).filter(([,v])=>v.sessions>0).map(([mode,v])=>[mode,v.sessions+' sesiones · '+fmt(v.distanceM/1000,2)+' km · '+pace(v.pace)]));
+   report+='<p class="tiny">Ritmo por modalidad, ponderado por distancia. Running se muestra por separado: puede coincidir con cardio, Gym o dispositivos. No se suman sus tiempos.</p>';
+  }catch{report+='<h3>Running</h3><p>Registros no verificables en este informe.</p>';}
+ }
+ report+='<p class="tiny">Una sesión con series no equivale a una sesión completa. Pasos: registro guardado de Apple Salud o manual, sin sumar ambas fuentes.</p><h2>Nutrición y recuperación</h2>'+table([['Calorías medias (días completos)',metric(r.kcal,'kcal',0)],['Proteína media (días completos)',metric(r.protein,'g')],['Sueño promedio',metric(r.sleep,'h')],['Recuperación promedio',metric(c.recovery,'/5')],['Fatiga percibida promedio',c.fatigue?metric(c.fatigue,'/5'):'Sin datos']])+'<p class="tiny">Sueño, recuperación y fatiga se muestran con su cobertura individual. Sin registro no significa descanso ni buena recuperación. No se calcula un puntaje de preparación.</p>';
  if(legacy)report+='<h3>Evaluación nutricional</h3>'+table([['Cumplimiento',ad.yes+' cumplidos · '+ad.partial+' parciales · '+ad.no+' no cumplidos'],['Cobertura',c.evaluated+'/'+c.eligible+' elegibles · '+c.pending+' pendientes · '+c.legacyCount+' sin evaluación verificable'],['Metas históricas',c.historicalGoals+'/'+c.evaluated+' con metas guardadas']])+'<p class="tiny">'+c.vacation+' días de vacaciones y '+c.outside+' fuera del calendario del programa; se mantienen sus reglas de evaluación históricas.</p>';
  else{
   if(c.evaluated>0||c.legacyCount>0)report+='<h3>Evaluación nutricional</h3>'+table([
