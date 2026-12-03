@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createDockerInspectorExecutor} from './docker-executor.mjs';
 import './test-executor.mjs';
+import './test-binding-lifecycle.mjs';
 import {createPrivateInspectorBinding,parseInspectorFrame} from './private-binding.mjs';
 import {createDocumentFileInspector} from '../src/document-file-inspector.mjs';
 import {createDocumentProvider} from '../src/document-import-provider.mjs';

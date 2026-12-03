@@ -22,20 +22,24 @@ export function createPrivateInspectorBinding({enabled=false,runIsolated,deadlin
  let busy=false;
  return Object.freeze({async fetch(url,options){
   if(busy)return new Response(null,{status:429,headers:{'Cache-Control':'no-store'}});
-  let source,result,timer;const controller=new AbortController(),abort=()=>controller.abort();
+  let source,job,timer,external;const controller=new AbortController(),abort=()=>controller.abort();
   try{
-   check(url==='https://document-inspector.internal/inspect'&&options?.method==='POST'&&options.redirect==='error'&&exact(options.headers,['Content-Type'])&&!options.signal?.aborted);
-   source=validatePlanFile({mime:options.headers['Content-Type'],bytes:options.body});busy=true;
-   options.signal?.addEventListener('abort',abort,{once:true});
-   check(!options.signal?.aborted);
-   const job=Promise.resolve().then(()=>runIsolated({mime:source.mime,bytes:source.bytes,signal:controller.signal,deadlineMs,maxStdout:LIMIT+HEADER+1,maxStderr:512}));
-   // Keep the lane occupied until the executor acknowledges termination, even
-   // if the caller timed out. Executor is responsible for killing its process.
-   job.finally(()=>{busy=false}).catch(()=>{});
+   check(url==='https://document-inspector.internal/inspect'&&options?.method==='POST'&&options.redirect==='error'&&exact(options.headers,['Content-Type']));
+   external=options.signal;check(external===undefined||external instanceof AbortSignal);check(!external?.aborted);
+   source=validatePlanFile({mime:options.headers['Content-Type'],bytes:options.body});
    const stop=new Promise((_,reject)=>{controller.signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true});timer=setTimeout(abort,deadlineMs)});
-   result=await Promise.race([job,stop]);check(!controller.signal.aborted);
-   const out=parseInspectorFrame(result,source.mime);
-   return new Response(out.bytes,{status:200,headers:out.headers});
-  }catch{return fail()}finally{clearTimeout(timer);options?.signal?.removeEventListener('abort',abort);controller.abort();source?.bytes.fill(0);result?.stdout?.fill(0)}
+   busy=true;
+   // The job owns its buffers until the executor settles, even after the caller leaves.
+   job=Promise.resolve().then(async()=>{
+    let result,out;try{
+     check(!controller.signal.aborted);
+     result=await runIsolated({mime:source.mime,bytes:source.bytes,signal:controller.signal,deadlineMs,maxStdout:LIMIT+HEADER+1,maxStderr:512});
+     check(!controller.signal.aborted);out=parseInspectorFrame(result,source.mime);
+     return new Response(out.bytes,{status:200,headers:out.headers});
+    }finally{out?.bytes.fill(0);if(result?.stdout instanceof Uint8Array)result.stdout.fill(0);source.bytes.fill(0);busy=false}
+   });
+   external?.addEventListener('abort',abort,{once:true});if(external?.aborted)abort();
+   return await Promise.race([job,stop]);
+  }catch{return fail()}finally{clearTimeout(timer);external?.removeEventListener?.('abort',abort);controller.abort();if(!job)source?.bytes.fill(0)}
  }});
 }

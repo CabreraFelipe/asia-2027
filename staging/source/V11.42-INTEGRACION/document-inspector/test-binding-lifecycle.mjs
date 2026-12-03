@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createPrivateInspectorBinding} from './private-binding.mjs';
+const url='https://document-inspector.internal/inspect',bytes=Uint8Array.of(137,80,78,71,13,10,26,10,7,8);
+const options=signal=>({method:'POST',redirect:'error',headers:{'Content-Type':'image/png'},body:bytes,signal});
+const frame=()=>({exitCode:0,stderrBytes:0,stdout:new Uint8Array(Buffer.concat([Buffer.from(JSON.stringify({safe:true,mime:'image/png',pages:1,width:1,height:1,size:bytes.length})+'\n'),bytes]))});
+let calls=0;
+const normal=createPrivateInspectorBinding({enabled:true,runIsolated:async()=>{calls++;return frame()}});
+const before=new AbortController();const early=normal.fetch(url,options(before.signal));before.abort();assert.equal((await early).status,422);assert.equal(calls,0);
+const good=await normal.fetch(url,options());assert.equal(good.status,200);assert.deepEqual(new Uint8Array(await good.arrayBuffer()),bytes);
+let release,owned,late;const running=createPrivateInspectorBinding({enabled:true,runIsolated:({bytes:input})=>{owned=input;return new Promise(r=>release=r)}});
+const ac=new AbortController(),pending=running.fetch(url,options(ac.signal));await Promise.resolve();assert.ok(release);ac.abort();assert.equal((await pending).status,422);assert.deepEqual(owned,bytes);assert.equal((await running.fetch(url,options())).status,429);
+late=frame();release(late);await new Promise(r=>setImmediate(r));assert.ok(owned.every(x=>x===0));assert.ok(late.stdout.every(x=>x===0));assert.equal(bytes[0],137);
+let secondRelease;const second=running.fetch(url,options());await Promise.resolve();secondRelease=release;secondRelease(frame());assert.equal((await second).status,200);
+let finish;const timed=createPrivateInspectorBinding({enabled:true,deadlineMs:10,runIsolated:()=>new Promise(r=>finish=r)});assert.equal((await timed.fetch(url,options())).status,422);assert.equal((await timed.fetch(url,options())).status,429);const timedResult=frame();finish(timedResult);await new Promise(r=>setImmediate(r));assert.ok(timedResult.stdout.every(x=>x===0));
+const invalid=createPrivateInspectorBinding({enabled:true,runIsolated:async()=>({exitCode:0,stderrBytes:0,stdout:'invalid'})});assert.equal((await invalid.fetch(url,options())).status,422);assert.equal((await invalid.fetch(url,options())).status,422);
+console.log('Inspector binding: early abort, late cleanup, timeout, lane reuse, response integrity and invalid result PASS');
