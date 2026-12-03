@@ -9,11 +9,11 @@ const mk=(id,distanceM,seconds,mode,day)=>({id,day,time:'10:00',distanceM,second
 const ids=[1,2,3,4].map(n=>'run-'+String(n).repeat(32));
 const running=native.empty();
 for(const row of [mk(ids[0],5000,1500,'Exterior',start),mk(ids[1],3000,1080,'Cinta',end),mk(ids[2],2000,720,'Exterior','2026-12-07'),mk(ids[3],1000,600,'Pista','2026-11-29')])running.sessions[row.id]=row;
-function render(raw,fatigue={value:3,count:2}){
+function render(raw,fatigue={value:3,count:2},proSummary=null){
  const diary={settings:{},diet:{},body:{},running1174:raw},before=JSON.stringify(diary),view={innerHTML:'',textContent:''},input={value:today};
  const c={start,end,report:{days:7,weight:metric,steps:metric,kcal:metric,protein:metric,sleep:{value:7.5,count:4}},adherence:{yes:0,partial:0,no:0},evaluated:0,legacyCount:0,outside:7,sessions:[],planned:0,matched:0,optional:0,cardio:metric,recovery:{value:4,count:3},fatigue};
- const context={data:diary,$:id=>id==='weeklyDate'?input:view,date:()=>today,validDate:()=>true,mon:d=>d,entries:Object.entries,valid:Number.isFinite,fmt:(n,k)=>n.toFixed(k),esc:String,labelDate:String,chart:()=>'',fields:[],fixed:String,routines:[],window:{asiaRunning1174:native,asiaProgress818:{weekly887:()=>({current:c,weightChange:null})},asiaSchedule829:{planned:()=>null},asiaExtras830:{goals101:()=>({items:[],primary:''})}}};
- const html=runInNewContext(source+'\nweekReport();',context);
+ const context={proSummary,data:diary,$:id=>id==='weeklyDate'?input:view,date:()=>today,validDate:()=>true,mon:d=>d,entries:Object.entries,valid:Number.isFinite,fmt:(n,k)=>n.toFixed(k),esc:String,labelDate:String,chart:()=>'',fields:[],fixed:String,routines:[],window:{asiaRunning1174:native,asiaProgress818:{weekly887:()=>({current:c,weightChange:null})},asiaSchedule829:{planned:()=>null},asiaExtras830:{goals101:()=>({items:[],primary:''})}}};
+ const html=runInNewContext(source+'\nweekReport(proSummary);',context);
  assert.equal(view.innerHTML,html);assert.equal(JSON.stringify(diary),before);
  return html;
 }
@@ -31,3 +31,12 @@ assert.ok(render(undefined,{value:null,count:0}).includes('Distancia registrada<
 assert.ok(render(undefined,{value:null,count:0}).includes('Fatiga percibida promedio</th><td>Sin datos'));
 assert.ok(render({version:99}).includes('Registros no verificables'));
 console.log('Weekly performance: closed dates, native validated Running, surface separation, recovery coverage, missing/invalid data and no writes PASS');
+
+const withPro=render(running,undefined,{kind:'verified',start,end,sessions:2,days:1,effectiveSets:8});
+assert.ok(withPro.includes('Sesiones PRO registradas</th><td>2'));
+assert.ok(withPro.includes('Días con sesiones PRO</th><td>1/7'));
+assert.ok(withPro.includes('Series efectivas PRO</th><td>8'));
+assert.ok(withPro.includes('No se suman a las sesiones clásicas'));
+assert.ok(render(running,undefined,{kind:'unavailable'}).includes('No se pudo verificar esta fuente'));
+assert.ok(!render(running,undefined,{kind:'verified',start:'2026-11-23',end:'2026-11-29',sessions:2,days:1,effectiveSets:8}).includes('Series efectivas PRO'));
+console.log('Weekly PRO display: separate source, unavailable and stale period rejection PASS');
