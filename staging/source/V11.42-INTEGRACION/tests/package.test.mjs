@@ -243,6 +243,7 @@ runIsolated1174(process.execPath,[new URL('./metele-weekly-recovery-v12.test.mjs
 runIsolated1174(process.execPath,[new URL('./metele-quick-actions-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-pro-progression-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-gym-history-inventory-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./metele-gym-configuration-inventory-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-nutrition-history-inventory-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-weekly-performance-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./metele-goal-review-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
