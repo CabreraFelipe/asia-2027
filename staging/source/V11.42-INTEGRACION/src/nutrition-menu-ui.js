@@ -21,7 +21,30 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
  });}
  panel.append(sl,strategy);button(panel,'nutritionMenuRefresh','Actualizar biblioteca y estrategias',()=>{if((options.some(a=>a.length)||hasDraft())&&!confirm('¿Descartar alternativas sin guardar?'))return;rebuild()});panel.append(input);
  button(panel,'nutritionMenuCompare','Comparar menús diarios',()=>{output.replaceChildren();current();if(hasDraft())throw Error('Añadí o limpiá las alternativas pendientes antes de comparar');const r=M.compare(data.settings,strategy.value,options,N);output.replaceChildren(n('h3','Comparación · '+r.strategy.name),n('p',r.combinations+' combinaciones revisadas. Se ordenan por cercanía a tus referencias de energía y proteína; no por calidad dietética.'),n('p','Referencia: '+r.strategy.calories+' kcal · '+r.strategy.protein+' g proteína · '+r.strategy.fat+' g grasas · '+r.strategy.carbs+' g carbohidratos orientativos'));
- r.menus.forEach((menu,j)=>{const box=n('details');box.open=j===0;box.append(n('summary','Opción '+(j+1)+' · '+format(menu.totals)),n('p','Diferencia: '+menu.delta.kcal+' kcal · '+menu.delta.protein+' g proteína'));menu.selections.forEach((m,i)=>box.append(n('h4',M.meals[i]),...m.rows.map(x=>n('p',x.factor+' × '+x.name+' · '+x.basis+' · '+x.kcal+' kcal · '+x.protein+' g proteína')),n('p',format(m.totals))));output.append(box)});status.textContent='Borradores de menú. No se han guardado comidas ni cambiado metas.'});
+ const shoppingBasis=M.shoppingBasisV12(data.settings);
+ function shoppingPanel(parent,menu,j){
+  const list=n('div');list.id='nutritionShoppingList-'+j;
+  const show=button(parent,'nutritionShoppingGenerate-'+j,'Preparar lista de compras',()=>{
+   current();if(!parent.isConnected||!output.contains(parent))throw Error('Volvé a comparar el menú.');
+   const draft=M.createShoppingDraftV12(data.settings,menu,shoppingBasis,M);
+   list.replaceChildren(n('h4','Lista de compras · borrador'),n('p','Revisá las cantidades y las bases originales. Los ingredientes de recetas distintas se conservan separados. No se guarda ninguna compra ni ingesta.'));
+   const quantity=f=>f.denominator===1?String(f.numerator):f.numerator+'/'+f.denominator;
+   const section=(title,rows,describe)=>{
+    list.append(n('h5',title));
+    if(!rows.length){list.append(n('p','Sin elementos'));return}
+    for(const item of rows){
+     const label=n('label'),check=n('input');check.type='checkbox';check.style.width='auto';
+     label.append(check,document.createTextNode(' '+describe(item)));
+     const line=n('p');line.append(label);list.append(line);
+    }
+   };
+   section('Ingredientes de recetas',draft.ingredients,x=>x.name+' · '+quantity(x.factor)+' × ('+x.basis+') · '+x.recipe);
+   section('Alimentos o platos a revisar',draft.favoritesToReview,x=>x.name+' · '+quantity(x.factor)+' × ('+x.basis+')');
+   status.textContent='Lista de revisión generada para la opción '+(j+1)+'.';
+  });
+  parent.append(list);
+ }
+ r.menus.forEach((menu,j)=>{const box=n('details');box.open=j===0;box.append(n('summary','Opción '+(j+1)+' · '+format(menu.totals)),n('p','Diferencia: '+menu.delta.kcal+' kcal · '+menu.delta.protein+' g proteína'));menu.selections.forEach((m,i)=>box.append(n('h4',M.meals[i]),...m.rows.map(x=>n('p',x.factor+' × '+x.name+' · '+x.basis+' · '+x.kcal+' kcal · '+x.protein+' g proteína')),n('p',format(m.totals))));shoppingPanel(box,menu,j);output.append(box)});status.textContent='Borradores de menú. No se han guardado comidas ni cambiado metas.'});
  panel.append(output,status);strategy.onchange=invalidate;panel.addEventListener('toggle',()=>{if(panel.open){try{if(!basis)rebuild();else if(basis!==stamp()){output.replaceChildren();status.textContent='Cambió la biblioteca. Actualizá para continuar.'}}catch(e){showError(e)}}});
  const prior=refresh;refresh=function(){const r=prior.apply(this,arguments);if(basis&&basis!==stamp()){output.replaceChildren();status.textContent='Cambió la biblioteca o estrategia. Actualizá para continuar.'}return r};
 })();
