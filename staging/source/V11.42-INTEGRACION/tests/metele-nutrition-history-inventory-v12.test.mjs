@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {empty84,validate84,totals84} from '../../../../model84.mjs';
 import {importFoods84} from '../../../../integration84.mjs';
-import {inventoryNutritionHistoryV12,classifyNutritionDiaryRecordV12,readHydrationDayV12} from '../src/metele-nutrition-history-inventory-v12.mjs';
+import {inventoryNutritionHistoryV12,classifyNutritionDiaryRecordV12,readHydrationDayV12,inspectHydrationRecordV12} from '../src/metele-nutrition-history-inventory-v12.mjs';
 const require=createRequire(import.meta.url),nativeRules=require('../../../../nutrition817.js');
 const food={name:'Avena',basis:'50 g',kcal:190,protein:6,carbs:30,fat:4,source:'label',meal830:'Desayuno',fiber830:5,barcode830:'12345678',origin830:'Etiqueta revisada'};
 const diary={diet:{
@@ -134,4 +134,10 @@ assert.deepEqual(summaryFor({water52:500,waterHistory880:null}),['Hidratación �
 for(const record of [null,[],{water52:'500'},{water52:-1},{waterHistory880:{base:0,entries:[]}}])assert.deepEqual(summaryFor(record),['Hidratación · Hoy · Revisar registro','—']);
 assert.deepEqual(summaryFor({water52:null}),['Hidratación · Hoy · Sin registro','—']);
 assert.deepEqual(summaryFor(waterOnly,'2199-12-31'),['Hidratación · Fecha inválida','—']);
+for(const record of [undefined,{},waterOnly,badWater,{water52:0},{water52:null},{water52:500,waterHistory880:{base:250,entries:[{at:1000,delta:250,extra:true}]}},{water52:500,waterHistory880:{base:250,entries:[{at:1000,delta:250}],extra:true}},{water52:500,waterHistory880:{base:0,entries:[{at:1000,delta:-1},{at:2000,delta:501}]}},{water52:500,foods52:[]},null,[],{water52:'500'},{waterHistory880:{base:0,entries:[]}}]){
+ const inspected=inspectHydrationRecordV12(record,record!==undefined),read=readHydrationDayV12(record===undefined?{...cardArgs,date:'2026-12-01'}:withRecord(record));
+ assert.deepEqual(inspected,{status:read.status,historyStatus:read.historyStatus,registeredMl:read.registeredMl});
+ const amount=read.registeredMl===null?'—':read.registeredMl+' ml',suffix=read.status==='review-required'?(amount==='—'?'Revisar registro':amount+' · Revisar historial'):read.status==='unrecorded'?'Sin registro':amount;
+ assert.deepEqual(summaryFor(record),['Hidratación · Hoy · '+suffix,amount]);
+}
 console.log('Native hydration summary: missing vs zero, inconsistent totals, invalid record/date and no mutations PASS');

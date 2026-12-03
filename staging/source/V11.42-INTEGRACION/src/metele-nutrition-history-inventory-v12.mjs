@@ -8,21 +8,32 @@ const clone=x=>structuredClone(x);
 // not permission to merge, edit, close or discard any historical record.
 const intakeKeys=new Set(['foods52','intakeKcal','proteinG','intakeComplete','ad','nutritionGoal880']);
 const waterKeys=new Set(['water52','waterHistory880']);
-const boundedWater=n=>Number.isInteger(n)&&n>=0&&n<=10000;
-function verifiedWater(record){
- if(!Object.hasOwn(record,'water52'))return false;
- if(!Object.hasOwn(record,'waterHistory880'))return record.water52===null||boundedWater(record.water52);
- const h=record.waterHistory880;
- if(!obj(h)||Object.keys(h).some(k=>!['base','entries'].includes(k))||!boundedWater(h.base)||
-  !Array.isArray(h.entries)||h.entries.length>150||!boundedWater(record.water52))return false;
- let total=h.base;
- for(const e of h.entries){
-  if(!obj(e)||Object.keys(e).some(k=>!['at','delta'].includes(k))||
-   !Number.isSafeInteger(e.at)||e.at<0||!Number.isInteger(e.delta)||Math.abs(e.delta)>10000)return false;
-  total+=e.delta;
-  if(!boundedWater(total))return false;
+export function inspectHydrationRecordV12(r,present=true){
+ const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+ const boundedWater=n=>Number.isInteger(n)&&n>=0&&n<=10000;
+ function verifiedWater(record){
+  if(!Object.hasOwn(record,'water52'))return false;
+  if(!Object.hasOwn(record,'waterHistory880'))return record.water52===null||boundedWater(record.water52);
+  const h=record.waterHistory880;
+  if(!obj(h)||Object.keys(h).some(k=>!['base','entries'].includes(k))||!boundedWater(h.base)||
+   !Array.isArray(h.entries)||h.entries.length>150||!boundedWater(record.water52))return false;
+  let total=h.base;
+  for(const e of h.entries){
+   if(!obj(e)||Object.keys(e).some(k=>!['at','delta'].includes(k))||
+    !Number.isSafeInteger(e.at)||e.at<0||!Number.isInteger(e.delta)||Math.abs(e.delta)>10000)return false;
+   total+=e.delta;
+   if(!boundedWater(total))return false;
+  }
+  return total===record.water52;
  }
- return total===record.water52;
+ let status='unrecorded',historyStatus='absent',registeredMl=null;
+ if(present&&!obj(r)){status='review-required';historyStatus='unverified';}
+ else if(present&&(Object.hasOwn(r,'water52')||Object.hasOwn(r,'waterHistory880'))){
+  if(boundedWater(r.water52))registeredMl=r.water52;
+  if(!verifiedWater(r)){status='review-required';historyStatus='unverified';}
+  else if(r.water52!==null){status='recorded';historyStatus=Object.hasOwn(r,'waterHistory880')?'verified-ledger':'total-only';}
+ }
+ return {status,historyStatus,registeredMl};
 }
 export function classifyNutritionDiaryRecordV12(record){
  if(!obj(record))return 'unverified';
@@ -31,7 +42,7 @@ export function classifyNutritionDiaryRecordV12(record){
  if(keys.some(k=>!intakeKeys.has(k)&&!waterKeys.has(k)))return 'unverified';
  // Even explicitly empty/null intake fields are historical evidence.
  if(keys.some(k=>intakeKeys.has(k)))return 'legacy-intake';
- return verifiedWater(record)?'hydration-only':'unverified';
+ return inspectHydrationRecordV12(record).status!=='review-required'?'hydration-only':'unverified';
 }
 export function inventoryNutritionHistoryV12({diary,preferencesRead,validate84,nativeRules,totals84}={}){
  check(obj(diary)&&obj(diary.diet??{}),'Diario no verificable');
@@ -79,13 +90,7 @@ export function readHydrationDayV12({diaryRead,accountId,date,goalRead}={}){
  check(typeof accountId==='string'&&/^acct_[a-f0-9]{32}$/.test(accountId)&&diaryRead?.accountId===accountId,'Cuenta no verificable');
  check(day(date)&&Number.isSafeInteger(diaryRead.revision)&&diaryRead.revision>=0&&obj(diaryRead.payload)&&obj(diaryRead.payload.diet??{}),'Lectura o fecha no verificable');
  const diet=diaryRead.payload.diet??{},present=Object.hasOwn(diet,date),r=diet[date];
- let status='unrecorded',historyStatus='absent',registeredMl=null;
- if(present&&!obj(r)){status='review-required';historyStatus='unverified';}
- else if(present&&(Object.hasOwn(r,'water52')||Object.hasOwn(r,'waterHistory880'))){
-  if(boundedWater(r.water52))registeredMl=r.water52;
-  if(!verifiedWater(r)){status='review-required';historyStatus='unverified';}
-  else if(r.water52!==null){status='recorded';historyStatus=Object.hasOwn(r,'waterHistory880')?'verified-ledger':'total-only';}
- }
+ const {status,historyStatus,registeredMl}=inspectHydrationRecordV12(r,present);
  // A goal is optional and date-scoped. Do not infer a goal from age,
  // historical nutrition targets or the account's current settings.
  const goalMl=goalRead?.accountId===accountId&&goalRead.date===date&&goalRead.verified===true&&

@@ -1,6 +1,7 @@
 // Candidate-only changes. No writes to original V10.6; preserve recorded snapshots.
 import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
+import {inspectHydrationRecordV12} from '../src/metele-nutrition-history-inventory-v12.mjs';
 const changes={
   "v42.js": [
     ["window.asiaNutritionDay871=nutritionDay871;","window.asiaNutritionDay871=nutritionDay871;window.asiaNutritionConfigurationV12=()=>({configured:window.asiaExtras830.configuredNutritionV12(data.settings),reference:data.settings?.goals101?.version===1,explicitEnergy:Object.hasOwn(data.settings||{},'coachKcal50'),explicitProtein:Object.hasOwn(data.settings||{},'coachProtein50')});"],
@@ -100,7 +101,7 @@ const changes={
     ],
     [
       "function renderWater880(){el('waterDate52').max=date();const r=data.diet[waterDay880]||{},v=r.water52;el('waterTotal52').textContent=num(v,0,10000)?fmt(v)+' ml':'—';",
-      "function renderWater880(){el('waterDate52').max=date();const validDate=dayOK(waterDay880)&&waterDay880<=date(),raw=validDate?data.diet[waterDay880]:undefined,r=raw||{},v=r.water52,known=Number.isInteger(v)&&num(v,0,10000),review=validDate&&((Object.hasOwn(data.diet,waterDay880)&&(!raw||typeof raw!=='object'||Array.isArray(raw)))||(Object.hasOwn(r,'water52')&&v!==null&&!known)||(Object.hasOwn(r,'waterHistory880')&&(!known||!r.waterHistory880||!waterLedger880(r)))),label=validDate?(waterDay880===date()?'Hoy':waterDay880):'Fecha inválida';el('water52').querySelector('summary').textContent='Hidratación · '+label+(validDate?' · '+(review?(known?fmt(v)+' ml · Revisar historial':'Revisar registro'):known?fmt(v)+' ml':'Sin registro'):'');el('waterTotal52').textContent=known?fmt(v)+' ml':'—';for(const id of ['water100880','water25052','water50052','waterAdd880','waterSub880','waterSave52','waterClear52','waterValue52'])el(id).disabled=!validDate;if(!validDate){for(const id of ['waterMinus100880','waterMinus250880','waterMinus500880'])el(id).disabled=true;el('waterHistory880').replaceChildren();waterMessage880('Elegí una fecha válida, no futura.');return;}"
+      "function renderWater880(){el('waterDate52').max=date();const validDate=dayOK(waterDay880)&&waterDay880<=date(),raw=validDate?data.diet[waterDay880]:undefined,r=raw||{},v=r.water52,inspection=inspectHydrationRecordV12(raw,validDate&&Object.hasOwn(data.diet,waterDay880)),known=inspection.registeredMl!==null,review=inspection.status==='review-required',label=validDate?(waterDay880===date()?'Hoy':waterDay880):'Fecha inválida';el('water52').querySelector('summary').textContent='Hidratación · '+label+(validDate?' · '+(review?(known?fmt(v)+' ml · Revisar historial':'Revisar registro'):known?fmt(v)+' ml':'Sin registro'):'');el('waterTotal52').textContent=known?fmt(v)+' ml':'—';for(const id of ['water100880','water25052','water50052','waterAdd880','waterSub880','waterSave52','waterClear52','waterValue52'])el(id).disabled=!validDate;if(!validDate){for(const id of ['waterMinus100880','waterMinus250880','waterMinus500880'])el(id).disabled=true;el('waterHistory880').replaceChildren();waterMessage880('Elegí una fecha válida, no futura.');return;}"
     ],
     [
       "menuBox.replaceChildren();if(!dayOK(d)",
@@ -164,4 +165,4 @@ const changes={
     ]
   ]
 };
-export function patchPersonalNutritionV12(web){for(const [n,rows] of Object.entries(changes)){const path=web+'/diary/'+n;let source=readFileSync(path,'utf8');for(const [a,b] of rows){if(source.split(a).length!==2)throw Error('Marcador nutrición '+n+': '+a.slice(0,100));source=source.replace(a,()=>b)}writeFileSync(path,source);execFileSync(process.execPath,['--check',path],{stdio:'inherit'});}}
+export function patchPersonalNutritionV12(web){for(const [n,rows] of Object.entries(changes)){const path=web+'/diary/'+n;let source=readFileSync(path,'utf8');for(const [a,b] of rows){if(source.split(a).length!==2)throw Error('Marcador nutrición '+n+': '+a.slice(0,100));source=source.replace(a,()=>b)}if(n==='nutrition52.js'){const marker='function renderWater880(){';if(source.split(marker).length!==2)throw Error('Marcador lectura hidratación');source=source.replace(marker,()=>inspectHydrationRecordV12.toString()+'\n'+marker);}writeFileSync(path,source);execFileSync(process.execPath,['--check',path],{stdio:'inherit'});}}
