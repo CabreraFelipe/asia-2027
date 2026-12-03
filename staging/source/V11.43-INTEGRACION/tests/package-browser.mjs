@@ -635,12 +635,19 @@ try{
   const bundleGoal=[...cb('runGoal').options].find(o=>o.textContent==='Plan manual B');if(!bundleGoal)throw Error('Meta sintética sin fecha de carrera no disponible');cb('runGoal').value=bundleGoal.value;cb('runGoal').dispatchEvent(new w.Event('change'));
   for(const [k,v] of Object.entries({runStart:addDay(obEnd,35),runEnd:addDay(obEnd,48),weekly:'60',longest:'30',runLevel:'Habitual',surface:'Cinta',available:'30',symptoms:'Sin síntomas preocupantes',nutName:'Conjunto nutricional B',nutKind:'Mantenimiento',calories:'2300',protein:'120',fat:'65',share0:'20',share1:'30',share2:'20',share3:'30'}))cb(k).value=v;
   cb('rd2').checked=true;cb('rd5').checked=true;cb('nutConfirm').checked=true;const beforeBundle=goalRead();cb('nutKind').value='';diaryB.getElementById('bundleReview1180').click();await wait(()=>bs.textContent.includes('Elegí el objetivo nutricional'),'Objetivo nutricional vacío aceptado');if(goalRead()!==beforeBundle)throw Error('Propuesta incompleta modificó diario');cb('nutKind').value='Mantenimiento';
+  if(w.asiaNutritionConfigurationV12().configured)throw Error('Cuenta B adquirió objetivos sin elegirlos antes de propuesta conjunta');
+  const bundlePreview=diaryB.getElementById('bundlePreview1180');cb('nutApply').checked=true;
+  diaryB.getElementById('bundleReview1180').click();await wait(()=>bs.textContent==='Conjunto revisado. Sin cambios guardados.'&&bundlePreview.textContent.includes('primeros objetivos nutricionales'),'Primera aplicación conjunta no distinguida: '+bs.textContent);
+  if(bundlePreview.textContent.includes('→')||goalRead()!==beforeBundle)throw Error('Primera aplicación muestra meta heredada o modifica diario');
+  diaryB.getElementById('bundleReject1180').click();cb('nutApply').checked=false;
   diaryB.getElementById('bundleReview1180').click();await wait(()=>bs.textContent==='Conjunto revisado. Sin cambios guardados.','Conjunto no revisado: '+bs.textContent);
+  if(bundlePreview.textContent.includes('→')||!bundlePreview.textContent.includes('sin cambiar tus objetivos vigentes')||!bundlePreview.textContent.includes('65 g grasas')||goalRead()!==beforeBundle)throw Error('Guardar propuesta conjunta muestra objetivos ficticios o altera datos');
   diaryB.getElementById('bundleReject1180').click();if(!bs.textContent.includes('Sin cambios'))throw Error('No rechazó conjunto');
   diaryB.getElementById('bundleReview1180').click();await wait(()=>bs.textContent==='Conjunto revisado. Sin cambios guardados.','No repitió revisión conjunta');
   try{w.confirm=()=>true;diaryB.getElementById('bundleApply1180').click()}finally{w.confirm=originalConfirm}
   await wait(()=>bs.textContent==='Conjunto guardado.'&&el('status1140').textContent.includes('saved'),'Conjunto no guardado: '+bs.textContent);
   if(goalRead()===beforeBundle)throw Error('Propuesta aceptada no modificó diario aislado');
+  if(w.asiaNutritionConfigurationV12().configured)throw Error('Guardar conjunto sin aplicar configuró objetivos');
   // Explicit fixed local response, never represented as AI. Exercise real reviewed commit.
   const cc=diaryB.getElementById('coachConversation1185');await wait(()=>!!diaryB.getElementById('coachConversation1185'),'Conversación candidata no montada');diaryB.getElementById('coachConversation1185').open=true;
   const ccf=k=>diaryB.getElementById('cc1185-'+k),ccs=diaryB.getElementById('coachConversationStatus1185'),ccb=k=>diaryB.getElementById('coachConversation'+k+'1185');

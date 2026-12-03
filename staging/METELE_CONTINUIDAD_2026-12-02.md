@@ -2,7 +2,7 @@
 Complementa, no reemplaza, el [maestro de 1/12](https://github.com/CabreraFelipe/asia-2027/blob/2d3d37ccd621b123742e39416fa3f980345c85e8/staging/METELE_CONTINUIDAD_2026-12-01.md). Decisiones recientes del propietario prevalecen. [Estado breve](METELE_ESTADO_ACTUAL.md), AGENTS.md y [gate](GATE_ACEPTACION_V12.md).
 
 ## Punto de recuperación
-Código estable fd232c0dbd283196d08d6bb1c723cc9ff7779ff5; CI 47006257056 SUCCESS exacta. Rama draft/metele-cardio-order. main 061bb34dc3735d38dfd14eeb77f1054f34b63578; development/multiuser 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe, protegidas. Consolidación ChatGPT/Codex aprobada por CI. No despliegue ni migración.
+Código estable f0a5b4ff915ab32a180ceb72f30b036ea50ed313; CI 47008535318 SUCCESS exacta. Rama draft/metele-cardio-order. main 061bb34dc3735d38dfd14eeb77f1054f34b63578; development/multiuser 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe, protegidas. Consolidación ChatGPT/Codex aprobada por CI. No despliegue ni migración.
 
 ## Cambios y evidencia
 | Commit | Alcance | CI aprobada |
@@ -95,3 +95,6 @@ Referencia funcional exacta: fd232c0dbd283196d08d6bb1c723cc9ff7779ff5. [CI 47006
 
 ## Ajuste manual de rutina: invalidación de revisión obsoleta — 2/12/2026
 Base documental 0364cde; código integrado fd232c0/47006257056 SUCCESS. El formulario manual de fuerza deshabilita aplicación sin revisión, invalida vista y marca local al editar cualquier decisión, impide reactivar propuesta previa al volver a los valores originales y verifica generación tras lecturas asíncronas. Cierre de panel invalida la vista local. No modifica guardado coordinado, dominio, presupuesto Coach, permisos, servicios, datos históricos o bloqueos. Chrome existente ampliado con edición, reversión, revisión nueva, descarte y ausencia de escritura. Sintaxis UI comprobada; nuevas pruebas no ejecutadas localmente, CI pendiente.
+
+## Vista nutricional de propuesta multidisciplinaria — 2/12/2026
+Base f0a5b4f/47008535318 SUCCESS ambos jobs; 0364cde/47008228665 también SUCCESS. Ajuste manual anterior: 12/12 comprobaciones específicas simuladas aprobadas, y CI completa. La vista nutricional conjunta y su renderizador reutilizado en alternativas híbridas distinguen primera configuración, actualización de objetivos explícitos y guardar sin aplicar; no muestran referencia numérica interna como meta del usuario ni transición al guardar sin aplicar. Se mantiene el contrato numérico interno, dominio, confirmación y persistencia coordinada. 7/7 comprobaciones del renderizador propuesto con DOM y predicado de configuración simulados aprobadas; Chrome de cuenta sintética B ampliado con primera configuración revisada y descartada, guardado sin aplicar y ausencia de escritura en revisión. Caso de objetivos ya configurados comprobado solo en simulación específica. CI nueva pendiente; no modifica presupuesto Coach, servicios, identidad, datos históricos ni operaciones bloqueadas. Sin despliegue.
