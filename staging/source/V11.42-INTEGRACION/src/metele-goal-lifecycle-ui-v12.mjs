@@ -9,7 +9,7 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
  const area=n('section'),form=n('div'),preview=n('div'),status=n('p'),history=n('details'),list=n('div');
  area.id='goalLifecycleV12';area.hidden=true;preview.id='goalLifecyclePreviewV12';status.id='goalLifecycleStatusV12';status.setAttribute('role','status');area.append(form,preview,status);host.append(area);
  history.id='goalReportsV12';history.append(n('summary','Informes y extensiones guardados'),list);host.append(history);
- let generation=0,pending=null,busy=false,disposed=false,stamp=null,historyBasis=null;
+ let generation=0,pending=null,busy=false,saving=false,disposed=false,stamp=null,historyBasis=null;
  const outcomes={achieved:'Alcanzada',partial:'Parcialmente alcanzada','not-achieved':'No alcanzada','not-assessable':'No evaluable'};
  const active=()=>!disposed&&!blocked600&&typeof disk600==='string'&&localStorage.getItem(key)===disk600&&JSON.stringify(data)===disk600&&window.asiaGym84Ready===true&&!window.asiaGym84Active&&!window.asiaGymHasSession532?.()&&!window.asiaClassicRunning532?.();
  const btn=(parent,id,text,fn)=>{const x=n('button',text);x.id=id;x.type='button';x.onclick=()=>{if(!busy&&!disposed)fn()};parent.append(x);return x};
@@ -60,17 +60,17 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
    }catch(e){if(mark===generation&&!disposed){invalidate();status.textContent=e.message||'No se pudo verificar la propuesta';}}
    finally{busy=false;review.disabled=false;}
   });
-  btn(form,'goalLifecycleCancelV12','Cancelar',reset);area.scrollIntoView({block:'nearest'});
+  const cancel=btn(form,'goalLifecycleCancelV12','Cancelar',reset);cancel.onclick=()=>{if(!saving&&!disposed)reset()};area.scrollIntoView({block:'nearest'});
   }catch(e){area.hidden=false;status.textContent=e.message;}
  }
  async function apply(){const p=pending;if(!p||busy||!active()||p.mark!==generation||disk600!==p.context.raw||date()!==p.context.today){invalidate();return}
-  pending=null;busy=true;const controls=[...host.querySelectorAll('button,input,select,textarea')].map(x=>[x,x.disabled]);for(const [x] of controls)x.disabled=true;let saved=false;
+  pending=null;busy=true;saving=true;const controls=[...host.querySelectorAll('button,input,select,textarea')].map(x=>[x,x.disabled]);for(const [x] of controls)x.disabled=true;let saved=false;
   try{await persist.apply('goalLifecycle',p.command,p.expected);saved=true;if(disposed)return;reset();refresh();renderHistory();history.open=true;}
   catch(e){if(!disposed){invalidate();status.textContent=saved?'Informe guardado. Reabrí el diario.':'No se confirmó el guardado. Volvé a revisar.';}}
-  finally{busy=false;for(const [x,was] of controls)if(x.isConnected)x.disabled=was;}
+  finally{busy=false;saving=false;for(const [x,was] of controls)if(x.isConnected)x.disabled=was;}
  }
  window.asiaGoalLifecycleV12=Object.freeze({open});
  const prior=refresh;refresh=function(){const r=prior.apply(this,arguments);if(!busy&&stamp&&(stamp.raw!==disk600||stamp.today!==date()))reset();renderHistory();return r;};
- host.addEventListener('toggle',()=>{if(!host.open&&!busy)reset();});
+ host.addEventListener('toggle',()=>{if(!host.open&&!saving)reset();});
  window.addEventListener('pagehide',()=>{disposed=true;reset();list.replaceChildren()},{once:true});renderHistory();
 }

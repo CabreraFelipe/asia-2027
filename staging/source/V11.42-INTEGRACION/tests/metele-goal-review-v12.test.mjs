@@ -189,3 +189,43 @@ assert.deepEqual(createGoalReportPdfV12({...mixedPdfArgs,history:recoveredMixed.
 const future=structuredClone(mixed);future.goalHistoryV12.entries[2].report.activity.version=3;
 assert.throws(()=>inspectLegacy88(future));
 console.log('Goal recovery: mixed activity v1/v2, frozen historical reader rejection, encrypted round trip and both PDFs PASS');
+
+ 
+// UI cancellation regression: exact packaged renderer with synthetic DOM and delayed reads.
+// No real data, provider, persistence or migration.
+{
+ const {readFileSync}=await import('node:fs');
+ const {runInNewContext}=await import('node:vm');
+ const source=readFileSync(new URL('../dist/assets/v11.42/diary/metele-goal-lifecycle-ui-v12.mjs',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
+ class Element {
+  constructor(tag){this.tag=tag;this.children=[];this.listeners={};this.value='';this.checked=false;this.disabled=false;this.open=true;this.hidden=false;this._text='';this.isConnected=true;}
+  set textContent(v){this._text=String(v);this.children=[]}
+  get textContent(){return this._text+this.children.map(x=>x.textContent??'').join(' ')}
+  append(...x){this.children.push(...x)} prepend(x){this.children.unshift(x)} add(x){this.children.push(x)}
+  replaceChildren(...x){this.children=x;this._text=''}
+  setAttribute(){} scrollIntoView(){}
+  addEventListener(k,fn){(this.listeners[k]??=[]).push(fn)}
+  emit(k){for(const fn of this.listeners[k]??[])fn();this['on'+k]?.()}
+  querySelectorAll(){return []}
+ }
+ const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
+ const find=(e,id)=>e?.id===id?e:(e?.children??[]).map(x=>find(x,id)).find(Boolean);
+ for(const stage of ['read','bridge'])for(const action of ['close','cancel']){
+  const host=new Element('details');host.id='goals101';
+  const g={id:'g',title:'Meta de prueba',start:'2026-12-02',deadline:'2026-12-20',status:'Activa',kind:'Fuerza'};
+  const diary={settings:{goals101:{items:[g]}}},disk=JSON.stringify(diary),el=id=>find(host,id),slow=deferred(),entered=deferred();
+  let writes=0,discards=0;
+  const pause=()=>{entered.resolve();return slow.promise};
+  const window={asiaGoals101:{validate:()=>({items:[g]})},asiaExtras830:{profile100:()=>{},diary:d=>d},asiaGym84Ready:true,asiaCoachPersist1184:{review:stage==='bridge'?pause:async()=>{},apply:async()=>{writes++},discard:()=>{discards++}},addEventListener(){}};
+  const context={window,document:{getElementById:el,createElement:t=>new Element(t)},Option:class{constructor(text,value){this.textContent=text;this.value=value}},crypto:{getRandomValues:a=>a.fill(1)},blocked600:false,disk600:disk,key:'fixture',localStorage:{getItem:()=>disk},data:diary,date:()=> '2026-12-02',asiaCandidateSession:{moduleStore:{read:stage==='read'?pause:async()=>({revision:0})}},validateGym:x=>x,validateGoalHistoryV12:()=>({entries:[]}),prepareGoalReviewV12:()=>({state:'review',previousDeadline:'2026-12-20',newDeadline:'2027-01-20'}),calculateGoalCommitV12:()=>diary,refresh:()=>{},confirm:()=>true,notify:()=>{},dl:()=>{},createGoalReportPdfV12:()=>{}};
+  runInNewContext(source,context);
+  window.asiaGoalLifecycleV12.open('g','extend');el('goalLifecycleDeadlineV12').value='2027-01-20';el('goalLifecycleReviewV12').onclick();
+  await entered.promise;
+  if(action==='close'){host.open=false;host.emit('toggle');host.open=true;host.emit('toggle')}else el('goalLifecycleCancelV12').onclick();
+  slow.resolve({revision:0});for(let i=0;i<12;i++)await Promise.resolve();
+  assert.equal(el('goalLifecycleV12').hidden,true,stage+' '+action);
+  assert.equal(el('goalLifecycleApplyV12'),undefined,stage+' '+action+' reactivated stale proposal');
+  assert.equal(writes,0);assert.equal(discards,stage==='bridge'?1:0);assert.equal(JSON.stringify(diary),disk);
+ }
+ console.log('Goal lifecycle UI: cancellation during module read and coordinated review, no stale proposal and no writes PASS');
+}
