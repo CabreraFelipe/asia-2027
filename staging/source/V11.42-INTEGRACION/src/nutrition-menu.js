@@ -29,5 +29,84 @@ function compare(settings,strategy,choices,N){
  check(rank.length>0,'No hay combinaciones representables');rank.sort((a,b)=>a.score-b.score);
  return JSON.parse(JSON.stringify({strategy:{id:p.id,name:p.name,calories:p.calories,protein:p.protein,fat:p.fat,carbs:target.carbs,shares:p.shares},combinations:rank.length,menus:rank.slice(0,3)}));
 }
-root.asiaNutritionMenu=Object.freeze({meals,library,evaluate,compare,maxItems,maxAlternatives});
+const shoppingV12=(()=>{
+// MET-005: local review-only draft from a selected native menu.
+// No storage, network, account access, unit guesses or automatic intake.
+const check=(ok,message)=>{if(!ok)throw Error(message)};
+const snapshot=settings=>JSON.stringify([settings?.favorites52??[],settings?.recipes52??[],settings?.nutrition103??null]);
+function shoppingBasisV12(settings){return snapshot(settings)}
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+function fraction(n,d){const g=gcd(n,d);return {numerator:n/g,denominator:d/g}}
+function sum(a,b){return fraction(a.numerator*b.denominator+b.numerator*a.denominator,a.denominator*b.denominator)}
+function createShoppingDraftV12(settings,menu,expectedBasis,M){
+ check(typeof expectedBasis==='string'&&expectedBasis===snapshot(settings),'Cambió la biblioteca o estrategia; volvé a comparar.');
+ check(M&&typeof M.library==='function'&&typeof M.evaluate==='function','Biblioteca no disponible');
+ check(Array.isArray(menu?.selections)&&menu.selections.length===4,'Elegí un menú completo');
+ const lib=M.library(settings),groups=new Map(),review=[];
+ for(const [mealIndex,meal] of menu.selections.entries()){
+  check(Array.isArray(meal?.rows),'Comida inválida');
+  const actual=M.evaluate(meal.rows.map(({id,factor})=>({id,factor})),lib);
+  check(JSON.stringify(actual)===JSON.stringify(meal),'Cambió la selección; volvé a comparar');
+  for(const row of actual.rows){
+   const units=Math.round(row.factor*100);
+   if(row.id.startsWith('recipe-')){
+    const recipe=settings.recipes52[Number(row.id.slice(7))];
+    check(recipe&&Number.isInteger(recipe.servings)&&recipe.servings>0,'Receta inválida');
+    for(const [ingredientIndex,ingredient] of recipe.ingredients.entries()){
+     // Group only repeated occurrences of the same saved ingredient in the same recipe.
+     // Equal labels in other recipes/favorites do not establish identity.
+     const key=row.id+':'+ingredientIndex,amount=fraction(units,100*recipe.servings);
+     const prior=groups.get(key);
+     if(prior)prior.factor=sum(prior.factor,amount);
+     else groups.set(key,{key,name:ingredient.name,basis:ingredient.basis,factor:amount,recipe:recipe.name,needsReview:true});
+    }
+   }else{
+    check(row.id.startsWith('favorite-'),'Ficha no reconocida');
+    // A favorite may be a whole meal, not an ingredient. Preserve its base verbatim.
+    review.push({mealIndex,name:row.name,basis:row.basis,factor:fraction(units,100),source:row.source,needsReview:true});
+   }
+  }
+ }
+ check(expectedBasis===snapshot(settings),'Cambió la biblioteca o estrategia; volvé a comparar.');
+ return {ingredients:[...groups.values()],favoritesToReview:review,reviewOnly:true};
+}
+
+
+const dayV12=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='1900-01-01'&&d<='2199-12-31'&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+const shiftV12=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+function shoppingDatesV12(start,end){
+ check(dayV12(start)&&dayV12(end)&&start<=end,'Revisá las fechas de compra');
+ const days=(Date.parse(end)-Date.parse(start))/86400000+1;
+ check(days<=31,'Elegí un período de hasta 31 días');
+ return Array.from({length:days},(_,i)=>shiftV12(start,i));
+}
+function shoppingPeriodV12(today,kind,start=today,end=today){
+ check(dayV12(today),'Fecha actual inválida');
+ if(kind==='today')return shoppingDatesV12(today,today);
+ if(kind==='week'){const offset=(new Date(today).getUTCDay()+6)%7;return shoppingDatesV12(shiftV12(today,-offset),shiftV12(today,6-offset))}
+ if(kind==='next7')return shoppingDatesV12(today,shiftV12(today,6));
+ check(kind==='custom','Período inválido');
+ return shoppingDatesV12(start,end);
+}
+function createShoppingPeriodV12(settings,start,end,days,expectedBasis,M){
+ const dates=shoppingDatesV12(start,end);
+ check(Array.isArray(days)&&days.length===dates.length&&days.every((x,i)=>x&&x.day===dates[i]&&Object.hasOwn(x,'menu')),'Confirmá un menú o indicá que no hay menú para cada día');
+ const ingredients=new Map(),favoritesToReview=[],omittedDays=[];
+ for(const {day,menu} of days){
+  if(menu===null){omittedDays.push(day);continue}
+  const d=createShoppingDraftV12(settings,menu,expectedBasis,M);
+  for(const item of d.ingredients){
+   const old=ingredients.get(item.key);
+   if(old)old.factor=sum(old.factor,item.factor);
+   else ingredients.set(item.key,{...item});
+  }
+  favoritesToReview.push(...d.favoritesToReview.map(x=>({...x,day})));
+ }
+ check(omittedDays.length<dates.length,'Elegí al menos un menú para el período');
+ check(expectedBasis===snapshot(settings),'Cambió la biblioteca o estrategia; volvé a comparar.');
+ return {start,end,days:dates.length,coveredDays:dates.length-omittedDays.length,omittedDays,ingredients:[...ingredients.values()],favoritesToReview,reviewOnly:true};
+}
+return Object.freeze({shoppingBasisV12,createShoppingDraftV12,shoppingPeriodV12,createShoppingPeriodV12});
+})();
+root.asiaNutritionMenu=Object.freeze({meals,library,evaluate,compare,maxItems,maxAlternatives,...shoppingV12});
 })(globalThis);

@@ -100,3 +100,50 @@ export function dietAdherenceForPeriod(raw,from,to,today){
  const recorded=result.followed+result.partial+result.skipped;
  return {...result,recorded,completionRate:result.scheduled?recorded/result.scheduled:null,followedRate:recorded?result.followed/recorded:null};
 }
+
+// MET-005: shopping from the saved dietary calendar, not adherence or intake.
+// Read-only; preserve source quantities as text. Never choose among alternatives silently.
+export function reviewDietShoppingV12(raw,from,to){
+ check(day(from)&&day(to)&&from<=to&&(Date.parse(to)-Date.parse(from))/86400000<31,'Elegí un período válido de hasta 31 días');
+ const book=validateDietPlanBook(raw),days=[];
+ for(let date=from;date<=to;date=add(date)){
+  const p=book.plans.find(p=>schedule(p,date)!==null),d=p?schedule(p,date):null;
+  days.push({day:date,planId:p?.id??null,name:p?.document.name??null,meals:d?d.sections.map((s,i)=>({index:i,label:s.label,alternatives:choices(s).map(a=>({label:a.label,items:a.items.map(x=>({name:x.name,quantity:x.quantity}))}))})):[]});
+ }
+ return {basis:JSON.stringify(book),from,to,days};
+}
+export function buildDietShoppingV12(raw,review,selected){
+ const fresh=reviewDietShoppingV12(raw,review?.from,review?.to);
+ check(review?.basis===fresh.basis&&JSON.stringify(review.days)===JSON.stringify(fresh.days),'Cambió la dieta; volvé a revisar.');
+ const expected=fresh.days.flatMap(d=>d.meals.map(m=>({day:d.day,meal:m.index,alternatives:m.alternatives,label:m.label})));
+ check(Array.isArray(selected)&&selected.length===expected.length,'Revisá todas las comidas del período');
+ const rows=[],omittedMeals=[],noPlanDays=fresh.days.filter(d=>!d.planId).map(d=>d.day);
+ for(const [i,m] of expected.entries()){
+  const s=selected[i];check(exact(s,['day','meal','choice'])&&s.day===m.day&&s.meal===m.meal&&(s.choice===null||int(s.choice,0,m.alternatives.length-1)),'Elegí una alternativa o excluí la comida.');
+  if(s.choice===null){omittedMeals.push({day:m.day,meal:m.label});continue}
+  const a=m.alternatives[s.choice];
+  for(const item of a.items)rows.push({day:m.day,meal:m.label,alternative:a.label,name:item.name,quantity:item.quantity,needsReview:true});
+ }
+ check(rows.length>0,'No hay alimentos seleccionados para comprar');
+ return {from:fresh.from,to:fresh.to,rows,...groupDietShoppingV12(rows),noPlanDays,omittedMeals,reviewOnly:true};
+}
+
+
+// Strict syntactic grouping. Only the identical food label and an explicit,
+// unqualified metric mass/volume or count are candidates; user must review.
+// Decimal arithmetic in thousandths of the base unit avoids float drift.
+// No fuzzy matching, cooked/raw inference, density conversion or package rounding.
+function groupDietShoppingV12(rows){
+ const groups=new Map(),unresolved=[];
+ for(const row of rows){
+  const match=typeof row.quantity==='string'&&row.quantity.trim().match(/^(\d{1,6})(?:[.,](\d{1,3}))?\s*(kg|g|ml|l|unidades?|uds?\.?)$/i);
+  if(!match){unresolved.push({...row});continue}
+  const unit=match[3].toLowerCase(),base=unit==='kg'||unit==='g'?'g':unit==='l'||unit==='ml'?'ml':'unidades';
+  const milli=(Number(match[1])*1000+Number((match[2]??'').padEnd(3,'0')))*(unit==='kg'||unit==='l'?1000:1);
+  if(!Number.isSafeInteger(milli)||milli<=0||(base==='unidades'&&milli%1000!==0)){unresolved.push({...row});continue}
+  const key=JSON.stringify([row.name,base]),old=groups.get(key);
+  if(old){if(!Number.isSafeInteger(old.milli+milli)){unresolved.push({...row});continue}old.milli+=milli;old.sources.push({...row});}
+  else groups.set(key,{name:row.name,unit:base,milli,sources:[{...row}]});
+ }
+ return {grouped:[...groups.values()].map(({milli,...x})=>({...x,amount:milli/1000,needsReview:true})),unresolved};
+}

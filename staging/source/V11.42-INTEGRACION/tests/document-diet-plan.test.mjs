@@ -102,3 +102,41 @@ assert.match(onlyUnverified,/<th scope="row">Días evaluados<\/th><td>0<\/td>/);
 assert.match(onlyUnverified,/<th scope="row">No cumplidos<\/th><td>0<\/td>/);
 assert.match(onlyUnverified,/<th scope="row">Registros sin evaluación verificable<\/th><td>2<\/td>/);
 console.log('Weekly report: saved nutrition evaluations, incomplete evidence, empty week and separate meal adherence PASS');
+
+const {reviewDietShoppingV12,buildDietShoppingV12}=await import('../src/document-diet-plan.mjs');
+const shoppingBefore=JSON.stringify(tracked),shoppingReview=reviewDietShoppingV12(tracked,date,'2026-12-02');
+assert.deepEqual(shoppingReview.days.map(x=>x.meals.length),[2,2,0]);
+const selection=[{day:date,meal:0,choice:0},{day:date,meal:1,choice:0},{day:next,meal:0,choice:1},{day:next,meal:1,choice:null}];
+const shoppingDraft=buildDietShoppingV12(tracked,shoppingReview,selection);
+assert.deepEqual(shoppingDraft.rows.map(x=>[x.name,x.quantity]),[['Avena','50 g'],['Arroz',null],['Pan','2 rebanadas']]);
+assert.deepEqual(shoppingDraft.noPlanDays,['2026-12-02']);
+assert.equal(shoppingDraft.omittedMeals.length,1);
+assert.equal(shoppingDraft.reviewOnly,true);
+assert.throws(()=>buildDietShoppingV12(tracked,shoppingReview,selection.slice(1)),/todas/);
+assert.throws(()=>buildDietShoppingV12(tracked,shoppingReview,selection.map(x=>({...x,choice:99}))),/alternativa/);
+assert.throws(()=>buildDietShoppingV12(saved,shoppingReview,selection),/Cambió/);
+assert.throws(()=>buildDietShoppingV12(tracked,shoppingReview,selection.map(x=>({...x,choice:null}))),/No hay/);
+assert.throws(()=>reviewDietShoppingV12(tracked,date,'2027-01-01'),/31/);
+assert.equal(JSON.stringify(tracked),shoppingBefore);
+console.log('Imported diet shopping: dates, exclusive alternatives, unknown quantities, no-plan days, stale review and no writes PASS');
+
+const groupingDoc=structuredClone(document);
+groupingDoc.days[0].sections=[{label:'Comida',items:[
+ {name:'Arroz',quantity:'100 g',source:'100 g arroz'},
+ {name:'Arroz',quantity:'0,25 kg',source:'0,25 kg arroz'},
+ {name:'Arroz cocido',quantity:'100 g',source:'100 g arroz cocido'},
+ {name:'Leche',quantity:'0.5 l',source:'0.5 l leche'},
+ {name:'Leche',quantity:'200 ml',source:'200 ml leche'},
+ {name:'Huevos',quantity:'2 unidades',source:'2 huevos'},
+ {name:'Huevos',quantity:'0,5 unidad',source:'medio huevo'},
+ {name:'Arroz',quantity:'1 taza',source:'1 taza arroz'},
+ {name:'Aceite',quantity:null,source:'Aceite'}
+]}];
+const groupingBook=applyDietPlan(book,reviewDietPlan(book,groupingDoc,config,date),date,{confirmed:true});
+const groupingReview=reviewDietShoppingV12(groupingBook,date,next);
+const groupedShopping=buildDietShoppingV12(groupingBook,groupingReview,[{day:date,meal:0,choice:0},{day:next,meal:0,choice:0}]);
+assert.deepEqual(groupedShopping.grouped.map(x=>[x.name,x.amount,x.unit]),[['Arroz',700,'g'],['Arroz cocido',200,'g'],['Leche',1400,'ml'],['Huevos',4,'unidades']]);
+assert.equal(groupedShopping.grouped[0].sources.length,4);
+assert.equal(groupedShopping.unresolved.length,6);
+assert.equal(groupedShopping.grouped.reduce((n,x)=>n+x.sources.length,0)+groupedShopping.unresolved.length,groupedShopping.rows.length);
+console.log('MET-005 grouping: metric conversion, exact labels, fractional counts, unresolved quantities and source conservation PASS');
