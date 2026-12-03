@@ -10,3 +10,17 @@ responseHeaders={...responseHeaders,'X-Asia-Pages':'11'};await assert.rejects(()
 responseHeaders={...responseHeaders,'X-Asia-Pages':'1','X-Asia-Width':'20000000'};await assert.rejects(()=>inspect(file));
 const c=new AbortController();c.abort();await assert.rejects(()=>inspect(file,{signal:c.signal}));assert.equal(calls,3);
 console.log('Private document inspector adapter: strict result metadata and limits PASS (simulated binding)');
+responseHeaders={...responseHeaders,'X-Asia-Width':'100'};
+const original=new Uint8Array(bytes);const create=(fetch,deadlineMs=100)=>createDocumentFileInspector({enabled:true,binding:{fetch},deadlineMs});
+for(const deadlineMs of [0,30001,1.5])assert.throws(()=>create(binding.fetch,deadlineMs));
+let release,owned,lateCancelled=0;
+const stalled=create((_url,opts)=>{owned=opts.body;return new Promise(r=>release=r)},10);
+await assert.rejects(()=>stalled(file));assert.deepEqual(owned,original);
+release(new Response(new ReadableStream({cancel(){lateCancelled++}}),{headers:responseHeaders}));await new Promise(r=>setImmediate(r));assert.equal(lateCancelled,1);assert.ok(owned.every(x=>x===0));assert.deepEqual(bytes,original);
+let cancelled=0;const never=create(async()=>new Response(new ReadableStream({start(s){s.enqueue(bytes)},cancel(){cancelled++;return new Promise(()=>{})}}),{headers:responseHeaders}),10);
+await assert.rejects(()=>never(file));assert.equal(cancelled,1);assert.deepEqual(bytes,original);
+const external=new AbortController();let entered;const started=new Promise(r=>entered=r);const pending=create(async()=>new Response(new ReadableStream({pull(){entered();return new Promise(()=>{})},cancel(){cancelled++}}),{headers:responseHeaders}));const flight=pending(file,{signal:external.signal});await started;external.abort();await assert.rejects(()=>flight);assert.equal(cancelled,2);
+let badCancelled=0;const bad=create(async()=>new Response(new ReadableStream({cancel(){badCancelled++;return new Promise(()=>{})}}),{headers:{...responseHeaders,'X-Asia-Pages':'11'}}));await assert.rejects(()=>bad(file));assert.equal(badCancelled,1);
+const split=create(async()=>new Response(new ReadableStream({start(s){s.enqueue(bytes.subarray(0,5));s.enqueue(bytes.subarray(5));s.close()}}),{headers:responseHeaders}));assert.deepEqual((await split(file)).bytes,original);assert.deepEqual(bytes,original);
+const flood=create(async()=>new Response(new ReadableStream({pull(s){s.enqueue(new Uint8Array(0))}}),{headers:responseHeaders}));await assert.rejects(()=>flood(file));
+console.log('Inspector deadline: stalled fetch/read, late response cleanup, abort, bad headers, stream chunk bound and original bytes PASS');
