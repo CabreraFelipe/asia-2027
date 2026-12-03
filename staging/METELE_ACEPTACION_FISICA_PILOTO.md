@@ -39,3 +39,17 @@ W: Windows Chrome; I: iPhone Safari y PWA instalada cuando proceda; A: Android C
 
 ## Límites de cierre
 Esta matriz amplía la aceptación física existente de GATE_ACEPTACION_V12.md y PILOTO_Y_MIGRACION.md, sin cambiar sus gates. No acredita paridad portable, regresión de gráficas bloqueada, migración histórica real, seguridad exhaustiva, marca definitiva, integración de Vacaciones/Coach/Salud/Novedades ni operación de servicios reales. Es posible revisar el candidato sintético sin afirmar aptitud para V12.0 ni invitar amigos. Los requisitos restantes y la aceptación de datos históricos en vistas nativas siguen siendo obligatorios.
+
+## Ejecución priorizada de aceptación RC1 — 3/12/2026
+
+Referencia congelada: [84b1aecf10341bc3d0a248c84d81349860ae7a44](https://github.com/CabreraFelipe/asia-2027/tree/draft/metele-v12-rc1-2026-12-03), [CI 47149422658 SUCCESS](https://github.com/CabreraFelipe/asia-2027/actions/runs/47149422658). El propietario autorizó publicación exclusivamente sintética; continúan pendientes los controles técnicos y la aprobación del entorno protegido. No iniciar aceptación de RC1 sobre el piloto actualmente publicado sin confirmación del SHA. SHA-256 local de entry.js informado por Codex: ed3cf234801414a3aebbb2a1465475d5e72e506cf47777383a0959d9f941854b; SHA-256 del manifiesto de 355 archivos: 5a013a22b551195dc54e46a967f2d34c6f6e11d872c48c1887d476f63d77cff5. No son huellas remotas verificadas; comparar con artefacto exacto mediante procedimiento autorizado y no confundir con versión interna mostrada.
+
+Orden operativo (no reduce la matriz):
+1. Publicación y verificación por procedimiento protegido: confirmar destino, SHA y smoke autorizado; detener ante discrepancia. No ejecutar desde este documento.
+2. Prueba inicial Windows: F01, F02, F03, F15. Si falla entrada, identidad o sesión, detener pruebas de escritura.
+3. Prueba funcional con cuenta A sintética: F04–F09, incluyendo cardio antes/después, una carrera de 5 km en 30 min, nutrición, meta e informe; guardar y reabrir, revisar valores y ausencia de duplicados. F10 solo si ruta sintética autorizada disponible.
+4. Prueba de persistencia y separación: F11–F13 con identidades y dispositivos autorizados, no borrar almacenamiento; detener si aparecen datos ajenos o guardado incierto.
+5. Repetir flujos aplicables en iOS y Android, F14 en modo instalado; si no se dispone de dispositivo, registrar NO EJECUTADO. No inferir PASS de CI.
+6. Actualización física: en una futura transición autorizada entre dos paquetes distintos, comprobar que la actualización se puede posponer, que la recarga se bloquea mientras hay edición/pendientes, que la versión instalada no cambia hasta la recarga confirmada y que los registros sintéticos se conservan. No provocar una publicación adicional solo para completar esta prueba; si no hay transición disponible, NO EJECUTADO. La transición local de Codex no sustituye esta evidencia.
+
+Cierre por el propietario: registrar resultados por ID/plataforma en el formato anterior, distinguir fallos críticos (acceso, pérdida, contaminación, duplicación, guardado incierto) de incidencias visuales y servicios no montados. El 404 de favicon documentado no justifica cambiar el alcance visual bloqueado. No se ejecutó ninguna prueba física en esta preparación. La aprobación del piloto no autoriza beta real, migración o activación de servicios.
