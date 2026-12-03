@@ -146,6 +146,27 @@ async function reviewSaveCancellation(){
   check(applies===1&&!button('Revisar y guardar')&&status.textContent.includes('Guardado local verificado'),'Revisión nueva no se pudo confirmar');
  }finally{window.confirm=oldConfirm}
 }
+async function reviewMealCancellation(){
+ const panel=document.getElementById('importedDietTrackingV12'),dateField=panel.querySelector('input[type=date]'),status=panel.querySelector('[role=status]');
+ let reviewDone,applies=0,lastEntry;
+ window.asiaImportedDiet.validateDietPlanBook=b=>b??{};
+ window.asiaImportedDiet.reviewDietMealEntry=(_m,planId,day,choice,state)=>({planId,day,choice,state});
+ window.asiaImportedDiet.recordDietMeal=b=>b;
+ window.asiaCoachPersist1184.review=()=>new Promise(resolve=>{reviewDone=()=>{reviewDone=null;resolve()}});
+ window.asiaCoachPersist1184.apply=async(kind,p)=>{if(kind!=='documentDietLog')throw Error('Operación incorrecta');applies++;lastEntry=p.entry};
+ const check=(ok,msg)=>{if(!ok)throw Error('Comida · '+msg)},button=text=>Array.from(panel.querySelectorAll('button')).find(b=>b.textContent===text);
+ const choose=(label,value)=>{const x=Array.from(panel.querySelectorAll('label')).find(l=>l.firstChild?.textContent===label).querySelector('select');x.value=value;x.dispatchEvent(new Event('change'))};
+ const update=()=>button('Actualizar registro'),settle=async work=>{check(!!reviewDone,'Revisión no iniciada');reviewDone();await work};
+ panel.open=true;await new Promise(r=>setTimeout(r,0));dateField.dispatchEvent(new Event('change'));
+ let work=update().onclick();choose('Alternativa consumida','0');choose('Alternativa consumida','1');await settle(work);check(applies===0&&status.textContent.includes('revisión cambió'),'Editar y revertir confirmó una revisión antigua');
+ work=update().onclick();button('Día anterior').click();button('Hoy').click();await settle(work);check(applies===0&&!status.textContent,'Volver a la fecha confirmó el registro anterior o mostró mensaje antiguo');
+ work=update().onclick();panel.open=false;panel.dispatchEvent(new Event('toggle'));await settle(work);check(applies===0,'Cerrar no canceló la revisión');
+ panel.open=true;await new Promise(r=>setTimeout(r,0));dateField.dispatchEvent(new Event('change'));
+ const detached=update();work=detached.onclick();window.asiaImportedDietRefresh();await settle(work);check(applies===0,'La actualización de vista no invalidó revisión');
+ await detached.onclick();check(!reviewDone&&applies===0,'Botón separado inició guardado');
+ work=update().onclick();window.dispatchEvent(new Event('pagehide'));await settle(work);check(applies===0,'Salir de página no invalidó revisión');
+ choose('Alternativa consumida','0');work=update().onclick();await settle(work);check(applies===1&&lastEntry.choice===0&&status.textContent.includes('Cumplimiento guardado'),'Guardado válido no confirmado');
+}
 (async()=>{
   const result=document.getElementById('result');
   try{
@@ -175,6 +196,7 @@ async function reviewSaveCancellation(){
     if(!navButton('Día anterior').disabled||!navButton('Día siguiente').disabled||!feedback.textContent.includes('fecha válida'))throw Error('Fecha vacía no controlada');
     navButton('Hoy').click();
     if(dateField.value!=='2026-12-02'||feedback.textContent||localStorage.getItem(key)!==before)throw Error('Navegación alteró diario o dejó error');
+    await reviewMealCancellation();
     result.textContent='PASS'
    }catch(e){result.textContent=e.message}
 })();
