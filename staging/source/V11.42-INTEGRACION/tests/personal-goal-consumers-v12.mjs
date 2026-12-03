@@ -1,5 +1,7 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
+import {runInNewContext} from 'node:vm';
+import assert from 'node:assert/strict';
 const changes={
  "progress818.js": [
   [
@@ -256,4 +258,55 @@ Object.assign(changes,{
     ]
   ]
 });
-export function patchPersonalGoalConsumersV12(web){for(const [name,rows] of Object.entries(changes)){const path=web+'/diary/'+name;let s=readFileSync(path,'utf8');for(const [a,b] of rows){if(s.split(a).length!==2)throw Error('Marcador personalización: '+name+' '+a.slice(0,100));s=s.replace(a,()=>b)}writeFileSync(path,s);execFileSync(process.execPath,['--check',path],{stdio:'inherit'})}}
+
+// MET-004: expose the evidence of the existing decision, not a second engine.
+// This changes only the generated diary, never the pinned V10.6 source.
+function formatProgressionEvidenceV12(result){
+ const e=result.lastEvidence;
+ if(!e||!Array.isArray(result.last)||!result.last.length)return '';
+ const number=n=>n.toLocaleString('es-UY',{maximumFractionDigits:2});
+ const series=result.last.map(s=>number(s.kg)+' kg × '+s.reps).join(' / ');
+ const rir=e.rir===null?'sin registro suficiente':String(e.rir);
+ const technique=e.technique===true?'confirmada':e.technique===false?'no confirmada':'sin registro';
+ return ' · Última sesión comparable ('+e.day+'): '+series+' · RIR mínimo: '+rir+' · Técnica: '+technique+'.';
+}
+function patchProgressionEvidenceV12(source){
+ const pairs=[
+  ["const last=rows[0];const base={dates:rows.map(r=>r.day),last:comparable(last)?last.sets.map(s=>({kg:s.kg,reps:s.reps})):null};",
+   "const last=rows[0];const base={dates:rows.map(r=>r.day),last:comparable(last)?last.sets.map(s=>({kg:s.kg,reps:s.reps})):null,lastEvidence:comparable(last)?{day:last.day,rir:effectiveRir(last),technique:typeof last.eff?.technique==='boolean'?last.eff.technique:null}:null};"],
+  ["const api={gym,nutrition,active,undoRecord,canUndo,effectiveRir};",
+   formatProgressionEvidenceV12.toString()+"\nconst api={gym,nutrition,active,undoRecord,canUndo,effectiveRir,formatProgressionEvidenceV12};"],
+  ["output.textContent=r.reason+(r.dates?.length?",
+   "output.textContent=r.reason+formatProgressionEvidenceV12(r)+(r.dates?.length?"]
+ ];
+ let patched=source;
+ for(const [a,b] of pairs){if(patched.split(a).length!==2)throw Error('Marcador evidencia progresión no único: '+a.slice(0,80));patched=patched.replace(a,()=>b)}
+ // Compare the actual candidate motor before and after the presentation patch.
+ // Only the active-plan predicate is stubbed: no browser or persistent writes.
+ const load=s=>{const context={module:{exports:{}},asiaCore105:{active:()=>true}};runInNewContext(s,context,{timeout:1000});return context.module.exports};
+ const before=load(source),after=load(patched),d='2026-12-03',ex=['Press de banca',3,'8–10'];
+ const row=(reps=10,rir=2,technique=true,count=3)=>({ex:{[ex[0]]:Array.from({length:count},()=>({kg:60,reps,done:true,rir828:rir}))},effort43:{[ex[0]]:{technique}}});
+ const sample=(work={},fatigue=1)=>({settings:{goals101:{version:1}},work,diet:{[d]:{sleep:8,fatigue43:fatigue,recovery:5}}});
+ const cases=[
+  [sample(),'none',false],
+  [sample({'2026-12-01_0':row(10,2,true,2)}),'none',false],
+  [sample({'2026-12-01_0':row(9)}),'reps',true],
+  [sample({'2026-12-01_0':row(),'2026-11-28_0':row()}),'load',true],
+  [sample({'2026-12-01_0':row(10,null)}),'hold',true],
+  [sample({'2026-12-01_0':row(10,0)}),'reduce',true],
+  [sample({'2026-12-01_0':row()},4),'hold',true],
+  [sample({'2026-12-01_0':row(10,2,false)}),'reduce',true]
+ ];
+ for(const [data,kind,hasEvidence] of cases){
+  const snapshot=JSON.stringify(data),old=before.gym(data,d,0,ex),next=after.gym(data,d,0,ex),{lastEvidence,...decision}=next;
+  assert.equal(old.kind,kind);assert.equal(JSON.stringify(decision),JSON.stringify(old));assert.equal(JSON.stringify(data),snapshot);
+  assert.equal(Boolean(lastEvidence),hasEvidence);
+  const label=after.formatProgressionEvidenceV12(next);
+  assert.equal(Boolean(label),hasEvidence);
+  if(hasEvidence){assert.ok(label.includes('Última sesión comparable (2026-12-01)'));assert.ok(label.includes('60 kg × '));assert.ok(label.includes(lastEvidence.rir===null?'RIR mínimo: sin registro suficiente':'RIR mínimo: '+lastEvidence.rir))}
+ }
+ console.log('MET-004: 8 escenarios del motor existente, decisión y datos intactos; evidencia descriptiva PASS');
+ return patched;
+}
+
+export function patchPersonalGoalConsumersV12(web){for(const [name,rows] of Object.entries(changes)){const path=web+'/diary/'+name;let s=readFileSync(path,'utf8');for(const [a,b] of rows){if(s.split(a).length!==2)throw Error('Marcador personalización: '+name+' '+a.slice(0,100));s=s.replace(a,()=>b)}if(name==='adaptive823.js')s=patchProgressionEvidenceV12(s);writeFileSync(path,s);execFileSync(process.execPath,['--check',path],{stdio:'inherit'})}}
