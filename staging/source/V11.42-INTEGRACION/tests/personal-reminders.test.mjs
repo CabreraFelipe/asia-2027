@@ -38,3 +38,20 @@ const disabledCloud={settings:{...account.settings,reminders821:{...prefs,cloudE
 assert.ok(!newQueue.build(disabledCloud,t,true,next,true).some(x=>x.kind==='weekly'));
 assert.ok(queue.filter(x=>x.kind==='weekly').every(x=>new Date(next.localClock(new Date(x.due)).day+'T12:00:00Z').getUTCDay()===1));
 console.log('Personal calendar: independent weekly opt-in, reviewed dates, rolling scope and no legacy generic reminder PASS');
+
+const madrid={settings:{...account.settings,reminders821:{...prefs,zone:'Europe/Madrid'}}};
+assert.equal(next.clean(madrid.settings.reminders821).zone,'Europe/Madrid');
+assert.equal(next.zoneFor(madrid),'Europe/Madrid');
+assert.equal(next.zoneFor(legacy),'America/Montevideo');
+assert.equal(next.zoneFor({settings:{...legacy.settings,reminders821:{...prefs,zone:'Europe/Madrid'}}}),'America/Montevideo');
+assert.equal(next.zoneFor({settings:{reminders821:{zone:'Invalid/Zone'}}}),'America/Montevideo');
+assert.equal(next.plan(madrid,new Date('2027-05-10T22:30:00Z')).day,'2027-05-11');
+assert.equal(next.plan(account,new Date('2027-05-10T22:30:00Z')).day,'2027-05-10');
+const madridQueue=newQueue.build(madrid,new Date('2027-05-10T01:00:00Z'),true,next,true);
+assert.ok(madridQueue.some(x=>x.kind==='weight'&&x.due===Date.parse('2027-05-10T06:00:00Z')));
+const dst={settings:{...account.settings,reminders821:{...prefs,zone:'America/New_York',times:{weight:'02:30'}}}};
+const dstQueue=newQueue.build(dst,new Date('2027-03-13T12:00:00Z'),true,next,true);
+assert.ok(!dstQueue.some(x=>x.kind==='weight'&&next.localClock(new Date(x.due),'America/New_York').day==='2027-03-14'));
+assert.equal(next.resolveLocal('2027-11-07','01:30','America/New_York').length,2);
+assert.equal(next.resolveLocal('2027-03-14','02:30','America/New_York').length,0);
+console.log('Per-account reminder timezone, explicit persistence field, historical schedule and DST preview PASS');
