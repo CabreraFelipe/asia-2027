@@ -59,16 +59,17 @@ function weekReport(proSummary=null){const input=$('weeklyDate'),today=date(),se
 
 
 // Only called for an explicit preview or print request. No cached PRO payload.
-async function weeklyWithProV12(){
+async function weeklyWithProV12(loadGym=()=>import('./gym84.mjs')){
+ const session=typeof asiaCandidateSession==='undefined'?null:asiaCandidateSession;
+ if(!session||blocked600||typeof disk600!=='string'||localStorage.getItem(key)!==disk600||JSON.stringify(data)!==disk600)return false;
  const html=weekReport();if(!html)return false;
  const input=$('weeklyDate'),view=$('weeklyView'),control=input.value,today=date(),raw=disk600;
- const session=typeof asiaCandidateSession==='undefined'?null:asiaCandidateSession;
  const guard=()=>session&&session===asiaCandidateSession&&!blocked600&&typeof raw==='string'&&disk600===raw&&localStorage.getItem(key)===raw&&JSON.stringify(data)===raw&&date()===today&&input.value===control&&$('weeklyView')===view&&view.isConnected&&view.innerHTML===rendered;
  const rendered=view.innerHTML;
  if(!guard())return false;
  let summary={kind:'unavailable'};
  try{
-  const {validateGym}=await import('./gym84.mjs');
+  const {validateGym}=await loadGym();
   if(!guard())return false;
   const value=await session.moduleStore.read('gym');
   if(!guard())return false;
