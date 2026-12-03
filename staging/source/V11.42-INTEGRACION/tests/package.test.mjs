@@ -208,6 +208,7 @@ runIsolated1174(process.execPath,[new URL('./coach-intake-params11992.test.mjs',
 runIsolated1174(process.execPath,[new URL('./coach-transport1181.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./coach-client-policy.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./nutrition-menu.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
+runIsolated1174(process.execPath,[new URL('./nutrition-shopping-v12.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./notification-queue.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./notification-push-route.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
 runIsolated1174(process.execPath,[new URL('./notification-device-revoke-route.test.mjs',import.meta.url).pathname],{stdio:'inherit'});
