@@ -28,6 +28,30 @@ let providerCalls=0;const provider=createDocumentProvider({enabled:true,apiKey:'
 }});
 assert.deepEqual(await provider.extract({mime:'image/png',bytes:png}),plan);assert.equal(providerCalls,1);
 await assert.rejects(()=>provider.extract({mime:'image/png',bytes:png.slice(0,15)}));assert.equal(providerCalls,1);
+// Compare the exact sanitized bytes from each invocation, including rebuilt PDF.
+const alternatives={...plan,days:[{...plan.days[0],sections:[{label:'Desayuno',alternatives:[
+ {label:'Opción A',items:[{name:'Avena',quantity:'50 g',source:'50 g avena'}]},
+ {label:'Opción B',items:[{name:'Pan',quantity:'2 rebanadas',source:'2 rebanadas de pan'}]}
+]}]}]};
+const routine={...plan,kind:'routine',name:'Rutina sintética',days:[{label:'Lunes',weekday:1,
+ cardio:{state:'planned',order:'after',activity:'Bicicleta',minutes:15,source:'Bicicleta 15 min después'},
+ sections:[{label:'Fuerza',items:[{name:'Sentadilla',sets:3,min:8,max:10,rest:60,source:'Sentadilla 3×8–10, 60 s'}]}]
+}]};
+for(const [mime,bytes,expected] of [['image/png',png,routine],['image/jpeg',jpg,alternatives],['application/pdf',pdf,alternatives]]){
+ let sanitized,verified=false,sent=false;
+ const extractor=createDocumentProvider({enabled:true,apiKey:'synthetic-key-not-real-12345678',model:'mock',
+  inspectFile:async(...args)=>{const result=await inspect(...args);sanitized=Buffer.from(result.bytes);return result},
+  fetchImpl:async(_url,{body})=>{
+   assert.ok(verified);sent=true;
+   const part=JSON.parse(body).input[0].content[0];
+   const data=mime==='application/pdf'?part.file_data:part.image_url;
+   assert.ok(data.startsWith('data:'+mime+';base64,'));
+   assert.deepEqual(Buffer.from(data.split(',')[1],'base64'),sanitized);
+   return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({result:{status:'ok',plan:expected}})}]}]});
+  }});
+ assert.deepEqual(await extractor.extract({mime,bytes},{verifySession:async()=>{verified=true}}),expected);
+ assert.ok(sent);
+}
 const opts={method:'POST',redirect:'error',headers:{'Content-Type':'image/png'},body:png};
 assert.equal((await bind.fetch('https://wrong.example/inspect',opts)).status,422);
 for(const result of [{exitCode:1,stderrBytes:0,stdout:png},{exitCode:0,stderrBytes:1,stdout:png},{exitCode:0,stderrBytes:0,stdout:new TextEncoder().encode('{}\nnot a file')}])assert.throws(()=>parseInspectorFrame(result,'image/png'));
