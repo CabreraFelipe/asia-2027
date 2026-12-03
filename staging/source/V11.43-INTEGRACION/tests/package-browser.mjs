@@ -212,11 +212,12 @@ try{
   set(food(1),'favorite-0','change');add(1);check(!el('nutritionMenuRemove-1-0')&&status.textContent.includes('cantidades'),'No aceptar alimento sin cantidad');
   for(let i=1;i<4;i++){set(food(i),'favorite-0','change');set(qty(i),'1','input');add(i);}
   el('nutritionMenuCompare').click();check(output.textContent.includes('2000 kcal')&&output.textContent.includes('120 g proteína'),'Comparación con dominio real');
-  const generate=el('nutritionShoppingGenerate-0');check(!!generate,'Lista disponible desde el menú real');generate.click();
+  const generate=el('nutritionShoppingGenerate-0');check(!!generate,'Lista disponible desde el menú real');check(el('nutritionShoppingList-0').hidden&&el('nutritionShoppingList-0').childElementCount===0&&generate.getAttribute('aria-expanded')==='false','No generar ni mostrar lista sin petición explícita');generate.click();
   const shopping=el('nutritionShoppingList-0'),checks=shopping.querySelectorAll('input[type=checkbox]');
-  check(checks.length===4&&shopping.textContent.includes('Alimentos o platos a revisar')&&shopping.textContent.includes('1 × (1 porción)'),'Cuatro bases del menú preservadas sin inventar ingredientes');
+  check(!shopping.hidden&&generate.getAttribute('aria-expanded')==='true'&&checks.length===4&&shopping.textContent.includes('Alimentos o platos a revisar')&&shopping.textContent.includes('1 × (1 porción)'),'Cuatro bases del menú preservadas sin inventar ingredientes');
   checks[0].click();check(checks[0].checked&&JSON.stringify(data)===before,'Marcar compra no registra ingesta');
-  generate.click();check(!shopping.querySelector('input').checked,'Regenerar crea un nuevo borrador');
+  el('nutritionShoppingClose-0').click();check(shopping.hidden&&shopping.childElementCount===0&&generate.getAttribute('aria-expanded')==='false','Cerrar descarta y oculta lista');
+  generate.click();check(!shopping.hidden&&!shopping.querySelector('input').checked,'Nueva petición crea un nuevo borrador');
   set(food(3),'favorite-0','change');check(output.childElementCount===0,'No mostrar resultados previos durante edición');
   generate.click();check(output.childElementCount===0&&!el('nutritionShoppingList-0')&&status.textContent.includes('Volvé a comparar'),'No reabrir una lista invalidada');
   el('nutritionMenuCompare').click();check(output.childElementCount===0&&status.textContent.includes('pendientes'),'No comparar omitiendo borrador');
