@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {empty84,validate84,totals84} from '../../../../model84.mjs';
 import {importFoods84} from '../../../../integration84.mjs';
-import {inventoryNutritionHistoryV12,classifyNutritionDiaryRecordV12} from '../src/metele-nutrition-history-inventory-v12.mjs';
+import {inventoryNutritionHistoryV12,classifyNutritionDiaryRecordV12,readHydrationDayV12} from '../src/metele-nutrition-history-inventory-v12.mjs';
 const require=createRequire(import.meta.url),nativeRules=require('../../../../nutrition817.js');
 const food={name:'Avena',basis:'50 g',kcal:190,protein:6,carbs:30,fat:4,source:'label',meal830:'Desayuno',fiber830:5,barcode830:'12345678',origin830:'Etiqueta revisada'};
 const diary={diet:{
@@ -67,3 +67,48 @@ assert.equal(hydrationInventory.legacy[0].sourceKind,'hydration-only');
 assert.deepEqual(hydrationInventory.legacy[0].record,waterOnly);
 assert.equal(hydrationInventory.chronology.find(d=>d.day==='2026-11-28').needsReconciliation,true);
 console.log('Nutrition source classification: verified hydration, historical intake and unknown fields preserved; no gates relaxed PASS');
+
+
+// Home, Nutrition and Gym must receive the same date-scoped read model.
+// No UI or real persistence is exercised by these fixtures.
+const accountId='acct_'+'a'.repeat(32),other='acct_'+'b'.repeat(32),today='2026-12-03',yesterday='2026-12-02';
+const cardDiary={diet:{[today]:{...waterOnly,intakeKcal:2000,proteinG:150,intakeComplete:true},[yesterday]:{water52:0}},
+ body:{[today]:{water:56}},settings:{unrelatedWater:5000}};
+const cardArgs={accountId,date:today,diaryRead:{accountId,revision:7,payload:cardDiary},goalRead:{accountId,date:today,verified:true,ml:2000}};
+const cardBefore=JSON.stringify(cardArgs),card=readHydrationDayV12(cardArgs);
+assert.deepEqual(card,{accountId,date:today,diaryRevision:7,status:'recorded',historyStatus:'verified-ledger',registeredMl:500,goalMl:2000,progress:.25,remainingMl:1500,goalReached:false,readOnly:true,canCommit:false,writePerformed:false});
+for(const surface of ['home','nutrition','gym'])assert.deepEqual(readHydrationDayV12({...cardArgs,surface}),card);
+const previous=readHydrationDayV12({...cardArgs,date:yesterday});
+assert.equal(previous.registeredMl,0);
+assert.equal(previous.status,'recorded');
+assert.equal(previous.historyStatus,'total-only');
+assert.equal(previous.goalMl,null);
+assert.equal(previous.progress,null);
+const missing=readHydrationDayV12({...cardArgs,date:'2026-12-01'});
+assert.equal(missing.registeredMl,null);
+assert.equal(missing.status,'unrecorded');
+const withRecord=r=>({...cardArgs,diaryRead:{...cardArgs.diaryRead,payload:{...cardDiary,diet:{[today]:r}}}});
+assert.equal(readHydrationDayV12(withRecord({water52:null})).status,'unrecorded');
+assert.equal(readHydrationDayV12(withRecord({intakeComplete:true})).status,'unrecorded');
+assert.equal(readHydrationDayV12(withRecord({water52:0})).progress,0);
+const over=readHydrationDayV12(withRecord({water52:2500}));
+assert.equal(over.progress,1);
+assert.equal(over.remainingMl,0);
+assert.equal(over.goalReached,true);
+assert.equal(over.registeredMl,2500);
+for(const r of [badWater,{water52:'500'},{water52:-1},{water52:500,waterHistory880:null},null]){
+ const reviewed=readHydrationDayV12(withRecord(r));
+ assert.equal(reviewed.status,'review-required');
+ assert.equal(reviewed.progress,null);
+ assert.equal(reviewed.goalReached,null);
+}
+assert.equal(readHydrationDayV12(withRecord(badWater)).registeredMl,600);
+for(const goalRead of [undefined,{...cardArgs.goalRead,accountId:other},{...cardArgs.goalRead,date:yesterday},{...cardArgs.goalRead,verified:false},{...cardArgs.goalRead,ml:0}]){
+ const noGoal=readHydrationDayV12({...cardArgs,goalRead});
+ assert.equal(noGoal.goalMl,null);
+ assert.equal(noGoal.progress,null);
+}
+assert.throws(()=>readHydrationDayV12({...cardArgs,accountId:other}),/Cuenta/);
+assert.throws(()=>readHydrationDayV12({...cardArgs,date:'2026-02-30'}),/fecha/);
+assert.equal(JSON.stringify(cardArgs),cardBefore);
+console.log('Hydration card read contract: same diary, dates, optional goals, zero vs missing, inconsistent ledger and no writes PASS');
