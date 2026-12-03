@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {seedGym,applyGym,validateGym} from '../../../../gym84.mjs';
 import {empty84,validate84,totals84,change84} from '../../../../model84.mjs';
-import {planGymWriteV12,planNutritionWriteV12} from '../src/metele-single-writer-plan-v12.mjs';
+import {planGymWriteV12,planNutritionWriteV12,planCoordinatedWriteV12} from '../src/metele-single-writer-plan-v12.mjs';
 const require=createRequire(import.meta.url);
 require('../../../../gym826.js');
 const gymRules={applyGym,validateGym,legacyRules:globalThis.asiaGym826,scheduleRules:require('../../../../schedule829.js')};
@@ -78,3 +78,57 @@ assert.throws(()=>planNutritionWriteV12(ns2,{...copyReq,command:{...copyReq.comm
 assert.throws(()=>planNutritionWriteV12({...ns2,diaryRead:{...diaryRead,payload:{diet:{[date]:{foods52:[]}}}}},copyReq,nutritionRules),/origen conciliado/);
 assert.throws(()=>planNutritionWriteV12(ns,{...nr,recordId:'v6-food-test'},nutritionRules),/Identidad/);
 console.log('Single writer proposals: account, revisions, active identity, legacy conflicts, food IDs, safe trash/restore/copy, untouched preferences and no writes PASS');
+
+
+// Coordination fixtures: no actual authentication, cutover or persistence.
+const coordination={synthetic:true,accountId,writerMode:'pro-only',diaryVaultRevision:11,moduleVaultRevision:12,writerEpoch:1};
+const expectedCoordination={diaryVaultRevision:11,moduleVaultRevision:12,writerEpoch:1};
+const cr={...setRequest,kind:'gym-active',operationId:'op-1',expectedCoordination};
+const cs={...active,coordination};
+const cb=JSON.stringify({cs,cr}),coordinated=planCoordinatedWriteV12(cs,cr,gymRules);
+assert.equal(coordinated.plan.nextPayload.active.entries[0].series[0].done,true);
+assert.deepEqual(coordinated.preconditions,{diaryRevision:3,moduleRevision:3,module:'gym',...expectedCoordination,goalRevision:null});
+assert.equal(coordinated.canCommit,false);
+assert.equal(coordinated.writePerformed,false);
+assert.equal(coordinated.requiresAtomicRevalidation,true);
+assert.equal(JSON.stringify({cs,cr}),cb);
+for(const k of Object.keys(expectedCoordination)){
+ assert.throws(()=>planCoordinatedWriteV12({...cs,coordination:{...coordination,[k]:coordination[k]+1}},cr,gymRules),/revisión coordinada/);
+}
+assert.throws(()=>planCoordinatedWriteV12({...cs,coordination:{...coordination,accountId:other}},cr,gymRules),/Coordinación/);
+assert.throws(()=>planCoordinatedWriteV12({...cs,coordination:{...coordination,synthetic:false}},cr,gymRules),/Coordinación/);
+assert.throws(()=>planCoordinatedWriteV12({...cs,coordination:{...coordination,writerMode:'dual'}},cr,gymRules),/escritor/);
+assert.throws(()=>planCoordinatedWriteV12({...cs,diaryRead:{...diaryRead,revision:4}},cr,gymRules),/revisión/);
+assert.throws(()=>planCoordinatedWriteV12({...cs,moduleRead:{...cs.moduleRead,revision:4}},cr,gymRules),/revisión/);
+const discardRequest={...cr,command:{type:'discard',confirmed:true}};
+const discardPlan=planCoordinatedWriteV12(cs,discardRequest,gymRules);
+assert.equal(discardPlan.plan.nextPayload.active,null);
+assert.deepEqual(discardPlan.plan.beforeActive,cs.moduleRead.payload.active);
+assert.equal(discardPlan.requiresDurableRecovery,true);
+assert.throws(()=>planCoordinatedWriteV12({...cs,legacyActiveAccountId:other},discardRequest,gymRules),/Sesión clásica/);
+const entry=cs.moduleRead.payload.active.entries[0];
+const replacement=cs.moduleRead.payload.library.find(e=>!cs.moduleRead.payload.active.entries.some(a=>a.exerciseId===e.id||a.name===e.name));
+const substituteRequest={...cr,command:{type:'substitute',confirmed:true,entryId:entry.id,expectedExerciseId:entry.exerciseId,replacementExerciseId:replacement.id}};
+const substitutePlan=planCoordinatedWriteV12(cs,substituteRequest,gymRules);
+assert.equal(substitutePlan.plan.nextPayload.active.entries[0].exerciseId,replacement.id);
+assert.equal(substitutePlan.requiresDurableRecovery,true);
+assert.deepEqual(substitutePlan.plan.nextPayload.routines,cs.moduleRead.payload.routines);
+const resetPlan=planCoordinatedWriteV12(cs,{...cr,command:{type:'resetRest',confirmed:true}},gymRules);
+assert.deepEqual(resetPlan.plan.nextPayload.active,cs.moduleRead.payload.active);
+assert.deepEqual(resetPlan.plan.nextPayload.rest,{end:0,paused:0});
+const goalRead={accountId,date,revision:5,verified:true,goals:{calories:2000,protein:150,mealShares103:[10,35,20,35]},vacation:false};
+const nc={...ns2,coordination,goalRead};
+const ncr={...nr,kind:'nutrition-edit',operationId:'op-food',expectedCoordination,expectedModuleRevision:5,expectedGoalRevision:5,command:{type:'edit',fields:{kcal:210}}};
+assert.equal(planCoordinatedWriteV12(nc,ncr,nutritionRules).plan.nextPayload.foods[0].kcal,210);
+assert.throws(()=>planCoordinatedWriteV12({...nc,goalRead:{...goalRead,revision:6}},ncr,nutritionRules),/Metas/);
+assert.throws(()=>planCoordinatedWriteV12({...nc,goalRead:{...goalRead,accountId:other}},ncr,nutritionRules),/Metas/);
+const closeRules={...nutritionRules,coreRules:require('../../../../core105.js')};
+const closeRequest={...ncr,kind:'nutrition-close',operationId:'op-close',confirmed:true,reviewedTotals:{intakeKcal:200,proteinG:5,intakeComplete:false}};
+const closePlan=planCoordinatedWriteV12(nc,closeRequest,closeRules);
+assert.equal(closePlan.plan.official.intakeComplete,true);
+assert.equal(closePlan.requiresOfficialLocation,true);
+assert.equal(closePlan.preconditions.goalRevision,5);
+assert.equal(closePlan.canCommit,false);
+assert.throws(()=>planCoordinatedWriteV12({...nc,coordination:{...coordination,moduleVaultRevision:13}},closeRequest,closeRules),/revisión coordinada/);
+assert.equal(nc.moduleRead.payload.foods[0].kcal,200);
+console.log('Coordinated synthetic proposals: both vault revisions, writer epoch, scoped parity, goals and closure; never executable PASS');

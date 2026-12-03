@@ -4,6 +4,8 @@
 // No existing interface is connected; legacy writers remain untouched.
 import {inventoryGymConfigurationV12} from './metele-gym-configuration-inventory-v12.mjs';
 import {projectNutritionHistoryV12} from './metele-unified-history-projection-v12.mjs';
+import {prepareGymActiveParityV12} from './metele-gym-active-parity-v12.mjs';
+import {prepareNutritionClosureV12} from './metele-nutrition-closure-v12.mjs';
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const check=(ok,m)=>{if(!ok)throw Error(m)};
 const revision=x=>Number.isSafeInteger(x)&&x>=0&&x<Number.MAX_SAFE_INTEGER;
@@ -121,4 +123,51 @@ export function planNutritionWriteV12(snapshot,request,rules){
  const next=rules.change84(state,action,request.now);
  rules.validate84(next);
  return proposal(request,'preferences',next);
+}
+
+
+// Synthetic integration contract only. Labels in these fixtures do not
+// authenticate a real read or establish that a writer cutover has occurred.
+// This envelope is deliberately not executable by any repository adapter.
+export function planCoordinatedWriteV12(snapshot,request,rules){
+ const c=snapshot?.coordination,expected=request?.expectedCoordination;
+ check(obj(c)&&obj(expected)&&c.synthetic===true&&c.writerMode==='pro-only'&&
+  c.accountId===request.accountId,'Coordinación sintética o escritor no verificable');
+ check(typeof request.operationId==='string'&&/^[a-zA-Z0-9-]{1,100}$/.test(request.operationId)&&
+  day(request.date)&&Number.isSafeInteger(request.now)&&request.now>0,'Identidad de operación inválida');
+ const keys=['diaryVaultRevision','moduleVaultRevision','writerEpoch'];
+ check(keys.every(k=>revision(c[k])&&c[k]===expected[k]),'Conflicto de revisión coordinada');
+ const kind=request.kind;
+ check(['gym-active','gym-history','nutrition-edit','nutrition-close'].includes(kind),'Operación coordinada incompatible');
+ const nutrition=kind.startsWith('nutrition');
+ let goalRevision=null;
+ if(nutrition){
+  const g=snapshot.goalRead;
+  check(g?.accountId===request.accountId&&g.date===request.date&&g.verified===true&&
+   revision(g.revision)&&g.revision===request.expectedGoalRevision,'Metas o revisión de fecha no verificadas');
+  goalRevision=g.revision;
+ }
+ let plan;
+ if(kind==='gym-active'){
+  const command=request.command;
+  if(['substitute','discard','resetRest'].includes(command?.type)){
+   const {read}=gymScope(snapshot,request,rules);
+   check(read.payload.active?.id===request.recordId&&read.payload.active.date===request.date,'Sesión activa cambió');
+   const parity=prepareGymActiveParityV12(read.payload,{...copy(command),sessionId:request.recordId,date:request.date,now:request.now});
+   plan={...proposal(request,'gym',parity.nextPayload),beforeActive:parity.beforeActive,
+    beforeRest:parity.beforeRest,requiresRecovery:parity.requiresRecovery};
+  }else plan=planGymWriteV12(snapshot,request,rules);
+ }else if(kind==='gym-history')plan=planFinalizedGymEditV12(snapshot,request,rules);
+ else if(kind==='nutrition-edit')plan=planNutritionWriteV12(snapshot,request,rules);
+ else plan=prepareNutritionClosureV12(snapshot,request,rules);
+ const historical=plan.status==='historical-preserved';
+ return {status:historical?'historical-preserved':'synthetic-proposal',
+  operationId:request.operationId,kind,accountId:request.accountId,date:request.date,
+  preconditions:{diaryRevision:request.expectedDiaryRevision,moduleRevision:request.expectedModuleRevision,
+   module:nutrition?'preferences':'gym',diaryVaultRevision:c.diaryVaultRevision,
+   moduleVaultRevision:c.moduleVaultRevision,writerEpoch:c.writerEpoch,goalRevision},
+  plan,requiresAtomicRevalidation:!historical,
+  requiresDurableRecovery:!historical&&(plan.requiresRecovery===true||plan.requiresHistoryBackup===true),
+  requiresOfficialLocation:kind==='nutrition-close'&&!historical,
+  canCommit:false,writePerformed:false};
 }
