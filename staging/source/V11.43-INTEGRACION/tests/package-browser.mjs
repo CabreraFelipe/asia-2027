@@ -553,14 +553,20 @@ try{
   for(const [k,v] of Object.entries({title:'Plan manual B',kind:'Running',target:'5K',start:obStart,end:obEnd,mode:'Híbrido',strengthName:'Fuerza manual B',distance:'5',weekly:'80',longest:'35',level:'Habitual',surface:'Exterior',available:'35',symptoms:'Sin síntomas preocupantes',nutritionAction:'Guardar',kcal:'2400',protein:'120',fat:'70',share0:'20',share1:'30',share2:'20',share3:'30'}))ob(k).value=v;
   ob('objective').value='Bienestar general';ob('equipment').value='Mancuernas y banco';ob('strengthMinutes').value='45';ob('nutKind').value='Mantenimiento';for(const d of [1,4])ob('sd'+d).checked=true;for(const d of [3,6])ob('rd'+d).checked=true;
   const review=diaryB.getElementById('onboardReview1176'),apply=diaryB.getElementById('onboardApply1176'),obStatus=diaryB.getElementById('onboardStatus1176');
+  if(!apply.disabled)throw Error('El asistente permite aplicar sin revisar');
   review.click();await wait(()=>diaryB.getElementById('onboardPreview1176').textContent.includes('Fuerza manual B')&&onboard.getAttribute('aria-busy')==='false','Asistente sin propuesta: '+obStatus.textContent);
+  if(apply.disabled)throw Error('No habilitó propuesta revisada');
+  ob('title').value='Plan modificado B';ob('title').dispatchEvent(new w.Event('input',{bubbles:true}));
+  if(!apply.disabled||diaryB.getElementById('onboardPreview1176').childElementCount||!obStatus.textContent.includes('Revisá nuevamente')||goalRead()!==intakeBefore)throw Error('Edición conserva propuesta obsoleta');
+  ob('title').value='Plan manual B';ob('title').dispatchEvent(new w.Event('input',{bubbles:true}));
+  review.click();await wait(()=>!apply.disabled&&diaryB.getElementById('onboardPreview1176').textContent.includes('Fuerza manual B')&&onboard.getAttribute('aria-busy')==='false','No se recuperó revisión tras editar');
   const weeks=diaryB.getElementById('onboardHybridWeeks'),sessions=[...weeks.querySelectorAll('li')];
   const days=sessions.map(li=>li.querySelector('time').dateTime);
   if(weeks.querySelectorAll('details').length<2||!weeks.querySelector('details').open||!sessions.some(li=>li.textContent.includes('Fuerza ·'))||!sessions.some(li=>li.textContent.includes('Running ·')))throw Error('Vista híbrida incompleta');
   if(days.some((day,i)=>day<obStart||day>obEnd||(i>0&&day<=days[i-1])))throw Error('Fechas híbridas fuera de orden o del borrador');
   if(goalRead()!==intakeBefore)throw Error('La revisión semanal modificó el diario');
-  diaryB.getElementById('onboardReject1176').click();if(!obStatus.textContent.includes('Sin cambios'))throw Error('Rechazo no disponible');review.click();await wait(()=>diaryB.getElementById('onboardPreview1176').textContent.includes('Fuerza manual B')&&onboard.getAttribute('aria-busy')==='false','Segunda revisión no disponible');
-  try{w.confirm=()=>true;apply.click()}finally{w.confirm=originalConfirm}
+  diaryB.getElementById('onboardReject1176').click();if(!obStatus.textContent.includes('Sin cambios')||!apply.disabled)throw Error('Rechazo no disponible o aplicación habilitada');review.click();await wait(()=>diaryB.getElementById('onboardPreview1176').textContent.includes('Fuerza manual B')&&onboard.getAttribute('aria-busy')==='false','Segunda revisión no disponible');
+  try{w.confirm=()=>false;apply.click();await wait(()=>onboard.getAttribute('aria-busy')==='false','Cancelación no terminó');if(apply.disabled||goalRead()!==intakeBefore)throw Error('Cancelar confirmación alteró el borrador o diario');w.confirm=()=>true;apply.click()}finally{w.confirm=originalConfirm}
   await wait(()=>obStatus.textContent==='Plan personal guardado.'&&el('status1140').textContent.includes('saved'),'Asistente no aplicó plan: '+obStatus.textContent);
   const sport=diaryB.getElementById('sport1177');sport.open=true;const sp=id=>diaryB.getElementById('sp1177-'+id),spStatus=diaryB.getElementById('sportStatus1177');
   if(sp('eventType').value||sp('metric').value||sp('side').value||sp('metricValue').value||!diaryB.getElementById('sportMetricUnit1177').textContent.includes('Elegí una prueba'))throw Error('Rendimiento deportivo hereda selecciones');

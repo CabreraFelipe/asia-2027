@@ -19,7 +19,7 @@ const distance=field(run,'distance','Distancia objetivo (km; 0 = tiempo o bienes
 const runningDays=choose(run,'rd');
 const nutrition=n('details');nutrition.append(n('summary','Nutrición · opcional'),n('p','No calculamos un déficit ni asumimos tus macros. Ingresá valores propios revisados; si necesitás estimar el gasto, usá Dieta.'));panel.append(nutrition);
 const action=field(nutrition,'nutritionAction','Acción','select','Sin estrategia',['Sin estrategia','Guardar','Guardar y aplicar']),kcal=field(nutrition,'kcal','Energía diaria (kcal)','number'),protein=field(nutrition,'protein','Proteína (g)','number'),fat=field(nutrition,'fat','Grasas orientativas (g)','number'),nutKind=field(nutrition,'nutKind','Objetivo nutricional','select','',['',...window.asiaExtras830.nutritionKinds103]),shares=['Desayuno','Almuerzo','Merienda','Cena'].map((t,i)=>field(nutrition,'share'+i,t+' (%)','number'));
-const preview=n('div');preview.id='onboardPreview1176';let proposal=null,rawAtReview='';
+const preview=n('div');preview.id='onboardPreview1176';let proposal=null,rawAtReview='',reviewBasis=null,reviewDate='',generation=0,reviewing=false;
 function input(){const f=mode.value==='Fuerza'||mode.value==='Híbrido',r=mode.value==='Running'||mode.value==='Híbrido';return {goal:{title:value(title),kind:kind.value,target:value(target),motivation:value(motivation),start:start.value,deadline:deadline.value},primary:primary.checked,personalStart:personal.checked?start.value:null,strength:f?{config:{name:value(name),objective:objective.value,equipment:equipment.value,minutes:num(strengthMinutes),start:start.value,end:end.value,days:strengthDays()},templates:null}:null,running:r?{distanceM:Math.round(num(distance)*1000),targetSeconds:time.value===''?null:Math.round(num(time)*60),raceDate:deadline.value,start:start.value,end:end.value,days:runningDays(),weeklyMinutes:num(weekly),longestMinutes:num(longest),profile:{level:level.value,surface:surface.value,availableMinutes:num(available),progress:progress.checked,symptoms:symptoms.value}}:null,nutrition:action.value==='Sin estrategia'?null:{apply:action.value==='Guardar y aplicar',plan:{name:'Estrategia '+value(title).slice(0,65),kind:nutKind.value,review:'',calories:num(kcal),protein:num(protein),fat:num(fat),shares:shares.map(num)}}}}
 function busy(){return blocked600||localStorage.getItem(key)!==disk600||window.asiaGym84Ready!==true||window.asiaGym84Active===true||window.asiaGymHasSession532?.()||window.asiaClassicRunning532?.()||el('routine').disabled}
 function showHybridWeeks(training,run){
@@ -60,16 +60,36 @@ function show(p){const v=p.view;preview.replaceChildren(n('h3','Revisar antes de
  if(v.run)preview.append(n('h3','Running'),...v.run.rows.map(r=>n('p',r.day+' · '+r.type+' · '+r.minutes+' min')));
  if(v.nutrition){const a=p.draft.nutrition.plan;preview.append(n('p',(p.draft.nutrition.apply?'Aplicar':'Guardar')+' estrategia · '+a.calories+' kcal · '+a.protein+' g proteína · '+a.fat+' g grasas · '+v.nutrition.carbs+' g carbohidratos estimados · '+a.shares.join(' / ')+' %'))}
 }
-btn('onboardReview1176','Revisar plan',async()=>{proposal=null;preview.replaceChildren();if(busy())throw Error('Esperá la carga de Gym o finalizá la sesión activa.');const raw=input(),basis=disk600;const p=O.review(data,raw,{goal:uid('goal'),program:uid('prog'),running:uid('runplan'),nutrition:uid('nut')},date(),api,window.asiaGoals50());await window.asiaCoachPersist1184.review('onboard',p);if(busy()||basis!==disk600||JSON.stringify(raw)!==JSON.stringify(input()))throw Error('Cambió el diario o formulario');proposal=p;rawAtReview=JSON.stringify(raw);show(p);message.textContent='Propuesta sin guardar. Podés cambiar los datos y volver a revisar.'});
-btn('onboardApply1176','Aceptar y aplicar plan',async()=>{if(!proposal||rawAtReview!==JSON.stringify(input()))throw Error('Revisá el plan actualizado.');if(busy())throw Error('Finalizá la sesión activa o recargá los datos.');if(!confirm('¿Aplicar el plan completo revisado? No se alteran registros anteriores ni permisos.'))return;const p=proposal,next=O.apply(data,p,date(),api,window.asiaGoals50());await window.asiaCoachPersist1184.apply('onboard',p,next);proposal=null;preview.replaceChildren();message.textContent='Plan personal guardado.';refresh()});
-btn('onboardReject1176','Descartar propuesta',()=>{window.asiaCoachPersist1184.discard();proposal=null;preview.replaceChildren();message.textContent='Propuesta descartada. Sin cambios guardados.'});
+function invalidate(messageText){
+ generation++;proposal=null;rawAtReview='';reviewBasis=null;reviewDate='';preview.replaceChildren();applyButton.disabled=true;
+ if(messageText)message.textContent=messageText;
+}
+btn('onboardReview1176','Revisar plan',async()=>{
+ invalidate();if(busy())throw Error('Esperá la carga de Gym o finalizá la sesión activa.');
+ const raw=input(),basis=disk600,day=date(),mark=generation;reviewing=true;message.textContent='Revisando plan…';
+ try{
+  const p=O.review(data,raw,{goal:uid('goal'),program:uid('prog'),running:uid('runplan'),nutrition:uid('nut')},day,api,window.asiaGoals50());await window.asiaCoachPersist1184.review('onboard',p);
+  if(mark!==generation)return;
+  if(busy()||basis!==disk600||day!==date()||JSON.stringify(raw)!==JSON.stringify(input()))throw Error('Cambió el diario o formulario');
+  proposal=p;rawAtReview=JSON.stringify(raw);reviewBasis=basis;reviewDate=day;show(p);applyButton.disabled=false;message.textContent='Propuesta sin guardar. Podés cambiar los datos y volver a revisar.';
+ }finally{reviewing=false;}
+});
+const applyButton=btn('onboardApply1176','Aceptar y aplicar plan',async()=>{
+ if(!proposal||rawAtReview!==JSON.stringify(input())||reviewBasis!==disk600||reviewDate!==date()){invalidate();throw Error('Revisá el plan actualizado.');}
+ if(busy())throw Error('Finalizá la sesión activa o recargá los datos.');
+ if(!confirm('¿Aplicar el plan completo revisado? No se alteran registros anteriores ni permisos.'))return;
+ const p=proposal,next=O.apply(data,p,date(),api,window.asiaGoals50());await window.asiaCoachPersist1184.apply('onboard',p,next);invalidate();message.textContent='Plan personal guardado.';refresh();
+});applyButton.disabled=true;
+btn('onboardReject1176','Descartar propuesta',()=>{window.asiaCoachPersist1184.discard();invalidate('Propuesta descartada. Sin cambios guardados.');});
 panel.append(preview,message);
+function edited(e){if(!e.target.matches('input,select,textarea'))return;if(proposal||reviewing)invalidate('Cambiaste el formulario. Revisá nuevamente antes de aplicar.');}
+panel.addEventListener('input',edited);panel.addEventListener('change',edited);
 // Explicit form-only handoff from the initial conversation. Never saves or generates a plan.
 window.asiaOnboardDraft11991=Object.freeze({loadGoal(g,parameters=null){
  if(panel.hidden||flight||busy())throw Error('Asistente manual no disponible');
  if(!g||Object.keys(g).length!==3||typeof g.title!=='string'||!g.title.trim()||g.title.length>80||typeof g.target!=='string'||g.target.length>120||!window.asiaExtras830.goalKinds101.includes(g.kind))throw Error('Meta no compatible');
  const validated=parameters===null?null:window.asiaIntakeParams11992.validate(g,parameters,date(),{kinds:window.asiaExtras830.goalKinds101,objectives:api.S.objectives,equipment:api.S.equipment,levels:api.R.levels,surfaces:api.R.modes,nutritionKinds:window.asiaExtras830.nutritionKinds103,previewNutrition:api.N.preview}).parameters;
- window.asiaCoachPersist1184.discard();proposal=null;rawAtReview='';preview.replaceChildren();
+ window.asiaCoachPersist1184.discard();invalidate();
  title.value=g.title;kind.value=g.kind;target.value=g.target;motivation.value='';start.value=date();deadline.value='';end.value=O.add(date(),27);primary.checked=false;personal.checked=false;mode.value='Solo meta';action.value='Sin estrategia';
  // A new goal starts a new draft, even when only the goal was transferred.
  for(const x of [name,strengthMinutes,distance,time,weekly,longest,available,kcal,protein,fat,...shares])x.value='';
@@ -87,5 +107,5 @@ window.asiaOnboardDraft11991=Object.freeze({loadGoal(g,parameters=null){
  panel.open=true;message.textContent='Meta copiada al formulario. Revisá y completá los datos; no se guardó.';
 }});
 function visible(){panel.hidden=data.settings?.goals101?.version!==2;}
-const prior=refresh;refresh=function(){const v=prior.apply(this,arguments);visible();return v};visible();
+const prior=refresh;refresh=function(){const v=prior.apply(this,arguments);visible();if(proposal&&(panel.hidden||reviewBasis!==disk600||reviewDate!==date()))invalidate('Cambió el diario. Revisá nuevamente antes de aplicar.');return v};visible();
 })();
