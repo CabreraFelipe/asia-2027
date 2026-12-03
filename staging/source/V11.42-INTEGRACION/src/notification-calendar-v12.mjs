@@ -36,3 +36,29 @@ export function buildNotificationCalendar({zone,now,consent=false,enabled,slots}
  }
  return {events:normalizeNotificationEvents('agenda',events,now),skipped};
 }
+
+// Connect the existing diary reminder planner to the future queue, locally only.
+// Imported local preferences alone never become push consent. Do not return diary records.
+export function previewPersonalNotificationAgenda({diary,planner,now,consent=false,includeWeight=false}={}){
+ check(diary!==null&&typeof diary==='object'&&typeof planner?.plan==='function'&&typeof planner?.zoneFor==='function'&&typeof includeWeight==='boolean'&&typeof consent==='boolean','Preferencias de avisos inválidas');
+ check(Number.isSafeInteger(now)&&now>=DAY&&now<=Date.parse('2199-12-16T00:00:00Z'),'Reloj inválido');
+ const zone=planner.zoneFor(diary),format=notificationZone(zone),start=local(format,now).slice(0,10);
+ const raw=diary.settings?.reminders821;
+ const enabled=Object.fromEntries(kinds.map(kind=>[kind,raw?.cloudEnabled?.[kind]===true&&(kind!=='weight'||includeWeight)]));
+ if(!consent||!Object.values(enabled).some(Boolean))return {zone,events:[],skipped:[],skippedDates:[]};
+ const slots=[],skippedDates=[];
+ for(let n=0;n<14;n++){
+  const day=new Date(Date.parse(start)+n*DAY).toISOString().slice(0,10),noon=resolve(format,day,'12:00');
+  if(noon.length!==1){skippedDates.push(day);continue}
+  const plan=planner.plan(diary,new Date(noon[0]),{cloud:true});
+  check(plan?.day===day&&Array.isArray(plan.items),'El calendario y la zona no coinciden');
+  for(const item of plan.items){
+   if(!kinds.includes(item.id)||!enabled[item.id])continue;
+   check(['registered','optional','scheduled','pending'].includes(item.status),'Estado de aviso inválido');
+   if(item.status==='registered')continue;
+   slots.push({kind:item.id,day,time:item.time});
+  }
+ }
+ const result=buildNotificationCalendar({zone,now,consent,enabled,slots});
+ return {zone,...result,skippedDates};
+}
