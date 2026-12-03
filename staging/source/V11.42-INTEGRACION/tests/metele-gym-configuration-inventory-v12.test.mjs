@@ -51,3 +51,21 @@ assert.ok(Object.values(empty.classic).every(s=>s.status==='absent'));
 assert.ok(empty.activeSources.every(s=>s.status==='absent'));
 assert.equal(empty.issues.length,0);
 console.log('Gym configuration inventory: library, photos, programmes, routines, plan, rest, active source conflicts and unavailable reads PASS');
+
+
+// Classic readers default null to an empty object/array. The inventory
+// must distinguish an absent setting from an explicitly present null.
+for(const key of ['exerciseLibrary104','exercisePhotos104','routines826','schedule829','programmes102']){
+ const corruptSettings={...settings,[key]:null};
+ const input={...args,diary:{...diary,settings:corruptSettings}};
+ const baseline=JSON.stringify(input.diary);
+ const inventory=inventoryGymConfigurationV12(input);
+ assert.equal(inventory.classic[key].status,'invalid',key);
+ assert.equal(inventory.classic[key].raw,null,key);
+ assert.ok(inventory.issues.some(x=>x.kind==='configuration-invalid'&&x.key===key),key);
+ assert.equal(JSON.stringify(input.diary),baseline);
+}
+const explicitEmpty=inventoryGymConfigurationV12({...args,diary:{settings:{exerciseLibrary104:[],exercisePhotos104:{},routines826:[],schedule829:[],programmes102:[]}}});
+assert.ok(Object.values(explicitEmpty.classic).every(x=>x.status==='verified'));
+assert.ok(Object.values(empty.classic).every(x=>x.status==='absent'));
+console.log('Gym configuration: explicit null remains invalid; absent and verified empty are distinct PASS');
