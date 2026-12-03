@@ -1,6 +1,6 @@
 // The report retains legacy metrics only for the original reference account.
 // Personal accounts get their own observed data without reference calendar assumptions.
-function weekReport(){const input=$('weeklyDate'),today=date(),selected=validDate(input.value)?input.value:today,end=mon(selected);input.value=end;input.max=mon(today);
+function weekReport(proSummary=null){const input=$('weeklyDate'),today=date(),selected=validDate(input.value)?input.value:today,end=mon(selected);input.value=end;input.max=mon(today);
  const review=window.asiaProgress818.weekly887(data,end,today,window.asiaSchedule829.planned);if(!review){$('weeklyView').textContent='Este control todavía no está cerrado. Elegí el lunes actual o uno anterior.';return '';}
  const {current:c,weightChange}=review,r=c.report,start=c.start,metric=(m,u,n=1)=>m.value===null?'Sin datos':fmt(m.value,n)+' '+u+' · '+m.count+'/'+r.days+' días',ad=c.adherence,weight=entries(data.body).filter(([d,b])=>d>=start&&d<=c.end&&valid(b?.weight)&&b.weight>=20&&b.weight<=300);
  const legacy=data.settings?.goals101?.version===1,book=window.asiaExtras830.goals101(data.settings?.goals101),g=book.items.find(x=>x.id===book.primary),m=g?.kind==='Peso corporal'&&g.status==='Activa'?/^(\d{2,3}(?:[.,]\d{1,2})?)\s*kg$/i.exec(g.target.trim()):null,target=m?Number(m[1].replace(',','.')):null,goal=target>=20&&target<=300?target:null;
@@ -23,6 +23,9 @@ function weekReport(){const input=$('weeklyDate'),today=date(),selected=validDat
    report+='<p class="tiny">Ritmo por modalidad, ponderado por distancia. Running se muestra por separado: puede coincidir con cardio, Gym o dispositivos. No se suman sus tiempos.</p>';
   }catch{report+='<h3>Running</h3><p>Registros no verificables en este informe.</p>';}
  }
+ if(proSummary?.kind==='verified'&&proSummary.start===start&&proSummary.end===c.end){
+  report+='<h3>Gym PRO · sesiones finalizadas</h3>'+table([['Sesiones PRO registradas',String(proSummary.sessions)],['Días con sesiones PRO',proSummary.days+'/7'],['Series efectivas PRO',String(proSummary.effectiveSets)]])+'<p class="tiny">No se suman a las sesiones clásicas: pueden corresponder al mismo entrenamiento. Se excluyen series de calentamiento y sesiones activas.</p>';
+ }else if(proSummary?.kind==='unavailable')report+='<h3>Gym PRO</h3><p>No se pudo verificar esta fuente para el período. No se interpreta como ausencia de sesiones.</p>';
  report+='<p class="tiny">Una sesión con series no equivale a una sesión completa. Pasos: registro guardado de Apple Salud o manual, sin sumar ambas fuentes.</p><h2>Nutrición y recuperación</h2>'+table([['Calorías medias (días completos)',metric(r.kcal,'kcal',0)],['Proteína media (días completos)',metric(r.protein,'g')],['Sueño promedio',metric(r.sleep,'h')],['Recuperación promedio',metric(c.recovery,'/5')],['Fatiga percibida promedio',c.fatigue?metric(c.fatigue,'/5'):'Sin datos']])+'<p class="tiny">Sueño, recuperación y fatiga se muestran con su cobertura individual. Sin registro no significa descanso ni buena recuperación. No se calcula un puntaje de preparación.</p>';
  if(legacy)report+='<h3>Evaluación nutricional</h3>'+table([['Cumplimiento',ad.yes+' cumplidos · '+ad.partial+' parciales · '+ad.no+' no cumplidos'],['Cobertura',c.evaluated+'/'+c.eligible+' elegibles · '+c.pending+' pendientes · '+c.legacyCount+' sin evaluación verificable'],['Metas históricas',c.historicalGoals+'/'+c.evaluated+' con metas guardadas']])+'<p class="tiny">'+c.vacation+' días de vacaciones y '+c.outside+' fuera del calendario del programa; se mantienen sus reglas de evaluación históricas.</p>';
  else{
@@ -53,3 +56,34 @@ function weekReport(){const input=$('weeklyDate'),today=date(),selected=validDat
  report+='<p class="tiny">Evitá ajustar la alimentación o la carga de entrenamiento por una sola medición. Datos descriptivos; no constituyen diagnóstico. La bioimpedancia es aproximada.</p>';
  const saved=window.asiaWeeklyAI;if(saved&&saved.control===end)report+='<h2>Análisis de IA guardado</h2><p class="tiny">'+esc(saved.at)+' · previo, puede no reflejar correcciones posteriores.</p><div class="weeklySavedAI">'+esc(saved.text)+'</div>';
  report+='</article>';$('weeklyView').innerHTML=report;return report}
+
+
+// Only called for an explicit preview or print request. No cached PRO payload.
+async function weeklyWithProV12(){
+ const html=weekReport();if(!html)return false;
+ const input=$('weeklyDate'),view=$('weeklyView'),control=input.value,today=date(),raw=disk600;
+ const session=typeof asiaCandidateSession==='undefined'?null:asiaCandidateSession;
+ const guard=()=>session&&session===asiaCandidateSession&&!blocked600&&typeof raw==='string'&&disk600===raw&&localStorage.getItem(key)===raw&&JSON.stringify(data)===raw&&date()===today&&input.value===control&&$('weeklyView')===view&&view.isConnected&&view.innerHTML===rendered;
+ const rendered=view.innerHTML;
+ if(!guard())return false;
+ let summary={kind:'unavailable'};
+ try{
+  const {validateGym}=await import('./gym84.mjs');
+  if(!guard())return false;
+  const value=await session.moduleStore.read('gym');
+  if(!guard())return false;
+  if(!Number.isSafeInteger(value?.revision)||value.revision<0)throw Error('Fuente no verificada');
+  const review=window.asiaProgress818.weekly887(data,control,today,window.asiaSchedule829.planned);
+  if(!review)return false;
+  const {start,end}=review.current;
+  const gym=value.revision?validateGym(value.payload):null;
+  const rows=(gym?.sessions??[]).filter(s=>s.date>=start&&s.date<=end);
+  // Re-read the revision to reject concurrent changes before publication.
+  const fresh=await session.moduleStore.read('gym');
+  if(!guard())return false;
+  if(fresh?.revision!==value.revision||JSON.stringify(fresh.payload)!==JSON.stringify(value.payload))return false;
+  summary={kind:'verified',start,end,sessions:rows.length,days:new Set(rows.map(s=>s.date)).size,effectiveSets:rows.reduce((n,s)=>n+s.entries.reduce((m,e)=>m+e.series.filter(t=>t.kind==='effective'&&t.done===true).length,0),0)};
+ }catch{if(!guard())return false}
+ if(!guard())return false;
+ return !!weekReport(summary);
+}
