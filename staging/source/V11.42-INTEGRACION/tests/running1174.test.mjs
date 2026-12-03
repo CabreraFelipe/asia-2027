@@ -17,6 +17,17 @@ const l=plain(R.addSession(b,row,goals,today));assert.equal(R.pace(row.distanceM
 const c=plain(R.addSession(b,{...row,id:'run-'+'d'.repeat(32),time:'09:00',mode:'Cinta'},goals,today));
 assert.equal(R.metrics(l,today).distanceM,5000);assert.equal(R.metrics(l,today).byMode.Cinta.sessions,0);
 const input={goalId:id,start:today,end:'2027-01-06',days:[3,6],weeklyMinutes:90,longestMinutes:40};
+// El tramo cruza de año y la carrera marca un límite exclusivo.
+const decemberStart='2026-12-24';
+const newYearPlan={...input,start:decemberStart,end:'2027-01-06'};
+const decemberSettings={...settings,personalCalendar1173:decemberStart};
+const draftAcrossNewYear=end=>R.draft({...newYearPlan,end},l,goals,decemberSettings,decemberStart,S);
+const decemberDraft=draftAcrossNewYear(newYearPlan.end);
+assert.ok(decemberDraft.rows.some(row=>row.day.startsWith('2026-12-')));
+assert.ok(decemberDraft.rows.some(row=>row.day.startsWith('2027-01-')));
+for(const end of ['2027-01-07','2027-01-08']){
+ assert.throws(()=>draftAcrossNewYear(end),/anterior a la carrera/);
+}
 assert.throws(()=>R.draft({...input,weeklyMinutes:NaN},l,goals,settings,today,S));
 assert.throws(()=>R.draft({...input,days:[1,4]},l,goals,{goals101:{version:1}},today,S));assert.doesNotThrow(()=>R.draft({...input,days:[1,4]},l,goals,{},today,S));
 const p=plain(R.draft(input,l,goals,settings,today,S));assert.ok(p.rows.length>0&&p.rows.every(r=>r.minutes<=40));assert.throws(()=>R.activate(l,{...p,rows:[]},'runplan-'+'e'.repeat(32),goals,settings,today,S));
