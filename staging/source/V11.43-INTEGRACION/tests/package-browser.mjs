@@ -40,6 +40,9 @@ try{
   try{
    if(offline){req.socket.destroy();return}
    const u=new URL(req.url,origin);
+   if(u.pathname==='/__ci/writer-tab'){
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end('<!doctype html><title>CI writer lock only</title>');return;
+   }
    if(u.pathname==='/__ci/tests/document-review-checkbox.html'){
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
     res.end(await readFile(new URL('../../V11.42-INTEGRACION/tests/document-review-checkbox.html',import.meta.url)));return;
@@ -837,6 +840,41 @@ try{
  await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
  await evalJS("fetch('/__ci/c').then(r=>r.text())",true);await cmd('Page.navigate',{url:home});
  await ready("document.querySelector('iframe')?.contentWindow?.asiaGym84Ready===true&&!document.getElementById('close1140').disabled");
+ // Two actual top-level tabs, same origin and disposable Chrome profile.
+ // The second tab only uses the writer lease; no diary, login, storage or sync.
+ const lockPage=await (await fetch('http://127.0.0.1:'+port+'/json/new?'+encodeURIComponent(origin+'/__ci/writer-tab'),{method:'PUT'})).json();
+ const lockWS=new WebSocket(lockPage.webSocketDebuggerUrl);
+ try{
+  await new Promise((ok,fail)=>{lockWS.addEventListener('open',ok,{once:true});lockWS.addEventListener('error',fail,{once:true})});
+  let lockSeq=0;
+  function lockEval(expression){return new Promise((ok,fail)=>{
+   const id=++lockSeq,timer=setTimeout(()=>{lockWS.removeEventListener('message',listen);fail(Error('Timeout pestaña de bloqueo'))},20000);
+   function listen(e){const m=JSON.parse(e.data);if(m.id!==id)return;clearTimeout(timer);lockWS.removeEventListener('message',listen);if(m.error||m.result?.exceptionDetails)fail(Error(JSON.stringify(m.error||m.result.exceptionDetails)));else ok(m.result.result.value)}
+   lockWS.addEventListener('message',listen);lockWS.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));
+  })}
+  let tabReady=false;for(let i=0;i<100;i++){try{tabReady=await lockEval("location.pathname==='/__ci/writer-tab'&&document.readyState==='complete'");if(tabReady)break}catch{}await sleep(100)}
+  assert.ok(tabReady,'Pestaña secundaria no disponible');
+  const locked=await lockEval('('+async function(){
+   const {acquireAccountWriter1171}=await import('/v11.42/staging/source/V11.40-INTEGRACION/src/account-writer1171.mjs');
+   let busy=false;try{const wrong=await acquireAccountWriter1171('acct_'+'c'.repeat(32));await wrong.release()}catch(e){busy=e.code==='WRITER_BUSY'}
+   if(!busy)throw Error('Segunda pestaña pudo adquirir la cuenta C');
+   globalThis.ciWriterD=await acquireAccountWriter1171('acct_'+'d'.repeat(32));
+   return true;
+  }.toString()+')()');
+  assert.equal(locked,true);
+  assert.equal(await evalJS('('+async function(){
+   const {acquireAccountWriter1171}=await import('/v11.42/staging/source/V11.40-INTEGRACION/src/account-writer1171.mjs');
+   try{const wrong=await acquireAccountWriter1171('acct_'+'d'.repeat(32));await wrong.release();return false}catch(e){return e.code==='WRITER_BUSY'}
+  }.toString()+')()',true),true,'La primera pestaña ignoró bloqueo de cuenta D');
+ }finally{
+  lockWS.close();
+  const closed=await fetch('http://127.0.0.1:'+port+'/json/close/'+lockPage.id);assert.ok(closed.ok,'No cerró pestaña secundaria');
+ }
+ assert.equal(await evalJS('('+async function(){
+  const {acquireAccountWriter1171}=await import('/v11.42/staging/source/V11.40-INTEGRACION/src/account-writer1171.mjs');
+  for(let i=0;i<100;i++){try{const lease=await acquireAccountWriter1171('acct_'+'d'.repeat(32));await lease.release();return true}catch(e){if(e.code!=='WRITER_BUSY')throw e;await new Promise(r=>setTimeout(r,100))}}return false;
+ }.toString()+')()',true),true,'Cerrar la segunda pestaña no liberó su cuenta');
+ console.log('Chrome multi-tab: same account excluded, independent account lease, release on tab close PASS');
  const managed=await evalJS('('+async function(){
   const el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m)};
   if(!el('unlock').hidden||el('phrase').value)throw Error('C solicitó frase');
