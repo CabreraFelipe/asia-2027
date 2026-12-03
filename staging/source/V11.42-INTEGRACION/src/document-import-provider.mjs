@@ -51,12 +51,17 @@ export function createDocumentProvider({enabled=false,apiKey,model,fetchImpl=fet
    timer=setTimeout(abort,timeoutMs);
    const work=(async()=>{
     // Mandatory trusted sandbox/parser: reject active/encrypted/corrupt files; supply sanitized bytes and verified bounds.
+    let inspected;
     try{
-     const inspected=await inspectFile(safe,{signal:controller.signal});
+     inspected=await inspectFile(safe,{signal:controller.signal});
      active();check(inspected?.safe===true&&Number.isSafeInteger(inspected.pages)&&inspected.pages>=1&&inspected.pages<=10&&inspected.mime===safe.mime);
      if(safe.mime!=='application/pdf')check(inspected.pages===1&&Number.isSafeInteger(inspected.width)&&Number.isSafeInteger(inspected.height)&&inspected.width>=1&&inspected.height>=1&&inspected.width*inspected.height<=20000000);
      clean=validatePlanFile({mime:inspected.mime,bytes:inspected.bytes});
-    }finally{safe.bytes.fill(0)}
+    }finally{
+     // The inspector transfers ownership of its output, even if it arrives late.
+     if(inspected?.bytes instanceof Uint8Array)inspected.bytes.fill(0);
+     safe.bytes.fill(0);
+    }
     active();
     await verifySession();active();
     const data='data:'+clean.mime+';base64,'+encode(clean.bytes);
