@@ -5,7 +5,7 @@
 import {inventoryGymConfigurationV12} from './metele-gym-configuration-inventory-v12.mjs';
 import {projectNutritionHistoryV12} from './metele-unified-history-projection-v12.mjs';
 import {prepareGymActiveParityV12} from './metele-gym-active-parity-v12.mjs';
-import {prepareNutritionClosureV12} from './metele-nutrition-closure-v12.mjs';
+import {prepareNutritionClosureV12,prepareSyntheticNutritionReopenV12} from './metele-nutrition-closure-v12.mjs';
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const check=(ok,m)=>{if(!ok)throw Error(m)};
 const revision=x=>Number.isSafeInteger(x)&&x>=0&&x<Number.MAX_SAFE_INTEGER;
@@ -138,7 +138,7 @@ export function planCoordinatedWriteV12(snapshot,request,rules){
  const keys=['diaryVaultRevision','moduleVaultRevision','writerEpoch'];
  check(keys.every(k=>revision(c[k])&&c[k]===expected[k]),'Conflicto de revisión coordinada');
  const kind=request.kind;
- check(['gym-active','gym-history','nutrition-edit','nutrition-close'].includes(kind),'Operación coordinada incompatible');
+ check(['gym-active','gym-history','nutrition-edit','nutrition-close','nutrition-reopen'].includes(kind),'Operación coordinada incompatible');
  const nutrition=kind.startsWith('nutrition');
  let goalRevision=null;
  if(nutrition){
@@ -159,6 +159,7 @@ export function planCoordinatedWriteV12(snapshot,request,rules){
   }else plan=planGymWriteV12(snapshot,request,rules);
  }else if(kind==='gym-history')plan=planFinalizedGymEditV12(snapshot,request,rules);
  else if(kind==='nutrition-edit')plan=planNutritionWriteV12(snapshot,request,rules);
+ else if(kind==='nutrition-reopen')plan=prepareSyntheticNutritionReopenV12(snapshot,request,rules);
  else plan=prepareNutritionClosureV12(snapshot,request,rules);
  const historical=plan.status==='historical-preserved';
  return {status:historical?'historical-preserved':'synthetic-proposal',
@@ -167,8 +168,8 @@ export function planCoordinatedWriteV12(snapshot,request,rules){
    module:nutrition?'preferences':'gym',diaryVaultRevision:c.diaryVaultRevision,
    moduleVaultRevision:c.moduleVaultRevision,writerEpoch:c.writerEpoch,goalRevision},
   plan,requiresAtomicRevalidation:!historical,
-  requiresDurableRecovery:!historical&&(plan.requiresRecovery===true||plan.requiresHistoryBackup===true),
-  requiresOfficialLocation:kind==='nutrition-close'&&!historical,
+  requiresDurableRecovery:!historical&&(plan.requiresRecovery===true||plan.requiresHistoryBackup===true||plan.requiresDurableRecovery===true),
+  requiresOfficialLocation:['nutrition-close','nutrition-reopen'].includes(kind)&&!historical,
   canCommit:false,writePerformed:false};
 }
 
