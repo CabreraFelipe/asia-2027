@@ -162,3 +162,41 @@ assert.equal(inspectSyntheticOperationOutcomeV12(coordinatedReopen,null).status,
 assert.equal(inspectSyntheticOperationOutcomeV12(coordinatedReopen,null).autoRetry,false);
 assert.equal(JSON.stringify({coordinatedReopenSnapshot,coordinatedReopenRequest}),coordinatedBefore);
 console.log('Coordinated synthetic reopening: vault and goal revisions, explicit review, durable backup requirement, no commit or retry PASS');
+
+
+// A day with water only is not a competing intake. Exercise this distinction
+// in synthetic fixtures without authorizing any real writer or relaxing
+// reconciliation for a classical intake or unknown metadata.
+const hydrationRecord={water52:750,waterHistory880:{base:500,entries:[{at:1000,delta:250}]}};
+const hydrationSnapshot={...snapshot,diaryRead:{...snapshot.diaryRead,payload:{diet:{[date]:hydrationRecord}}}};
+const hydrationRequest={...request,synthetic:true};
+const hydrationBefore=JSON.stringify({hydrationSnapshot,hydrationRequest});
+assert.throws(()=>prepareNutritionClosureV12(hydrationSnapshot,request,rules),/conciliación/);
+const hydrationProposal=prepareNutritionClosureV12(hydrationSnapshot,hydrationRequest,rules);
+assert.equal(hydrationProposal.status,'closure-proposed');
+assert.equal(hydrationProposal.syntheticOnly,true);
+assert.equal(hydrationProposal.requiresPreserveHydration,true);
+assert.equal(hydrationProposal.writePerformed,false);
+assert.deepEqual(hydrationProposal.official,r.official);
+assert.deepEqual(hydrationProposal.beforeHydrationRecord,hydrationRecord);
+assert.deepEqual(hydrationProposal.reviewBasis.beforeHydrationRecord,hydrationRecord);
+const hydrationExact={...hydrationRequest,reviewedBasis:structuredClone(hydrationProposal.reviewBasis)};
+assert.equal(prepareNutritionClosureV12(hydrationSnapshot,hydrationExact,rules).exactReviewProvided,true);
+const hydrationClosed={...hydrationRecord,...hydrationProposal.official};
+assert.deepEqual(hydrationClosed.waterHistory880,hydrationRecord.waterHistory880);
+assert.equal(hydrationClosed.water52,750);
+assert.equal(Object.hasOwn(hydrationClosed,'foods52'),false);
+const hydrationChange=record=>({...hydrationSnapshot,diaryRead:{...hydrationSnapshot.diaryRead,payload:{diet:{[date]:record}}}});
+assert.throws(()=>prepareNutritionClosureV12(hydrationChange({water52:500}),hydrationExact,rules),/base exacta/);
+for(const record of [{...hydrationRecord,water52:800},{...hydrationRecord,unknown:true},{...hydrationRecord,foods52:[]},{...hydrationRecord,intakeComplete:false},{...hydrationRecord,intakeKcal:0}]){
+ assert.throws(()=>prepareNutritionClosureV12(hydrationChange(record),hydrationRequest,rules),/conciliación/);
+}
+assert.throws(()=>prepareNutritionClosureV12({...hydrationSnapshot,moduleRead:{...snapshot.moduleRead,payload:trashed}},hydrationRequest,rules),/conciliación/);
+assert.throws(()=>prepareNutritionClosureV12({...hydrationSnapshot,moduleRead:{...snapshot.moduleRead,payload:copied}},hydrationRequest,rules),/conciliación/);
+const hydrationCoordinated=planCoordinatedWriteV12({...hydrationSnapshot,coordination},{...hydrationExact,kind:'nutrition-close',operationId:'close-water',now:3000,expectedCoordination},rules);
+assert.equal(hydrationCoordinated.canCommit,false);
+assert.equal(hydrationCoordinated.plan.requiresPreserveHydration,true);
+assert.equal(hydrationCoordinated.requiresOfficialLocation,true);
+assert.equal(hydrationCoordinated.plan.exactReviewProvided,true);
+assert.equal(JSON.stringify({hydrationSnapshot,hydrationRequest}),hydrationBefore);
+console.log('Synthetic closure on hydration-only day: exact water baseline, preserved ledger, no relaxed real writer gates PASS');

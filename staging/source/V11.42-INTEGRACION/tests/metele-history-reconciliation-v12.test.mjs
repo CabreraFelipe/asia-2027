@@ -51,3 +51,49 @@ assert.equal(inspectNutritionReconciliationV12({...nArgs,preferencesRead:{revisi
 assert.equal(inspectNutritionReconciliationV12({...nArgs,diary:{diet:{[date]:{foods52:[food]}}}}).evidence[0].status,'copy-count-mismatch');
 assert.equal(inspectNutritionReconciliationV12({...nArgs,diary:{},preferencesRead:{revision:0,payload:{}}}).evidence.length,0);
 console.log('Reconciliation evidence: exact Gym export, edits, competing claims, nutrition copy compatibility and trash; no deduplication PASS');
+
+
+// NPAR-01/02/03/04/06: acceptance evidence for the *reading contract*.
+// The old manual copy is deliberately not considered a lossless migration.
+const parityDate='2026-11-30';
+const parityRows=[
+ {...food,name:'Bebida prueba',basis:'1.5 × 100 ml',meal830:'Snack',fiber830:null,barcode830:'00123456789012',origin830:'Etiqueta revisada'},
+ {...food,name:'Bebida prueba',basis:'1.5 × 100 ml',meal830:'Otro',fiber830:0,barcode830:'00123456789012',origin830:'Etiqueta revisada'},
+ {...food,name:'Bebida prueba',basis:'Porción textual',meal830:'',fiber830:0}
+];
+const paritySettings={favorites52:[parityRows[0],{...parityRows[0],basis:'100 ml'}],
+ recipes52:[{name:'Receta prueba',servings:4,ingredients:[parityRows[0]]}]};
+const parityDiet={[parityDate]:{foods52:parityRows,intakeKcal:700,proteinG:25,intakeComplete:true}};
+const parityPrefs=importFoods84(empty84(),parityDate,parityRows);
+const parityArgs={...nArgs,diary:{diet:parityDiet,settings:paritySettings},preferencesRead:{revision:4,payload:parityPrefs}};
+const parityBefore=JSON.stringify(parityArgs),parity=inspectNutritionReconciliationV12(parityArgs);
+const pd=parity.projection.days[0];
+assert.equal(parity.evidence[0].status,'copy-compatible-unverified');
+assert.equal(parity.automaticDeduplication,false);
+assert.equal(pd.legacyRows.length,3);
+assert.equal(pd.proRows.length,3);
+assert.equal(new Set(pd.proRows.map(x=>x.record.id)).size,3);
+assert.deepEqual(pd.legacyRows.map(x=>x.record),parityRows);
+assert.deepEqual(pd.legacyRows.map(x=>x.record.meal830),['Snack','Otro','']);
+assert.deepEqual(pd.legacyRows.map(x=>x.record.fiber830),[null,0,0]);
+assert.equal(pd.legacyRows[0].record.barcode830,'00123456789012');
+assert.equal(pd.legacyRows[0].record.origin830,'Etiqueta revisada');
+assert.deepEqual(pd.legacyRows.map(x=>x.record.basis),['1.5 × 100 ml','1.5 × 100 ml','Porción textual']);
+assert.ok(pd.proRows.every(x=>x.record.meal==='Otro'&&x.record.fiber===null&&!Object.hasOwn(x.record,'barcode830')));
+assert.equal(pd.historicalOfficial.intakeKcal,700);
+assert.equal(pd.officialForDay,null);
+assert.equal(pd.combinedIntake,null);
+assert.deepEqual(parity.projection.settings,paritySettings);
+assert.equal(parity.projection.settings.favorites52.length,2);
+// Updating the recipe fixture alone is not a new intake or a historical edit.
+const newSettings=structuredClone(paritySettings);
+newSettings.recipes52[0].servings=6;
+const updatedRecipe=inspectNutritionReconciliationV12({...parityArgs,diary:{...parityArgs.diary,settings:newSettings}});
+assert.equal(updatedRecipe.projection.settings.recipes52[0].servings,6);
+assert.deepEqual(updatedRecipe.projection.days[0].legacyRows,pd.legacyRows);
+assert.deepEqual(updatedRecipe.projection.days[0].proRows,pd.proRows);
+assert.deepEqual(updatedRecipe.projection.days[0].historicalOfficial,pd.historicalOfficial);
+pd.legacyRows[0].record.basis='Local mutation';
+parity.projection.settings.favorites52[0].name='Local mutation';
+assert.equal(JSON.stringify(parityArgs),parityBefore);
+console.log('Nutrition parity reading fixtures: category, portion, nullable fiber, barcode, distinct equal foods, recipe isolation and no deduplication PASS');
