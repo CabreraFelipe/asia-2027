@@ -202,13 +202,17 @@ function render(){
      const dates=M.shoppingPeriodV12(date(),period.value,from.value,to.value);
      check(review.from===dates[0]&&review.to===dates.at(-1),'Cambió el período; volvé a elegirlo.');
      const draft=D.buildDietShoppingV12(data.importedDietV12,review,picks.map(x=>({day:x.day,meal:x.meal,choice:x.sel.value==='skip'?null:Number(x.sel.value)})));
-     result.append(n('h4','Lista de compras · borrador'),n('p','Cantidades originales de la dieta. Revisalas antes de comprar; no se convierten unidades ni se registran ingestas.'));
+     result.append(n('h4','Lista de compras · borrador'),n('p','Revisá los totales antes de comprar. Solo se suman nombres idénticos y unidades explícitas compatibles; no se supone equivalencia entre alimentos crudos y cocidos, ni se registran ingestas.'));
      if(draft.noPlanDays.length)result.append(n('p','Días sin dieta: '+draft.noPlanDays.join(', ')));
      if(draft.omittedMeals.length)result.append(n('p','Comidas excluidas: '+draft.omittedMeals.length));
-     let previous='';for(const item of draft.rows){
-      if(previous!==item.day){result.append(n('h5',item.day));previous=item.day;}
-      const label=n('label'),box=n('input');box.type='checkbox';box.style.width='auto';label.append(box,document.createTextNode(' '+item.name+' · '+(item.quantity??'cantidad pendiente de revisión')+' · '+item.meal));const line=n('p');line.append(label);result.append(line);
+     function checkRow(labelText){const label=n('label'),box=n('input');box.type='checkbox';box.style.width='auto';label.append(box,document.createTextNode(' '+labelText));const line=n('p');line.append(label);return line}
+     if(draft.grouped.length)result.append(n('h5','Totales para revisar'));
+     for(const item of draft.grouped){
+      result.append(checkRow(item.name+' · '+item.amount.toLocaleString('es-UY',{maximumFractionDigits:3})+' '+item.unit));
+      const detail=n('details');detail.append(n('summary','Ver cantidades originales'),...item.sources.map(x=>n('p',x.day+' · '+x.meal+' · '+x.quantity)));result.append(detail);
      }
+     if(draft.unresolved.length)result.append(n('h5','Cantidades a revisar por separado'));
+     for(const item of draft.unresolved)result.append(checkRow(item.name+' · '+(item.quantity??'cantidad no indicada')+' · '+item.day+' · '+item.meal));
      status.textContent='Lista preparada. No se modificó la dieta.';
     }catch(e){status.textContent=e.message}
    });
