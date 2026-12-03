@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {seedGym,applyGym,validateGym} from '../../../../gym84.mjs';
+import {reviewProProgressionV12} from '../src/metele-pro-progression-v12.mjs';
+const require=createRequire(import.meta.url),classicGym=require('../../../../adaptive823.js').gym;
+let gym=seedGym(),exerciseId=gym.library[0].id;
+const routineId='synthetic-routine',entryId='synthetic-entry',routine={id:routineId,name:'Prueba',entries:[{id:entryId,exerciseId,sets:2,reps:'8–12',rest:90,group:''}]};
+gym=applyGym(gym,{type:'routine',routine},1000);
+function record(g,id,date,{reps=12,rir=3,discomfort=0,complete=true}={}){
+ let n=applyGym(g,{type:'start',id,routineId,date},1000);
+ n=applyGym(n,{type:'warmup',entryId,target:60,minimum:20,step:2.5},1100);
+ const indices=n.active.entries[0].series.flatMap((t,i)=>t.kind==='effective'?[i]:[]);
+ for(const [i,index] of indices.entries())if(i===0||complete)n=applyGym(n,{type:'set',entryId,index,values:{kg:60,reps,rir,done:true}},1200+i);
+ n=applyGym(n,{type:'detail',entryId,discomfort,note:'Nota no equivale a técnica confirmada'},1300);
+ return applyGym(n,{type:'finish'},1400);
+}
+gym=record(gym,'session-a','2026-11-25');
+gym=record(gym,'session-b','2026-12-01');
+const date='2026-12-03',diet={[date]:{sleep:8,recovery:5,fatigue43:1}},args={gym,validateGym,classicGym,date,routineId,entryId,diet};
+const before=JSON.stringify(gym),result=reviewProProgressionV12(args);
+assert.equal(result.kind,'hold');assert.equal(result.target,null);assert.equal(result.technique,null);
+assert.deepEqual(result.rows.map(x=>x.date),['2026-12-01','2026-11-25']);
+assert.equal(result.rows[0].sets.length,2);assert.equal(result.rows[0].sets[0].rir,3);
+assert.match(result.reason,/no conserva confirmación/);
+assert.equal(JSON.stringify(gym),before);
+const pain=record(gym,'session-pain','2026-12-02',{discomfort:2});
+assert.match(reviewProProgressionV12({...args,gym:pain}).reason,/Molestia/);
+const duplicate=record(gym,'session-duplicate','2026-12-01');
+assert.match(reviewProProgressionV12({...args,gym:duplicate}).reason,/más de una sesión/);
+const reduce=record(gym,'session-reduce','2026-12-02',{reps:6,rir:0});
+assert.equal(reviewProProgressionV12({...args,gym:reduce}).kind,'reduce');
+const incomplete=record(gym,'session-partial','2026-12-02',{complete:false});
+assert.equal(reviewProProgressionV12({...args,gym:incomplete}).target,null);
+const changed=applyGym(gym,{type:'routine',routine:{...routine,entries:[{...routine.entries[0],reps:'10–15'}]}},2000);
+assert.match(reviewProProgressionV12({...args,gym:changed}).reason,/Cambió/);
+assert.throws(()=>reviewProProgressionV12({...args,entryId:'missing'}),/no disponible/);
+console.log('PRO progression: validated native history, warmup exclusion, no inferred technique, pain and ambiguity guards, no writes PASS');
