@@ -23,7 +23,7 @@ function proposal(request,module,payload){
   expectedModuleRevision:request.expectedModuleRevision,nextPayload:copy(payload),requiresCutoverGate:true,writePerformed:false};
 }
 const gymActions=new Set(['start','set','move','addSet','warmup','removeSet','detail','rest','pause','resume','finish']);
-export function planGymWriteV12(snapshot,request,rules){
+function gymScope(snapshot,request,rules){
  const {diary,read}=scope(snapshot,request,'gym');
  check(typeof rules?.applyGym==='function','Motor Gym no disponible');
  const inventory=inventoryGymConfigurationV12({diary,gymRead:read,validateGym:rules.validateGym,legacyRules:rules.legacyRules,
@@ -31,6 +31,10 @@ export function planGymWriteV12(snapshot,request,rules){
  check(snapshot.legacyActiveAccountId===request.accountId&&inventory.activeSources.every(s=>['absent','stored-null'].includes(s.status)),'Sesión clásica activa o no verificable');
  check(!Object.values(inventory.classic).some(s=>s.status==='invalid'),'Configuración clásica no verificada');
  check(!inventory.history.legacy.some(r=>r.day===request.date||r.day===null),'Historial clásico requiere conciliación');
+ return {read,inventory};
+}
+export function planGymWriteV12(snapshot,request,rules){
+ const {read}=gymScope(snapshot,request,rules);
  const command=copy(request.command),state=copy(read.payload);
  check(gymActions.has(command.type),'Operación Gym todavía no habilitada en el contrato');
  if(command.type==='start'){
@@ -39,6 +43,38 @@ export function planGymWriteV12(snapshot,request,rules){
  const next=rules.applyGym(state,command,request.now);
  rules.validateGym(next);
  return proposal(request,'gym',next);
+}
+// Historical editing is a proposal only. A recovery copy of the previous
+// record and the original clock must survive any future committed edit.
+export function planFinalizedGymEditV12(snapshot,request,rules){
+ const {read,inventory}=gymScope(snapshot,request,rules);
+ const state=copy(read.payload),c=copy(request.command);
+ check(c.confirmed===true,'Edición histórica requiere confirmación');
+ check(state.active===null,'Finalizá la sesión activa antes de editar el historial');
+ const session=state.sessions.find(s=>s.id===request.recordId);
+ check(session?.date===request.date&&session.finish!==null,'Sesión histórica no verificable');
+ check(!inventory.history.legacy.some(r=>r.record?.pro826?.id===session.id||
+  session.watchId84&&r.record?.watchId43===session.watchId84),'Identidad histórica requiere conciliación');
+ const original=copy(session);
+ if(c.type==='editSeries'){
+  const entry=session.entries.find(e=>e.id===c.entryId);
+  check(entry&&Number.isInteger(c.index)&&c.index>=0&&c.index<entry.series.length,'Serie histórica no verificable');
+  check(obj(c.values)&&Object.keys(c.values).length>0&&Object.keys(c.values).every(k=>['kg','reps','rir','done'].includes(k)),'Campos de serie incompatibles');
+  entry.series[c.index]={...entry.series[c.index],...c.values};
+  check(session.entries.some(e=>e.series.some(s=>s.kind==='effective'&&s.done===true)),'Conservá al menos una serie efectiva completada');
+ }else if(c.type==='editDetail'){
+  const entry=session.entries.find(e=>e.id===c.entryId);
+  check(entry&&obj(c.values)&&Object.keys(c.values).length>0&&Object.keys(c.values).every(k=>['note','discomfort'].includes(k)),'Detalle histórico incompatible');
+  Object.assign(entry,c.values);
+ }else if(c.type==='unlinkWatch'){
+  check(typeof session.watchId84==='string'&&session.watchId84===c.expectedWatchId,'Vínculo de reloj cambió');
+  // Use the existing Gym action; no source activity is erased.
+  const next=rules.applyGym(state,{type:'watchLink',id:session.id,watchId:null},request.now);
+  rules.validateGym(next);
+  return {...proposal(request,'gym',next),requiresHistoryBackup:true,beforeRecord:original};
+ }else throw Error('Edición histórica todavía no habilitada');
+ rules.validateGym(state);
+ return {...proposal(request,'gym',state),requiresHistoryBackup:true,beforeRecord:original};
 }
 const foodFields=new Set(['meal','name','source','kcal','protein','carbs','fat','fiber']);
 export function planNutritionWriteV12(snapshot,request,rules){
