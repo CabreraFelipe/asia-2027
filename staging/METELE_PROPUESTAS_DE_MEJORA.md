@@ -8,8 +8,8 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 | MET-002 | Explorar Metele con un diario ficticio antes del registro | pospuesta | Posterior a V12.0 |
 | MET-003 | Comparar una indicación editada con su transcripción | implementada | Media |
 | MET-004 | Sugerencia de progresión por ejercicio | aprobada | Alta · V12.0 |
-| MET-005 | Lista de compras desde menú confirmado | aprobada | Media · V12.0 |
-| MET-006 | Revisión semanal de carga y recuperación explicable | aprobada | Alta · V12.0 |
+| MET-005 | Lista de compras desde menú confirmado | implementada | Media · V12.0 |
+| MET-006 | Revisión semanal de carga y recuperación explicable | implementada | Alta · V12.0 |
 | MET-007 | Registro rápido contextual | aprobada | Alta · V12.0 |
 
 ## MET-001 · Comparar el reparto semanal del plan antes de aceptarlo
@@ -100,3 +100,13 @@ Orden recomendado: MET-004 primero por reutilización de Gym; MET-007 tras obser
 
 ### Revisión adicional MET-004 — motor ya existente
 La fuente original adaptive823.js (SHA 84b1aec) implementa progression gym(): historial reciente de hasta tres sesiones comparables, rango explícito, técnica confirmada, RIR por serie y agregado, descanso/bienestar, propuesta de repeticiones, subida solo tras dos sesiones al máximo del rango con margen e incremento disponible ≤5%, detección descriptiva de tres sesiones iguales, y preparación reversible sin marcar ni guardar series. El wrapper de navegador consulta además la advertencia de recuperación. gym84.mjs ya calcula volumen y 1RM; gym84_lab.mjs presenta historial y registros PRO. MET-004 debe mejorar la presentación y comprobar cobertura del flujo PRO, reutilizando la lógica existente; no implementar otro algoritmo ni rebajar requisitos de seguridad. Falta revisar el empaquetado y los consumidores reales de RC1, después definir el cambio y pruebas. Las recomendaciones médicas y servicios bloqueados quedan fuera de esta autorización. La demo MET-002 conserva su aplazamiento previo. Las demás ideas generales se desglosarán antes de comprometer alcance, sin retrasar publicación del piloto RC1. 
+
+
+### Evidencia de implementación — 3/12/2026, 15:38 UY
+
+- **MET-004 — aprobada, implementación parcial validada:** 61c6bac (CI [47164203590](https://github.com/CabreraFelipe/asia-2027/actions/runs/47164203590) SUCCESS), explicación de evidencia de progresión clásica mediante pruebas VM y Chrome del paquete; no nuevo algoritmo ni incremento automático. Pendiente cobertura equivalente del flujo PRO y aceptación física. No declarar cierre global.
+- **MET-005 — implementada (validación automatizada):** d3032a6 ([47167018936](https://github.com/CabreraFelipe/asia-2027/actions/runs/47167018936) SUCCESS). Lista bajo demanda para hoy, semana calendario, próximos siete días o rango hasta 31 días; menú comparado y dieta importada, elección explícita por día/comida, agrupación compatible y cantidades pendientes visibles, sin compra ni cambios en ingesta. No persistencia de marcas ni exportación nueva; aceptación física pendiente. Respetar requerimiento de no mostrarla sin solicitud.
+- **MET-006 — implementada (validación automatizada):** 2299a92 ([47171168480](https://github.com/CabreraFelipe/asia-2027/actions/runs/47171168480) SUCCESS), b22abfa ([47172560229](https://github.com/CabreraFelipe/asia-2027/actions/runs/47172560229) SUCCESS). Informe semanal existente: Running por modalidad, Gym PRO finalizado/series efectivas mediante lectura verificada bajo demanda, fatiga y sueño con cobertura, comparación manual solo con 7/7 días válidos en ambas semanas por indicador. Fuentes separadas, no inferencia clínica, no mutación. Corrección de paridad exacta de v4.js, sin deshabilitar aserciones. PDF en dispositivo físico pendiente.
+- **MET-007 — aprobada, implementación parcial validada:** 21c51ba ([47174366789](https://github.com/CabreraFelipe/asia-2027/actions/runs/47174366789) SUCCESS). Motor puro y pruebas de selección, prioridad de sesión activa, exclusión por bloqueo/ambigüedad y revalidación de cuenta/contexto al invocar. NO incorporado al paquete UI, ni conectado a preferencias persistentes o rutas reales. Integración de Home/navegación bajo restricciones: no reintentar ni rodear. Pendiente aceptación física, foco/accesibilidad y retorno.
+
+El candidato ampliado 21c51bad72741fdf9c15510ead6a62fc8e6c75d1 conserva RC1 como ancestro (47 commits, 18 archivos, 0 eliminaciones; únicamente staging, sin workflows ni SQL). CI de ambos jobs SUCCESS. RC1 84b1aec permanece congelado y la autorización específica de piloto no se extiende a 21c51ba. No añadir alcance. Las pruebas automatizadas no demuestran migración, servicios reales ni funcionamiento físico.
