@@ -125,5 +125,25 @@ export function buildDietShoppingV12(raw,review,selected){
   for(const item of a.items)rows.push({day:m.day,meal:m.label,alternative:a.label,name:item.name,quantity:item.quantity,needsReview:true});
  }
  check(rows.length>0,'No hay alimentos seleccionados para comprar');
- return {from:fresh.from,to:fresh.to,rows,noPlanDays,omittedMeals,reviewOnly:true};
+ return {from:fresh.from,to:fresh.to,rows,...groupDietShoppingV12(rows),noPlanDays,omittedMeals,reviewOnly:true};
+}
+
+
+// Strict syntactic grouping. Only the identical food label and an explicit,
+// unqualified metric mass/volume or count are candidates; user must review.
+// Decimal arithmetic in thousandths of the base unit avoids float drift.
+// No fuzzy matching, cooked/raw inference, density conversion or package rounding.
+function groupDietShoppingV12(rows){
+ const groups=new Map(),unresolved=[];
+ for(const row of rows){
+  const match=typeof row.quantity==='string'&&row.quantity.trim().match(/^(\d{1,6})(?:[.,](\d{1,3}))?\s*(kg|g|ml|l|unidades?|uds?\.?)$/i);
+  if(!match){unresolved.push({...row});continue}
+  const unit=match[3].toLowerCase(),base=unit==='kg'||unit==='g'?'g':unit==='l'||unit==='ml'?'ml':'unidades';
+  const milli=(Number(match[1])*1000+Number((match[2]??'').padEnd(3,'0')))*(unit==='kg'||unit==='l'?1000:1);
+  if(!Number.isSafeInteger(milli)||milli<=0||(base==='unidades'&&milli%1000!==0)){unresolved.push({...row});continue}
+  const key=JSON.stringify([row.name,base]),old=groups.get(key);
+  if(old){if(!Number.isSafeInteger(old.milli+milli)){unresolved.push({...row});continue}old.milli+=milli;old.sources.push({...row});}
+  else groups.set(key,{name:row.name,unit:base,milli,sources:[{...row}]});
+ }
+ return {grouped:[...groups.values()].map(({milli,...x})=>({...x,amount:milli/1000,needsReview:true})),unresolved};
 }
