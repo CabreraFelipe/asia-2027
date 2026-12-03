@@ -12,6 +12,13 @@ function weekReport(){const input=$('weeklyDate'),today=date(),selected=validDat
  report+='<h2>Movimiento y entrenamiento</h2>'+table([['Rutinas previstas con series',c.planned?c.matched+'/'+c.planned:'Sin previstas'],['Otras sesiones con series',String(c.optional)],['Pasos promedio',metric(r.steps,'pasos',0)],['Minutos de cardio',c.cardio.value===null?'Sin datos':fmt(c.cardio.value,0)+' min · '+c.cardio.count+' sesiones con dato']]);
  if(c.sessions.length)report+='<h3>Sesiones registradas</h3>'+table(c.sessions.map(w=>[w.day+' · '+(routines[w.routine]?.name||'Rutina '+(w.routine+1)),w.sets+' series · '+(w.matching?'prevista':'otra / opcional')]));
  report+='<p class="tiny">Una sesión con series no equivale a una sesión completa. Pasos: registro guardado de Apple Salud o manual, sin sumar ambas fuentes.</p><h2>Nutrición y recuperación</h2>'+table([['Calorías medias (días completos)',metric(r.kcal,'kcal',0)],['Proteína media (días completos)',metric(r.protein,'g')],['Sueño promedio',metric(r.sleep,'h')],['Recuperación promedio',metric(c.recovery,'/5')]]);
+ // Compare only complete manual weeks with the native recovery domain.
+ if(typeof weeklyRecoveryEngineV12!=='undefined'&&typeof weeklyRecoveryNativeV12!=='undefined'){
+  try{
+   const recovery=weeklyRecoveryEngineV12.weeklyRecoveryV12({diary:data,end:c.end,today,recoveryApi:weeklyRecoveryNativeV12});
+   report+='<h3>Comparación semanal de recuperación</h3>'+table(weeklyRecoveryEngineV12.recoveryComparisonRowsV12(recovery,fmt))+'<p class="tiny">Comparación solo con 7/7 días válidos en ambas semanas, por indicador. No es un puntaje de preparación ni determina cambios de carga.</p>';
+  }catch{report+='<h3>Comparación semanal de recuperación</h3><p>No se pudo verificar el período.</p>';}
+ }
  if(legacy)report+='<h3>Evaluación nutricional</h3>'+table([['Cumplimiento',ad.yes+' cumplidos · '+ad.partial+' parciales · '+ad.no+' no cumplidos'],['Cobertura',c.evaluated+'/'+c.eligible+' elegibles · '+c.pending+' pendientes · '+c.legacyCount+' sin evaluación verificable'],['Metas históricas',c.historicalGoals+'/'+c.evaluated+' con metas guardadas']])+'<p class="tiny">'+c.vacation+' días de vacaciones y '+c.outside+' fuera del calendario del programa; se mantienen sus reglas de evaluación históricas.</p>';
  else{
   if(c.evaluated>0||c.legacyCount>0)report+='<h3>Evaluación nutricional</h3>'+table([
