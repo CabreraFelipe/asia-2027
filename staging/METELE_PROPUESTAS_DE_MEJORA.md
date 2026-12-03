@@ -7,6 +7,10 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 | MET-001 | Comparar el reparto semanal del plan antes de aceptarlo | implementada | Alta · V12.0 |
 | MET-002 | Explorar Metele con un diario ficticio antes del registro | pospuesta | Posterior a V12.0 |
 | MET-003 | Comparar una indicación editada con su transcripción | implementada | Media |
+| MET-004 | Sugerencia de progresión por ejercicio | pendiente | Alta · después de V12.0 |
+| MET-005 | Lista de compras desde menú confirmado | pendiente | Media · después de V12.0 |
+| MET-006 | Revisión semanal de carga y recuperación explicable | pendiente | Alta · después de V12.0 |
+| MET-007 | Registro rápido contextual | pendiente | Alta · después de V12.0 |
 
 ## MET-001 · Comparar el reparto semanal del plan antes de aceptarlo
 
@@ -56,3 +60,40 @@ Registro abierto el 2 de diciembre de 2026. Cada encabezado identifica una propu
 | Impacto sobre V12.0 | Opcional. La conservación de indicaciones en el modelo nativo sigue sujeta al contrato de importación existente. |
 | Prioridad recomendada | Media, después de resolver las indicaciones de rutina que la plantilla nativa aún no admite. |
 | Estado | implementada en el candidato · aprobada explícitamente por el propietario el 2 de diciembre de 2026. [Commit y prueba de regresión](https://github.com/CabreraFelipe/asia-2027/commit/f694792b2fde0d43348874f8085b4b7e9b63f0ef). Chromium verificó edición, restauración, valor ausente, cambio de documento y descarte con datos sintéticos de rutina y dieta. |
+
+## Exploración posterior a V12.0 — 3/12/2026
+El propietario pidió adelantar trabajo del roadmap de mejoras. Se prepara diseño funcional, sin aprobar implícitamente implementaciones individuales ni ampliar RC1. Revisión de fuentes del SHA 84b1aec: gym84.mjs ya contiene series efectivas/calentamiento, RIR, descanso, volumen, récords y estimación 1RM; recovery819.js ya resume carga y recuperación con cobertura y datos manuales; ultimate84.mjs ya tiene dashboard configurable, estrategias y recordatorios; nutrition-menu.js ya genera alternativas desde recetas/biblioteca; ROADMAP_RUNNING_V12.md ya contempla carga, planes híbridos y wearable. No recrear estas capacidades. La revisión es parcial y deberá comprobar consumidores y solapamientos antes de implementar. No activar Coach real, Salud, proveedores ni operaciones bloqueadas.
+
+### MET-004 · Sugerencia de progresión por ejercicio
+- Problema: los récords y series previas informan, pero convertirlos en una decisión de carga puede requerir cálculo manual. Comprobar primero las recomendaciones ya existentes en las vistas clásicas y PRO; no crear un segundo motor.
+- Solución: propuesta de solo lectura junto a la serie, a partir del mismo ejercicio/variante y sesiones terminadas, objetivo de repeticiones explícito, RIR conocido y saltos de carga disponibles. Reutilizar records/sessionMetrics y contrato Gym. No modificar plan, carga ni objetivos sin aceptación explícita.
+- Ejemplo visual: **Última sesión: 60 kg · 3×10 · RIR 2** / **Próxima: revisar 62,5 kg** (ejemplo de interfaz, no regla universal). Mostrar evidencia y motivo; con datos insuficientes o dolor declarado no sugerir incremento. Permitir mantener carga y descartar. No inferir RIR ausente ni tratar calentamiento, ejercicios diferentes o registros incompletos como series comparables.
+- Beneficio: menos cálculo manual y decisiones transparentes.
+- Complejidad: media; depende de revisar historial y recomendaciones existentes, unidades y equipamiento. Riesgo de progresión excesiva y duplicación clásica/PRO. Casos mínimos: sin historial, RIR ausente, calentamiento, cambios de variante, carga disponible, objetivo cambiado, sesión incompleta, cuenta nueva y aislamiento.
+- Impacto: ninguno sobre RC1; propuesta posterior a V12.0. Prioridad alta. Estado pendiente; diseño 3/12/2026, sin aprobación individual, implementación o pruebas.
+
+### MET-005 · Lista de compras desde menú confirmado
+- Problema: el menú actual ofrece combinaciones desde recetas y biblioteca; convertirlas en compras puede implicar transcripción manual. Revisar primero si alguna superficie ya exporta ingredientes.
+- Solución: derivar una lista editable solo desde recetas/menús elegidos, sin duplicar catálogo ni modificar dieta. Agrupar únicamente ingredientes identificables con misma unidad compatible, multiplicar por porciones; dejar cantidades desconocidas para revisión. No convertir gramos a mililitros sin equivalencia ni inventar ingredientes de fichas sin receta.
+- Ejemplo visual: **Menú elegido → Lista de compras**; arroz 300 g, pollo 600 g (cantidades ficticias), un alimento sin cantidad → revisar. Marcar comprado localmente o exportar bajo decisión del usuario; sin compra automática.
+- Beneficio: llevar el plan nutricional a la práctica y reducir transcripción.
+- Complejidad: media; identificación de ingredientes, porciones, unidades, recetas y persistencia requieren contrato. Riesgo de duplicados, alergias y cantidades erróneas; conservar restricciones declaradas, no inferir seguridad alimentaria. Pruebas: porciones fraccionarias, unidades incompatibles, receta sin cantidad, edición/cancelación, aislamiento y ausencia de objetivos.
+- Impacto: fuera de RC1 y V12.0; prioridad media. Estado pendiente, 3/12/2026, sin implementación.
+
+### MET-006 · Revisión semanal de carga y recuperación explicable
+- Problema: ya existe resumen descriptivo muscular y bienestar; falta verificar si la revisión integrada de fuerza/running y cobertura semanal evita fragmentación. No sustituir recovery819.js ni añadir un puntaje arbitrario.
+- Solución: reutilizar métricas existentes, presentar por semana sesiones registradas, series efectivas, minutos de Running, sueño registrado, fatiga y cobertura por fuente; separar observaciones de recomendaciones. No mezclar unidades en un total artificial ni sumar duplicados de wearable.
+- Ejemplo visual: **Semana: 3 sesiones de fuerza / 2 carreras / sueño registrado 4 de 7 días**. Mostrar comparación solo si ambas semanas tienen cobertura comparable; sin datos suficientes, mostrar esa limitación. No afirmar diagnóstico ni preparación médica.
+- Beneficio: detectar patrones y preparar una conversación informada con el Coach sin dependencia de IA.
+- Complejidad: media-alta, requiere reconciliar fuentes, fechas, disciplinas, deduplicación y privacidad. Pruebas: semana incompleta, datos nulos, cruce de año, actividades manuales y duplicadas, cuentas separadas; no activar integración Salud bloqueada.
+- Impacto: diseño posterior a V12.0, prioridad alta, estado pendiente, 3/12/2026. No implementar ni introducir puntuaciones clínicas.
+
+### MET-007 · Registro rápido contextual
+- Problema: dashboard y accesos existentes deben revisarse en teléfono antes de asumir fricción; una acción repetida puede requerir demasiados pasos.
+- Solución: acceso contextual a las acciones nativas elegidas por la persona, sin crear un segundo formulario ni ruta de persistencia: continuar sesión activa, registrar carrera, comida o medición según preferencia explícita. Priorizar el estado activo y permitir desactivar. No inferir datos ni guardar al abrir.
+- Ejemplo visual: **Continuar entrenamiento** cuando haya sesión activa; en otro caso, **Registrar comida · Carrera · Medición**, según acciones configuradas. Reutilizar navegación, accesibilidad y guardas de diario desbloqueado.
+- Beneficio: reducir interacciones sin sacrificar validación.
+- Complejidad: media, depende de mapa de navegación y aceptación física; riesgo de duplicar entradas, mostrar datos tras bloqueo o romper foco/teclado. Pruebas: cuenta nueva, sesión activa, cierre, offline, cambios pendientes, navegación de regreso, móvil y lector de pantalla.
+- Impacto: propuesta fuera de RC1, prioridad alta posterior a V12.0; estado pendiente, 3/12/2026. No modificar Home, identidad visual ni navegación bloqueada.
+
+Orden recomendado: MET-004 primero por reutilización de Gym; MET-007 tras observar uso físico; MET-005 y MET-006 según feedback y dependencias. Las otras ideas del roadmap (IA proactiva, foto de comidas, voz, wearables y observabilidad) requieren revisión de alcance, privacidad, costes y aprobación específica antes de incorporarlas; no darlas por ausentes ni aprobadas. El presente registro es diseño y deduplicación, no código de producto, cambios de CI, despliegue o acceso a datos.
