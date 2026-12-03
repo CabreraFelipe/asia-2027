@@ -164,6 +164,59 @@ panel.append(n('summary','Mi dieta importada · seguimiento'),nav,content,status
 function render(){
  viewRevision++;content.replaceChildren();updateNavigation();try{current();check(validDay(dateInput.value),'Elegí una fecha válida.');const today=date(),d=D.dietDay(data.importedDietV12,dateInput.value);if(!d){content.append(n('p','No hay dieta importada para esta fecha.'));return}
  content.append(n('h3',d.name));if(d.label)content.append(n('p',d.label));if(d.notes)content.append(n('p',d.notes));
+
+ const shopping=n('div');shopping.hidden=true;
+ const shoppingButton=button(content,'Preparar lista de compras de mi dieta',()=>{
+  try{
+   current();if(!panel.open||!shopping.isConnected||dateInput.value!==d.day)throw Error('Volvé a abrir la dieta.');
+   const M=window.asiaNutritionMenu;check(M&&typeof M.shoppingPeriodV12==='function','Selector de compras no disponible.');
+   shopping.hidden=false;shoppingButton.setAttribute('aria-expanded','true');shopping.replaceChildren(n('h4','¿Para qué período?'));
+   const period=n('select');period.setAttribute('aria-label','Período de compras de mi dieta');
+   period.append(new Option('Hoy','today'),new Option('Esta semana (lunes a domingo)','week'),new Option('Próximos 7 días','next7'),new Option('Fechas personalizadas','custom'));
+   const custom=n('div'),from=n('input'),to=n('input');from.type=to.type='date';from.value=to.value=today;
+   from.setAttribute('aria-label','Desde');to.setAttribute('aria-label','Hasta');custom.append(n('span','Desde'),from,n('span','Hasta'),to);custom.hidden=true;
+   const fields=n('div'),result=n('div');let review=null,picks=[];
+   const clear=()=>result.replaceChildren();
+   const validView=()=>{current();check(panel.open&&shopping.isConnected&&!shopping.hidden&&dateInput.value===d.day,'Volvé a abrir la dieta.');};
+   function rebuild(){
+    clear();fields.replaceChildren();review=null;picks=[];custom.hidden=period.value!=='custom';
+    validView();const dates=M.shoppingPeriodV12(date(),period.value,from.value,to.value);
+    review=D.reviewDietShoppingV12(data.importedDietV12,dates[0],dates.at(-1));
+    fields.append(n('p','Se usan los días de tu dieta guardada. Elegí las alternativas; las comidas sin alternativa se proponen según tu plan.'));
+    for(const planned of review.days){
+     fields.append(n('h5',planned.day+(planned.name?' · '+planned.name:'')));
+     if(!planned.meals.length){fields.append(n('p','Sin dieta prevista; no se incluye.'));continue}
+     for(const meal of planned.meals){
+      const box=n('div');box.append(n('p',meal.label));
+      const sel=n('select');sel.setAttribute('aria-label',planned.day+' · '+meal.label);
+      sel.append(new Option('Elegí alternativa',''),...meal.alternatives.map((a,i)=>new Option(a.label+' · '+a.items.map(x=>x.name+' ('+(x.quantity??'cantidad no indicada')+')').join(' + '),String(i))),new Option('No comprar para esta comida','skip'));
+      if(meal.alternatives.length===1)sel.value='0';sel.onchange=clear;box.append(sel);fields.append(box);picks.push({day:planned.day,meal:meal.index,sel});
+     }
+    }
+   }
+   const redraw=()=>{try{rebuild()}catch(e){status.textContent=e.message}};
+   period.onchange=redraw;from.onchange=redraw;to.onchange=redraw;shopping.append(period,custom,fields);
+   button(shopping,'Generar lista',()=>{
+    clear();try{
+     validView();check(review&&picks.every(x=>x.sel.value!==''),'Elegí todas las alternativas o excluí las comidas.');
+     const dates=M.shoppingPeriodV12(date(),period.value,from.value,to.value);
+     check(review.from===dates[0]&&review.to===dates.at(-1),'Cambió el período; volvé a elegirlo.');
+     const draft=D.buildDietShoppingV12(data.importedDietV12,review,picks.map(x=>({day:x.day,meal:x.meal,choice:x.sel.value==='skip'?null:Number(x.sel.value)})));
+     result.append(n('h4','Lista de compras · borrador'),n('p','Cantidades originales de la dieta. Revisalas antes de comprar; no se convierten unidades ni se registran ingestas.'));
+     if(draft.noPlanDays.length)result.append(n('p','Días sin dieta: '+draft.noPlanDays.join(', ')));
+     if(draft.omittedMeals.length)result.append(n('p','Comidas excluidas: '+draft.omittedMeals.length));
+     let previous='';for(const item of draft.rows){
+      if(previous!==item.day){result.append(n('h5',item.day));previous=item.day;}
+      const label=n('label'),box=n('input');box.type='checkbox';box.style.width='auto';label.append(box,document.createTextNode(' '+item.name+' · '+(item.quantity??'cantidad pendiente de revisión')+' · '+item.meal));const line=n('p');line.append(label);result.append(line);
+     }
+     status.textContent='Lista preparada. No se modificó la dieta.';
+    }catch(e){status.textContent=e.message}
+   });
+   shopping.append(result);button(shopping,'Cerrar lista de compras',()=>{shopping.replaceChildren();shopping.hidden=true;shoppingButton.setAttribute('aria-expanded','false');shoppingButton.focus();});rebuild();
+  }catch(e){status.textContent=e.message}
+ });
+ shoppingButton.setAttribute('aria-expanded','false');content.append(shopping);
+
  for(const meal of d.meals){const box=n('div');box.append(n('h4',meal.label));for(const [i,a] of meal.alternatives.entries())box.append(n('p',a.label+': '+a.items.map(x=>x.name+' · '+(x.quantity??'cantidad no indicada')).join(' + ')));
  if(d.day<=today){
   let choice=meal.log?.choice??(meal.alternatives.length===1?0:null),state=meal.log?.status??'';
