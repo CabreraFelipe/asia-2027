@@ -423,6 +423,13 @@ try{
   const versionBefore=versionLabel.textContent,newVersion=await (await fetch('/__ci/version-next')).text();
   window.dispatchEvent(new Event('online'));await wait(()=>!versionCheck.disabled&&!versionApply.hidden,'Reconexión no detectó versión nueva');
   check(versionApply.disabled&&versionLabel.textContent===versionBefore&&versionStatus.textContent.includes(newVersion.slice(0,12)),'Actualización disponible interrumpe edición o cambia versión aplicada');
+  el('metelePostponeUpdateV12').click();
+  check(versionApply.hidden&&versionStatus.textContent.includes('pospuesta')&&versionLabel.textContent===versionBefore,'Posponer alteró la versión instalada');
+  window.dispatchEvent(new Event('online'));
+  await wait(()=>!versionCheck.disabled&&versionStatus.textContent.includes('pospuesta'),'Reconexión descartó el aplazamiento');
+  versionCheck.click();
+  await wait(()=>!versionCheck.disabled&&!versionApply.hidden,'La búsqueda manual no recuperó la actualización');
+  check(versionApply.disabled,'Buscar durante la edición habilitó la recarga');
   el('close1140').click();await wait(()=>!document.querySelector('iframe')&&!el('reconcile1140').disabled&&!versionApply.disabled,'No cerró');
   const originalConfirm=window.confirm;
   try{
