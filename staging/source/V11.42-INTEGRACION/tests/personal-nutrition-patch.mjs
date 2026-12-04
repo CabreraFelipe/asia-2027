@@ -88,6 +88,30 @@ const changes={
   ],
   "nutrition52.js": [
     [
+      "el('addFood880').disabled=!f;let preview='Ingresá lo que comiste.';if(f&&el('qty880').value!==''){try{const x=entry880(f.id,q);preview=fmt(x.kcal)+' kcal · '+fmt(x.protein)+' g proteína'+macroText901(x);}catch(e){preview=e.message;}}el('foodPreview880').textContent=preview;",
+      "const quantity=el('qty880');el('addFood880').disabled=true;let preview='Ingresá lo que comiste.';if(quantity.validity.badInput)preview='Ingresá una cantidad válida.';else if(f&&quantity.value!==''){try{const x=entry880(f.id,q);preview=fmt(x.kcal)+' kcal · '+fmt(x.protein)+' g proteína'+macroText901(x);el('addFood880').disabled=false;}catch(e){preview=e.message;}}el('foodPreview880').textContent=preview;"
+    ],
+    [
+      "historyDraft903={day:selected(),meal:meal880,from:at,rows:structuredClone(rows)};review903.hidden=false;",
+      "historyDraft903={day:selected(),meal:meal880,from:at,rows:structuredClone(rows)};const draft=historyDraft903;review903.hidden=false;"
+    ],
+    [
+      "const scaled=()=>controls.filter(c=>c.check.checked).map(({x,amount})=>{const factor=Number(amount.value);if(!num(factor,.01,10))throw Error('Revisá el multiplicador de cada porción (0,01–10).');const r={...x,meal830:historyDraft903.meal,",
+      "const scaled=()=>controls.filter(c=>c.check.checked).map(({x,amount})=>{const factor=Number(amount.value);if(amount.validity.badInput||!num(factor,.01,10))throw Error('Revisá el multiplicador de cada porción (0,01–10).');const r={...x,meal830:draft.meal,"
+    ],
+    [
+      "const update=()=>{try{const a=scaled();const t=rules817.total(a);total.textContent=",
+      "const update=()=>{if(historyDraft903!==draft)return;save.disabled=true;try{const a=scaled();const t=rules817.total(a);save.disabled=!a.length;total.textContent="
+    ],
+    [
+      "if(!historyDraft903||historyDraft903.day!==selected()||historyDraft903.meal!==meal880)throw Error('Cambió la fecha o comida. Volvé al destino original o descartá la revisión.');",
+      "if(historyDraft903!==draft||draft.day!==selected()||draft.meal!==meal880)throw Error('Cambió la revisión, fecha o comida. Volvé al destino original o descartá la revisión.');"
+    ],
+    [
+      "review903.append(total,save,btn('Descartar revisión',discardHistory903),message);",
+      "review903.append(total,save,btn('Descartar revisión',()=>{if(historyDraft903===draft)discardHistory903();}),message);"
+    ],
+    [
       "water.id='water52';water.innerHTML=",
       "water.id='water52';water.open=true;water.innerHTML="
     ],

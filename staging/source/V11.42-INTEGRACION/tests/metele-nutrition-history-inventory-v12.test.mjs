@@ -180,3 +180,52 @@ console.log('Native hydration summary: missing vs zero, inconsistent totals, inv
  assert.ok(['waterMinus100880','waterMinus250880','waterMinus500880','waterClear52','waterSave52'].every(id=>!fullControls[id]));
 
  console.log('Native hydration controls: inconsistent records read-only, valid records retain original controls PASS');
+
+ // The actual packaged quantity preview must gate the add/edit action on
+ // the same domain entry validation already used on save.
+ const quantityStart=packagedWater.indexOf('function entry880('),previewStart=packagedWater.indexOf('function preview880(){',quantityStart),previewEnd=packagedWater.indexOf('const budget=budget889()',previewStart);
+ assert.ok(quantityStart>=0&&previewStart>quantityStart&&previewEnd>previewStart);
+ const entryEnd=packagedWater.indexOf('\n',quantityStart);
+ const previewQuantity=new Function('el','lookup889','fillMissing901','edit880','qtyUnit889','num','rules817','meal880','fields52','limits','rnd','cleanItem','fmt','macroText901',packagedWater.slice(quantityStart,entryEnd)+'\n'+packagedWater.slice(previewStart,previewEnd)+'}preview880();');
+ function quantityState(value,{kind='g',selected=true,badInput=false,editing=false}={}){
+  const nodes={food880:{value:selected?'fixture':''},qty880:{value,validity:{badInput}},cancelFood886:{},qtyLabel880:{},addFood880:{},foodPreview880:{}};
+  const food={id:'fixture',name:'Alimento sintético',unit:kind,baseQty:kind==='base'?1:100,kcal:100,protein:10,carbs:20,fat:3,...(kind==='base'?{custom:{name:'Alimento sintético',basis:'1 unidad',kcal:100,protein:10,carbs:20,fat:3}}:{})};
+  const before=JSON.stringify(food);
+  previewQuantity(id=>nodes[id],id=>id==='fixture'?food:undefined,{},editing?{}:null,f=>f?.unit||'g',(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max,{quantityText:String},'Almuerzo',['kcal','protein','carbs','fat'],[10000,1000,1000,1000],v=>Math.round(v*100)/100,x=>x,String,()=>'');
+  assert.equal(JSON.stringify(food),before);
+  return {disabled:nodes.addFood880.disabled,preview:nodes.foodPreview880.textContent};
+ }
+ for(const value of ['','0','-1','2001'])assert.equal(quantityState(value).disabled,true);
+ assert.equal(quantityState('100',{selected:false}).disabled,true);
+ assert.equal(quantityState('',{badInput:true}).disabled,true);
+ assert.equal(quantityState('100').disabled,false);
+ assert.equal(quantityState('100',{editing:true}).disabled,false);
+ assert.equal(quantityState('0.5',{kind:'base'}).disabled,false);
+ assert.equal(quantityState('0.001',{kind:'base'}).disabled,true);
+ assert.equal(quantityState('51',{kind:'base'}).disabled,true);
+ console.log('Native meal preview: invalid quantities disabled, valid add/edit and fractional base retained PASS');
+
+ // Exercise the real packaged repeat-meal review, without storing food.
+ const reviewStartV12=packagedWater.indexOf('function discardHistory903()'),reviewEndV12=packagedWater.indexOf('function renderHistory903()',reviewStartV12);
+ assert.ok(reviewStartV12>=0&&reviewEndV12>reviewStartV12);
+ const reviewFactoryV12=new Function('review903','history903','node','btn','selected','meal880','confirm','num','rules817','fields52','limits','rnd','cleanItem','fmt','macroText901','coverageMacro901','raw817','saveRows880','el','structuredClone','let historyDraft903=null;'+packagedWater.slice(reviewStartV12,reviewEndV12)+'return {open:historyReview903,current:()=>historyDraft903};');
+ function reviewFixtureV12(){
+  const node=(tag,text='')=>({tag,textContent:text,children:[],validity:{badInput:false},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(){}});
+  const root=node('div'),history=node('details'),writes=[],source=[{name:'Alimento A',basis:'100 g',kcal:100,protein:10,carbs:null,fat:2,meal830:'Cena'}];
+  const total=rows=>({kcal:rows.reduce((n,r)=>n+r.kcal,0),protein:rows.reduce((n,r)=>n+r.protein,0)});
+  const review=reviewFactoryV12(root,history,node,(text,fn)=>({...node('button',text),onclick:fn}),()=>today,'Almuerzo',()=>true,(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max,{quantityText:String,total},['kcal','protein','carbs','fat'],[10000,1000,1000,1000],v=>Math.round(v*100)/100,x=>x,String,()=>'',()=>'',()=>[],rows=>{writes.push(rows);return true},()=>({textContent:''}),structuredClone);
+  const open=()=>{review.open('2026-11-01',source);const row=root.children[2];return {check:row.children[0].children[0],amount:row.children[3],save:root.children[4],discard:root.children[5]};};
+  return {open,review,writes,source};
+ }
+ const repeatV12=reviewFixtureV12(),oldReviewV12=repeatV12.open();
+ assert.equal(oldReviewV12.save.disabled,false);
+ oldReviewV12.check.checked=false;oldReviewV12.check.onchange();assert.equal(oldReviewV12.save.disabled,true);
+ oldReviewV12.check.checked=true;oldReviewV12.amount.value='';oldReviewV12.amount.oninput();assert.equal(oldReviewV12.save.disabled,true);
+ oldReviewV12.amount.value='11';oldReviewV12.amount.oninput();assert.equal(oldReviewV12.save.disabled,true);
+ oldReviewV12.amount.value='0.5';oldReviewV12.amount.oninput();assert.equal(oldReviewV12.save.disabled,false);
+ oldReviewV12.amount.validity.badInput=true;oldReviewV12.amount.oninput();assert.equal(oldReviewV12.save.disabled,true);
+ const currentReviewV12=repeatV12.open();const currentDraftV12=repeatV12.review.current();
+ oldReviewV12.save.onclick();oldReviewV12.discard.onclick();assert.equal(repeatV12.review.current(),currentDraftV12);assert.equal(repeatV12.writes.length,0);
+ currentReviewV12.amount.value='0.5';currentReviewV12.amount.oninput();currentReviewV12.save.onclick();
+ assert.equal(repeatV12.writes.length,1);assert.equal(repeatV12.writes[0][0].kcal,50);assert.equal(repeatV12.writes[0][0].carbs,null);assert.equal(repeatV12.source[0].kcal,100);assert.equal(repeatV12.review.current(),null);
+ console.log('Repeat meal review: valid selections, fractions, stale actions and original rows preserved PASS');
