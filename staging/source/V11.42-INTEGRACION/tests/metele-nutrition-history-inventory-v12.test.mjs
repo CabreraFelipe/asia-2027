@@ -165,3 +165,27 @@ console.log('Native hydration summary: missing vs zero, inconsistent totals, inv
  assert.ok(controlState(waterOnly).disabled.every(v=>!v));
  assert.ok(controlState(waterOnly,'2199-12-31').disabled.every(Boolean));
  console.log('Native hydration controls: inconsistent records read-only, valid records retain original controls PASS');
+
+ // The actual packaged quantity preview must gate the add/edit action on
+ // the same domain entry validation already used on save.
+ const quantityStart=packagedWater.indexOf('function entry880('),previewStart=packagedWater.indexOf('function preview880(){',quantityStart),previewEnd=packagedWater.indexOf('const budget=budget889()',previewStart);
+ assert.ok(quantityStart>=0&&previewStart>quantityStart&&previewEnd>previewStart);
+ const entryEnd=packagedWater.indexOf('\n',quantityStart);
+ const previewQuantity=new Function('el','lookup889','fillMissing901','edit880','qtyUnit889','num','rules817','meal880','fields52','limits','rnd','cleanItem','fmt','macroText901',packagedWater.slice(quantityStart,entryEnd)+'\n'+packagedWater.slice(previewStart,previewEnd)+'}preview880();');
+ function quantityState(value,{kind='g',selected=true,badInput=false,editing=false}={}){
+  const nodes={food880:{value:selected?'fixture':''},qty880:{value,validity:{badInput}},cancelFood886:{},qtyLabel880:{},addFood880:{},foodPreview880:{}};
+  const food={id:'fixture',name:'Alimento sintético',unit:kind,baseQty:kind==='base'?1:100,kcal:100,protein:10,carbs:20,fat:3,...(kind==='base'?{custom:{name:'Alimento sintético',basis:'1 unidad',kcal:100,protein:10,carbs:20,fat:3}}:{})};
+  const before=JSON.stringify(food);
+  previewQuantity(id=>nodes[id],id=>id==='fixture'?food:undefined,{},editing?{}:null,f=>f?.unit||'g',(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max,{quantityText:String},'Almuerzo',['kcal','protein','carbs','fat'],[10000,1000,1000,1000],v=>Math.round(v*100)/100,x=>x,String,()=>'');
+  assert.equal(JSON.stringify(food),before);
+  return {disabled:nodes.addFood880.disabled,preview:nodes.foodPreview880.textContent};
+ }
+ for(const value of ['','0','-1','2001'])assert.equal(quantityState(value).disabled,true);
+ assert.equal(quantityState('100',{selected:false}).disabled,true);
+ assert.equal(quantityState('',{badInput:true}).disabled,true);
+ assert.equal(quantityState('100').disabled,false);
+ assert.equal(quantityState('100',{editing:true}).disabled,false);
+ assert.equal(quantityState('0.5',{kind:'base'}).disabled,false);
+ assert.equal(quantityState('0.001',{kind:'base'}).disabled,true);
+ assert.equal(quantityState('51',{kind:'base'}).disabled,true);
+ console.log('Native meal preview: invalid quantities disabled, valid add/edit and fractional base retained PASS');

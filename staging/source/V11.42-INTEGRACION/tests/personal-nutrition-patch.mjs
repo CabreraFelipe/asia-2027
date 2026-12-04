@@ -88,6 +88,10 @@ const changes={
   ],
   "nutrition52.js": [
     [
+      "el('addFood880').disabled=!f;let preview='Ingresá lo que comiste.';if(f&&el('qty880').value!==''){try{const x=entry880(f.id,q);preview=fmt(x.kcal)+' kcal · '+fmt(x.protein)+' g proteína'+macroText901(x);}catch(e){preview=e.message;}}el('foodPreview880').textContent=preview;",
+      "const quantity=el('qty880');el('addFood880').disabled=true;let preview='Ingresá lo que comiste.';if(quantity.validity.badInput)preview='Ingresá una cantidad válida.';else if(f&&quantity.value!==''){try{const x=entry880(f.id,q);preview=fmt(x.kcal)+' kcal · '+fmt(x.protein)+' g proteína'+macroText901(x);el('addFood880').disabled=false;}catch(e){preview=e.message;}}el('foodPreview880').textContent=preview;"
+    ],
+    [
       "water.id='water52';water.innerHTML=",
       "water.id='water52';water.open=true;water.innerHTML="
     ],
