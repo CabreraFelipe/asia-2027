@@ -337,6 +337,20 @@ try{
   selectWater('2199-12-31');check(waterPlus.disabled&&waterSummary.textContent.includes('Fecha inválida'),'Fecha futura no permite escribir');
   d.getElementById('waterToday880').click();check(waterDate.value===waterToday&&waterSummary.textContent.includes('Hoy')&&!waterPlus.disabled,'Volver a hoy recupera controles');
   d.getElementById('water52').open=false;selectWater(waterToday);check(!d.getElementById('water52').open&&waterSummary.textContent.includes('Hoy'),'Respetar plegado manual del usuario');d.getElementById('water52').open=true;
+  // Hydration round-trip in disposable synthetic account A only.
+  // Keep today's untouched diary separate from the fixed historical fixture.
+  const waterFixtureDateV12='2001-02-03',readWaterFixtureV12=()=>JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')||'{}').diet?.[waterFixtureDateV12];
+  selectWater(waterFixtureDateV12);check(waterSummary.textContent.includes('Sin registro')&&!readWaterFixtureV12(),'Fecha de hidratación sintética no está vacía');
+  for(const [id,total,deltas] of [['water25052',250,[250]],['water50052',750,[250,500]],['waterMinus100880',650,[250,500,-100]]]){
+   d.getElementById(id).click();
+   await wait(()=>readWaterFixtureV12()?.water52===total&&el('status1140').textContent.includes('saved'),'Movimiento de hidratación no guardado: '+id);
+   const record=readWaterFixtureV12(),ledger=record.waterHistory880;
+   check(ledger?.base===0&&JSON.stringify(ledger.entries.map(e=>e.delta))===JSON.stringify(deltas)&&ledger.entries.every(e=>Number.isSafeInteger(e.at)&&e.at>=0),'Historial de agua no coincide con movimientos únicos');
+   check(d.getElementById('waterTotal52').textContent===total+' ml','Total visible distinto del diario de hidratación');
+  }
+  d.getElementById('waterToday880').click();check(waterDate.value===waterToday&&waterSummary.textContent.includes('Sin registro'),'El agua histórica alteró hoy');
+  selectWater(waterFixtureDateV12);check(d.getElementById('waterTotal52').textContent==='650 ml','Cambiar fecha perdió hidratación guardada');d.getElementById('waterToday880').click();
+  const savedWaterHistoryV12=JSON.stringify(readWaterFixtureV12().waterHistory880.entries.map(e=>[e.at,e.delta]));
 
   const routine=d.getElementById('routine');routine.value='0';routine.dispatchEvent(new Event('change'));
   const reference=d.querySelector('.gymPhoto571[data-photo="Barbell_Bench_Press_-_Medium_Grip"]');
@@ -477,13 +491,13 @@ try{
   await navigator.serviceWorker.ready;await wait(()=>!!navigator.serviceWorker.controller,'SW sin control');
   const keys=await caches.keys();check(keys.length===1&&keys[0]==='asia-v1142-public-notice-v1','Caché inesperada');
   const entries=await (await caches.open(keys[0])).keys();check(entries.length===1&&new URL(entries[0].url).pathname==='/v11.42/offline.html','Caché privada');
-  return true;
- }.toString()+')()',true);assert.equal(result,true);assert.ok(photoRequests.has(photoSource+'Barbell_Bench_Press_-_Medium_Grip/0.jpg'));assert.ok(photoRequests.has(photoSource+'Barbell_Bench_Press_-_Medium_Grip/1.jpg'));assert.deepEqual(unexpectedPhotoRequests,[],'Se permitió tráfico no autorizado a proveedor de fotos');if(slowMode)assert.ok(slowRequested,'Recurso lento no solicitado');
+  return savedWaterHistoryV12;
+ }.toString()+')()',true);const savedWaterEntriesV12=JSON.parse(result);assert.deepEqual(savedWaterEntriesV12.map(e=>e[1]),[250,500,-100]);assert.ok(savedWaterEntriesV12.every(e=>Number.isSafeInteger(e[0])&&e[0]>=0));assert.ok(photoRequests.has(photoSource+'Barbell_Bench_Press_-_Medium_Grip/0.jpg'));assert.ok(photoRequests.has(photoSource+'Barbell_Bench_Press_-_Medium_Grip/1.jpg'));assert.deepEqual(unexpectedPhotoRequests,[],'Se permitió tráfico no autorizado a proveedor de fotos');if(slowMode)assert.ok(slowRequested,'Recurso lento no solicitado');
  // Confirm the new version from the real shell, after reconciliation and sync.
  await ready("document.getElementById('meteleApplyUpdateV12')?.hidden===false&&!document.getElementById('meteleApplyUpdateV12').disabled");
  await evalJS("window.confirm=()=>true;setTimeout(()=>document.getElementById('meteleApplyUpdateV12').click(),0);true");
  await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
- const wrongPhrase=await evalJS('('+async function(){
+ const wrongPhrase=await evalJS('('+async function(expectedWaterHistoryV12){
   const el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m+' | '+(el('message1140')?.textContent||'sin mensaje')+' | '+(el('status1140')?.textContent||'sin estado'))};
   el('phrase').value='frase sintética incorrecta';el('openAccount').click();await wait(()=>!el('openAccount').disabled,'Frase incorrecta no rechazó');if(el('shell1140'))throw Error('Frase incorrecta abrió la bóveda');
   el('phrase').value='frase sintética paquete completo';el('openAccount').click();await wait(()=>!!el('open1140'),'Frase correcta no abrió');
@@ -495,6 +509,12 @@ try{
   if(document.querySelector('iframe').contentDocument.getElementById('height').value!=='1.86')throw Error('Registro perdido tras reinicio');
   if(document.querySelector('iframe').contentDocument.querySelector('header .brand h1').textContent!=='Usuario A')throw Error('Nombre perdido al reabrir');
   const diaryA=document.querySelector('iframe').contentDocument;
+  const waterReopenedA=JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')).diet?.['2001-02-03'];
+  if(waterReopenedA?.water52!==650||waterReopenedA.waterHistory880?.base!==0||JSON.stringify(waterReopenedA.waterHistory880.entries.map(e=>e.delta))!=='[250,500,-100]')throw Error('Hidratación histórica perdida al reabrir cuenta A');
+  if(JSON.stringify(waterReopenedA.waterHistory880.entries.map(e=>[e.at,e.delta]))!==expectedWaterHistoryV12)throw Error('Reapertura cambió marcas de tiempo originales de hidratación');
+  const dateReopenedA=diaryA.getElementById('waterDate52');dateReopenedA.value='2001-02-03';dateReopenedA.dispatchEvent(new diaryA.defaultView.Event('change',{bubbles:true}));
+  if(diaryA.getElementById('waterTotal52').textContent!=='650 ml')throw Error('Hidratación histórica no visible tras reinicio');
+  diaryA.getElementById('waterToday880').click();
   if(diaryA.getElementById('meteleProfileV12')?.dataset.named!=='true'||diaryA.querySelector('.metele-avatar-initials')?.textContent!=='UA')throw Error('Iniciales no restauradas al reabrir');
   if(diaryA.getElementById('meteleProfileV12')?.dataset.preset!=='true'||diaryA.getElementById('meteleProfileV12')?.dataset.tone!=='cloud')throw Error('Avatar no restaurado al reabrir');
   if(!diaryA.getElementById('pilotWelcome1146').hidden)throw Error('Invitación reaparece con perfil persistente');
@@ -510,10 +530,10 @@ try{
   const fixtureDb=await new Promise((ok,fail)=>{const q=indexedDB.open('asia-v1134-unified-synthetic-staging',1);q.onsuccess=()=>ok(q.result);q.onerror=()=>fail(q.error)});
   try{await new Promise((ok,fail)=>{const t=fixtureDb.transaction('accounts','readwrite');t.objectStore('accounts').delete('acct_'+'a'.repeat(32));t.oncomplete=ok;t.onabort=()=>fail(t.error)})}finally{fixtureDb.close()}
   await fetch('/__ci/version-current');await fetch('/__ci/head-fail');return true;
- }.toString()+')()',true);assert.equal(wrongPhrase,true);
+ }.toString()+')('+JSON.stringify(result)+')',true);assert.equal(wrongPhrase,true);
  await cmd('Page.navigate',{url:home});await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
  await cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
- const freshDevice=await evalJS('('+async function(){
+ const freshDevice=await evalJS('('+async function(expectedWaterHistoryV12){
   const el=id=>document.getElementById(id),wait=async(f,m)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,100))}throw Error(m+' | '+(el('message1140')?.textContent||'sin mensaje'))};
   el('phrase').value='frase sintética paquete completo';el('openAccount').click();await wait(()=>el('unlock').hidden&&!!el('open1140')&&!el('open1140').disabled,'No terminó preflight');
   if(document.querySelector('iframe')||!el('message1140').textContent.includes('No se pudo verificar'))throw Error('Red no verificada abrió diario');
@@ -524,11 +544,17 @@ try{
   el('open1140').click();await wait(()=>document.querySelector('iframe')?.contentWindow?.asiaGym84Ready===true&&!el('close1140').disabled,'No abrió copia recuperada');
   const d=document.querySelector('iframe').contentDocument;if(d.getElementById('height').value!=='1.86'||d.querySelector('header .brand h1').textContent!=='Usuario A'||d.getElementById('reminderTime821_weight').value!=='06:35')throw Error('Datos remotos no preservados');if(d.getElementById('meteleProfileV12')?.dataset.preset!=='true'||d.getElementById('meteleProfileV12')?.dataset.tone!=='cloud')throw Error('Avatar no recuperado en otro dispositivo');
   const frame=document.querySelector('iframe'),frameRect=frame.getBoundingClientRect(),viewport=document.documentElement.clientWidth;
+  const waterRecoveredA=JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')).diet?.['2001-02-03'];
+  if(waterRecoveredA?.water52!==650||waterRecoveredA.waterHistory880?.base!==0||JSON.stringify(waterRecoveredA.waterHistory880.entries.map(e=>e.delta))!=='[250,500,-100]')throw Error('Recuperación sintética de A perdió hidratación o duplicó movimientos');
+  if(JSON.stringify(waterRecoveredA.waterHistory880.entries.map(e=>[e.at,e.delta]))!==expectedWaterHistoryV12)throw Error('Recuperación cambió marcas de tiempo originales de hidratación');
+  const dateRecoveredA=d.getElementById('waterDate52');dateRecoveredA.value='2001-02-03';dateRecoveredA.dispatchEvent(new d.defaultView.Event('change',{bubbles:true}));
+  if(d.getElementById('waterTotal52').textContent!=='650 ml')throw Error('Hidratación recuperada no visible en móvil');
+  d.getElementById('waterToday880').click();
   if(viewport!==390||document.documentElement.scrollWidth>viewport+1||frameRect.left<0||frameRect.right>viewport+1)throw Error('La copia recuperada desborda el contenedor móvil');
   const diaryWidth=d.documentElement.clientWidth,profile=d.getElementById('meteleProfileV12'),profileRect=profile.getBoundingClientRect();
   if(diaryWidth<=0||d.documentElement.scrollWidth>diaryWidth+1||profileRect.width<=0||profileRect.left<0||profileRect.right>diaryWidth+1)throw Error('El diario recuperado o el acceso al perfil desbordan en móvil');
   el('close1140').click();await wait(()=>!document.querySelector('iframe')&&!el('reconcile1140').disabled,'No cerró');el('reconcile1140').click();await wait(()=>!el('logout1140').disabled,'No concilió');el('logout1140').click();return true;
- }.toString()+')()',true);assert.equal(freshDevice,true);
+ }.toString()+')('+JSON.stringify(result)+')',true);assert.equal(freshDevice,true);
  await cmd('Emulation.clearDeviceMetricsOverride');
  await ready("document.readyState==='complete'&&typeof document.getElementById('openAccount')?.onclick==='function'&&!document.getElementById('shell1140')");
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sync_v1138_objects WHERE account_id=?').get(A).n,1);
@@ -540,6 +566,10 @@ try{
   if(document.querySelector('iframe').contentDocument.getElementById('height').value==='1.86')throw Error('Datos cruzados');
   if(document.querySelector('iframe').contentDocument.querySelector('header .brand h1').textContent!=='Mi progreso')throw Error('Nombre cruzado entre cuentas');
   const diaryB=document.querySelector('iframe').contentDocument;
+  const waterIsolatedB=JSON.parse(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')||'{}').diet?.['2001-02-03'];
+  const dateIsolatedB=diaryB.getElementById('waterDate52');dateIsolatedB.value='2001-02-03';dateIsolatedB.dispatchEvent(new diaryB.defaultView.Event('change',{bubbles:true}));
+  if(waterIsolatedB||!diaryB.querySelector('#water52 > summary').textContent.includes('Sin registro'))throw Error('Hidratación cruzada entre cuentas A y B');
+  diaryB.getElementById('waterToday880').click();
   if(diaryB.getElementById('meteleProfileV12')?.dataset.named!=='false'||diaryB.getElementById('meteleProfileV12')?.dataset.preset||diaryB.querySelector('.metele-avatar-initials')?.textContent!=='')throw Error('Avatar o iniciales cruzados entre cuentas');
   if(diaryB.getElementById('pilotWelcome1146').hidden)throw Error('Cuenta B hereda personalización de A');
   diaryB.getElementById('meteleProfileV12').click();const profileB=diaryB.getElementById('profile100');if(!profileB.open||!diaryB.getElementById('firstGoal100').hidden||diaryB.getElementById('profileSummary100').textContent.includes('2000 kcal')||diaryB.getElementById('profileSummary100').textContent.includes('2.000 kcal'))throw Error('Perfil nuevo hereda referencia o metas nutricionales');profileB.open=false;
