@@ -20,6 +20,7 @@ function legacySets(w,graph=false){
 const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0?x:null;
 function metricGymDay(d){
  const legacy=d.records.filter(r=>r.ref[0]==='legacy'),pro=d.records.filter(r=>r.ref[0]==='pro');
+ const markedClassicSets=legacy.reduce((n,r)=>n+Object.values(r.record?.ex??{}).reduce((count,rows)=>count+(Array.isArray(rows)?rows.filter(s=>s?.done===true).length:0),0),0);
  const historicalReport=summarize(legacy.map(r=>({sets:legacySets(r.record),duration:positive(r.record?.durationSec)})));
  const historicalGraph=summarize(legacy.map(r=>({sets:legacySets(r.record,true),duration:positive(nonneg(r.record?.durationSec))})));
  // The old graph sums known durations even when some sessions have no clock.
@@ -32,7 +33,7 @@ function metricGymDay(d){
  // counted legacy series that fail the stricter report validator.
  const combined=needsReview?blank():legacy.length?historicalReport:proMetrics;
  return {date:d.date,needsReview,reviewReasons:[...d.reviewReasons,...(graphReportDifference?['legacy-metric-definition-difference']:[])],
-  historicalReport,legacyGraph,proMetrics,combined};
+  markedClassicSets,historicalReport,legacyGraph,proMetrics,combined};
 }
 export function readGymMetricsV12(args){
  const p=projectGymHistoryV12(args);
@@ -49,7 +50,8 @@ export function readNutritionMetricsV12(args){
   return {date:d.date,needsReview:d.needsReview,reviewReasons:[...d.reviewReasons],
    // Read-only provenance metadata; no change to numerical coverage.
    sourceKind:d.sourceKind,intakeOrigin:d.intakeOrigin,
-   historicalOfficial:d.historicalOfficial,official,complete,
+   historicalOfficial:d.historicalOfficial,official:complete?official:null,
+   provisional:official?.intakeComplete===false?official:null,complete,
    completedKcal:complete?official.intakeKcal:null,completedProtein:complete?official.proteinG:null,
    legacyDetail:d.legacyDetail,proDetail:d.proDetail,legacyWater,
    historicalGoal:structuredClone(d.legacy?.record?.nutritionGoal880??null),
