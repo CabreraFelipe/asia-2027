@@ -330,6 +330,8 @@ try{
   const waterDate=d.getElementById('waterDate52'),waterSummary=d.querySelector('#water52 > summary'),waterPlus=d.getElementById('water25052'),waterToday=waterDate.value;
   check(waterSummary.textContent.includes('Hoy')&&waterSummary.textContent.includes('Sin registro')&&!waterPlus.disabled,'Hidratación inicial sin dato');
   check(d.getElementById('water52').open,'Hidratación nativa visible sin desplegar');
+  const waterPanelV12=d.getElementById('water52'),mealPanelV12=d.getElementById('mealDiary880');
+  check(d.getElementById('diet').contains(waterPanelV12)&&d.querySelectorAll('#water52').length===1&&Boolean(waterPanelV12.compareDocumentPosition(mealPanelV12)&4),'Hidratación única antes del registro de comidas');
   const selectWater=value=>{waterDate.value=value;waterDate.dispatchEvent(new d.defaultView.Event('change',{bubbles:true}));};
   selectWater('');check(waterPlus.disabled&&d.getElementById('waterSave52').disabled&&d.getElementById('waterClear52').disabled&&waterSummary.textContent.includes('Fecha inválida'),'Fecha vacía no habilita escritura');
   selectWater('1900-01-01');check(waterSummary.textContent.includes('1900-01-01')&&!waterPlus.disabled,'Fecha histórica explícita');

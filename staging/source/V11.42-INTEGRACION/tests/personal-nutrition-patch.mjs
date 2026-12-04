@@ -88,6 +88,10 @@ const changes={
   ],
   "nutrition52.js": [
     [
+      "df880.before(daily880);df880.before(manual880);",
+      "const hydrationHostV12=df880.closest('.card');if(!hydrationHostV12||!el('diet').contains(hydrationHostV12))throw Error('No se encuentra el registro nutricional');hydrationHostV12.before(water);df880.before(daily880);df880.before(manual880);"
+    ],
+    [
       "water.id='water52';water.innerHTML=",
       "water.id='water52';water.open=true;water.innerHTML="
     ],
