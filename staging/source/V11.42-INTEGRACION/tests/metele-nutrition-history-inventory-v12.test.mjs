@@ -229,3 +229,27 @@ console.log('Native hydration summary: missing vs zero, inconsistent totals, inv
  currentReviewV12.amount.value='0.5';currentReviewV12.amount.oninput();currentReviewV12.save.onclick();
  assert.equal(repeatV12.writes.length,1);assert.equal(repeatV12.writes[0][0].kcal,50);assert.equal(repeatV12.writes[0][0].carbs,null);assert.equal(repeatV12.source[0].kcal,100);assert.equal(repeatV12.review.current(),null);
  console.log('Repeat meal review: valid selections, fractions, stale actions and original rows preserved PASS');
+
+ // Detached composition controls may not edit or remove a different row
+ // when an earlier render has already shifted the row indexes.
+ const composeStartV12=packagedWater.indexOf('function composeRender92(){'),composeEndV12=packagedWater.indexOf('function composeRows92(){',composeStartV12);
+ assert.ok(composeStartV12>=0&&composeEndV12>composeStartV12);
+ const composeFixtureV12=new Function('el','node','btn','selected','meal880','lookup889','fmt','composeMatch92','composeTotals92','composeSearch92','let composeDraft92=null;'+packagedWater.slice(composeStartV12,composeEndV12)+'return {set:d=>{composeDraft92=d;composeRender92()},current:()=>composeDraft92};');
+ function compositionV12(){
+  const node=(tag,text='')=>({tag,textContent:text,children:[],append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},contains(x){return this===x||this.children.some(c=>c.contains(x))}});
+  const ids=['composeRows92','composeTarget92','composeTotal92','composeSave92','composeSuggest92'],nodes=Object.fromEntries(ids.map(id=>[id,node('div')]));
+  const ui=composeFixtureV12(id=>nodes[id],node,(text,fn)=>Object.assign(node('button',text),{onclick:fn}),()=>today,'Almuerzo',()=>({}),String,()=>true,()=>{},()=>{});
+  const row=id=>({id,name:id,typical:{days:0},unit:'g',step:5,q:100,cap:200});
+  const draft=(...ids)=>({day:today,meal:'Almuerzo',rows:ids.map(row)});
+  const rendered=()=>nodes.composeRows92.children.map(div=>({q:div.children[2].children[0].children[1],remove:div.children[3]}));
+  return {ui,draft,rendered};
+ }
+ const compV12=compositionV12(),firstCompV12=compV12.draft('A','B','C');compV12.ui.set(firstCompV12);
+ const oldCompV12=compV12.rendered();oldCompV12[0].remove.onclick();
+ assert.equal(firstCompV12.rows.map(r=>r.id).join(','),'B,C');
+ oldCompV12[1].remove.onclick();assert.equal(firstCompV12.rows.map(r=>r.id).join(','),'B,C');
+ oldCompV12[1].q.value='999';oldCompV12[1].q.oninput();assert.equal(firstCompV12.rows[0].q,100);
+ const currentCompV12=compV12.rendered();currentCompV12[0].q.value='125';currentCompV12[0].q.oninput();assert.equal(firstCompV12.rows[0].q,'125');
+ const nextCompV12=compV12.draft('D');compV12.ui.set(nextCompV12);currentCompV12[0].remove.onclick();assert.equal(compV12.ui.current(),nextCompV12);assert.equal(nextCompV12.rows.length,1);
+ compV12.rendered()[0].remove.onclick();assert.equal(compV12.ui.current(),null);
+ console.log('Meal composition: stale controls ignored, current edit/remove and last-row clear preserved PASS');

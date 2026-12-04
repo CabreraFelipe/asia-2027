@@ -88,6 +88,18 @@ const changes={
   ],
   "nutrition52.js": [
     [
+      "for(const [i,r] of composeDraft92.rows.entries()){const f=lookup889(r.id),div=node('div');",
+      "const draft=composeDraft92;for(const [i,r] of draft.rows.entries()){const f=lookup889(r.id),div=node('div');const currentRow=()=>composeDraft92===draft&&draft.rows[i]===r&&root.contains(div);"
+    ],
+    [
+      "input.oninput=()=>{r[key]=input.value;composeTotals92();};",
+      "input.oninput=()=>{if(!currentRow())return;r[key]=input.value;composeTotals92();};"
+    ],
+    [
+      "btn('Quitar alimento',()=>{composeDraft92.rows.splice(i,1);if(!composeDraft92.rows.length)composeDraft92=null;composeRender92();composeSearch92();})",
+      "btn('Quitar alimento',()=>{if(!currentRow())return;draft.rows.splice(i,1);if(!draft.rows.length)composeDraft92=null;composeRender92();composeSearch92();})"
+    ],
+    [
       "el('addFood880').disabled=!f;let preview='Ingresá lo que comiste.';if(f&&el('qty880').value!==''){try{const x=entry880(f.id,q);preview=fmt(x.kcal)+' kcal · '+fmt(x.protein)+' g proteína'+macroText901(x);}catch(e){preview=e.message;}}el('foodPreview880').textContent=preview;",
       "const quantity=el('qty880');el('addFood880').disabled=true;let preview='Ingresá lo que comiste.';if(quantity.validity.badInput)preview='Ingresá una cantidad válida.';else if(f&&quantity.value!==''){try{const x=entry880(f.id,q);preview=fmt(x.kcal)+' kcal · '+fmt(x.protein)+' g proteína'+macroText901(x);el('addFood880').disabled=false;}catch(e){preview=e.message;}}el('foodPreview880').textContent=preview;"
     ],
