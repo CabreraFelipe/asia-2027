@@ -165,3 +165,28 @@ console.log('Native hydration summary: missing vs zero, inconsistent totals, inv
  assert.ok(controlState(waterOnly).disabled.every(v=>!v));
  assert.ok(controlState(waterOnly,'2199-12-31').disabled.every(Boolean));
  console.log('Native hydration controls: inconsistent records read-only, valid records retain original controls PASS');
+
+ // Exercise the real packaged repeat-meal review, without storing food.
+ const reviewStartV12=packagedWater.indexOf('function discardHistory903()'),reviewEndV12=packagedWater.indexOf('function renderHistory903()',reviewStartV12);
+ assert.ok(reviewStartV12>=0&&reviewEndV12>reviewStartV12);
+ const reviewFactoryV12=new Function('review903','history903','node','btn','selected','meal880','confirm','num','rules817','fields52','limits','rnd','cleanItem','fmt','macroText901','coverageMacro901','raw817','saveRows880','el','structuredClone','let historyDraft903=null;'+packagedWater.slice(reviewStartV12,reviewEndV12)+'return {open:historyReview903,current:()=>historyDraft903};');
+ function reviewFixtureV12(){
+  const node=(tag,text='')=>({tag,textContent:text,children:[],validity:{badInput:false},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(){}});
+  const root=node('div'),history=node('details'),writes=[],source=[{name:'Alimento A',basis:'100 g',kcal:100,protein:10,carbs:null,fat:2,meal830:'Cena'}];
+  const total=rows=>({kcal:rows.reduce((n,r)=>n+r.kcal,0),protein:rows.reduce((n,r)=>n+r.protein,0)});
+  const review=reviewFactoryV12(root,history,node,(text,fn)=>({...node('button',text),onclick:fn}),()=>today,'Almuerzo',()=>true,(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max,{quantityText:String,total},['kcal','protein','carbs','fat'],[10000,1000,1000,1000],v=>Math.round(v*100)/100,x=>x,String,()=>'',()=>'',()=>[],rows=>{writes.push(rows);return true},()=>({textContent:''}),structuredClone);
+  const open=()=>{review.open('2026-11-01',source);const row=root.children[2];return {check:row.children[0].children[0],amount:row.children[3],save:root.children[4],discard:root.children[5]};};
+  return {open,review,writes,source};
+ }
+ const repeatV12=reviewFixtureV12(),oldReviewV12=repeatV12.open();
+ assert.equal(oldReviewV12.save.disabled,false);
+ oldReviewV12.check.checked=false;oldReviewV12.check.onchange();assert.equal(oldReviewV12.save.disabled,true);
+ oldReviewV12.check.checked=true;oldReviewV12.amount.value='';oldReviewV12.amount.oninput();assert.equal(oldReviewV12.save.disabled,true);
+ oldReviewV12.amount.value='11';oldReviewV12.amount.oninput();assert.equal(oldReviewV12.save.disabled,true);
+ oldReviewV12.amount.value='0.5';oldReviewV12.amount.oninput();assert.equal(oldReviewV12.save.disabled,false);
+ oldReviewV12.amount.validity.badInput=true;oldReviewV12.amount.oninput();assert.equal(oldReviewV12.save.disabled,true);
+ const currentReviewV12=repeatV12.open();const currentDraftV12=repeatV12.review.current();
+ oldReviewV12.save.onclick();oldReviewV12.discard.onclick();assert.equal(repeatV12.review.current(),currentDraftV12);assert.equal(repeatV12.writes.length,0);
+ currentReviewV12.amount.value='0.5';currentReviewV12.amount.oninput();currentReviewV12.save.onclick();
+ assert.equal(repeatV12.writes.length,1);assert.equal(repeatV12.writes[0][0].kcal,50);assert.equal(repeatV12.writes[0][0].carbs,null);assert.equal(repeatV12.source[0].kcal,100);assert.equal(repeatV12.review.current(),null);
+ console.log('Repeat meal review: valid selections, fractions, stale actions and original rows preserved PASS');
