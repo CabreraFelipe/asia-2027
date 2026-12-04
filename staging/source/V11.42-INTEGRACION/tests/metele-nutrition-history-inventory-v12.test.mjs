@@ -164,4 +164,19 @@ console.log('Native hydration summary: missing vs zero, inconsistent totals, inv
  }
  assert.ok(controlState(waterOnly).disabled.every(v=>!v));
  assert.ok(controlState(waterOnly,'2199-12-31').disabled.every(Boolean));
+ const disabledFor=record=>Object.fromEntries(controlIds.map((id,i)=>[id,controlState(record).disabled[i]]));
+ for(const record of [{},{water52:null},{foods52:[]}]){
+  const controls=disabledFor(record);
+  assert.equal(controls.waterClear52,true);
+  assert.ok(['water100880','water25052','water50052','waterValue52','waterSave52'].every(id=>!controls[id]));
+ }
+ const zeroControls=disabledFor({water52:0});
+ assert.equal(zeroControls.waterClear52,false);
+ assert.ok(['water100880','water25052','water50052'].every(id=>!zeroControls[id]));
+ const nearLimit=disabledFor({water52:9750});
+ assert.equal(nearLimit.water100880,false);assert.equal(nearLimit.water25052,false);assert.equal(nearLimit.water50052,true);
+ const fullControls=disabledFor({water52:10000});
+ assert.ok(['water100880','water25052','water50052'].every(id=>fullControls[id]));
+ assert.ok(['waterMinus100880','waterMinus250880','waterMinus500880','waterClear52','waterSave52'].every(id=>!fullControls[id]));
+
  console.log('Native hydration controls: inconsistent records read-only, valid records retain original controls PASS');
