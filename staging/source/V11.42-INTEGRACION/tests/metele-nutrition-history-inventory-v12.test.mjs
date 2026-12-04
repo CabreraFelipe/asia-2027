@@ -141,3 +141,27 @@ for(const record of [undefined,{},waterOnly,badWater,{water52:0},{water52:null},
  assert.deepEqual(summaryFor(record),['Hidratación · Hoy · '+suffix,amount]);
 }
 console.log('Native hydration summary: missing vs zero, inconsistent totals, invalid record/date and no mutations PASS');
+
+ // Rendering an inconsistent history must not offer destructive edits or
+ // silently normalize entries. Date navigation remains available.
+ const renderEnd=packagedWater.indexOf('function waterMessage880(',renderStart);
+ assert.ok(renderEnd>renderStart);
+ const renderFull=new Function('data','waterDay880','date','dayOK','num','fmt','el','node','btn','waterMessage880',packagedWater.slice(ledgerStart,renderEnd)+'renderWater880();');
+ const controlIds=['water100880','water25052','water50052','waterAdd880','waterSub880','waterSave52','waterClear52','waterValue52','waterMinus100880','waterMinus250880','waterMinus500880'];
+ function controlState(record,selected=today){
+  const data={diet:{[today]:record}},before=JSON.stringify(data),summary={},history={children:[],replaceChildren(){this.children=[]},append(...children){this.children.push(...children)}};
+  const nodes={water52:{querySelector:()=>summary},waterDate52:{},waterTotal52:{},waterHistory880:history,waterStatus880:{textContent:''},...Object.fromEntries(controlIds.map(id=>[id,{disabled:false}]))};
+  const makeNode=(tag,content)=>({tag,content,children:[],append(...children){this.children.push(...children)},setAttribute(){}});
+  renderFull(data,selected,()=>today,d=>d===today||(d==='2026-12-02'),(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max,String,id=>nodes[id],makeNode,(label,callback)=>({label,callback}),message=>{nodes.waterStatus880.textContent=message});
+  assert.equal(JSON.stringify(data),before);
+  return {disabled:controlIds.map(id=>nodes[id].disabled),history,status:nodes.waterStatus880.textContent};
+ }
+ for(const record of [badWater,{water52:500,waterHistory880:{base:250,entries:[{at:1000,delta:250,extra:true}]}},{water52:500,waterHistory880:null},null]){
+  const state=controlState(record);
+  assert.ok(state.disabled.every(Boolean));assert.equal(state.history.children.length,1);
+  assert.equal(state.status,'Historial pendiente de revisión.');
+  assert.ok(state.history.children[0].content.includes('se conservan sin cambios'));
+ }
+ assert.ok(controlState(waterOnly).disabled.every(v=>!v));
+ assert.ok(controlState(waterOnly,'2199-12-31').disabled.every(Boolean));
+ console.log('Native hydration controls: inconsistent records read-only, valid records retain original controls PASS');
