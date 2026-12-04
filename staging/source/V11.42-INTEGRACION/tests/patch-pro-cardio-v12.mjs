@@ -55,3 +55,10 @@ function apply(s,list){for(const [a,b] of list){if(s.split(a).length!==2)throw E
 export const patchProCoreV12=s=>apply(s,core);
 export const patchProLabV12=s=>apply(s,lab);
 export function patchProCardioV12(web,server){for(const [path,fn] of [[web+'/gym84.mjs',patchProCoreV12],[web+'/diary/gym84.mjs',patchProCoreV12],[server+'/gym84.mjs',patchProCoreV12],[web+'/gym84_lab.mjs',patchProLabV12],[web+'/diary/gym84_lab.mjs',patchProLabV12],[server+'/gym84_lab.mjs',patchProLabV12]]){writeFileSync(path,fn(readFileSync(path,'utf8')));execFileSync(process.execPath,['--check',path],{stdio:'inherit'})}}
+
+// Apply only to the diary that already loads the original performance API.
+export function patchHistoricalGymEstimateV12(source){
+ const marker="r.estimated1RM?.toFixed(1)";
+ if(source.split(marker).length!==2)throw Error('Marcador 1RM histórico ausente');
+ return source.replace(marker,"(historySource==='V6'?window.asiaGymPerformance94?.records93(window.asiaGymPerformance94.performance93(old,state.library.find(e=>e.id===selectedEx)?.name,date(),data.settings)).estimate:r.estimated1RM)?.toFixed(1)");
+}

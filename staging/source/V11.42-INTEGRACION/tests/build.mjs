@@ -11,7 +11,7 @@ import {patchPersonalNutritionV12} from './personal-nutrition-patch.mjs';
 import {patchRoutine1190} from './patch-routine1190.mjs';
 import {patchPersonalGoalConsumersV12} from './personal-goal-consumers-v12.mjs';
 import {patchCardioOrderV12} from './patch-cardio-order-v12.mjs';
-import {patchProCardioV12} from './patch-pro-cardio-v12.mjs';
+import {patchProCardioV12,patchHistoricalGymEstimateV12} from './patch-pro-cardio-v12.mjs';
 import {verifyPortraitDirectory} from './verify-portrait-assets.mjs';
 import {patchPortraitProfileV12} from './patch-portrait-profile-v12.mjs';
 const base='staging/source/V11.42-INTEGRACION',out=base+'/dist',web=out+'/assets/v11.42',candidate='staging/source/V11.29-INTEGRACION/tests/candidate';
@@ -155,14 +155,6 @@ dependencies(web+'/staging/source/V11.42-INTEGRACION/src/recovery-review1161.mjs
 dependencies(web+'/staging/source/V11.42-INTEGRACION/src/recovery-apply1162.mjs');
 const schedule1173=patchPlanning1173(web);
 patchPersonalNutritionV12(web);
-// Keep the candidate's V6 estimate on the exact legacy performance path.
-const gymHistoryFile=web+'/diary/gym84_lab.mjs';
-const gymHistorySource=readFileSync(gymHistoryFile,'utf8');
-const gymEstimateMarker="r.estimated1RM?.toFixed(1)";
-if(gymHistorySource.split(gymEstimateMarker).length!==2)throw Error('Marcador 1RM histórico ausente');
-writeFileSync(gymHistoryFile,gymHistorySource.replace(gymEstimateMarker,
- "(historySource==='V6'?window.asiaGymPerformance94?.records93(window.asiaGymPerformance94.performance93(old,state.library.find(e=>e.id===selectedEx)?.name,date(),data.settings)).estimate:r.estimated1RM)?.toFixed(1)"));
-
 // No fallback targets in a personal account without explicit nutrition goals.
 const nutritionFileV12=web+'/diary/v42.js';let nutritionSourceV12=readFileSync(nutritionFileV12,'utf8');
 for(const [before,after] of [["const configured=window.asiaExtras830.configuredNutritionV12(data.settings),g=goals||{},calories=core105.valid(g.calories,'calories')?g.calories:core105.defaults.calories,proteinGoal=core105.valid(g.protein,'protein')?g.protein:core105.defaults.protein;","const configured=window.asiaExtras830.configuredNutritionV12(data.settings),g=goals||{},calories=configured?(core105.valid(g.calories,'calories')?g.calories:core105.defaults.calories):null,proteinGoal=configured?(core105.valid(g.protein,'protein')?g.protein:core105.defaults.protein):null;"],["!window.asiaExtras830.configuredNutritionV12(data.settings)&&n.mode==='today'","!window.asiaExtras830.configuredNutritionV12(data.settings)&&['today','reference'].includes(n.mode)"],["bar('homeKcalBar42',r.intakeKcal,goals.calories);bar('homeProteinBar42',r.proteinG,goals.protein);","bar('homeKcalBar42',r.intakeKcal,nutrition.compare?nutrition.calories:null);bar('homeProteinBar42',r.proteinG,nutrition.compare?nutrition.proteinGoal:null);"],["metricRing902('homeKcalBar42',nutrition.kcal,goals.calories,nutrition.compare);metricRing902('homeProteinBar42',nutrition.protein,goals.protein,nutrition.compare);","metricRing902('homeKcalBar42',nutrition.kcal,nutrition.calories,nutrition.compare);metricRing902('homeProteinBar42',nutrition.protein,nutrition.proteinGoal,nutrition.compare);"]]){if(nutritionSourceV12.split(before).length!==2)throw Error('Marcador nutricional V12: '+before.slice(0,90));nutritionSourceV12=nutritionSourceV12.replace(before,()=>after);}
@@ -289,6 +281,9 @@ if(!Array.isArray(accountPolicy.portable)||!Array.isArray(accountPolicy.groups?.
 writeFileSync(dirname(worker)+'/rekey-policy.generated.mjs','export default '+JSON.stringify({portable:accountPolicy.portable,groups:{presentation:accountPolicy.groups.presentation}})+';\n');
 function walk(dir){return readdirSync(dir).flatMap(n=>{const p=join(dir,n);return statSync(p).isDirectory()?walk(p):[p]})}
 patchProCardioV12(web,server);
+const gymHistoryFile=web+'/diary/gym84_lab.mjs';
+writeFileSync(gymHistoryFile,patchHistoricalGymEstimateV12(readFileSync(gymHistoryFile,'utf8')));
+execFileSync(process.execPath,['--check',gymHistoryFile],{stdio:'inherit'});
 // Public entry carries a fingerprint of the complete private and public asset set.
 // Compute before adding the comment, so the build is reproducible and noncircular.
 const fingerprint=createHash('sha256');

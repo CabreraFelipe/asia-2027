@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {seedGym,applyGym,validateGym,cardioChoice84V12,sessionMetrics} from '../dist/assets/v11.42/gym84.mjs';
-import {patchProCoreV12,patchProLabV12} from './patch-pro-cardio-v12.mjs';
+import {patchProCoreV12,patchProLabV12,patchHistoricalGymEstimateV12} from './patch-pro-cardio-v12.mjs';
 import {reconcileGym1165} from '../dist/assets/v11.42/staging/source/V11.42-INTEGRACION/src/recovery-apply1162.mjs';
 const date='2027-04-05',now=Date.parse(date+'T12:00:00Z'),seed=seedGym(),copy=structuredClone;
 const r={...copy(seed.routines[0]),id:'test-routine-cardio',name:'Fuerza y cardio',cardioPlanV12:'before'};
@@ -38,7 +38,7 @@ assert.deepEqual(validateGym(copy(seed)),seed);assert.deepEqual(validateGym(copy
 const merged=reconcileGym1165(state,before,state);assert.deepEqual(merged.conflicts,[]);assert.equal(merged.value.sessions[0].cardioV12.minutes,12);assert.equal(merged.value.routines.at(-1).cardioPlanV12,'before');
 const root=readFileSync('gym84.mjs','utf8'),lab=readFileSync('gym84_lab.mjs','utf8');
 for(const prefix of ['../dist/assets/v11.42/','../dist/assets/v11.42/diary/','../dist/server/']){
- assert.equal(readFileSync(new URL(prefix+'gym84.mjs',import.meta.url),'utf8'),patchProCoreV12(root));assert.equal(readFileSync(new URL(prefix+'gym84_lab.mjs',import.meta.url),'utf8'),patchProLabV12(lab));
+ assert.equal(readFileSync(new URL(prefix+'gym84.mjs',import.meta.url),'utf8'),patchProCoreV12(root));const expectedLab=patchProLabV12(lab);assert.equal(readFileSync(new URL(prefix+'gym84_lab.mjs',import.meta.url),'utf8'),prefix.endsWith('/diary/')?patchHistoricalGymEstimateV12(expectedLab):expectedLab);
 }
 console.log('Gym84 cardio: routine defaults, planned day only, per-session override, order gates, actual minutes, no fictional logs, legacy/recovery and packaged parity PASS');
 
