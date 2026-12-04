@@ -43,7 +43,7 @@ function mount(kind,host){
  panel.addEventListener('toggle',()=>{if(!panel.open){reset();status.textContent=allowed()?'Seleccioná un archivo.':'La importación por IA todavía no está habilitada para esta cuenta.'}});window.addEventListener('pagehide',reset);
  function render(){
   editor.replaceChildren();const d=draft;if(!d)return;
-  let syncProgrammeName=()=>{},syncDayNames=()=>{};
+  let syncProgrammeName=()=>{},syncDayNames=()=>{},syncWeekdays=()=>{};
   const planName=field(editor,'Nombre del plan',d.name,v=>{d.name=v;syncProgrammeName(v)});
   planName.oninput=planName.onchange;
   const initialNotes=d.notes;
@@ -73,7 +73,7 @@ function mount(kind,host){
    const box=n('details'),summary=n('summary',day.label);box.open=true;box.append(summary);
    const dayName=field(box,'Nombre del día',day.label,v=>{day.label=v;summary.textContent=v;syncDayNames(dayIndex,v)});
    dayName.oninput=dayName.onchange;
-   select(box,'Día de semana',[['','Sin día específico'],...labels.map((l,i)=>[String(i),l])],day.weekday===null?'':String(day.weekday),v=>day.weekday=v===''?null:Number(v));
+   select(box,'Día de semana',[['','Sin día específico'],...labels.map((l,i)=>[String(i),l])],day.weekday===null?'':String(day.weekday),v=>{day.weekday=v===''?null:Number(v);syncWeekdays()});
    if(kind==='routine'&&day.cardio){
     const c=day.cardio,card=n('div');card.className='metric';card.append(n('strong','Cardio detectado'));
     card.append(n('p',c.state==='unspecified'?'El documento no especifica cardio.':c.state==='none'?'El documento indica que no hay cardio.':'Cardio previsto en el documento.'));
@@ -112,15 +112,39 @@ function mount(kind,host){
    }}
    button(editor,'Actualizar ejercicios nuevos',showNew);showNew();
   }
-  const config={start:date(),end:date(),dayMap:Array(7).fill(null)};
+  const config={start:date(),end:date(),dayMap:Array(7).fill(null)},ambiguousDays=new Set();
   if(kind==='diet'){
    const coverage=n('p');coverage.id='documentDietCoverageV12';coverage.setAttribute('role','status');
-   const showCoverage=()=>{try{const x=D.dietScheduleCoverage(config.start,config.end,config.dayMap);coverage.textContent=x.missingWeekdays.length?'Revisá las fechas: no hay '+x.missingWeekdays.map(w=>labels[w]).join(', ')+' en el período.':x.scheduledDays+' días con dieta prevista. '+(x.scheduledDays?'El resto queda sin plan.':'Asigná los días que correspondan.');}catch(e){coverage.textContent=e.message}};
+   const showCoverage=()=>{try{if(ambiguousDays.size){coverage.textContent='Revisá los días del documento y elegí un día tipo o Sin plan para: '+[...ambiguousDays].map(w=>labels[w]).join(', ')+'.';return}const x=D.dietScheduleCoverage(config.start,config.end,config.dayMap);coverage.textContent=x.missingWeekdays.length?'Revisá las fechas: no hay '+x.missingWeekdays.map(w=>labels[w]).join(', ')+' en el período.':x.scheduledDays+' días con dieta prevista. '+(x.scheduledDays?'El resto queda sin plan.':'Asigná los días que correspondan.');}catch(e){coverage.textContent=e.message}};
    field(editor,'Inicio',config.start,v=>{config.start=v;showCoverage()},'date');field(editor,'Fin',config.end,v=>{config.end=v;showCoverage()},'date');
-   const maps=[];for(let w=0;w<7;w++){const ix=d.days.findIndex(x=>x.weekday===w);config.dayMap[w]=ix<0?null:ix;maps.push(select(editor,labels[w],[['','Sin plan'],...d.days.map((x,i)=>[String(i),x.label])],ix<0?'':String(ix),v=>{config.dayMap[w]=v===''?null:Number(v);showCoverage()}))}
+   const maps=[],manual=new Set();
+   for(let w=0;w<7;w++)maps.push(select(editor,labels[w],[['','Sin plan'],...d.days.map((x,i)=>[String(i),x.label])],'',v=>{
+    if(v==='?')return;
+    manual.add(w);ambiguousDays.delete(w);maps[w].querySelector('option[value="?"]')?.remove();
+    config.dayMap[w]=v===''?null:Number(v);maps[w].value=v;showCoverage();
+   }));
    syncDayNames=(index,name)=>{for(const m of maps){const option=Array.from(m.options).find(o=>o.value===String(index));if(option)option.textContent=name;}};
-   if(d.days.length===1&&d.days[0].weekday===null)button(editor,'Usar este día tipo los siete días',()=>{config.dayMap.fill(0);for(const m of maps)m.value='0';showCoverage()});
-   editor.append(coverage);showCoverage();
+   const allDays=d.days.length===1?button(editor,'Usar este día tipo los siete días',()=>{config.dayMap.fill(0);for(let w=0;w<7;w++){manual.add(w);maps[w].value='0'}ambiguousDays.clear();showCoverage()}):null;
+   syncWeekdays=()=>{
+    for(let w=0;w<7;w++){
+     const m=maps[w],matches=d.days.flatMap((x,i)=>x.weekday===w?[i]:[]);
+     for(const o of m.options)if(o.value!==''&&o.value!=='?'){const day=d.days[Number(o.value)];o.disabled=day.weekday!==null&&day.weekday!==w}
+     if(manual.has(w)){
+      const ix=config.dayMap[w];
+      if(ix!==null&&d.days[ix].weekday!==null&&d.days[ix].weekday!==w){
+       config.dayMap[w]=null;ambiguousDays.add(w);m.prepend(new Option('Revisá la asignación','?'));m.value='?';
+      }
+      continue;
+     }
+     m.querySelector('option[value="?"]')?.remove();ambiguousDays.delete(w);
+     config.dayMap[w]=matches.length===1?matches[0]:null;
+     if(matches.length>1){const o=new Option('Elegí el día tipo','?');m.prepend(o);m.value='?';ambiguousDays.add(w)}
+     else m.value=config.dayMap[w]===null?'':String(config.dayMap[w]);
+    }
+    if(allDays)allDays.hidden=d.days[0].weekday!==null;
+    showCoverage();
+   };
+   editor.append(coverage);syncWeekdays();
   }
   const api={Gym,S:window.asiaSchedule829,T:window.asiaTraining102,R:window.asiaRunning1174,Sport:window.asiaSport1177};
   let scheduleRoutine=false;
@@ -138,8 +162,8 @@ function mount(kind,host){
    field(fields,'Tiempo disponible por sesión (minutos)',null,v=>routineConfig.minutes=v===''?null:Number(v),'number');
    const eq=n('label','Confirmo que tengo el material de todos los ejercicios importados'),ec=n('input');ec.type='checkbox';ec.onchange=()=>routineConfig.equipmentConfirmed=ec.checked;eq.prepend(ec);fields.append(eq);
   }
-  button(editor,'Revisar y guardar',async()=>{if(busy)return;busy=true;const mark=generation,revision=editRevision,basis=originDiary;try{current();check(originDiary===disk600,'Cambió el diario. Analizá nuevamente.');const reviewed=G.validateExtractedPlan(d);if(reviewedIssues.checked)reviewed.uncertainties=[];let proposal,next,operation;const additions=kind==='routine'?[...new Set(reviewed.days.flatMap(x=>x.sections.flatMap(s=>s.items.map(i=>i.name))))].filter(x=>!known.has(x)).map(x=>{check(newExercises.has(x),'Actualizá las fichas de ejercicios nuevos');return newExercises.get(x)}):[];
-   if(kind==='diet'){const id='dietplan-'+crypto.randomUUID().replaceAll('-','');proposal=D.reviewDietPlan(data.importedDietV12,reviewed,{id,...config},date());next={...data,importedDietV12:D.applyDietPlan(data.importedDietV12,proposal,date(),{confirmed:true})};operation='documentDiet'}
+  const saveButton=button(editor,'Revisar y guardar',async()=>{if(busy||draft!==d||!panel.open||!saveButton.isConnected)return;busy=true;const mark=generation,revision=editRevision,basis=originDiary;try{current();check(originDiary===disk600,'Cambió el diario. Analizá nuevamente.');const reviewed=G.validateExtractedPlan(d);if(reviewedIssues.checked)reviewed.uncertainties=[];let proposal,next,operation;const additions=kind==='routine'?[...new Set(reviewed.days.flatMap(x=>x.sections.flatMap(s=>s.items.map(i=>i.name))))].filter(x=>!known.has(x)).map(x=>{check(newExercises.has(x),'Actualizá las fichas de ejercicios nuevos');return newExercises.get(x)}):[];
+   if(kind==='diet'){check(!ambiguousDays.size,'Confirmá las asignaciones de dieta ambiguas antes de guardar.');const id='dietplan-'+crypto.randomUUID().replaceAll('-','');proposal=D.reviewDietPlan(data.importedDietV12,reviewed,{id,...config},date());next={...data,importedDietV12:D.applyDietPlan(data.importedDietV12,proposal,date(),{confirmed:true})};operation='documentDiet'}
    else if(scheduleRoutine){const id='prog-'+crypto.randomUUID().replaceAll('-','');proposal=G.reviewRoutineProgramme(data,reviewed,{id,...routineConfig},date(),api,{additions});next=G.applyRoutineProgramme(data,proposal,date(),api,{confirmed:true});operation='documentRoutineProgramme'}
    else{proposal=G.reviewNativeRoutines(data,reviewed,Gym,{additions});next=G.applyNativeRoutines(data,proposal,Gym,{confirmed:true});operation='documentRoutine'}
    if(!confirm(kind==='diet'?'¿Guardar el menú y calendario revisados sin cambiar tus objetivos?':scheduleRoutine?'¿Guardar las plantillas y programar '+proposal.view.dates.length+' sesiones desde '+proposal.view.programme.start+' hasta '+proposal.view.programme.end+'?':'¿Guardar las nuevas plantillas Gym sin modificar las existentes?'))return;

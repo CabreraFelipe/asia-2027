@@ -8,13 +8,13 @@
 'use strict';
 const key='synthetic-document-review',disk600=localStorage.getItem(key),blocked600=false,data={settings:{}};
 const date=()=>'2026-12-02',refresh=()=>{};
-let extracted,reviewCalls=0,reviewedNotes,discardCalls=0,holdAnalysis=false,pendingAnalysis=null;
+let extracted,reviewCalls=0,reviewedNotes,reviewedCalendar,discardCalls=0,holdAnalysis=false,pendingAnalysis=null;
 const asiaCandidateSession={documentImport:{
   mode:'provider',available:()=>true,discard(){discardCalls++},analyze:async()=>{if(!holdAnalysis)return structuredClone(extracted);return new Promise(resolve=>{pendingAnalysis=()=>{pendingAnalysis=null;resolve(structuredClone(extracted))}})}
 }};
-function review(book,plan){
+function review(book,plan,config){
   if(plan.uncertainties.length)throw Error('Dudas pendientes');
-  reviewCalls++;reviewedNotes=plan.notes;
+  reviewCalls++;reviewedNotes=plan.notes;reviewedCalendar=config?.dayMap?structuredClone(config.dayMap):null;
   // Stop at review, before persistence or confirmation.
   throw Error('Revisión aceptada');
 }
@@ -87,6 +87,35 @@ async function run(kind){
   await save();check(reviewCalls===initial+2,'El nuevo documento heredó la revisión');
   button('Descartar borrador').click();check(!comparison(),'Quedó la referencia tras descartar');
 }
+async function reviewDietWeekdays(){
+ const panel=document.getElementById('documentDietImportV12'),file=panel.querySelector('input[type=file]'),consent=panel.querySelector('input[type=checkbox]'),status=panel.querySelector('[role=status]');
+ const check=(ok,msg)=>{if(!ok)throw Error('Asignación de dieta · '+msg)};
+ const button=text=>Array.from(panel.querySelectorAll('button')).find(b=>b.textContent===text);
+ const section={label:'Comida',items:[{name:'Alimento',quantity:null,source:'Ejemplo'}]};
+ extracted={version:1,kind:'diet',name:'Dieta sintética',notes:null,uncertainties:[],days:[{label:'A',weekday:1,sections:[section]},{label:'B',weekday:1,sections:[section]}]};
+ panel.open=true;await new Promise(r=>setTimeout(r,0));
+ const files=new DataTransfer();files.items.add(new File(['%PDF-1.7'],'prueba.pdf',{type:'application/pdf'}));file.files=files.files;file.dispatchEvent(new Event('change'));consent.checked=true;
+ await button('Analizar archivo').onclick();
+ const map=w=>Array.from(panel.querySelectorAll('label')).find(l=>l.firstChild?.textContent===w&&l.querySelector('select')).querySelector('select');
+ const dayFields=Array.from(panel.querySelectorAll('label')).filter(l=>l.firstChild?.textContent==='Día de semana').map(l=>l.querySelector('select'));
+ const change=(el,v)=>{el.value=v;el.dispatchEvent(new Event('change'))};
+ const initial=reviewCalls,coverage=panel.querySelector('#documentDietCoverageV12');
+ check(map('Lunes').value==='?'&&coverage.textContent.includes('Lunes'),'Dos días detectados para lunes eligieron uno sin revisión');
+ await button('Revisar y guardar').onclick();check(reviewCalls===initial&&status.textContent.includes('ambiguas'),'Asignación ambigua llegó a revisión');
+ change(dayFields[1],'2');check(map('Lunes').value==='0'&&map('Martes').value==='1','Corregir día no actualizó calendario');
+ check(map('Lunes').querySelector('option[value="1"]').disabled,'Se permite elegir un día incompatible con el documento');
+ change(map('Martes'),'1');change(dayFields[1],'');
+ check(map('Martes').value==='1','Se perdió selección explícita compatible');
+ change(dayFields[1],'3');check(map('Martes').value==='?'&&map('Miércoles').value==='1','Una selección manual incompatible quedó activa');
+ await button('Revisar y guardar').onclick();check(reviewCalls===initial&&status.textContent.includes('ambiguas'),'Asignación manual incompatible llegó a revisión');
+ change(map('Martes'),'');check(map('Martes').value==='','No se respetó Sin plan explícito');
+ change(dayFields[0],'3');check(map('Miércoles').value==='?','Nuevo conflicto no detectado');
+ change(dayFields[0],'1');check(map('Lunes').value==='0'&&map('Miércoles').value==='1'&&map('Martes').value==='','Corregir conflicto no restauró sugerencias o alteró decisión manual');
+ const end=Array.from(panel.querySelectorAll('label')).find(l=>l.firstChild?.textContent==='Fin').querySelector('input');
+ change(end,'2026-12-07');
+ await button('Revisar y guardar').onclick();check(reviewCalls===initial+1&&status.textContent==='Revisión aceptada'&&JSON.stringify(reviewedCalendar)===JSON.stringify([null,0,null,1,null,null,null]),'Asignación revisada incorrecta');
+ button('Descartar borrador').click();
+}
 async function reviewCancellation(){
   const routine=document.getElementById('documentRoutineImportV12'),diet=document.getElementById('documentDietImportV12');
   const button=(p,t)=>Array.from(p.querySelectorAll('button')).find(b=>b.textContent===t);
@@ -139,9 +168,9 @@ async function reviewSaveCancellation(){
   const name=Array.from(panel.querySelectorAll('label')).find(l=>l.textContent==='Nombre del plan').querySelector('input');
   name.value='Otro nombre';name.dispatchEvent(new Event('input'));name.value='Plan sintético';name.dispatchEvent(new Event('input'));
   reviewDone();await work;check(applies===0&&status.textContent.includes('revisión cambió'),'Editar y revertir confirmó borrador anterior');
-  work=button('Revisar y guardar').onclick();button('Descartar borrador').click();reviewDone();await work;
+  const detachedSave=button('Revisar y guardar');work=detachedSave.onclick();button('Descartar borrador').click();reviewDone();await work;
   check(applies===0&&!button('Revisar y guardar')&&status.textContent==='Borrador descartado.','Descartar no detuvo guardado o alteró mensaje');
-  await load();work=button('Revisar y guardar').onclick();panel.open=false;panel.dispatchEvent(new Event('toggle'));reviewDone();await work;check(applies===0&&!button('Revisar y guardar'),'Cerrar no detuvo guardado');
+  await load();const previousStatus=status.textContent;await detachedSave.onclick();check(!reviewDone&&applies===0&&status.textContent===previousStatus,'Botón de borrador descartado inició revisión nueva');work=button('Revisar y guardar').onclick();panel.open=false;panel.dispatchEvent(new Event('toggle'));reviewDone();await work;check(applies===0&&!button('Revisar y guardar'),'Cerrar no detuvo guardado');
   panel.open=true;await new Promise(r=>setTimeout(r,0));await load();work=button('Revisar y guardar').onclick();reviewDone();await work;
   check(applies===1&&!button('Revisar y guardar')&&status.textContent.includes('Guardado local verificado'),'Revisión nueva no se pudo confirmar');
  }finally{window.confirm=oldConfirm}
@@ -170,7 +199,7 @@ async function reviewMealCancellation(){
 (async()=>{
   const result=document.getElementById('result');
   try{
-    await run('routine');await run('diet');await reviewCancellation();await reviewSaveCancellation();
+    await run('routine');await run('diet');await reviewDietWeekdays();await reviewCancellation();await reviewSaveCancellation();
     const panel=document.getElementById('importedDietTrackingV12'),dateField=panel.querySelector('input[type=date]');
     const before=localStorage.getItem(key);panel.open=true;dateField.dispatchEvent(new Event('change'));
     if(dateField.getAttribute('aria-label')!=='Fecha del seguimiento de dieta'||!panel.textContent.includes('Registrado: Cumplida · Opción B')||!panel.textContent.includes('Registrado: No realizada')||!panel.textContent.includes('Sin registrar: 1')||!panel.textContent.includes('no se consideran incumplidas')||!panel.textContent.includes('cantidad no indicada'))throw Error('Seguimiento de dieta incompleto');
