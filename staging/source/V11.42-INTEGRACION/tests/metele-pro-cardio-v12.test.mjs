@@ -83,3 +83,28 @@ assert.equal(unplanned.start.disabled,false);
 assert.equal(unplanned.field('Cardio previsto · cambiar solo hoy'),undefined);
 unplanned.start.click();assert.equal(Object.hasOwn(unplanned.actions[0],'cardioOrderV12'),false);
 console.log('Gym PRO selection renderer: empty date, missing routine, duplicate plan, explicit override and unplanned date PASS');
+
+ // Comparison is read-only; exercise the actual patched renderer without DOM.
+const comparisonStart=patchedLab.indexOf("const all=[...hist.sessions.map("),comparisonEnd=patchedLab.indexOf("p.append(elem('p',`${hist.pro.length}",comparisonStart);
+assert.ok(comparisonStart>=0&&comparisonEnd>comparisonStart);
+const comparisonSource=patchedLab.slice(comparisonStart,comparisonEnd);
+function comparisonFixture(hist){
+ const parts=[],p={append:(...x)=>parts.push(...x)},sel=(name,opts,value)=>({name,opts,value}),elem=(tag,text)=>({tag,textContent:text||'',setAttribute(k,v){this[k]=v}}),field=(label,control)=>({label,control}),button=(label,click)=>({label,click});
+ let called=0;
+ const compare=(a,b,id)=>{called++;return {a:{sets:a.entries.length},b:{sets:b.entries.length},sets:1,reps:2,externalVolume:30}};
+ new Function('hist','p','sel','elem','field','button','compare','selectedEx','selectedCompareA','selectedCompareB',comparisonSource)(hist,p,sel,elem,field,button,compare,'exercise','','');
+ return {a:parts[0].control,b:parts[1].control,click:parts[2].click,out:parts[3],calls:()=>called};
+}
+const compareSession=(id,date,routineId='routine')=>({id,date,routineId,name:id,entries:[{}]});
+const cmp=comparisonFixture({sessions:[compareSession('same-id','2026-11-01')],pro:[compareSession('same-id','2026-11-01'),compareSession('later','2026-11-02')]});
+assert.equal(cmp.a.opts.length,3);
+assert.equal(new Set(cmp.a.opts.map(o=>o[0])).size,3);
+assert.equal(cmp.out.role,'status');
+cmp.click();assert.match(cmp.out.textContent,/Cambio:/);assert.equal(cmp.calls(),1);
+cmp.b.value=cmp.a.value;cmp.b.onchange();assert.equal(cmp.out.textContent,'');cmp.click();assert.match(cmp.out.textContent,/dos sesiones diferentes/);assert.equal(cmp.calls(),1);
+cmp.a.value='PRO:later';cmp.b.value='V6:same-id';cmp.a.onchange();assert.equal(cmp.out.textContent,'');cmp.click();assert.match(cmp.out.textContent,/fecha anterior/);assert.equal(cmp.calls(),1);
+cmp.a.value='V6:same-id';cmp.b.value='PRO:same-id';cmp.click();assert.match(cmp.out.textContent,/Posible coincidencia/);assert.equal(cmp.calls(),1);
+cmp.b.value='missing';cmp.click();assert.match(cmp.out.textContent,/dos sesiones diferentes/);assert.equal(cmp.calls(),1);
+const sameDayCmp=comparisonFixture({sessions:[],pro:[compareSession('a','2026-11-01'),compareSession('b','2026-11-01')]});
+sameDayCmp.click();assert.match(sameDayCmp.out.textContent,/mismo día/);assert.equal(sameDayCmp.calls(),1);
+console.log('Gym history compare: source-qualified IDs, same session, reverse dates, stale result, potential overlap and same-day wording PASS');
