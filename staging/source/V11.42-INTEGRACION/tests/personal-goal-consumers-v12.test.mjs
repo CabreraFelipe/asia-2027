@@ -51,3 +51,27 @@ assert.ok(progressUI.includes("data.settings?.goals101?.version===1?' · '+w.vac
 const html=readFileSync(new URL('index.html',dir),'utf8');
 assert.ok(html.includes('asiaPersonalGoalPolicyV12?.bodyGoalText(data.settings,window.asiaExtras830.goals101,today)'));
 console.log('Personal body target, programme labels and progress exports PASS');
+
+function plateFixture(source){
+ const begin=source.indexOf("el('plate880').onchange=()=>"),end=source.indexOf('\nfunction goalSnapshot880',begin);
+ assert.ok(begin>=0&&end>begin);
+ class E{constructor(tag,text=''){this.tag=tag;this.textContent=text;this.children=[];this.value='';this.validity={badInput:false};this.disabled=false}append(...x){this.children.push(...x)}replaceChildren(){this.children=[]}contains(x){return this===x||this.children.some(y=>y.contains(x))}}
+ const plate=new E('select'),root=new E('div'),el=id=>id==='plate880'?plate:root;
+ let day='2026-12-05',meal='Almuerzo',rows=[],writes=0,errors=[];
+ const node=(t,v)=>new E(t,v),btn=(t,f)=>Object.assign(new E('button',t),{click:f});
+ const run=new Function('el','plates880','selected','getMeal','guide880','food880','node','btn','entry880','num','rules817','fmt','macroText901','tryMeal880','saveRows880','raw817',source.slice(begin,end).replaceAll('meal880','getMeal()'));
+ run(el,[['A'],['B']],()=>day,()=>meal,()=>({message:'Referencia',rows:[['a',100],['b',50]]}),{a:{name:'A',unit:'g'},b:{name:'B',unit:'g'}},node,btn,(id,q)=>({id,q,kcal:q,protein:q/10}),(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b,{total:a=>({kcal:a.reduce((s,x)=>s+x.kcal,0),protein:a.reduce((s,x)=>s+x.protein,0)})},String,()=>'',f=>{try{f()}catch(e){errors.push(e.message)}},x=>{rows=x;writes++;return true},()=>rows);
+ const open=v=>{plate.value=v;plate.onchange();return {inputs:root.children.filter(x=>x.tag==='div').map(x=>x.children[1]),save:root.children.at(-1),sum:root.children.at(-2)}};
+ const a=open('0');assert.equal(a.save.disabled,false);
+ a.inputs[0].value='';a.inputs[0].oninput();assert.equal(a.save.disabled,true);assert.match(a.sum.textContent,/Revisá/);
+ a.save.click();assert.equal(writes,0);
+ a.inputs[0].value='100';a.inputs[0].validity.badInput=true;a.inputs[0].oninput();assert.equal(a.save.disabled,true);a.save.click();assert.equal(writes,0);
+ a.inputs[0].validity.badInput=false;a.inputs[0].value='0';a.inputs[1].value='0';a.inputs[1].oninput();assert.equal(a.save.disabled,true);a.save.click();assert.equal(writes,0);
+ const b=open('1');a.inputs[0].value='100';a.save.click();assert.equal(writes,0);
+ b.inputs[0].value='125';b.inputs[1].value='0';b.inputs[0].oninput();assert.equal(b.save.disabled,false);
+ meal='Cena';b.save.click();assert.equal(writes,0);meal='Almuerzo';day='2026-12-04';b.save.click();assert.equal(writes,0);day='2026-12-05';
+ b.save.click();assert.equal(writes,1);assert.deepEqual(rows,[{id:'a',q:125,kcal:125,protein:12.5}]);b.save.click();assert.equal(writes,1);
+ assert.ok(errors.some(x=>x.includes('Cambió la revisión')));
+}
+plateFixture(readFileSync(new URL('nutrition52.js',dir),'utf8'));
+console.log('Meal plate: invalid quantities, stale draft, changed destination and repeated save guard PASS');
