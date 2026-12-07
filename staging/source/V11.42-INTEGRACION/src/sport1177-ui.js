@@ -139,17 +139,17 @@ const historyCount=n('p');historyCount.id='sportHistoryCountV12';historyCount.se
 const sportHistoryPageSize=20,sportHistoryPages={future:0,past:0};
 // UX-002/003: reuse derived rows until the validated record or profile labels change.
 // Keep the full signature (not object identity) so in-place edits also invalidate it.
-let historyIndex=null,historyFiltered=null,historyFrame=null;
+let historyIndex=null,historyFiltered=null,historyFrame=null,historyView=null;
 const resetHistoryPages=()=>{sportHistoryPages.future=sportHistoryPages.past=0;};
 function cancelHistoryFrame(){if(historyFrame!==null){cancelAnimationFrame(historyFrame);historyFrame=null;}}
-function releaseSportHistory(){cancelHistoryFrame();historyIndex=historyFiltered=null;}
+function releaseSportHistory(){cancelHistoryFrame();historyIndex=historyFiltered=historyView=null;}
 const historyChanged=()=>{cancelHistoryFrame();resetHistoryPages();renderSportHistory(record(),book(),date());};
-for(const x of historyInputs)x.onchange=historyChanged;
+for(const x of historyInputs){x.onchange=historyChanged;x.setAttribute('aria-describedby',historyCount.id);x.setAttribute('aria-controls',history.id);}
 historySearch.oninput=()=>{
  resetHistoryPages();
  if(historyFrame===null)historyFrame=requestAnimationFrame(()=>{historyFrame=null;if(panel.open)renderSportHistory(record(),book(),date());});
 };
-btn(historyFilters,'sportHistoryClearV12','Limpiar filtros',()=>{for(const x of historyInputs)x.value='';historyChanged()});
+const historyClear=btn(historyFilters,'sportHistoryClearV12','Limpiar filtros',()=>{if(!panel.open)return;for(const x of historyInputs)x.value='';historySearch.focus();historyChanged()});historyClear.setAttribute('aria-controls',history.id);
 function renderSportHistory(b,g,today){
  cancelHistoryFrame();
  const goalTitles=new Map(g.items.map(x=>[x.id,x.title]));
@@ -178,9 +178,16 @@ function renderSportHistory(b,g,today){
  const query=normalize(historySearch.value);
  // Keep the filter controls mounted so typing does not lose focus.
  if(!history.contains(historyFilters))history.append(n('h3','Agenda y registros deportivos'),historyFilters,historyCount);
- while(history.children.length>3)history.lastElementChild.remove();
- if(!validDay(from)||!validDay(to)||historyFrom.validity?.badInput||historyTo.validity?.badInput||(from&&to&&from>to)||(kind&&!Object.hasOwn(kinds,kind))){
-  sportHistoryPages.future=sportHistoryPages.past=0;historyCount.textContent='Revisá las fechas y el tipo de registro.';return;
+ const issues=[];
+ if(!validDay(from)||historyFrom.validity?.badInput)issues.push([historyFrom,'Ingresá una fecha de inicio válida.']);
+ if(!validDay(to)||historyTo.validity?.badInput)issues.push([historyTo,'Ingresá una fecha de fin válida.']);
+ if(from&&to&&validDay(from)&&validDay(to)&&!historyFrom.validity?.badInput&&!historyTo.validity?.badInput&&from>to)issues.push([historyTo,'La fecha de fin no puede ser anterior a la de inicio.']);
+ if(kind&&!Object.hasOwn(kinds,kind))issues.push([historyKind,'Elegí un tipo de registro válido.']);
+ const invalid=new Set(issues.map(([x])=>x));
+ for(const x of historyInputs){if(invalid.has(x))x.setAttribute('aria-invalid','true');else x.removeAttribute('aria-invalid');}
+ if(issues.length){
+  historyView=null;while(history.children.length>3)history.lastElementChild.remove();
+  sportHistoryPages.future=sportHistoryPages.past=0;historyCount.textContent='Revisá los filtros: '+issues.map(([,message])=>message).join(' ');return;
  }
  const filterBasis=JSON.stringify([from,to,historyProfile.value,kind,query,today]);
  if(historyFiltered?.basis!==filterBasis){
@@ -189,7 +196,12 @@ function renderSportHistory(b,g,today){
  }
  const count=historyFiltered.future.length+historyFiltered.past.length;
  const filtered=historyInputs.some(x=>x.value);
- historyCount.textContent=!rows.length?'Todavía no registraste actividades ni mediciones deportivas.':filtered?count+' de '+rows.length+' registros coincidentes'+(!count?'. Probá otros filtros o elegí Limpiar filtros.':''):rows.length+' registros deportivos';
+ const summaryText=!rows.length?'Todavía no registraste actividades ni mediciones deportivas.':filtered?count+' de '+rows.length+' registros coincidentes'+(!count?'. Probá otros filtros o elegí Limpiar filtros.':''):rows.length+' registros deportivos';
+ if(historyCount.textContent!==summaryText)historyCount.textContent=summaryText;
+ for(const key of ['future','past'])sportHistoryPages[key]=Math.min(Math.max(0,sportHistoryPages[key]),Math.max(0,Math.ceil(historyFiltered[key].length/sportHistoryPageSize)-1));
+ const view={match:historyFiltered,future:sportHistoryPages.future,past:sportHistoryPages.past,filtered};
+ if(historyView?.match===view.match&&historyView.future===view.future&&historyView.past===view.past&&historyView.filtered===view.filtered)return;
+ while(history.children.length>3)history.lastElementChild.remove();
  function group(key,title,items,empty){
   history.append(n('h4',title));
   const pages=Math.max(1,Math.ceil(items.length/sportHistoryPageSize));
@@ -206,6 +218,7 @@ function renderSportHistory(b,g,today){
  }
  group('future','Próximas actividades',historyFiltered.future,filtered?'No hay actividades futuras que coincidan con los filtros.':'No hay actividades futuras previstas.');
  group('past','Hoy e historial',historyFiltered.past,filtered?'No hay registros de hoy o anteriores que coincidan con los filtros.':'Todavía no hay registros de hoy o anteriores.');
+ historyView=view;
 }
 function options(x,rows,blank){const selected=x.value,signature=JSON.stringify([blank,rows]);if(x.sportOptionsV12===signature)return;x.replaceChildren(new Option(blank,''),...rows.map(([k,v])=>new Option(v,k)));x.sportOptionsV12=signature;if([...x.options].some(o=>o.value===selected))x.value=selected;}
 let selectedSportProfile=profile.value;
