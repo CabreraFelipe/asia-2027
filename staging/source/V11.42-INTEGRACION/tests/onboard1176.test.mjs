@@ -39,3 +39,30 @@ assert.equal(Object.hasOwn(goalOnly,'running1174'),false);assert.equal(Object.ha
 const nextGoal=plain(O.apply(next,O.review(next,onlyGoal,ids2,today,api,{calories:2400,protein:120}),today,api,{calories:2400,protein:120}));
 assert.equal(nextGoal.settings.goals101.primary,ids.goal);assert.deepEqual(nextGoal.settings.goals101.items[0],next.settings.goals101.items[0]);assert.deepEqual(nextGoal.running1174,next.running1174);assert.deepEqual(nextGoal.settings.nutrition103,next.settings.nutrition103);assert.deepEqual(nextGoal.settings.programmes102,next.settings.programmes102);
 console.log('Optional goal-only onboarding does not create unused modules or change prior goals and plans PASS');
+
+function testHybridPreview(source){
+ const start=source.indexOf('function showHybridWeeks('),end=source.indexOf('\nfunction show(p)',start);
+ assert.ok(start>=0&&end>start);
+ const n=(tag,text='')=>({tag,text,children:[],append(...x){this.children.push(...x)}});
+ const preview=n('div'),O={add:(d,k)=>new Date(Date.parse(d)+k*86400000).toISOString().slice(0,10)};
+ const show=new Function('n','preview','O',source.slice(start,end)+';return showHybridWeeks;')(n,preview,O);
+ const training={config:{start:'2026-12-29',end:'2027-01-05'},templates:[{weekday:2,routine:{name:'Torso'}},{weekday:4,routine:{name:'Piernas'}}]};
+ const run={rows:[{day:'2026-12-30',type:'Rodaje suave',minutes:30},{day:'2027-01-02',type:'Fondo suave',minutes:45},{day:'2027-01-05',type:'Rodaje suave',minutes:20}]};
+ const original=JSON.stringify([training,run]);show(training,run);
+ const section=preview.children[0],weeks=section.children.filter(x=>x.tag==='details');
+ assert.equal(section.id,'onboardHybridWeeks');
+ assert.ok(section.children.some(x=>x.tag==='p'&&x.text.includes('no son entrenamientos realizados')));
+ assert.equal(weeks.length,2);assert.equal(weeks[0].open,true);assert.equal(weeks[1].open,false);
+ assert.match(weeks[0].children[0].text,/2026.*2027.*2 fuerza \/ 2 Running/);
+ assert.match(weeks[1].children[0].text,/2027.*1 fuerza \/ 1 Running/);
+ const first=weeks[0].children[1].children,second=weeks[1].children[1].children;
+ assert.deepEqual(first.map(x=>x.children[0].dateTime),['2026-12-29','2026-12-30','2026-12-31','2027-01-02']);
+ assert.equal(second.length,1);assert.equal(second[0].children[0].dateTime,'2027-01-05');
+ assert.match(second[0].children[1],/Fuerza.*Torso.*Running.*20 min/);
+ assert.equal(JSON.stringify([training,run]),original);
+ const empty=n('div');new Function('n','preview','O',source.slice(start,end)+';return showHybridWeeks;')(n,empty,O)({config:{start:'2027-01-01',end:'2027-01-01'},templates:[]},{rows:[]});
+ assert.equal(empty.children[0].children.filter(x=>x.tag==='details').length,0);
+}
+
+testHybridPreview(readFileSync(new URL('../src/onboard1176-ui.js',import.meta.url),'utf8'));
+console.log('Hybrid weekly preview: explicit planned sessions, counts, partial weeks, year boundary, same-day labels and no mutation PASS');

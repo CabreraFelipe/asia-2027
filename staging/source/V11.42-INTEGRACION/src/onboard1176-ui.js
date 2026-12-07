@@ -25,32 +25,36 @@ function busy(){return blocked600||localStorage.getItem(key)!==disk600||window.a
 function showHybridWeeks(training,run){
  const section=n('section');
  section.id='onboardHybridWeeks';
- section.append(n('h4','Semanas del borrador híbrido'));
- const sessions=new Map();
- function addSession(day,label){
+ section.append(n('h4','Semanas del borrador híbrido'),n('p','Solo sesiones previstas en este borrador; no son entrenamientos realizados ni toda tu agenda.'));
+ const sessions=new Map(),weeks=new Map();
+ function addSession(day,discipline,label){
   if(!sessions.has(day))sessions.set(day,[]);
-  sessions.get(day).push(label);
+  sessions.get(day).push({discipline,label});
  }
  const routines=new Map(training.templates.map(t=>[t.weekday,t.routine.name]));
  for(let day=training.config.start;day<=training.config.end;day=O.add(day,1)){
   const routine=routines.get(new Date(day).getUTCDay());
-  if(routine)addSession(day,'Fuerza · '+routine);
+  if(routine)addSession(day,'strength','Fuerza · '+routine);
  }
- for(const row of run.rows)addSession(row.day,'Running · '+row.type+' · '+row.minutes+' min');
- const format=new Intl.DateTimeFormat('es-UY',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
- let weekStart,list;
+ for(const row of run.rows)addSession(row.day,'running','Running · '+row.type+' · '+row.minutes+' min');
  for(const day of [...sessions.keys()].sort()){
   const monday=O.add(day,-((new Date(day).getUTCDay()+6)%7));
-  if(monday!==weekStart){
-   const week=n('details');
-   week.open=weekStart===undefined;
-   week.append(n('summary','Semana del '+format.format(new Date(monday))));
-   list=n('ul');week.append(list);section.append(week);
-   weekStart=monday;
+  if(!weeks.has(monday))weeks.set(monday,[]);
+  weeks.get(monday).push({day,sessions:sessions.get(day)});
+ }
+ const format=new Intl.DateTimeFormat('es-UY',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+ const fullDate=new Intl.DateTimeFormat('es-UY',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+ for(const [monday,rows] of weeks){
+  const week=n('details'),all=rows.flatMap(r=>r.sessions);
+  const strength=all.filter(s=>s.discipline==='strength').length,running=all.filter(s=>s.discipline==='running').length;
+  week.open=monday===weeks.keys().next().value;
+  week.append(n('summary','Semana del '+fullDate.format(new Date(monday))+' al '+fullDate.format(new Date(O.add(monday,6)))+' · '+strength+' fuerza / '+running+' Running'));
+  const list=n('ul');week.append(list);
+  for(const {day,sessions:entries} of rows){
+   const item=n('li'),stamp=n('time',format.format(new Date(day)));stamp.dateTime=day;
+   item.append(stamp,' · '+entries.map(s=>s.label).join(' / '));list.append(item);
   }
-  const item=n('li');
-  const stamp=n('time',format.format(new Date(day)));stamp.dateTime=day;
-  item.append(stamp,' · '+sessions.get(day).join(' / '));list.append(item);
+  section.append(week);
  }
  preview.append(section);
 }
