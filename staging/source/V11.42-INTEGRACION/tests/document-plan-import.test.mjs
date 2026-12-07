@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {validatePlanFile,validateExtractedPlan,extractDocumentPlan,reviewNativeRoutines,applyNativeRoutines} from '../src/document-plan-import.mjs';
 const require=createRequire(import.meta.url);require('../../../../gym826.js');const Gym=globalThis.asiaGym826;
@@ -62,3 +63,34 @@ for(const c of [{state:'unspecified',order:null,activity:null,minutes:null,sourc
 for(const change of [{state:'maybe'},{state:'unspecified'},{state:'none'},{source:null},{minutes:0},{minutes:361},{minutes:1.5},{order:'during'},{extra:'not allowed'}]){const r=structuredClone(withCardio);Object.assign(r.days[0].cardio,change);assert.throws(()=>validateExtractedPlan(r))}
 const mixed=structuredClone(diet);mixed.days[0].cardio=observed;assert.throws(()=>validateExtractedPlan(mixed));assert.deepEqual(data,{settings:{},work:{}});
 console.log('Document cardio: explicit evidence, absent versus none, unknown duration/order, diet isolation and native prescription mapping PASS');
+
+
+// UX-015: source-level mount fixture. No provider, network, account or persistence.
+async function testImportPreflight(source,assert){
+ const a=source.indexOf('function mount(kind,host)'),z=source.indexOf(' function render(){',a);assert.ok(a>=0&&z>a);
+ class Element{
+  constructor(tag,text=''){this.tag=tag;this.textContent=text;this.children=[];this.events={};this.attrs={};this.files=[];this._value='';this.checked=false;this.open=false;}
+  set value(v){this._value=v;if(this.type==='file'&&v==='')this.files=[];}get value(){return this._value;}
+  append(...x){this.children.push(...x)}prepend(...x){this.children.unshift(...x)}replaceChildren(...x){this.children=x}
+  addEventListener(k,f){this.events[k]=f}setAttribute(k,v){this.attrs[k]=v}
+ }
+ let calls=0,reads=0,discards=0,enabled=true,fail=false,result={kind:'diet'},pending=null,blockRead=false,buffer=null;
+ const grant={analyze:async ({bytes},consent)=>{calls++;assert.equal(consent,true);buffer=bytes;if(fail)throw Error('private raw error');return result},discard(){discards++}};
+ const host=new Element('host'),n=(tag,text)=>new Element(tag,text),button=(parent,text,fn)=>{const b=n('button',text);b.onclick=fn;parent.append(b);return b};
+ const win={addEventListener(){}},check=(ok,m)=>{if(!ok)throw Error(m)};
+ const api=new Function('n','button','allowed','grant','window','check','current','disk600','G','let busy=false;'+source.slice(a,z)+'function render(){editor.append(n("p","review fixture"));}return {panel,status,file,consent,analyze,editor};}return mount;')(n,button,()=>enabled,grant,win,check,()=>{},'fixture',{validateExtractedPlan:x=>x});
+ const x=api('diet',host),open=()=>{x.panel.open=true;x.panel.events.toggle()},choose=(type,size)=>{x.file.files=[{type,size,arrayBuffer:async()=>{reads++;if(blockRead)return await new Promise(r=>pending=r);return new Uint8Array(16).fill(42).buffer}}];x.file.onchange();},authorize=()=>{x.consent.checked=true;x.consent.onchange()};
+ open();assert.equal(x.analyze.disabled,true);await x.analyze.onclick();assert.equal(reads,0);
+ choose('text/plain',20);authorize();assert.equal(x.analyze.disabled,true);assert.match(x.status.textContent,/Formato no admitido/);await x.analyze.onclick();assert.equal(calls,0);
+ choose('application/pdf',10*1024*1024+1);authorize();assert.match(x.status.textContent,/supera 10 MB/);assert.equal(x.analyze.disabled,true);
+ choose('image/png',7);authorize();assert.match(x.status.textContent,/demasiado pequeño/);assert.equal(x.analyze.disabled,true);
+ choose('application/pdf',16);assert.equal(x.consent.checked,false);assert.equal(x.analyze.disabled,true);await x.analyze.onclick();assert.equal(reads,0);
+ authorize();assert.equal(x.analyze.disabled,false);assert.match(x.status.textContent,/Podés analizarlo/);
+ fail=true;await x.analyze.onclick();assert.equal(calls,1);assert.equal(reads,1);assert.ok(buffer.every(v=>v===0));assert.equal(x.file.files.length,0);assert.equal(x.consent.checked,false);assert.equal(x.analyze.disabled,true);assert.match(x.status.textContent,/seleccioná el archivo y autorizá/);assert.ok(!x.status.textContent.includes('private raw error'));
+ fail=false;choose('image/jpeg',16);authorize();result={kind:'routine'};await x.analyze.onclick();assert.match(x.status.textContent,/otra sección/);assert.equal(x.editor.children.length,0);assert.equal(x.analyze.disabled,true);
+ choose('application/pdf',16);authorize();result={kind:'diet'};await x.analyze.onclick();assert.match(x.status.textContent,/Revisá cada dato/);assert.equal(x.editor.children.length,1);assert.equal(x.file.files.length,0);assert.equal(x.analyze.disabled,true);
+ choose('application/pdf',16);authorize();blockRead=true;const flight=x.analyze.onclick();assert.equal(x.analyze.disabled,true);assert.match(x.status.textContent,/Leyendo/);x.consent.checked=false;x.consent.onchange();assert.match(x.status.textContent,/cancelado/);pending(new Uint8Array(16).buffer);await flight;assert.equal(calls,3);assert.equal(discards,1);assert.equal(x.analyze.disabled,true);
+ x.panel.open=false;x.panel.events.toggle();assert.equal(x.file.files.length,0);assert.equal(x.consent.checked,false);
+ enabled=false;open();choose('application/pdf',16);authorize();assert.equal(x.analyze.disabled,true);assert.match(x.status.textContent,/no está habilitada/);await x.analyze.onclick();assert.equal(calls,3);
+}
+await testImportPreflight(readFileSync(new URL('../src/document-import-ui.js',import.meta.url),'utf8'),assert);

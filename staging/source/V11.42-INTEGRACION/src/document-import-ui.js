@@ -18,29 +18,38 @@ function mount(kind,host){
  if(!host)return;
  const panel=n('details'),status=n('p'),editor=n('div'),file=n('input'),consent=n('input'),cl=n('label','Autorizo enviar este archivo al proveedor de IA para analizarlo.');
  panel.className='card sectionfold';panel.id=kind==='diet'?'documentDietImportV12':'documentRoutineImportV12';status.setAttribute('role','status');
- file.type='file';file.accept='application/pdf,image/jpeg,image/png';consent.type='checkbox';cl.prepend(consent);
+ file.type='file';file.accept='application/pdf,image/jpeg,image/png';file.setAttribute('aria-label','Archivo PDF, JPG o PNG');consent.type='checkbox';cl.prepend(consent);status.id=panel.id+'-status';file.setAttribute('aria-describedby',status.id);consent.setAttribute('aria-describedby',status.id);
  panel.append(n('summary',kind==='diet'?'Importar mi dieta (PDF o foto)':'Importar mi rutina (PDF o foto)'),n('p','Revisá el resultado antes de guardarlo. No se modifican metas ni registros anteriores. El archivo puede contener datos privados: quitá los identificadores innecesarios antes de enviarlo.'),file,cl);
  let draft=null,generation=0,originDiary=null,activeMark=null,editRevision=0;
+ // UX-015: metadata-only preflight. No file bytes are read until the existing consent gate.
  const validFile=f=>f&&['application/pdf','image/jpeg','image/png'].includes(f.type)&&f.size>=8&&f.size<=10*1024*1024;
+ const unavailable='La importación por IA todavía no está habilitada para esta cuenta.';
+ function fileFeedback(f){if(!f)return 'Seleccioná un archivo PDF, JPG o PNG.';if(!['application/pdf','image/jpeg','image/png'].includes(f.type))return 'Formato no admitido. Elegí PDF, JPG o PNG.';if(f.size>10*1024*1024)return 'El archivo supera 10 MB. Elegí uno más pequeño.';if(f.size<8)return 'El archivo está vacío o es demasiado pequeño. Elegí otro archivo.';return '';}
+ function syncAnalyze(){const enabled=allowed();analyze.disabled=!enabled||activeMark!==null||!panel.open||!validFile(file.files?.[0])||!consent.checked;file.disabled=!enabled;consent.disabled=!enabled;}
+ function readyFeedback(){return !allowed()?unavailable:fileFeedback(file.files?.[0])||(!consent.checked?'Autorizá el análisis del archivo seleccionado.':'Archivo seleccionado y autorizado. Podés analizarlo.');}
  for(const event of ['input','change'])editor.addEventListener(event,()=>editRevision++,true);
  editor.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.textContent!=='Revisar y guardar')editRevision++},true);
  function invalidateAnalysis(){const wasActive=activeMark!==null&&activeMark===generation;generation++;if(wasActive)grant?.discard?.();}
- function reset(){invalidateAnalysis();draft=null;originDiary=null;file.value='';consent.checked=false;editor.replaceChildren();}
+ function reset(){invalidateAnalysis();draft=null;originDiary=null;file.value='';consent.checked=false;editor.replaceChildren();syncAnalyze();}
  const analyze=button(panel,'Analizar archivo',async()=>{
-  if(busy)return;busy=true;analyze.disabled=true;const mark=++generation,selected=file.files?.[0];activeMark=mark;draft=null;editor.replaceChildren();status.textContent='Analizando documento…';
+  if(busy||!panel.open)return;
+  const selected=file.files?.[0];
+  if(!allowed()||!validFile(selected)||!consent.checked){status.textContent=readyFeedback();syncAnalyze();return;}
+  try{current()}catch{status.textContent='El diario cambió. Volvé a abrirlo antes de analizar.';return;}
+  busy=true;const mark=++generation;activeMark=mark;syncAnalyze();draft=null;editor.replaceChildren();status.textContent='Leyendo archivo…';let phase='read';
   try{current();check(allowed()&&consent.checked&&validFile(selected),'Seleccioná un PDF, JPG o PNG válido (hasta 10 MB) y autorizá su análisis.');
    const original=disk600,bytes=new Uint8Array(await selected.arrayBuffer());let result;
-   try{check(mark===generation&&panel.open&&consent.checked&&file.files?.[0]===selected,'El archivo o consentimiento cambió');result=await grant.analyze({mime:selected.type,bytes},true)}finally{bytes.fill(0)}
-   if(mark!==generation||!panel.open||!consent.checked||file.files?.[0]!==selected)return;current();check(original===disk600,'El diario cambió durante el análisis.');check(result.kind===kind,'El archivo corresponde a otra sección.');draft=G.validateExtractedPlan(result);originDiary=original;render();status.textContent='Revisá cada dato antes de guardar.';
-  }catch(e){if(mark===generation)status.textContent='No se pudo completar el análisis. Revisá el archivo y la conexión.'}
-  finally{activeMark=null;busy=false;analyze.disabled=!allowed();if(mark===generation){file.value='';consent.checked=false}}
+   try{check(mark===generation&&panel.open&&consent.checked&&file.files?.[0]===selected,'El archivo o consentimiento cambió');phase='provider';status.textContent='Analizando documento…';result=await grant.analyze({mime:selected.type,bytes},true)}finally{bytes.fill(0)}
+   if(mark!==generation||!panel.open||!consent.checked||file.files?.[0]!==selected)return;phase='diary';current();check(original===disk600,'El diario cambió durante el análisis.');phase='result';if(result?.kind!==kind){phase='kind';throw Error('Sección incorrecta');}draft=G.validateExtractedPlan(result);originDiary=original;render();status.textContent='Revisá cada dato antes de guardar.';
+  }catch(e){if(mark===generation){draft=null;originDiary=null;editor.replaceChildren();const messages={read:'No se pudo leer el archivo.',provider:'No se pudo completar el análisis. Revisá el archivo y la conexión.',diary:'El diario cambió durante el análisis. Volvé a abrirlo.',kind:'El documento corresponde a otra sección. Elegí la importación de dieta o rutina que corresponda.',result:'No se pudo preparar una revisión válida del documento.'};status.textContent=messages[phase]+' Para intentar nuevamente, seleccioná el archivo y autorizá su análisis.';}}
+  finally{activeMark=null;busy=false;if(mark===generation){file.value='';consent.checked=false}syncAnalyze()}
  });
  button(panel,'Descartar borrador',()=>{reset();status.textContent='Borrador descartado.'});
  panel.append(editor,status);host.append(panel);
- analyze.disabled=!allowed();file.disabled=!allowed();consent.disabled=!allowed();if(!allowed())status.textContent='La importación por IA todavía no está habilitada para esta cuenta.';
- file.onchange=()=>{invalidateAnalysis();draft=null;originDiary=null;consent.checked=false;editor.replaceChildren();status.textContent=file.files?.[0]?(validFile(file.files[0])?'Autorizá el análisis del archivo seleccionado.':'Formato o tamaño no admitido. Elegí PDF, JPG o PNG de hasta 10 MB.'):'Seleccioná un archivo.'};
- consent.onchange=()=>{if(!consent.checked&&activeMark!==null&&activeMark===generation){invalidateAnalysis();status.textContent='Análisis cancelado. Podés autorizarlo nuevamente.'}};
- panel.addEventListener('toggle',()=>{if(!panel.open){reset();status.textContent=allowed()?'Seleccioná un archivo.':'La importación por IA todavía no está habilitada para esta cuenta.'}});window.addEventListener('pagehide',reset);
+ syncAnalyze();status.textContent=readyFeedback();
+ file.onchange=()=>{invalidateAnalysis();draft=null;originDiary=null;consent.checked=false;editor.replaceChildren();status.textContent=readyFeedback();syncAnalyze();};
+ consent.onchange=()=>{if(!consent.checked&&activeMark!==null&&activeMark===generation){invalidateAnalysis();status.textContent='Análisis cancelado. Podés autorizarlo nuevamente.'}else if(activeMark===null)status.textContent=readyFeedback();syncAnalyze();};
+ panel.addEventListener('toggle',()=>{if(!panel.open){reset();status.textContent=readyFeedback();}else syncAnalyze();});window.addEventListener('pagehide',reset);
  function render(){
   editor.replaceChildren();const d=draft;if(!d)return;
   let syncProgrammeName=()=>{},syncDayNames=()=>{},syncWeekdays=()=>{};
