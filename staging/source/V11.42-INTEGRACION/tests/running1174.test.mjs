@@ -144,19 +144,19 @@ console.log('Mobile Running numeric input modes PASS');
 function testRunningHistoryFilters(source,R,assert){
  const start=source.indexOf("const history=n('div')"),end=source.indexOf("const planBox=",start);
  assert.ok(start>=0&&end>start);
- const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',validity:{badInput:false},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}});
+ const doc={activeElement:null};const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',validity:{badInput:false},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v},focus(){doc.activeElement=this}});
  const root=n('div'),nodes={},field=(parent,id,label,type,opts={})=>{const x=n(type);x.id=id;x.options=opts.values??[];nodes[id]=x;parent.append(x);return x},button=(parent,id,label,fn)=>{const x=n('button',label);x.id=id;x.onclick=fn;nodes[id]=x;parent.append(x);return x};
  const state=R.empty();for(let i=0;i<41;i++){const id='run-'+i.toString(16).padStart(32,'0'),day=new Date(Date.parse('2026-11-01')+i*86400000).toISOString().slice(0,10);state.sessions[id]={id,day,time:'08:00',distanceM:i%2?5000:10000,seconds:i%2?1500:3000,mode:i%2?'Cinta':'Exterior',type:i%2?'Rodaje suave':'Carrera',rpe:null,heartRate:null,elevationM:null,notes:'Sesión '+i};}
  const before=JSON.stringify(state);
- const h=new Function('n','root','button','field','R','running','km','fmtPace',source.slice(start,end)+'return {renderHistory,historyList,historyCount,historyNav,releaseRunHistory,cache:()=>({index:historyIndex,match:historyMatch})};')(n,root,button,field,R,()=>state,m=>m/1000+' km',p=>p+' s/km');
+ const h=new Function('document','n','root','button','field','R','running','km','fmtPace',source.slice(start,end)+'return {renderHistory,historyList,historyCount,historyNav,releaseRunHistory,cache:()=>({index:historyIndex,match:historyMatch})};')(doc,n,root,button,field,R,()=>state,m=>m/1000+' km',p=>p+' s/km');
  const get=k=>nodes['runHistory'+k+'1174'],set=(k,v)=>{get(k).value=v;get(k).onchange()};
  h.renderHistory(state);assert.equal(h.historyList.children.length,20);assert.equal(h.historyCount.textContent,'Carreras 1–20 de 41');
  const firstIndex=h.cache().index,firstMatch=h.cache().match,firstCards=h.historyList.children;
  firstCards[0].open=true;h.renderHistory(JSON.parse(JSON.stringify(state)));assert.equal(h.historyList.children,firstCards);assert.equal(firstCards[0].open,true);assert.equal(h.cache().index,firstIndex);
  get('Next').onclick();assert.equal(h.historyCount.textContent,'Carreras 21–40 de 41');assert.equal(h.cache().index,firstIndex);assert.equal(h.cache().match,firstMatch);
- get('Next').onclick();assert.equal(h.historyList.children.length,1);assert.equal(get('Next').disabled,true);
- set('Mode','Exterior');assert.equal(h.historyCount.textContent,'Carreras 1–20 de 21 coincidencias · 41 registros totales');assert.equal(get('Prev').disabled,true);assert.equal(h.cache().index,firstIndex);assert.ok(h.cache().match!==firstMatch);
- set('From','2026-11-15');set('To','2026-11-21');assert.equal(h.historyList.children.length,4);
+ get('Next').focus();get('Next').onclick();assert.equal(h.historyList.children.length,1);assert.equal(get('Next').disabled,true);assert.equal(doc.activeElement,get('Prev'));assert.equal(get('Next')['aria-controls'],h.historyList.id);
+ set('Mode','Exterior');assert.equal(doc.activeElement,get('Next'));assert.equal(h.historyCount.textContent,'Carreras 1–20 de 21 coincidencias · 41 registros totales');assert.equal(get('Prev').disabled,true);assert.equal(h.cache().index,firstIndex);assert.ok(h.cache().match!==firstMatch);
+ set('From','2026-11-15');set('To','2026-11-21');assert.equal(h.historyList.children.length,4);assert.equal(doc.activeElement,h.historyCount);get('From').focus();set('MinKm','0');assert.equal(doc.activeElement,get('From'));
  assert.ok(h.historyList.children.every(x=>x.children[0].textContent.includes('Exterior')));
  set('MinKm','10');set('MaxKm','10');assert.equal(h.historyList.children.length,4);
  set('Type','Rodaje suave');assert.match(h.historyCount.textContent,/No hay carreras/);assert.equal(h.historyNav.hidden,true);
@@ -242,12 +242,12 @@ console.log('MET-013 contextual help: optional native disclosure, correct conten
 
 function testRunComparisonV12(source,R,assert){
  const start=source.indexOf('// MET-015: comparison'),end=source.indexOf("const history=n('div');",start);assert.ok(start>=0&&end>start);
- const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',open:false,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}});
+ const doc={activeElement:null};const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',open:false,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v},focus(){doc.activeElement=this}});
  const root=n('div'),nodes={},field=(parent,id)=>{const x=n('select');nodes[id]=x;parent.append(x);return x},button=(parent,id,label,fn)=>{const x=n('button',label);nodes[id]=x;x.onclick=fn;parent.append(x);return x},Option=function(text,value){return {text,value}};
  const b=R.empty(),a='run-'+'a'.repeat(32),z='run-'+'b'.repeat(32);
  const row={day:'2026-12-01',time:'08:00',mode:'Exterior',type:'Rodaje suave',distanceM:5000,seconds:1800,heartRate:140,rpe:4,elevationM:0,notes:''};
  b.sessions[a]={...row,id:a};b.sessions[z]={...row,id:z,day:'2026-12-02',seconds:1500,heartRate:null,rpe:5};
- const before=JSON.stringify(b),x=new Function('n','root','field','button','Option','R','running','km','fmtPace',source.slice(start,end)+'return {compareRunRowsV12,syncRunComparison,runComparison,compareResult,compareStatus};')(n,root,field,button,Option,R,()=>b,m=>m/1000+' km',v=>v+' s/km');
+ const before=JSON.stringify(b),x=new Function('document','n','root','field','button','Option','R','running','km','fmtPace',source.slice(start,end)+'return {compareRunRowsV12,syncRunComparison,runComparison,compareResult,compareStatus};')(doc,n,root,field,button,Option,R,()=>b,m=>m/1000+' km',v=>v+' s/km');
  const result=x.compareRunRowsV12(b,a,z);assert.equal(result.delta.seconds,-300);assert.equal(result.delta.pace,-60);assert.equal(result.delta.heartRate,null);assert.equal(result.delta.rpe,1);assert.equal(result.delta.elevationM,0);assert.equal(result.sameKind,true);
  assert.throws(()=>x.compareRunRowsV12(b,a,a));assert.throws(()=>x.compareRunRowsV12(b,a,'missing'));
  x.syncRunComparison(b);assert.equal(nodes.runCompareFirstV12.children.length,0);assert.equal(nodes.runCompareSecondV12.children.length,0);
@@ -266,14 +266,14 @@ function testRunComparisonV12(source,R,assert){
  const first=nodes.runCompareFirstV12,second=nodes.runCompareSecondV12,search=nodes.runCompareSearchFirstV12,next=nodes.runCompareNextFirstV12,prev=nodes.runComparePrevFirstV12;
  assert.equal(first.children.length,49);assert.equal(second.children.length,49);assert.equal(prev.disabled,true);
  first.value=a;first.onchange();assert.equal(first.value,a);
- const seen=new Set();let pages=0;
+ const seen=new Set();let pages=0;next.focus();
  while(true){
   assert.ok(first.children.length<=50);assert.equal(first.value,a);
   for(const option of first.children)if(option.value&&!option.text.startsWith('Seleccionada · '))seen.add(option.value);
   pages++;if(next.disabled)break;assert.ok(pages<210);next.onclick();
  }
- assert.equal(seen.size,10000);assert.equal(pages,209);assert.equal(second.children.length,49);assert.equal(second.value,'');
- search.value='recuperacion';search.oninput();assert.equal(first.children.length,3);assert.equal(first.value,a);assert.equal(next.disabled,true);
+ assert.equal(doc.activeElement,prev);assert.equal(seen.size,10000);assert.equal(pages,209);assert.equal(second.children.length,49);assert.equal(second.value,'');
+ search.focus();search.value='recuperacion';search.oninput();assert.equal(doc.activeElement,search);assert.equal(first.children.length,3);assert.equal(first.value,a);assert.equal(next.disabled,true);
  const match=first.children.find(o=>o.value&&o.value!==a);assert.ok(match);first.value=match.value;first.onchange();
  assert.equal(first.value,match.value);assert.equal(first.children.length,2);
  search.value='sin coincidencias';search.oninput();assert.equal(first.children.length,2);assert.equal(first.value,match.value);
@@ -347,3 +347,11 @@ function testCoverageComparisonV12(source,R,assert){
 }
 testCoverageComparisonV12(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
 console.log('MET-024: effective plan and actual recorded seconds by date, no adherence inference, replan and year boundary PASS');
+
+function testRunningTouchTargets(source,assert){
+ const a=source.indexOf("const button="),z=source.indexOf("const field=",a);assert.ok(a>=0&&z>a);
+ const n=(tag,text)=>({tag,text,style:{}}),parent={append(){}};
+ const make=new Function('n',source.slice(a,z)+';return button;')(n),b=make(parent,'fixture','Botón',()=>{});
+ for(const k of ['minHeight','minWidth'])assert.equal(b.style[k],'44px');assert.equal(b.style.maxWidth,'100%');assert.equal(b.style.whiteSpace,'normal');assert.equal(b.style.overflowWrap,'anywhere');
+}
+testRunningTouchTargets(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),assert);

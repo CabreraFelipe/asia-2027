@@ -279,3 +279,11 @@ function testContextHelpV12(source,assert){
 }
 testContextHelpV12(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),assert);
 console.log('MET-013 contextual help: optional native disclosure, correct content, no data dependencies PASS');
+
+function testSportTouchTargets(source,assert){
+ const a=source.indexOf("const btn="),z=source.indexOf("async function proCheck",a);assert.ok(a>=0&&z>a);
+ const n=(tag,text)=>({tag,text,style:{}}),parent={append(){}};
+ const make=new Function('n',source.slice(a,z)+';return btn;')(n),b=make(parent,'fixture','Botón',()=>{});
+ for(const k of ['minHeight','minWidth'])assert.equal(b.style[k],'44px');assert.equal(b.style.maxWidth,'100%');assert.equal(b.style.whiteSpace,'normal');assert.equal(b.style.overflowWrap,'anywhere');
+}
+testSportTouchTargets(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),assert);

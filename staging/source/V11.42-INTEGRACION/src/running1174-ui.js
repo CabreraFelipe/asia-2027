@@ -5,7 +5,7 @@ const root=n('details');root.id='running1174';root.className='card sectionfold';
 const text=n('p','Registrá carreras en exterior, pista o cinta. Los bloques suaves son borradores conservadores, no garantizan un tiempo de carrera.');root.append(text);
 const msg=n('p');msg.id='runStatus1174';msg.setAttribute('role','status');
 let flight=false;
-const button=(parent,id,label,fn)=>{const b=n('button',label);b.id=id;b.type='button';b.onclick=async()=>{if(flight)return;flight=true;root.setAttribute('aria-busy','true');try{const result=fn();if(result&&typeof result.then==='function')await result}catch(e){msg.textContent=e.message}finally{flight=false;root.setAttribute('aria-busy','false')}};parent.append(b);return b};
+const button=(parent,id,label,fn)=>{const b=n('button',label);b.id=id;b.type='button';b.style.minHeight='44px';b.style.minWidth='44px';b.style.maxWidth='100%';b.style.whiteSpace='normal';b.style.overflowWrap='anywhere';b.onclick=async()=>{if(flight)return;flight=true;root.setAttribute('aria-busy','true');try{const result=fn();if(result&&typeof result.then==='function')await result}catch(e){msg.textContent=e.message}finally{flight=false;root.setAttribute('aria-busy','false')}};parent.append(b);return b};
 const field=(parent,id,label,type,opts={})=>{const l=n('label',label),e=n(type==='select'?'select':'input');e.id=id;l.htmlFor=id;if(type==='select'){for(const v of opts.values??[])e.add(new Option(v,v))}else{e.type=type;for(const [k,v] of Object.entries(opts))e[k]=v;if(type==='number'&&!opts.inputMode)e.inputMode=opts.step==='any'||Number(opts.step)%1!==0&&opts.step!==undefined?'decimal':'numeric'}parent.append(l,e);if(type==='number'&&['runDistance1174','runTargetTime1174','runKm1174','runMinutes1174','runRpe1174','runHr1174','runElev1174'].includes(id)){const error=n('p','');error.id=e.id+'-numericError';error.hidden=true;e.setAttribute('aria-describedby',error.id);e.numericFeedback=message=>{error.textContent=message;error.hidden=!message;if(message)e.setAttribute('aria-invalid','true');else e.removeAttribute('aria-invalid');};e.addEventListener('input',()=>e.numericFeedback(''));parent.append(error);}return e};
 const uuid=p=>p+'-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
 const optional=e=>e.validity?.badInput?NaN:e.value===''?null:Number(e.value),num=e=>e.validity?.badInput||e.value===''?NaN:Number(e.value);
@@ -146,12 +146,13 @@ function renderComparePicker(p){
  p.select.replaceChildren(new Option('Elegí una carrera',''),...(pinned?[new Option('Seleccionada · '+selected.label,selected.id)]:[]),...visible.map(r=>new Option(r.label,r.id)));
  p.select.value=selected?.id??'';
  p.count.textContent=(matches.length?'Carreras '+(offset+1)+'–'+Math.min(offset+pageSize,matches.length)+' de '+matches.length:'No hay coincidencias')+' · '+compareRows.length+' registros totales'+(pinned?' · Se conserva la selección fuera de esta página.':'');
- p.prev.disabled=p.page===0;p.next.disabled=p.page>=totalPages-1;
+ const focused=document.activeElement;p.prev.disabled=p.page===0;p.next.disabled=p.page>=totalPages-1;
+ if(focused===p.prev&&p.prev.disabled)(p.next.disabled?p.count:p.next).focus();else if(focused===p.next&&p.next.disabled)(p.prev.disabled?p.count:p.prev).focus();
 }
 function makeComparePicker(suffix,label){
  const search=field(runComparison,'runCompareSearch'+suffix+'V12','Buscar '+label+' (fecha, modalidad, tipo o distancia)','search');
  const select=field(runComparison,'runCompare'+suffix+'V12',label==='primera carrera'?'Primera carrera':'Segunda carrera','select');
- const count=n('p');count.setAttribute('role','status');runComparison.append(count);
+ const count=n('p');count.id='runCompareCount'+suffix+'V12';count.tabIndex=-1;count.setAttribute('role','status');runComparison.append(count);
  const p={select,search,count,page:0};
  p.prev=button(runComparison,'runComparePrev'+suffix+'V12','Más recientes · '+label,()=>{if(runComparison.open&&!p.prev.disabled){p.page--;renderComparePicker(p);}});
  p.next=button(runComparison,'runCompareNext'+suffix+'V12','Más antiguas · '+label,()=>{if(runComparison.open&&!p.next.disabled){p.page++;renderComparePicker(p);}});
@@ -195,9 +196,10 @@ button(runComparison,'runCompareGoV12','Comparar',()=>{
 runComparison.ontoggle=()=>{if(!runComparison.open){compareBasis='';compareRows=[];compareById.clear();for(const p of comparePickers){p.select.replaceChildren();p.select.value=p.search.value=p.count.textContent='';p.page=0;p.prev.disabled=p.next.disabled=true;}clearRunComparison();}else syncRunComparison(running());};
 runComparison.append(compareResult,compareStatus);
 const history=n('div');history.id='runHistory1174';root.append(history);
-const historyTitle=n('h3','Historial de carreras'),historyList=n('div'),historyCount=n('p'),historyNav=n('div');historyCount.setAttribute('role','status');
+const historyTitle=n('h3','Historial de carreras'),historyList=n('div'),historyCount=n('p'),historyNav=n('div');historyCount.id='runHistoryCountV12';historyCount.tabIndex=-1;historyCount.setAttribute('role','status');historyList.id='runHistoryRowsV12';historyNav.setAttribute('role','group');historyNav.setAttribute('aria-label','Páginas del historial de carreras');
 let historyPage=0,historyIndex=null,historyMatch=null,historyView=null;
 const historyPrev=button(historyNav,'runHistoryPrev1174','Más recientes',()=>{if(historyPrev.disabled)return;historyPage=Math.max(0,historyPage-1);renderHistory(running())}),historyNext=button(historyNav,'runHistoryNext1174','Más antiguas',()=>{if(historyNext.disabled)return;historyPage++;renderHistory(running())});
+for(const x of [historyPrev,historyNext])x.setAttribute('aria-controls',historyList.id);
 const historyFilters=n('details');historyFilters.append(n('summary','Filtrar carreras'));
 const historyFrom=field(historyFilters,'runHistoryFrom1174','Desde (opcional)','date'),historyTo=field(historyFilters,'runHistoryTo1174','Hasta (opcional)','date'),historyMode=field(historyFilters,'runHistoryMode1174','Modalidad','select',{values:['',...R.modes]}),historyType=field(historyFilters,'runHistoryType1174','Tipo','select',{values:['',...R.types]}),historyMinKm=field(historyFilters,'runHistoryMinKm1174','Distancia mínima (km, opcional)','number',{min:0,max:200,step:.001}),historyMaxKm=field(historyFilters,'runHistoryMaxKm1174','Distancia máxima (km, opcional)','number',{min:0,max:200,step:.001});
 const historyInputs=[historyFrom,historyTo,historyMode,historyType,historyMinKm,historyMaxKm];
@@ -206,6 +208,8 @@ for(const control of historyInputs)control.onchange=historyChanged;
 button(historyFilters,'runHistoryClear1174','Limpiar filtros',()=>{for(const control of historyInputs)control.value='';historyChanged()});
 history.append(historyTitle,historyFilters,historyCount,historyList,historyNav);
 function renderHistory(b){
+ const focused=document.activeElement;
+ const restoreNavigationFocus=()=>{if(focused===historyPrev&&historyPrev.disabled)(historyNext.disabled?historyCount:historyNext).focus();else if(focused===historyNext&&historyNext.disabled)(historyPrev.disabled?historyCount:historyPrev).focus();};
  const from=historyFrom.value,to=historyTo.value,mode=historyMode.value,type=historyType.value;
  const filtered=historyInputs.some(x=>x.value!==''||x.validity?.badInput);
  const validDay=d=>!d||/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='1900-01-01'&&d<='2199-12-31'&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
@@ -213,7 +217,7 @@ function renderHistory(b){
  const min=distanceLimit(historyMinKm),max=distanceLimit(historyMaxKm);
  const validLimit=v=>v===null||Number.isFinite(v)&&v>=0&&v<=200&&Math.abs(v*1000-Math.round(v*1000))<1e-6;
  if(!validDay(from)||!validDay(to)||historyFrom.validity?.badInput||historyTo.validity?.badInput||(from&&to&&from>to)||(mode&&!R.modes.includes(mode))||(type&&!R.types.includes(type))||!validLimit(min)||!validLimit(max)||(min!==null&&max!==null&&min>max)){
-  historyPage=0;historyView=null;historyList.replaceChildren();historyCount.textContent='Revisá los filtros: fechas y distancias válidas, mínimo no superior al máximo.';historyPrev.disabled=historyNext.disabled=true;historyNav.hidden=true;return;
+  historyPage=0;historyView=null;historyList.replaceChildren();historyCount.textContent='Revisá los filtros: fechas y distancias válidas, mínimo no superior al máximo.';historyPrev.disabled=historyNext.disabled=true;historyNav.hidden=true;restoreNavigationFocus();return;
  }
  // UX-004: exact content invalidation; reuse chronological index and filter results.
  const indexBasis=JSON.stringify(b.sessions);
@@ -241,7 +245,7 @@ function renderHistory(b){
   return item;
  }));historyView={match:historyMatch,page:historyPage};
  }
- historyPrev.disabled=historyPage===0;historyNext.disabled=start+pageSize>=rows.length;historyNav.hidden=rows.length<=pageSize;
+ historyPrev.disabled=historyPage===0;historyNext.disabled=start+pageSize>=rows.length;historyNav.hidden=rows.length<=pageSize;restoreNavigationFocus();
 }
 function releaseRunHistory(){historyIndex=historyMatch=historyView=null;}
 const planBox=n('div');planBox.append(n('h3','Preparar un bloque de running'),n('p','Indicá tu volumen real reciente. Si no venís corriendo, elegí 0. Se propone un bloque suave según experiencia, disponibilidad y volumen real. La progresión es opcional. Si tenés dolor o síntomas preocupantes, no aumentes la carga y consultá antes de entrenar.'));root.append(planBox);
