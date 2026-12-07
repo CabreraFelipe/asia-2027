@@ -20,6 +20,16 @@ const diary={body:{},diet:{},work:{},settings:next};inspectLegacy88(diary);const
 const result=await readPortable88(await makePortable88(diary,pair,phrase),phrase);assert.deepEqual(result.legacy,diary);assert.deepEqual(result.gym,pro);
 console.log('Shared catalog: 391 stable IDs, Spanish aliases, filters, explicit classic/PRO additions, immutable originals and encrypted restore PASS');
 
+
+// MET-017: static catalog, explicit equipment, original alternative and no workout writes.
+const chest=C.entries.find(e=>e.name==='Press banca con barra');
+const reviewed=C.availableRelatedV12(chest.id,['Mancuernas y banco']);
+assert.ok(reviewed.length>0);assert.ok(reviewed.every(e=>e.review&&e.required==='Mancuernas y banco'&&e.review.groups.includes('Pecho')&&e.id!==chest.id));
+assert.deepEqual(plain(C.availableRelatedV12(chest.id,[])),[]);assert.throws(()=>C.availableRelatedV12(chest.id,['Equipo inventado']));
+assert.throws(()=>C.availableRelatedV12(chest.id,['Peso corporal','Peso corporal']));
+assert.throws(()=>C.availableRelatedV12('missing',['Peso corporal']));
+assert.ok(!C.availableRelatedV12(chest.id,['Peso corporal']).some(e=>e.required!=='Peso corporal'));
+
 // Catalog browsing: exact packaged UI, native catalog domain and a minimal DOM.
 // No exercise additions, persistence, backup or migration changes.
 {
@@ -34,9 +44,15 @@ console.log('Shared catalog: 391 stable IDs, Spanish aliases, filters, explicit 
   focus(){this.focused=true}
  }
  const anchor=new Element('div'),root={createElement:tag=>new Element(tag),getElementById:id=>id==='exerciseLibrary104'?anchor:null};
- const uiCtx=createContext({window:{asiaCatalog1178:C,asiaGym826:G},document:root,Option:class{constructor(text,value){this.text=text;this.value=value;}}});
+ const uiCtx=createContext({window:{asiaCatalog1178:C,asiaGym826:G},document:root,alternatives53:{'Press banca con barra':['Press banca con mancuernas','Pecho','Banco plano, bajá con control.']},Option:class{constructor(text,value){this.text=text;this.value=value;}}});
  runInContext(readFileSync(dir+'catalog1178-ui.js','utf8'),uiCtx);
  const panel=anchor.inserted,find=(node,id)=>node.id===id?node:(node.children??[]).map(x=>find(x,id)).find(Boolean),get=id=>find(panel,id),query=get('catalogSearch1178'),category=get('catalogCategory1178'),reset=get('catalogReset1178'),count=get('catalogCount1178'),rows=get('catalogRows1178'),nav=get('catalogNavigation1178'),prev=get('catalogPrevious1178'),next=get('catalogNext1178');
+
+ const occupied=get('catalogOccupiedV12'),ex=get('catalogOccupiedExerciseV12'),eq=get('catalogOccupiedEquipmentV12'),go=get('catalogOccupiedSearchV12'),out=get('catalogOccupiedResultV12'),feedback=get('catalogOccupiedStatusV12');
+ occupied.open=true;ex.value=chest.id;eq.value='Mancuernas y banco';await go.onclick();assert.ok(out.children.some(x=>x.textContent==='Alternativa de la rutina original'));assert.ok(out.children.some(x=>x.textContent.includes('Press banca con mancuernas')));assert.match(feedback.textContent,/No se modificó la rutina/);
+ assert.ok(out.children.some(x=>x.tagName==='details'));eq.listeners.change();assert.equal(out.children.length,0);
+ eq.value='Peso corporal';await go.onclick();assert.ok(out.children.filter(x=>x.tagName==='details').every(x=>x.children[1].textContent.includes('Peso corporal')));
+ occupied.open=false;occupied.listeners.toggle();assert.equal(ex.value,'');assert.equal(eq.value,'');assert.equal(out.children.length,0);
  assert.equal(count.textContent,'391 ejercicios · página 1 de 20');assert.equal(rows.children.length,20);assert.equal(count.attributes.role,'status');assert.ok(prev.disabled&&!next.disabled&&!nav.hidden&&reset.disabled);
  await next.onclick();assert.equal(count.textContent,'391 ejercicios · página 2 de 20');assert.ok(!prev.disabled);assert.equal(get('catalogNext1178'),next);
  query.value='sin coincidencia sintética zzzz';query.listeners.input();assert.equal(count.textContent,'0 ejercicios');assert.match(rows.children[0].textContent,/limpiá los filtros/);assert.ok(nav.hidden&&prev.disabled&&next.disabled&&!reset.disabled);
