@@ -34,6 +34,7 @@ function runMenuFixture(source){
  const panel=get('nutritionMenu');panel.open=true;panel.events.toggle();
  const add=(i,j,factor=1)=>{get('nutritionMenuFood-'+i+'-0').value='favorite-'+j;get('nutritionMenuFactor-'+i+'-0').value=factor;get('nutritionMenuAdd-'+i).onclick()};
  const alternativeCount=i=>{let b=get('nutritionMenuAdd-'+i).parent;return Number(b.children.at(-1).children[0].textContent.split(' ')[0])};
+ const mobileQty=get('nutritionMenuFactor-0-0');assert.equal(mobileQty.inputMode,'decimal');assert.equal(mobileQty.step,'.01');
  add(0,0);add(0,1);assert.equal(alternativeCount(0),2);
  const staleRemove=get('nutritionMenuRemove-0-0');staleRemove.onclick();assert.equal(alternativeCount(0),1);staleRemove.onclick();assert.equal(alternativeCount(0),1);
  const staleAdd=get('nutritionMenuAdd-0'),staleFood=get('nutritionMenuFood-0-0'),staleQty=get('nutritionMenuFactor-0-0'),oldRemove=get('nutritionMenuRemove-0-0');

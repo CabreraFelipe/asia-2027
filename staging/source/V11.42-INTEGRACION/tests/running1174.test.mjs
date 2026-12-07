@@ -118,3 +118,25 @@ function testRunningInputs(source,R){
 
 testRunningInputs(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R);
 console.log('Running input: raw limits before conversion, malformed optional values, valid zero and 10K pace PASS');
+
+function testRunningMobileFields(source,assert){
+ const start=source.indexOf('const field='),end=source.indexOf('const uuid=',start);
+ assert.ok(start>=0&&end>start);
+ const n=(tag,text)=>({tag,text,add(o){(this.options??=[]).push(o)}});
+ const field=new Function('n','Option',source.slice(start,end)+'return field;')(n,function(label,value){this.label=label;this.value=value});
+ const parent={children:[],append(...x){this.children.push(...x)}};
+ const distance=field(parent,'distance','Distancia','number',{min:.001,max:200,step:.001});
+ assert.equal(distance.inputMode,'decimal');assert.equal(distance.step,.001);assert.equal(distance.min,.001);
+ const minutes=field(parent,'minutes','Minutos','number',{step:1});
+ assert.equal(minutes.inputMode,'numeric');assert.equal(minutes.step,1);
+ assert.equal(field(parent,'target','Objetivo','number',{step:'0.0001'}).inputMode,'decimal');
+ assert.equal(field(parent,'arbitrary','Cantidad','number',{step:'any'}).inputMode,'decimal');
+ assert.equal(field(parent,'integer','Entero','number').inputMode,'numeric');
+ assert.equal(field(parent,'custom','Personalizado','number',{step:1,inputMode:'decimal'}).inputMode,'decimal');
+ assert.equal(field(parent,'date','Fecha','date').inputMode,undefined);
+ assert.equal(field(parent,'mode','Modalidad','select',{values:['Exterior','Pista']}).options.length,2);
+ assert.equal(parent.children[0].htmlFor,distance.id);
+}
+
+testRunningMobileFields(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),assert);
+console.log('Mobile Running numeric input modes PASS');

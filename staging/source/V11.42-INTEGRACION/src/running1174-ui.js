@@ -6,7 +6,7 @@ const text=n('p','Registrá carreras en exterior, pista o cinta. Los bloques sua
 const msg=n('p');msg.id='runStatus1174';msg.setAttribute('role','status');
 let flight=false;
 const button=(parent,id,label,fn)=>{const b=n('button',label);b.id=id;b.type='button';b.onclick=async()=>{if(flight)return;flight=true;root.setAttribute('aria-busy','true');try{const result=fn();if(result&&typeof result.then==='function')await result}catch(e){msg.textContent=e.message}finally{flight=false;root.setAttribute('aria-busy','false')}};parent.append(b);return b};
-const field=(parent,id,label,type,opts={})=>{const l=n('label',label),e=n(type==='select'?'select':'input');e.id=id;l.htmlFor=id;if(type==='select'){for(const v of opts.values??[])e.add(new Option(v,v))}else{e.type=type;for(const [k,v] of Object.entries(opts))e[k]=v}parent.append(l,e);return e};
+const field=(parent,id,label,type,opts={})=>{const l=n('label',label),e=n(type==='select'?'select':'input');e.id=id;l.htmlFor=id;if(type==='select'){for(const v of opts.values??[])e.add(new Option(v,v))}else{e.type=type;for(const [k,v] of Object.entries(opts))e[k]=v;if(type==='number'&&!opts.inputMode)e.inputMode=opts.step==='any'||Number(opts.step)%1!==0&&opts.step!==undefined?'decimal':'numeric'}parent.append(l,e);return e};
 const uuid=p=>p+'-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
 const optional=e=>e.validity?.badInput?NaN:e.value===''?null:Number(e.value),num=e=>e.validity?.badInput||e.value===''?NaN:Number(e.value);
 function readRunQuantity(e,label,min,max,allowEmpty=false){if(allowEmpty&&e.value===''&&!e.validity?.badInput)return null;const v=num(e);if(!Number.isFinite(v)||v<min||v>max)throw Error('Revisá '+label+' antes de guardar.');return v;}

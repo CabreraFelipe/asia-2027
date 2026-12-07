@@ -124,3 +124,20 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
 
 testSportMeasurementUI(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,g,base,pid);
 console.log('Sports measurement UI: protocol reset, precision, descriptive comparisons, missing dates and immutable records PASS');
+
+function testSportMobileFields(source,assert){
+ const start=source.indexOf('const field='),end=source.indexOf('let sportFlight=',start);
+ assert.ok(start>=0&&end>start);
+ const n=(tag,text)=>({tag,text,add(o){(this.options??=[]).push(o)}});
+ const field=new Function('n','Option',source.slice(start,end)+'return field;')(n,function(label,value){this.label=label;this.value=value});
+ const parent={children:[],append(...x){this.children.push(...x)}};
+ const metric=field(parent,'metricValue','Resultado','number');
+ assert.equal(metric.inputMode,'decimal');assert.equal(metric.step,'any');assert.equal(metric.value,'');
+ for(const id of ['minutes','eventMinutes','logMinutes','rpe']){const v=field(parent,id,'Cantidad','number');assert.equal(v.inputMode,'numeric');assert.equal(v.step,'1')}
+ assert.equal(field(parent,'metricDay','Fecha','date','2026-12-07').inputMode,undefined);
+ assert.equal(field(parent,'sport','Deporte','select','',['','Fútbol']).options.length,2);
+ assert.equal(parent.children[0].htmlFor,metric.id);
+}
+
+testSportMobileFields(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),assert);
+console.log('Mobile sports decimal and integer input modes PASS');
