@@ -41,6 +41,7 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
  for(const x of [historyPrev,historyNext])x.setAttribute('aria-controls',list.id);
  const clearHistory=btn(history,'goalReportsClearV12','Limpiar filtros',()=>{if(!host.open||!history.open||clearHistory.disabled)return;historyKind.value=historySearch.value='';historyPage=0;historySearch.focus();renderHistory();});
  for(const x of [historySearch,historyKind,clearHistory])x.setAttribute('aria-controls',list.id);
+ for(const x of [historySearch,historyKind])x.setAttribute('aria-describedby',historyCount.id);
  history.append(searchLabel,historySearch,historyLabel,historyKind,historyCount,list,historyNav);
  function releaseHistory(){historyBasis=historyRows=historyView=historyMatch=historyGoals=null;historyPage=0;list.replaceChildren();historyNav.hidden=true;}
  function moveHistory(delta){if(!host.open||!history.open||(delta<0?historyPrev.disabled:historyNext.disabled))return;historyPage+=delta;renderHistory();}
@@ -55,10 +56,10 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
   }
   const kind=historyKind.value,query=normalizeHistoryText(historySearch.value),criteria=JSON.stringify([kind,query]);
   if(historyMatch?.criteria!==criteria){const terms=query.split(/\s+/).filter(Boolean);historyMatch={criteria,rows:historyRows.filter(x=>(!kind||x.entry.kind===kind)&&terms.every(t=>x.text.includes(t))).map(x=>x.entry)};}
-  const rows=historyMatch.rows;clearHistory.disabled=!kind&&!query;
+  const rows=historyMatch.rows;clearHistory.disabled=!kind&&!historySearch.value;
   const pages=Math.max(1,Math.ceil(rows.length/historyPageSize));historyPage=Math.max(0,Math.min(historyPage,pages-1));
   const start=historyPage*historyPageSize,focused=document.activeElement;
-  historyCount.textContent=rows.length?'Registros '+(start+1)+'–'+Math.min(start+historyPageSize,rows.length)+' de '+rows.length+(kind||query?' · '+historyRows.length+' totales':''):(historyRows.length?'No hay registros que coincidan. Probá otros filtros o elegí Limpiar filtros.':'Todavía no hay informes ni extensiones guardados.');
+  const summaryText=rows.length?'Registros '+(start+1)+'–'+Math.min(start+historyPageSize,rows.length)+' de '+rows.length+(kind||query?' · '+historyRows.length+' totales':''):(historyRows.length?'No hay registros que coincidan. Probá otros filtros o elegí Limpiar filtros.':'Todavía no hay informes ni extensiones guardados.');if(historyCount.textContent!==summaryText)historyCount.textContent=summaryText;
   historyPrev.disabled=historyPage===0;historyNext.disabled=historyPage===pages-1;historyNav.hidden=pages===1;
   if(focused===historyPrev&&historyPrev.disabled)(historyNext.disabled?historyCount:historyNext).focus();else if(focused===historyNext&&historyNext.disabled)(historyPrev.disabled?historyCount:historyPrev).focus();
   const view=JSON.stringify([criteria,historyPage]);if(historyView===view)return;

@@ -256,7 +256,8 @@ function testGoalHistoryPages(source,validateHistory,assert){
  api.historyKind.value='';api.historyKind.onchange();search.value='FUTBOL 2026-01';search.oninput();assert.equal(list.children.length,20);assert.match(api.historyCount.textContent,/1999/);assert.equal(goalValidations,3);
  search.value='no existe';search.oninput();assert.equal(list.children.length,0);assert.match(api.historyCount.textContent,/Limpiar filtros/);assert.equal(api.historyNav.hidden,true);
  nodes.goalReportsClearV12.focus();nodes.goalReportsClearV12.onclick();assert.equal(doc.activeElement,search);assert.equal(search.value,'');assert.equal(api.historyKind.value,'');assert.equal(list.children.length,20);assert.equal(nodes.goalReportsClearV12.disabled,true);assert.equal(exports,0);
- assert.equal(api.historyKind['aria-controls'],list.id);assert.equal(nodes.goalReportsClearV12['aria-controls'],list.id);
+ assert.equal(api.historyKind['aria-controls'],list.id);assert.equal(nodes.goalReportsClearV12['aria-controls'],list.id);assert.equal(search['aria-describedby'],api.historyCount.id);assert.equal(api.historyKind['aria-describedby'],api.historyCount.id);
+ const unchanged=list.children;search.value='   ';search.oninput();assert.equal(nodes.goalReportsClearV12.disabled,false);assert.equal(list.children,unchanged);nodes.goalReportsClearV12.onclick();assert.equal(search.value,'');assert.equal(doc.activeElement,search);assert.equal(nodes.goalReportsClearV12.disabled,true);
  search.value='futbol';search.oninput();data.settings.goals101.items[0].title='Meta de resistencia';api.renderHistory();assert.equal(list.children.length,0);assert.equal(validated,2);search.value='resistencia';search.oninput();assert.equal(list.children.length,20);
  nodes.goalReportsClearV12.onclick();
  api.historyKind.value='extension';api.historyKind.onchange();assert.equal(list.children.length,20);assert.match(api.historyCount.textContent,/1999/);

@@ -58,17 +58,17 @@ function rebuildPantry(){
  const names=M.recipeIngredientsV12(data.settings),selected=new Set();picker.add(new Option('Elegí un ingrediente',''));for(const name of names)picker.add(new Option(name,name));
  const active=()=>panel.open&&pantry.open&&pantry.isConnected&&pantry.contains(picker)&&pantry.contains(result);
  const clear=()=>{result.replaceChildren();feedback.textContent='';};
- const redraw=()=>{chosenBox.replaceChildren(n('p',selected.size?selected.size+' ingredientes seleccionados':'Ningún ingrediente seleccionado'));for(const name of selected){const item=n('div');item.append(n('span',name));button(item,'nutritionPantryRemoveV12-'+names.indexOf(name),'Quitar '+name,()=>{if(!active()||!chosenBox.contains(item))return;current();selected.delete(name);clear();redraw()});chosenBox.append(item)}};
+ const redraw=()=>{chosenBox.replaceChildren(n('p',selected.size?selected.size+' ingredientes seleccionados':'Ningún ingrediente seleccionado'));for(const name of selected){const item=n('div');item.append(n('span',name));button(item,'nutritionPantryRemoveV12-'+names.indexOf(name),'Quitar '+name,()=>{if(!active()||!chosenBox.contains(item))return;current();selected.delete(name);clear();redraw();picker.focus()});chosenBox.append(item)}};
  pantry.append(label,picker);
  button(pantry,'nutritionPantryAddV12','Agregar ingrediente',()=>{if(!active())return;current();if(!names.includes(picker.value))throw Error('Elegí un ingrediente de tus recetas.');selected.add(picker.value);picker.value='';clear();redraw()});
  pantry.append(chosenBox);
- button(pantry,'nutritionPantryClearV12','Limpiar selección',()=>{if(!active())return;selected.clear();picker.value='';clear();redraw()});
+ button(pantry,'nutritionPantryClearV12','Limpiar selección',()=>{if(!active())return;selected.clear();picker.value='';clear();redraw();picker.focus()});
  button(pantry,'nutritionPantryFindV12','Buscar recetas',()=>{if(!active())return;clear();current();if(!selected.size){feedback.textContent='Elegí al menos un ingrediente.';return}const rows=M.recipesByIngredientsV12(data.settings,[...selected]);
   if(!rows.length){feedback.textContent='No hay coincidencias en tus recetas guardadas.';return}
   for(const row of rows){const item=n('details');item.append(n('summary',row.name+' · '+row.matched+'/'+row.total+' ingredientes'),n('p',row.missing.length?'Faltan: '+row.missing.join(', '):'Coinciden todos los nombres; verificá cantidades antes de cocinar.'),n('p','Receta original: '+row.servings+' porciones'),...row.ingredients.map(i=>n('p',i.name+' · '+i.basis+' · '+(i.available?'Seleccionado':'No seleccionado'))));result.append(item)}
   feedback.textContent=rows.length+' recetas con coincidencias. No se guardó ninguna ingesta.';
  });
- pantry.append(result,feedback);redraw();
+ picker.setAttribute('aria-describedby',feedback.id);picker.setAttribute('aria-controls',chosenBox.id);pantry.append(result,feedback);redraw();
  if(!names.length)feedback.textContent='Primero guardá una receta con ingredientes en tu biblioteca.';
  pantry.ontoggle=()=>{if(!pantry.open&&pantry.contains(picker)){selected.clear();picker.value='';clear();redraw()}};
 }
