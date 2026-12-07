@@ -92,17 +92,19 @@ console.log('Sports: profile, equipment-safe catalog, review/activation, schedul
 assert.throws(()=>A.validate({...active,profiles:{[pid]:{...prof,symptoms:'Sí / no estoy seguro'}}},g));
 
 function testSportMeasurementUI(source,A,book,profileState,pid){
- const start=source.indexOf('kind.onchange=()=>{unit.textContent='),end=source.indexOf("btn(metrics,'sportSaveMetric1177'",start);
- const kind={value:'Salto vertical'},unit={},val={value:'3.2'},side={value:'Izquierda'},protocol={value:'Cronómetro sprint'};
- new Function('kind','unit','val','side','protocol','A',source.slice(start,end))(kind,unit,val,side,protocol,A);
- kind.onchange();assert.equal(unit.textContent,'Unidad: cm');assert.equal(val.value,'');assert.equal(side.value,'');assert.equal(protocol.value,'');
+ const start=source.indexOf('let selectedMetricKind='),end=source.indexOf("btn(metrics,'sportSaveMetric1177'",start);
+ const kind={value:'Sprint 10 m'},unit={textContent:'Unidad: s'},val={value:'3.2',validity:{badInput:false}},side={value:'Izquierda'},protocol={value:'Cronómetro sprint'};let accept=false,prompts=0;
+ new Function('kind','unit','val','side','protocol','A','confirm',source.slice(start,end))(kind,unit,val,side,protocol,A,()=>{prompts++;return accept});
+ kind.value='Salto vertical';kind.onchange();assert.equal(kind.value,'Sprint 10 m');assert.equal(unit.textContent,'Unidad: s');assert.equal(val.value,'3.2');assert.equal(side.value,'Izquierda');assert.equal(protocol.value,'Cronómetro sprint');assert.equal(prompts,1);
+ accept=true;kind.value='Salto vertical';kind.onchange();assert.equal(unit.textContent,'Unidad: cm');assert.equal(val.value,'');assert.equal(side.value,'');assert.equal(protocol.value,'');assert.equal(prompts,2);
+ kind.onchange();assert.equal(prompts,2);val.validity.badInput=true;accept=false;kind.value='Sprint 10 m';kind.onchange();assert.equal(kind.value,'Salto vertical');assert.equal(prompts,3);
  const from=source.indexOf('function renderComparisons(b,g)'),to=source.indexOf('const catalogBox=',from);
  assert.ok(from>=0&&to>from);
  const n=(tag,text='')=>({tag,text,children:[],append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a}});
  const box=n('div');box.contains=x=>box.children.includes(x);
  const controls={profile:{value:pid},kind:{value:'',onchange(){controls.val.value='';controls.protocol.value='';controls.side.value='';}},val:{value:'',focus(){this.focused=true}},protocol:{value:''},metricSurface:{value:''},side:{value:''},metricDay:{value:''},status:{textContent:''},panel:{open:true},metrics:{open:true}};
  let allowDiscard=true,comparisonCalls=0,asOf='2026-12-07';const api={...A,metricComparisons(...args){comparisonCalls++;return A.metricComparisons(...args);}};const btn=(parent,id,text,fn)=>{const x=n('button',text);x.id=id;x.onclick=fn;parent.append(x);return x};
- const show=new Function('A','comparisonBox','n','date','btn','record','book','confirm',...Object.keys(controls),source.slice(from,to)+';return renderComparisons;')(api,box,n,()=>asOf,btn,()=>state,()=>book,()=>allowDiscard,...Object.values(controls));
+ const show=new Function('A','comparisonBox','n','date','btn','record','book','confirm',...Object.keys(controls),'const hasMetricResult=()=>val.value!==\'\'||!!val.validity?.badInput;const acceptMetricKind=()=>kind.onchange();'+source.slice(from,to)+';return renderComparisons;')(api,box,n,()=>asOf,btn,()=>state,()=>book,()=>allowDiscard,...Object.values(controls));
  let state=JSON.parse(JSON.stringify(profileState));
  const entries=[
  ['Sprint 10 m','s','Cronómetro','No aplica','2026-12-01',2.1234],['Sprint 10 m','s','Cronómetro','No aplica','2026-12-07',2.0234],
@@ -125,7 +127,7 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
  assert.equal(JSON.stringify(state),before);
  const sprintCard=box.children.find(x=>x.tag==='div'&&x.children[0].text.startsWith('Sprint 10 m · ')),repeat=sprintCard.children.find(x=>x.tag==='button');
  assert.ok(repeat);repeat.onclick();assert.equal(controls.kind.value,'Sprint 10 m');assert.equal(controls.protocol.value,'Cronómetro');assert.equal(controls.metricSurface.value,'Césped');assert.equal(controls.side.value,'No aplica');assert.equal(controls.metricDay.value,'2026-12-07');assert.equal(controls.val.value,'');assert.ok(controls.val.focused);assert.match(controls.status.textContent,/No se guardó nada/);
- controls.val.value='2.5';allowDiscard=false;repeat.onclick();assert.equal(controls.val.value,'2.5');allowDiscard=true;repeat.onclick();assert.equal(controls.val.value,'');
+ controls.val.value='2.5';allowDiscard=false;repeat.onclick();assert.equal(controls.val.value,'2.5');allowDiscard=true;repeat.onclick();assert.equal(controls.val.value,'');controls.val.validity={badInput:true};controls.protocol.value='Borrador';allowDiscard=false;repeat.onclick();assert.equal(controls.protocol.value,'Borrador');controls.val.validity.badInput=false;allowDiscard=true;
  controls.profile.value='another';controls.protocol.value='Manual';repeat.onclick();assert.equal(controls.protocol.value,'Manual');controls.profile.value=pid;
  controls.metrics.open=false;repeat.onclick();assert.equal(controls.protocol.value,'Manual');controls.metrics.open=true;
  comparisonCalls=0;const unchanged=box.children;controls.val.value='3.4';show(state,book);assert.equal(box.children,unchanged);assert.equal(comparisonCalls,0);assert.equal(controls.val.value,'3.4');controls.val.value='';
@@ -146,6 +148,24 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
 
 testSportMeasurementUI(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,g,base,pid);
 console.log('Sports measurement UI: protocol reset, precision, descriptive comparisons, missing dates and immutable records PASS');
+
+function testSportEntryGuards(source,assert){
+ const a=source.indexOf("num=x=>"),z=source.indexOf(",book=",a),r=source.indexOf("function optionalSportRpe("),s=source.indexOf("function busy()",r);
+ const {num,optionalSportRpe}=new Function("const "+source.slice(a,z)+";"+source.slice(r,s)+";return {num,optionalSportRpe}")();
+ const x={value:'',validity:{badInput:false},focus(){this.focused=true}};
+ assert.equal(optionalSportRpe(x),null);assert.ok(Number.isNaN(num(x)));x.validity.badInput=true;assert.throws(()=>optionalSportRpe(x));assert.ok(x.focused);assert.ok(Number.isNaN(num(x)));
+ x.validity.badInput=false;for(const value of ['0','11','2.5','NaN']){x.value=value;assert.throws(()=>optionalSportRpe(x));}
+ x.value='10';assert.equal(optionalSportRpe(x),10);x.value='1';assert.equal(optionalSportRpe(x),1);x.value='2.75';assert.equal(num(x),2.75);
+ const from=source.indexOf('let selectedSportProfile='),to=source.indexOf('function render()',from),on=source.indexOf('profile.onchange=()=>{',to),end=source.indexOf('panel.ontoggle=',on);
+ const controls=Object.fromEntries(['eventMinutes','eventNotes','logMinutes','rpe','notes','val','protocol','metricSurface','side','logPlan'].map(k=>[k,{value:''}]));
+ controls.profile={value:'p1'};controls.completed={querySelector:()=>null};let renders=0,allow=false,prompts=0;
+ const api=new Function(...Object.keys(controls),'confirm','render',source.slice(from,to)+'let drillBasis=null;'+source.slice(on,end)+'return {hasSportEntryDraft,acceptSportProfile};')(...Object.values(controls),()=>{prompts++;return allow},()=>renders++);
+ controls.val.value='2.7';controls.protocol.value='Cronómetro';controls.profile.value='p2';controls.profile.onchange();assert.equal(controls.profile.value,'p1');assert.equal(controls.val.value,'2.7');assert.equal(controls.protocol.value,'Cronómetro');assert.equal(renders,0);assert.equal(prompts,1);
+ allow=true;controls.profile.value='p2';controls.profile.onchange();assert.equal(controls.profile.value,'p2');assert.equal(controls.val.value,'');assert.equal(controls.protocol.value,'');assert.equal(renders,1);
+ controls.profile.onchange();assert.equal(renders,1);assert.equal(prompts,2);controls.rpe.validity={badInput:true};assert.ok(api.hasSportEntryDraft());controls.rpe.validity.badInput=false;assert.equal(api.hasSportEntryDraft(),false);
+ controls.completed.querySelector=()=>({});assert.ok(api.hasSportEntryDraft());
+}
+testSportEntryGuards(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),assert);
 
 function testSportMobileFields(source,assert){
  const start=source.indexOf('const field='),end=source.indexOf('let sportFlight=',start);
