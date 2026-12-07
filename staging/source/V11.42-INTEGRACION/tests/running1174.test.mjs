@@ -159,7 +159,7 @@ function testRunningHistoryFilters(source,R,assert){
  set('From','2026-11-15');set('To','2026-11-21');assert.equal(h.historyList.children.length,4);assert.equal(doc.activeElement,h.historyCount);get('From').focus();set('MinKm','0');assert.equal(doc.activeElement,get('From'));
  assert.ok(h.historyList.children.every(x=>x.children[0].textContent.includes('Exterior')));
  set('MinKm','10');set('MaxKm','10');assert.equal(h.historyList.children.length,4);
- set('Type','Rodaje suave');assert.match(h.historyCount.textContent,/No hay carreras/);assert.equal(h.historyNav.hidden,true);
+ set('Type','Rodaje suave');assert.match(h.historyCount.textContent,/No hay carreras.*Limpiar filtros/);assert.equal(h.historyNav.hidden,true);
  set('Type','Carrera');assert.equal(h.historyList.children.length,4);
  set('MaxKm','9');assert.match(h.historyCount.textContent,/Revisá los filtros/);assert.equal(h.historyList.children.length,0);
  get('Clear').onclick();assert.equal(h.historyCount.textContent,'Carreras 1–20 de 41');
@@ -276,7 +276,7 @@ function testRunComparisonV12(source,R,assert){
  search.focus();search.value='recuperacion';search.oninput();assert.equal(doc.activeElement,search);assert.equal(first.children.length,3);assert.equal(first.value,a);assert.equal(next.disabled,true);
  const match=first.children.find(o=>o.value&&o.value!==a);assert.ok(match);first.value=match.value;first.onchange();
  assert.equal(first.value,match.value);assert.equal(first.children.length,2);
- search.value='sin coincidencias';search.oninput();assert.equal(first.children.length,2);assert.equal(first.value,match.value);
+ search.value='sin coincidencias';search.oninput();assert.match(x.runComparison.children.find(c=>c.id==='runCompareCountFirstV12').textContent,/Probá otra búsqueda/);assert.equal(first.children.length,2);assert.equal(first.value,match.value);
  second.value=z;second.onchange();nodes.runCompareGoV12.onclick();assert.ok(x.compareResult.children.length>0);
  assert.equal(JSON.stringify(b),snapshot);
  delete b.sessions[match.value];x.syncRunComparison(b);assert.equal(first.value,'');assert.equal(second.value,z);assert.equal(x.compareResult.children.length,0);

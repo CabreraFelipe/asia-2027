@@ -145,7 +145,7 @@ function renderComparePicker(p){
  const pinned=selected&&!visible.some(r=>r.id===selected.id);
  p.select.replaceChildren(new Option('Elegí una carrera',''),...(pinned?[new Option('Seleccionada · '+selected.label,selected.id)]:[]),...visible.map(r=>new Option(r.label,r.id)));
  p.select.value=selected?.id??'';
- p.count.textContent=(matches.length?'Carreras '+(offset+1)+'–'+Math.min(offset+pageSize,matches.length)+' de '+matches.length:'No hay coincidencias')+' · '+compareRows.length+' registros totales'+(pinned?' · Se conserva la selección fuera de esta página.':'');
+ p.count.textContent=(matches.length?'Carreras '+(offset+1)+'–'+Math.min(offset+pageSize,matches.length)+' de '+matches.length:compareRows.length?'No hay coincidencias. Probá otra búsqueda.':'Todavía no registraste carreras')+' · '+compareRows.length+' registros totales'+(pinned?' · Se conserva la selección fuera de esta página.':'');
  const focused=document.activeElement;p.prev.disabled=p.page===0;p.next.disabled=p.page>=totalPages-1;
  if(focused===p.prev&&p.prev.disabled)(p.next.disabled?p.count:p.next).focus();else if(focused===p.next&&p.next.disabled)(p.prev.disabled?p.count:p.prev).focus();
 }
@@ -232,7 +232,7 @@ function renderHistory(b){
  }
  const rows=historyMatch.rows;
  const pageSize=20;historyPage=Math.min(historyPage,Math.max(0,Math.ceil(rows.length/pageSize)-1));const start=historyPage*pageSize;
- historyCount.textContent=rows.length?'Carreras '+(start+1)+'–'+Math.min(start+pageSize,rows.length)+' de '+rows.length+(filtered?' coincidencias · '+all.length+' registros totales':''):all.length&&filtered?'No hay carreras que coincidan con los filtros.':'Todavía no registraste carreras.';
+ historyCount.textContent=rows.length?'Carreras '+(start+1)+'–'+Math.min(start+pageSize,rows.length)+' de '+rows.length+(filtered?' coincidencias · '+all.length+' registros totales':''):all.length&&filtered?'No hay carreras que coincidan con los filtros. Probá otros filtros o elegí Limpiar filtros.':'Todavía no registraste carreras.';
  // A refresh of an unrelated module must not collapse an already open card.
  if(historyView?.match!==historyMatch||historyView.page!==historyPage){
  historyList.replaceChildren(...rows.slice(start,start+pageSize).map(r=>{

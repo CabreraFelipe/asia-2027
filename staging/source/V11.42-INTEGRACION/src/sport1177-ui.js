@@ -172,7 +172,8 @@ function renderSportHistory(b,g,today){
   historyFiltered={basis:filterBasis,future:rows.filter(r=>r.day>today&&match(r)),past:historyIndex.pastOrder.filter(r=>r.day<=today&&match(r))};
  }
  const count=historyFiltered.future.length+historyFiltered.past.length;
- historyCount.textContent=historyInputs.some(x=>x.value)?count+' de '+rows.length+' registros coincidentes':rows.length+' registros deportivos';
+ const filtered=historyInputs.some(x=>x.value);
+ historyCount.textContent=!rows.length?'Todavía no registraste actividades ni mediciones deportivas.':filtered?count+' de '+rows.length+' registros coincidentes'+(!count?'. Probá otros filtros o elegí Limpiar filtros.':''):rows.length+' registros deportivos';
  function group(key,title,items,empty){
   history.append(n('h4',title));
   const pages=Math.max(1,Math.ceil(items.length/sportHistoryPageSize));
@@ -187,8 +188,8 @@ function renderSportHistory(b,g,today){
    history.append(nav);
   }
  }
- group('future','Próximas actividades',historyFiltered.future,'No hay actividades futuras que coincidan.');
- group('past','Hoy e historial',historyFiltered.past,'No hay registros que coincidan para estas fechas.');
+ group('future','Próximas actividades',historyFiltered.future,filtered?'No hay actividades futuras que coincidan con los filtros.':'No hay actividades futuras previstas.');
+ group('past','Hoy e historial',historyFiltered.past,filtered?'No hay registros de hoy o anteriores que coincidan con los filtros.':'Todavía no hay registros de hoy o anteriores.');
 }
 function options(x,rows,blank){const selected=x.value,signature=JSON.stringify([blank,rows]);if(x.sportOptionsV12===signature)return;x.replaceChildren(new Option(blank,''),...rows.map(([k,v])=>new Option(v,k)));x.sportOptionsV12=signature;if([...x.options].some(o=>o.value===selected))x.value=selected;}
 let selectedSportProfile=profile.value;

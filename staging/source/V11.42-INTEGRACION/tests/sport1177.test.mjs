@@ -208,7 +208,7 @@ function testSportHistoryFilters(source,A,book,profileState,pid,assert){
  assert.equal(rows()[0].dataset.sportDay,'2026-12-08');assert.equal(rows()[2].dataset.sportDay,'2026-12-06');
  set('historyKind','Medición');assert.equal(nodes.historyProfile.children,initialOptions);assert.equal(rows().length,2);assert.ok(rows().every(x=>x.dataset.sportKind==='measurement'));
  set('historyProfile',pid);assert.equal(rows().length,1);
- set('historyFrom','2026-12-07');assert.equal(rows().length,0);assert.match(h.historyCount.textContent,/0 de 6/);
+ set('historyFrom','2026-12-07');assert.equal(rows().length,0);assert.match(h.historyCount.textContent,/0 de 6.*Limpiar filtros/);
  nodes.sportHistoryClearV12.onclick();assert.equal(rows().length,6);
  const search=nodes.historySearch;search.value='cronometro';search.oninput();flush();assert.equal(rows().length,1);assert.equal(rows()[0].dataset.sportDay,'2026-12-06');assert.equal(nodes.historySearch,search);
  search.value='ACELERACION';search.oninput();flush();assert.equal(rows().length,1);assert.equal(rows()[0].dataset.sportKind,'recorded');
@@ -248,6 +248,7 @@ function testSportHistoryFilters(source,A,book,profileState,pid,assert){
  nodes['sportHistory-past-prev'].focus();nodes['sportHistory-past-prev'].onclick();assert.equal(doc.activeElement,nodes['sportHistory-past-next']);
  h.renderSportHistory(state,book,'2026-12-08');assert.equal(builds,5);assert.equal(rows().filter(x=>x.dataset.sportDay>'2026-12-08').length,20);
  search.value='nuevo';search.oninput();panel.open=false;h.releaseSportHistory();assert.equal(frames.size,0);flush();panel.open=true;h.renderSportHistory(state,book,today);assert.equal(builds,6);assert.equal(rows().length,1);
+ api.effective=()=>[];state.events={};state.sessions={};state.metrics={};nodes.sportHistoryClearV12.onclick();assert.equal(rows().length,0);assert.match(h.historyCount.textContent,/Todavía no registraste/);assert.ok(h.history.children.some(x=>x.textContent==='No hay actividades futuras previstas.'));
 }
 
 testSportHistoryFilters(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,g,base,pid,assert);

@@ -117,6 +117,7 @@ async function runMenuFixture(source){
  const copied=[],nav={clipboard:{writeText:t=>{copied.push(t);return Promise.resolve()}}};
  new Function('window','document','data','localStorage','key','disk600','blocked600','date','Option','confirm','refresh','navigator',source)({asiaNutritionMenu:M,asiaNutrition103:N},doc,fixtureData,storage,'key','disk',false,()=> '2026-12-05',Opt,()=>true,()=>{},nav);
  const panel=get('nutritionMenu');panel.open=true;panel.events.toggle();
+ assert.match(get('nutritionMenuStatus').textContent,/Elegí una estrategia nutricional guardada/);const mainStrategy=get('nutritionMenuStrategy');mainStrategy.value=p.id;mainStrategy.onchange();assert.match(get('nutritionMenuStatus').textContent,/Añadí al menos una alternativa para:/);assert.ok(M.meals.every(meal=>get('nutritionMenuStatus').textContent.includes(meal)));mainStrategy.value='';mainStrategy.onchange();assert.equal(get('nutritionMenuCompare').style.minWidth,'44px');assert.equal(get('nutritionMenuCompare').style.overflowWrap,'anywhere');
  const openMeal=i=>{const box=get('nutritionMenuMeal-'+i);box.open=true;box.ontoggle();return box;};
  const add=(i,j,factor=1)=>{openMeal(i);get('nutritionMenuFood-'+i+'-0').value='favorite-'+j;get('nutritionMenuFactor-'+i+'-0').value=factor;get('nutritionMenuAdd-'+i).onclick()};
  const alternativeCount=i=>{let b=get('nutritionMenuAdd-'+i).parent;return Number(b.children.at(-1).children[0].textContent.split(' ')[0])};
