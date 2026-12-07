@@ -63,6 +63,57 @@ button(calculator,'runCalcCalculateV12','Calcular',()=>{
  }catch(e){calcStatus.textContent=e.message;}
 });
 calculator.append(calcResult,calcStatus);
+// MET-020: explicitly configured variable-pace segments inside the existing calculator.
+function calculateRunStrategyV12(goalM,goalSeconds,segments){
+ if(!Number.isInteger(goalM)||goalM<1||goalM>200000||!Number.isInteger(goalSeconds)||goalSeconds<1||goalSeconds>604800||!Array.isArray(segments)||segments.length<2||segments.length>12)throw Error('Revisá el objetivo y los tramos (2 a 12).');
+ let distanceM=0,totalSeconds=0;const rows=[];
+ for(const s of segments){
+  if(!s||!['pace','time'].includes(s.kind))throw Error('Elegí el tipo de cálculo de cada tramo.');
+  const r=calculateRunPaceV12(s.distanceM,s.kind,s.seconds);
+  distanceM+=r.distanceM;totalSeconds+=r.totalSeconds;
+  if(distanceM>200000||totalSeconds>604800)throw Error('El total de los tramos supera el límite de 200 km o 7 días.');
+  rows.push({distanceM:r.distanceM,seconds:r.totalSeconds,pace:R.pace(r.distanceM,r.totalSeconds),endM:distanceM,cumulative:totalSeconds});
+ }
+ return {distanceM,totalSeconds,pace:R.pace(distanceM,totalSeconds),distanceDelta:distanceM-goalM,timeDelta:distanceM===goalM?totalSeconds-goalSeconds:null,rows};
+}
+const strategy=n('details');strategy.id='runStrategyV12';strategy.append(n('summary','Estrategia de ritmo por tramos'),n('p','Definí tu objetivo y entre 2 y 12 tramos. Ingresá el ritmo por km o el tiempo de cada tramo. Es una simulación matemática: no prescribe intensidad ni modifica el plan. Los tiempos de los tramos se redondean al segundo.'));
+calculator.append(strategy);
+const strategyGoalKm=field(strategy,'runStrategyGoalKmV12','Distancia objetivo (km)','number',{min:.001,max:200,step:.001});
+const strategyGoalMin=field(strategy,'runStrategyGoalMinV12','Tiempo objetivo · minutos totales','number',{min:0,max:10080,step:1}),strategyGoalSec=field(strategy,'runStrategyGoalSecV12','Tiempo objetivo · segundos (0–59)','number',{min:0,max:59,step:1,value:'0'});
+const segmentFields=n('div'),strategyResult=n('div'),strategyStatus=n('p'),segmentRows=[];strategyResult.id='runStrategyResultV12';strategyStatus.id='runStrategyStatusV12';strategyStatus.setAttribute('role','status');
+strategy.append(segmentFields);
+const clearStrategy=()=>{strategyResult.replaceChildren();strategyStatus.textContent='';};
+const strategyActive=()=>calculator.open&&strategy.open;
+function syncStrategyRows(){segmentFields.replaceChildren(...segmentRows.map(x=>x.box));addSegment.disabled=segmentRows.length>=12;removeSegment.disabled=segmentRows.length<=2;}
+function appendStrategyRow(){
+ const i=segmentRows.length+1,box=n('div');box.append(n('h4','Tramo '+i));
+ const distance=field(box,'runStrategyKmV12-'+i,'Tramo '+i+' · distancia (km)','number',{min:.001,max:200,step:.001});
+ const kind=field(box,'runStrategyKindV12-'+i,'Tramo '+i+' · calcular desde','select',{values:['Ritmo por km','Tiempo del tramo']});
+ const minutes=field(box,'runStrategyMinV12-'+i,'Tramo '+i+' · minutos','number',{min:0,max:10080,step:1}),seconds=field(box,'runStrategySecV12-'+i,'Tramo '+i+' · segundos (0–59)','number',{min:0,max:59,step:1,value:'0'});
+ const row={box,distance,kind,minutes,seconds};segmentRows.push(row);
+ for(const x of [distance,kind,minutes,seconds])x.onchange=x.oninput=()=>{if(segmentRows.includes(row))clearStrategy();};
+}
+const addSegment=button(strategy,'runStrategyAddV12','Añadir tramo',()=>{if(!strategyActive()||segmentRows.length>=12)return;clearStrategy();appendStrategyRow();syncStrategyRows();});
+const removeSegment=button(strategy,'runStrategyRemoveV12','Quitar último tramo',()=>{if(!strategyActive()||segmentRows.length<=2)return;clearStrategy();segmentRows.pop();syncStrategyRows();});
+appendStrategyRow();appendStrategyRow();syncStrategyRows();
+for(const x of [strategyGoalKm,strategyGoalMin,strategyGoalSec])x.onchange=x.oninput=clearStrategy;
+button(strategy,'runStrategyCalculateV12','Comparar con mi objetivo',()=>{
+ if(!strategyActive())return;clearStrategy();
+ try{
+  const read=(x,min,max)=>{const v=num(x);if(!Number.isFinite(v)||v<min||v>max)throw Error('Revisá las cantidades ingresadas.');return v;};
+  const meters=x=>{const v=read(x,.001,200)*1000;if(Math.abs(v-Math.round(v))>1e-6)throw Error('La distancia admite hasta tres decimales.');return Math.round(v);};
+  const time=(m,s)=>{const a=read(m,0,10080),b=read(s,0,59);if(!Number.isInteger(a)||!Number.isInteger(b)||a*60+b<1||a*60+b>604800)throw Error('Ingresá un tiempo válido en minutos y segundos enteros.');return a*60+b;};
+  const r=calculateRunStrategyV12(meters(strategyGoalKm),time(strategyGoalMin,strategyGoalSec),segmentRows.map(x=>({distanceM:meters(x.distance),kind:x.kind.value==='Ritmo por km'?'pace':x.kind.value==='Tiempo del tramo'?'time':'',seconds:time(x.minutes,x.seconds)})));
+  strategyResult.append(n('h4','Estrategia calculada'),n('p',km(r.distanceM)+' · '+calcTimeText(r.totalSeconds)+' · Ritmo medio: '+fmtPace(r.pace)));
+  for(const [i,row] of r.rows.entries())strategyResult.append(n('p','Tramo '+(i+1)+' · '+km(row.distanceM)+' · '+fmtPace(row.pace)+' · '+calcTimeText(row.seconds)+' · Acumulado '+calcTimeText(row.cumulative)));
+  strategyResult.append(n('p',r.distanceDelta===0?'Distancia objetivo alcanzada.':(r.distanceDelta>0?'Sobran ':'Faltan ')+km(Math.abs(r.distanceDelta))+' respecto al objetivo.'));
+  strategyResult.append(n('p',r.timeDelta===null?'No se compara el tiempo con el objetivo hasta completar la misma distancia.':r.timeDelta===0?'Coincide exactamente con el tiempo objetivo.':calcTimeText(Math.abs(r.timeDelta))+(r.timeDelta>0?' por encima':' por debajo')+' del tiempo objetivo.'));
+  strategyStatus.textContent='Cálculo de consulta. No se modificó el plan ni se guardaron datos.';
+ }catch(e){strategyStatus.textContent=e.message;}
+});
+strategy.append(strategyResult,strategyStatus);
+strategy.ontoggle=()=>{if(!strategy.open)clearStrategy();};
+const constantToggle=calculator.ontoggle;calculator.ontoggle=()=>{constantToggle();if(!calculator.open)clearStrategy();};
 const targetBox=n('div');targetBox.append(n('h3','Objetivo de carrera'));root.append(targetBox);
 const targetGoal=field(targetBox,'runGoal1174','Meta Running activa','select'),distance=field(targetBox,'runDistance1174','Distancia objetivo (km; 0 = tiempo o bienestar)','number',{min:0,max:200,step:'0.0001'}),race=field(targetBox,'runRace1174','Fecha objetivo (opcional)','date'),targetTime=field(targetBox,'runTargetTime1174','Tiempo objetivo en minutos (opcional; también sin distancia)','number',{min:1,max:10080,step:'0.1'});
 button(targetBox,'runSaveGoal1174','Guardar objetivo',()=>{if(distance.value==='')throw Error('Ingresá la distancia objetivo en km, o 0 para una meta sin distancia.');const t={goalId:targetGoal.value,distanceM:Math.round(readRunQuantity(distance,'la distancia objetivo',0,200)*1000),raceDate:race.value,targetSeconds:targetTime.value===''&&!targetTime.validity?.badInput?null:Math.round(readRunQuantity(targetTime,'el tiempo objetivo',1,10080)*60)};if(t.raceDate&&t.raceDate<date())throw Error('Elegí una fecha objetivo actual o futura');if(!confirm('¿Guardar este objetivo Running? No cambia tu calendario.'))return;save(R.addTarget(data.running1174,t,book()));msg.textContent='Objetivo guardado.'});

@@ -171,7 +171,7 @@ testRunningHistoryFilters(readFileSync(new URL('../src/running1174-ui.js',import
 console.log('Running history filters: date/type/mode/distance, pagination, invalid/empty results, reset and immutability PASS');
 
 function testRunningPaceCalculator(source,R,assert){
- const start=source.indexOf('function calculateRunPaceV12('),end=source.indexOf("const targetBox=",start);
+ const start=source.indexOf('function calculateRunPaceV12('),end=source.indexOf('// MET-020: explicitly',start);
  assert.ok(start>=0&&end>start);
  const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',validity:{badInput:false},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}});
  const root=n('div'),nodes={},field=(parent,id,label,type,opts={})=>{const x=n(type);x.id=id;x.value=opts.values?.[0]??opts.value??'';nodes[id]=x;parent.append(x);return x},button=(parent,id,label,fn)=>{const x=n('button',label);x.onclick=fn;nodes[id]=x;parent.append(x);return x};
@@ -233,3 +233,32 @@ function testRunComparisonV12(source,R,assert){
 }
 testRunComparisonV12(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
 console.log('MET-015 Running comparison: native pace, missing metrics, comparison guards, invalidation, no writes PASS');
+
+
+function testRunningStrategyV12(source,R,assert){
+ const start=source.indexOf('function calculateRunPaceV12('),end=source.indexOf("const targetBox=",start);assert.ok(start>=0&&end>start);
+ const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',validity:{badInput:false},open:false,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}});
+ const root=n('div'),nodes={},field=(p,id,label,type,opts={})=>{const x=n(type);x.id=id;x.value=opts.values?.[0]??opts.value??'';nodes[id]=x;p.append(x);return x},button=(p,id,label,fn)=>{const x=n('button',label);x.onclick=fn;nodes[id]=x;p.append(x);return x};
+ const num=e=>e.validity?.badInput||e.value===''?NaN:Number(e.value),km=m=>m/1000+' km',fmtPace=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' min/km';
+ const c=new Function('n','root','field','button','R','num','km','fmtPace',source.slice(start,end)+'return {calculateRunStrategyV12,calculator,strategy,strategyResult,strategyStatus,segmentRows};')(n,root,field,button,R,num,km,fmtPace);
+ const calc=c.calculateRunStrategyV12,rows=[{distanceM:5000,kind:'pace',seconds:310},{distanceM:5000,kind:'pace',seconds:290}];const snapshot=JSON.stringify(rows);
+ let r=calc(10000,3000,rows);assert.equal(r.totalSeconds,3000);assert.equal(r.pace,300);assert.equal(r.distanceDelta,0);assert.equal(r.timeDelta,0);assert.equal(r.rows[0].seconds,1550);assert.equal(r.rows[1].cumulative,3000);assert.equal(JSON.stringify(rows),snapshot);
+ r=calc(10000,3000,[rows[0],{distanceM:5000,kind:'time',seconds:1460}]);assert.equal(r.timeDelta,10);assert.equal(r.rows[1].pace,292);
+ r=calc(11000,3000,rows);assert.equal(r.timeDelta,null);assert.equal(r.distanceDelta,-1000);
+ r=calc(9000,3000,rows);assert.equal(r.distanceDelta,1000);assert.equal(r.timeDelta,null);
+ r=calc(1001,301,[{distanceM:1,kind:'time',seconds:1},{distanceM:1000,kind:'pace',seconds:300}]);assert.equal(r.totalSeconds,301);assert.equal(r.rows[0].endM,1);
+ for(const args of [[0,3000,rows],[10000,0,rows],[10000,3000,[]],[10000,3000,[rows[0]]],[10000,3000,Array(13).fill(rows[0])],[10000,3000,[rows[0],{distanceM:5000,kind:'bad',seconds:290}]],[10000,3000,[rows[0],{distanceM:200000,kind:'pace',seconds:300}]],[10000,3000,[{distanceM:1000,kind:'time',seconds:604800},rows[1]]],[10000,3000,[rows[0],{distanceM:5000,kind:'pace',seconds:2.5}]]])assert.throws(()=>calc(...args));
+ const get=id=>nodes['runStrategy'+id],set=(id,v)=>{const e=get(id);e.value=v;e.oninput()};
+ c.calculator.open=c.strategy.open=true;
+ set('GoalKmV12','10');set('GoalMinV12','50');set('KmV12-1','5');set('MinV12-1','5');set('SecV12-1','10');set('KmV12-2','5');set('MinV12-2','4');set('SecV12-2','50');
+ get('CalculateV12').onclick();assert.match(c.strategyResult.children[1].textContent,/0:50:00.*5:00 min\/km/);assert.match(c.strategyResult.children.at(-1).textContent,/Coincide exactamente/);
+ assert.equal(get('RemoveV12').disabled,true);get('AddV12').onclick();assert.equal(c.segmentRows.length,3);assert.equal(c.strategyResult.children.length,0);assert.equal(get('KmV12-1').value,'5');get('RemoveV12').onclick();assert.equal(c.segmentRows.length,2);
+ set('KmV12-2','4');get('CalculateV12').onclick();assert.match(c.strategyResult.children.at(-1).textContent,/No se compara/);
+ set('KmV12-2','5.0001');get('CalculateV12').onclick();assert.match(c.strategyStatus.textContent,/tres decimales/);assert.equal(c.strategyResult.children.length,0);
+ set('KmV12-2','5');get('MinV12-2').validity.badInput=true;get('CalculateV12').onclick();assert.equal(c.strategyResult.children.length,0);get('MinV12-2').validity.badInput=false;
+ get('CalculateV12').onclick();assert.ok(c.strategyResult.children.length>0);
+ c.calculator.open=false;c.calculator.ontoggle();assert.equal(c.strategyResult.children.length,0);get('AddV12').onclick();assert.equal(c.segmentRows.length,2);
+ c.calculator.open=true;for(let i=0;i<15;i++)get('AddV12').onclick();assert.equal(c.segmentRows.length,12);assert.equal(get('AddV12').disabled,true);
+}
+testRunningStrategyV12(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
+console.log('MET-020: variable pace/time strategy, matched distance, exact cumulative totals, input guards and UI lifecycle PASS');
