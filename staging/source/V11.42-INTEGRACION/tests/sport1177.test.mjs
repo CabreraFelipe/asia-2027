@@ -170,9 +170,9 @@ function testSportHistoryFilters(source,A,book,profileState,pid,assert){
  const h=new Function('n','panel','status','field','btn','A','record','book','date','Option',source.slice(start,end)+'return {history,historyCount,renderSportHistory};')(n,panel,status,field,btn,api,()=>state,()=>book,()=>today,function(label,value){return {...n('option',label),value}});
  const rows=()=>h.history.children.filter(x=>x.dataset.sportKind),set=(k,v)=>{nodes[k].value=v;nodes[k].onchange()};
  h.renderSportHistory(state,book,today);
- assert.equal(rows().length,6);assert.equal(h.historyCount.textContent,'6 registros deportivos');
+ assert.equal(rows().length,6);assert.equal(h.historyCount.textContent,'6 registros deportivos');const initialOptions=nodes.historyProfile.children;
  assert.equal(rows()[0].dataset.sportDay,'2026-12-08');assert.equal(rows()[2].dataset.sportDay,'2026-12-06');
- set('historyKind','Medición');assert.equal(rows().length,2);assert.ok(rows().every(x=>x.dataset.sportKind==='measurement'));
+ set('historyKind','Medición');assert.equal(nodes.historyProfile.children,initialOptions);assert.equal(rows().length,2);assert.ok(rows().every(x=>x.dataset.sportKind==='measurement'));
  set('historyProfile',pid);assert.equal(rows().length,1);
  set('historyFrom','2026-12-07');assert.equal(rows().length,0);assert.match(h.historyCount.textContent,/0 de 6/);
  nodes.sportHistoryClearV12.onclick();assert.equal(rows().length,6);
@@ -181,6 +181,26 @@ function testSportHistoryFilters(source,A,book,profileState,pid,assert){
  nodes.sportHistoryClearV12.onclick();set('historyFrom','2026-12-09');set('historyTo','2026-12-01');assert.match(h.historyCount.textContent,/Revisá las fechas/);assert.equal(rows().length,0);
  nodes.sportHistoryClearV12.onclick();set('historyFrom','2026-02-30');assert.match(h.historyCount.textContent,/Revisá las fechas/);
  nodes.sportHistoryClearV12.onclick();assert.equal(rows().length,6);assert.equal(JSON.stringify(state),before);
+ // Full bounded rendering with 2,000 distinct measurement records and 45 future events.
+ const many=JSON.parse(JSON.stringify(state));many.metrics={};many.events={};many.sessions={};
+ for(let i=0;i<2000;i++){const k=id('sportmetric',i+10);many.metrics[k]={...state.metrics[id('sportmetric',1)],id:k,day:new Date(Date.parse(today)-i*86400000).toISOString().slice(0,10),protocol:'Protocolo '+i};}
+ for(let i=0;i<45;i++){const k=id('sportevent',i+10);many.events[k]={...state.events[id('sportevent',1)],id:k,day:new Date(Date.parse(today)+(i+2)*86400000).toISOString().slice(0,10)};}
+ const manyBefore=JSON.stringify(many);Object.assign(state,many);
+ h.renderSportHistory(state,book,today);
+ const futureRows=()=>rows().filter(x=>x.dataset.sportDay>today),pastRows=()=>rows().filter(x=>x.dataset.sportDay<=today);
+ assert.equal(futureRows().length,20);assert.equal(pastRows().length,20);assert.equal(h.historyCount.textContent,'2046 registros deportivos');
+ assert.equal(nodes['sportHistory-future-prev'].disabled,true);assert.equal(nodes['sportHistory-past-prev'].disabled,true);
+ const staleNext=nodes['sportHistory-past-next'],firstPast=pastRows()[0].dataset.sportDay;
+ staleNext.onclick();assert.equal(pastRows().length,20);assert.ok(pastRows()[0].dataset.sportDay<firstPast);assert.equal(futureRows()[0].dataset.sportDay,'2026-12-08');
+ const secondPast=pastRows()[0].dataset.sportDay;staleNext.onclick();assert.equal(pastRows()[0].dataset.sportDay,secondPast);
+ nodes['sportHistory-future-next'].onclick();assert.equal(pastRows()[0].dataset.sportDay,secondPast);nodes['sportHistory-future-next'].onclick();assert.equal(futureRows().length,6);assert.equal(nodes['sportHistory-future-next'].disabled,true);
+ nodes['sportHistory-past-prev'].onclick();assert.equal(pastRows()[0].dataset.sportDay,firstPast);
+ search.value='Protocolo 1999';search.oninput();assert.equal(rows().length,1);assert.equal(rows()[0].dataset.sportKind,'measurement');assert.match(h.historyCount.textContent,/1 de 2046/);
+ nodes.sportHistoryClearV12.onclick();assert.equal(pastRows()[0].dataset.sportDay,firstPast);assert.equal(futureRows()[0].dataset.sportDay,'2026-12-08');
+ set('historyKind','Medición');assert.equal(futureRows().length,0);assert.equal(pastRows().length,20);assert.match(h.historyCount.textContent,/2000 de 2046/);
+ const seen=new Set();for(let i=0;i<100;i++){for(const x of pastRows())seen.add(x.dataset.sportDay);if(i<99)nodes['sportHistory-past-next'].onclick();}
+ assert.equal(seen.size,2000);assert.equal(nodes['sportHistory-past-next'].disabled,true);
+ assert.equal(JSON.stringify(state),manyBefore);
 }
 
 testSportHistoryFilters(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,g,base,pid,assert);

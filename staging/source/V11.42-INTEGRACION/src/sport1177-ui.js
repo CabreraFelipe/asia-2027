@@ -98,7 +98,9 @@ const historyFrom=field(historyFilters,'historyFrom','Desde (opcional)','date'),
 historySearch.maxLength=150;
 const historyInputs=[historyFrom,historyTo,historyProfile,historyKind,historySearch];
 const historyCount=n('p');historyCount.id='sportHistoryCountV12';historyCount.setAttribute('role','status');
-const historyChanged=()=>renderSportHistory(record(),book(),date());
+// UX-002: bound visible cards without removing any records or changing the filter semantics.
+const sportHistoryPageSize=20,sportHistoryPages={future:0,past:0};
+const historyChanged=()=>{sportHistoryPages.future=sportHistoryPages.past=0;renderSportHistory(record(),book(),date());};
 for(const x of historyInputs)x.onchange=historyChanged;
 historySearch.oninput=historyChanged;
 btn(historyFilters,'sportHistoryClearV12','Limpiar filtros',()=>{for(const x of historyInputs)x.value='';historyChanged()});
@@ -109,9 +111,10 @@ function renderSportHistory(b,g,today){
  for(const r of A.effective(b))add(r.day,'planned',r.profileId,'Deportivo · Previsto · '+r.minutes+' min',r.drills.map(d=>A.find(d.exerciseId).name));
  for(const s of Object.values(b.sessions))add(s.day,'recorded',s.profileId,'Realizado · '+s.minutes+' min',[...(s.rpe===null?[]:['Esfuerzo percibido: '+s.rpe+'/10']),...(s.completed.length?['Ejercicios registrados: '+s.completed.map(id=>A.find(id).name).join(', ')]:[]),...(s.notes?[s.notes]:[])]);
  for(const m of Object.values(b.metrics))add(m.day,'measurement',m.profileId,m.kind+' · '+m.value+' '+m.unit,[m.protocol+' · '+m.surface+' · '+m.side]);
- const selectedProfile=historyProfile.value;
- historyProfile.replaceChildren(new Option('Todos los perfiles',''),...Object.keys(b.profiles).map(id=>new Option(profileLabel(id),id)));
+ const selectedProfile=historyProfile.value,profileChoices=Object.keys(b.profiles).map(id=>[id,profileLabel(id)]),profileBasis=JSON.stringify(profileChoices);
+ if(historyProfile.sportChoicesV12!==profileBasis){historyProfile.replaceChildren(new Option('Todos los perfiles',''),...profileChoices.map(([id,label])=>new Option(label,id)));historyProfile.sportChoicesV12=profileBasis;}
  historyProfile.value=Object.hasOwn(b.profiles,selectedProfile)?selectedProfile:'';
+ if(selectedProfile!==historyProfile.value)sportHistoryPages.future=sportHistoryPages.past=0;
  const from=historyFrom.value,to=historyTo.value,kinds={Evento:'event',Previsto:'planned',Realizado:'recorded','Medición':'measurement'},kind=historyKind.value;
  const validDay=d=>!d||/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='1900-01-01'&&d<='2199-12-31'&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
  const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-UY').trim();
@@ -120,18 +123,27 @@ function renderSportHistory(b,g,today){
  if(!history.contains(historyFilters))history.append(n('h3','Agenda y registros deportivos'),historyFilters,historyCount);
  while(history.children.length>3)history.lastElementChild.remove();
  if(!validDay(from)||!validDay(to)||historyFrom.validity?.badInput||historyTo.validity?.badInput||(from&&to&&from>to)||(kind&&!Object.hasOwn(kinds,kind))){
-  historyCount.textContent='Revisá las fechas y el tipo de registro.';return;
+  sportHistoryPages.future=sportHistoryPages.past=0;historyCount.textContent='Revisá las fechas y el tipo de registro.';return;
  }
  const filtered=rows.filter(r=>(!from||r.day>=from)&&(!to||r.day<=to)&&(!historyProfile.value||r.profileId===historyProfile.value)&&(!kind||r.kind===kinds[kind])&&(!query||normalize([r.headline,profileLabel(r.profileId),...r.details].join(' ')).includes(query)));
  historyCount.textContent=historyInputs.some(x=>x.value)?filtered.length+' de '+rows.length+' registros coincidentes':rows.length+' registros deportivos';
  const order=(a,b)=>a.day.localeCompare(b.day)||a.kind.localeCompare(b.kind)||a.headline.localeCompare(b.headline)||a.profileId.localeCompare(b.profileId);
- function group(title,items,empty){
+ function group(key,title,items,empty){
   history.append(n('h4',title));
-  if(!items.length)history.append(n('p',empty));
-  for(const r of items){const item=n('div');item.className='history';item.dataset.sportDay=r.day;item.dataset.sportKind=r.kind;item.append(n('strong',r.day+' · '+r.headline),n('p',profileLabel(r.profileId)),...r.details.map(t=>n('p',t)));history.append(item);}
+  const pages=Math.max(1,Math.ceil(items.length/sportHistoryPageSize));
+  const page=sportHistoryPages[key]=Math.max(0,Math.min(sportHistoryPages[key],pages-1)),offset=page*sportHistoryPageSize;
+  if(!items.length){history.append(n('p',empty));return;}
+  for(const r of items.slice(offset,offset+sportHistoryPageSize)){const item=n('div');item.className='history';item.dataset.sportDay=r.day;item.dataset.sportKind=r.kind;item.append(n('strong',r.day+' · '+r.headline),n('p',profileLabel(r.profileId)),...r.details.map(t=>n('p',t)));history.append(item);}
+  if(pages>1){
+   const nav=n('div');nav.setAttribute('role','group');nav.setAttribute('aria-label','Páginas de '+title.toLocaleLowerCase('es-UY'));
+   const summary=n('p',(offset+1)+'–'+Math.min(offset+sportHistoryPageSize,items.length)+' de '+items.length+' · página '+(page+1)+' de '+pages);summary.setAttribute('role','status');nav.append(summary);
+   const move=(delta)=>{if(!history.contains(nav)||sportHistoryPages[key]!==page)return;const next=page+delta;if(next<0||next>=pages)return;sportHistoryPages[key]=next;renderSportHistory(record(),book(),date());};
+   const prev=btn(nav,'sportHistory-'+key+'-prev','Anterior',()=>move(-1)),next=btn(nav,'sportHistory-'+key+'-next','Siguiente',()=>move(1));prev.disabled=page===0;next.disabled=page===pages-1;
+   history.append(nav);
+  }
  }
- group('Próximas actividades',filtered.filter(r=>r.day>today).sort(order),'No hay actividades futuras que coincidan.');
- group('Hoy e historial',filtered.filter(r=>r.day<=today).sort((a,b)=>b.day.localeCompare(a.day)||order(a,b)),'No hay registros que coincidan para estas fechas.');
+ group('future','Próximas actividades',filtered.filter(r=>r.day>today).sort(order),'No hay actividades futuras que coincidan.');
+ group('past','Hoy e historial',filtered.filter(r=>r.day<=today).sort((a,b)=>b.day.localeCompare(a.day)||order(a,b)),'No hay registros que coincidan para estas fechas.');
 }
 function options(x,rows,blank){const selected=x.value;x.replaceChildren(new Option(blank,''),...rows.map(([k,v])=>new Option(v,k)));if([...x.options].some(o=>o.value===selected))x.value=selected;}
 function render(){const b=record(),g=book();options(goal,g.items.filter(x=>x.kind==='Rendimiento deportivo'&&x.status==='Activa').map(x=>[x.id,x.title]),'Nueva meta');options(profile,Object.values(b.profiles).map(p=>[p.id,(p.sport==='Otro'?p.other:p.sport)+' · '+p.location+' · '+p.created+' · '+(g.items.find(x=>x.id===p.goalId)?.title||'')]),'Elegí perfil');options(replace,Object.values(b.plans).filter(p=>b.profiles[p.profileId]?.goalId===b.profiles[profile.value]?.goalId).map(p=>[p.id,p.start+' a '+p.end]),'Nuevo bloque');options(logPlan,Object.values(b.plans).filter(p=>p.profileId===profile.value).map(p=>[p.id,p.start+' a '+p.end]),'Sin plan');const previousReduction=reducePlan.value;options(reducePlan,Object.values(b.plans).filter(p=>p.profileId===profile.value&&p.end>date()&&!Object.values(b.plans).some(q=>q.replaces===p.id)).map(p=>[p.id,p.start+' a '+p.end]),'Elegí bloque');if(previousReduction!==reducePlan.value)syncReductionDays();logDrills();renderComparisons(b,g);renderSportHistory(b,g,date());}
