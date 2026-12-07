@@ -74,7 +74,7 @@ const beforeSeries=JSON.stringify(series);
 const summaries=plain(A.metricComparisons(series,g,pid,today));
 assert.equal(summaries.length,6);
 const sprint=summaries.find(x=>x.kind==='Sprint 10 m'&&x.protocol===m.protocol&&x.surface===m.surface);
-assert.equal(sprint.count,4);assert.equal(sprint.days,2);assert.equal(sprint.first,2.5);assert.equal(sprint.latest,1.9);assert.equal(sprint.best,1.9);assert.ok(Math.abs(sprint.improvement-.6)<1e-9);
+assert.equal(sprint.count,4);assert.equal(sprint.days,2);assert.equal(sprint.first,2.5);assert.equal(sprint.latest,1.9);assert.equal(sprint.best,1.9);assert.equal(sprint.bestDay,today);assert.equal(sprint.bestDays,1);assert.ok(Math.abs(sprint.improvement-.6)<1e-9);
 assert.equal(summaries.find(x=>x.kind==='Cambio de dirección 505'&&x.side==='Derecha').improvement,null);
 assert.ok(summaries.find(x=>x.kind==='Cambio de dirección 505'&&x.side==='Izquierda').improvement<0);
 assert.equal(summaries.find(x=>x.kind==='Equilibrio unilateral').improvement,5);
@@ -112,7 +112,7 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
  for(const [i,[kind,unit,protocol,side,day,value]] of entries.entries())state=A.put(state,'metrics',{id:'sportmetric-'+(100+i).toString(16).padStart(32,'0'),profileId:pid,day,kind,unit,protocol,side,surface:'Césped',value},book,'2026-12-07');
  const before=JSON.stringify(state);show(state,book);
  const card=kind=>box.children.find(x=>x.tag==='div'&&x.children[0].text.startsWith(kind+' · ')).children.map(x=>x.text).join(' | ');
- assert.match(card('Sprint 10 m'),/2,0234 s/);assert.match(card('Sprint 10 m'),/Tiempo menor: 0,1 s/);
+ assert.match(card('Sprint 10 m'),/2,0234 s/);assert.match(card('Sprint 10 m'),/Mejor marca: 2,0234 s · 2026-12-07/);assert.match(card('Resistencia intermitente'),/igualada en 2 fechas/);assert.ok(box.children.some(x=>x.tag==='p'&&x.text.includes('11 intentos registrados')));assert.ok(box.children.some(x=>x.tag==='p'&&x.text.includes('No son pruebas obligatorias')));assert.match(card('Sprint 10 m'),/Tiempo menor: 0,1 s/);
  assert.match(card('Sprint 20 m'),/diferencia inferior a 0,0001 s/);
  assert.match(card('Salto vertical'),/Marca mayor: 2 cm/);
  assert.match(card('Equilibrio unilateral'),/Sin comparación temporal/);

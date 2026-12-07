@@ -113,7 +113,8 @@ function metricComparisons(raw,g,profileId,asOf){
   for(const m of rows){if(!daily.has(m.day))daily.set(m.day,[]);daily.get(m.day).push(m.value);}
   const days=[...daily.keys()].sort(),firstDay=days[0],lastDay=days.at(-1),first=bestOf(daily.get(firstDay)),latest=bestOf(daily.get(lastDay));
   const improvement=days.length>1?(lower?first-latest:latest-first):null;
-  return {kind,unit,protocol,surface,side,lower,count:rows.length,days:days.length,firstDay,lastDay,first,latest,best:bestOf(rows.map(m=>m.value)),improvement};
+  const best=bestOf(rows.map(m=>m.value)),bestDays=days.filter(d=>bestOf(daily.get(d))===best);
+  return {kind,unit,protocol,surface,side,lower,count:rows.length,days:days.length,firstDay,lastDay,first,latest,best,bestDay:bestDays[0],bestDays:bestDays.length,improvement};
  });
 }
 root.asiaSport1177=Object.freeze({sports,capacities,equipment,locations,levels,surfaces,eventTypes,symptoms,catalog,metricKinds,metricComparisons,proCalendarGuard,empty,validate,put,eligible,draft,activate,draftReduction,activateReduction,effective,planned,eventsOn,assertCalendar,add,find});
