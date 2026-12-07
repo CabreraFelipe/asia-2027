@@ -44,3 +44,21 @@ Capturas del propietario: entorno asia-v12-pilot requiere revisor CabreraFelipe,
 1. Leer este documento, AGENTS y maestro 3/12. Confirmar dos cabezas, CI exacta y novedades de soporte si procede. No repetir auditorías innecesarias.
 2. Priorizar gate integral autorizado y candidato navegable; no promover 81267dd sin evidencia CI por SHA y revisión/aceptación correspondiente. Mantener eb37f26 congelado como punto verde. Revisar únicamente defectos independientes demostrables, no ampliar por inercia ni construir componentes paralelos. Si no hay trabajo permitido de impacto, comunicarlo y detener acumulación.
 3. Al resolverse por vía autorizada los bloqueos: cerrar escritor único, Gym/Nutrición, hidratación, vacaciones, marca, preservación, validación física; publicación sintética con autorización específica y verificación de huella. Nunca datos reales en piloto. Usuario quiere ver avances; diferenciar demos de versión real.
+
+
+## Actualización posterior — 7/12/2026
+Sustituye únicamente las referencias al HEAD auxiliar y al próximo bloque de las secciones anteriores; los bloqueos y requisitos de entrega siguen vigentes. HEAD auxiliar `ae1b18764c9c3fc0dd72e38ced9dc403d8072904` en draft/metele-import-calendar-polish-v12, 27 commits sobre eb37f26, 0 detrás, 25 archivos modificados (todos bajo staging/source; sin altas ni bajas). CI exacta: 0 ejecuciones. Candidato estable eb37f26, main y development/multiuser intactos.
+
+| Commit | Alcance |
+|---|---|
+| dff8231 | Fixtures Chromium de Running y Deporte adaptados; aún no ejecutados en navegador. |
+| 2a94be4 | Asignación de tipos de día en importación semanal; guardas y fixture. Falta ejecución del fixture real. |
+| 028e720 | MET-015 comparador de carreras nativas, sin escritura. |
+| ccec6db | MET-016 búsqueda de recetas por ingredientes declarados, sin inferir cantidades. |
+| ae3320c | MET-018 ficha deportiva existente, fechas de mejores marcas y empates. |
+| e2b0101 | MET-019 cronología original de hitos ampliada con Running y Deporte. |
+| e398d54 | MET-017 consulta de alternativas originales y fichas revisadas por equipo, no sustituye ni escribe. |
+| 046d038 | MET-014 calculadora original de discos con inventario físico opcional; paridad modo ilimitado. |
+| ae1b187 | Consolidación: se reprodujo ReferenceError n is not defined al ejecutar fixture antiguo de guardado Running; se corrigió exclusivamente su marcador de fin para no incluir el nuevo comparador. |
+
+Las seis propuestas aprobadas MET-014 a MET-019 tienen implementación inicial; ver registro de propuestas para alcances y evidencia. Ejecuciones adaptadas en V8 sobre HEAD actual: seis fixtures Running 130/130 (28 registro, 13 móvil, 22 filtros, 33 calculadora, 12 ayuda, 22 comparador); cuatro fixtures Deporte 66/66 (18 mediciones, 15 móvil, 21 filtros, 12 ayuda); suite dirigida de menú Nutrición 152/152. Son funciones y DOM simulado, no el runner Node/paquete/Chromium. No sumar a recuentos previos; no declarar aislamiento real, aceptación física o restauración. No se ha usado Codex ni datos reales, ni cambiado workflow, permisos, despliegue o ramas protegidas. Priorizar consolidación y gate autorizado; no acumular nuevas prestaciones. Revisar pendientes de pruebas de importación, paridad de paquete y aceptación física cuando se habiliten. Si no hay más trabajo independiente demostrable, detener acumulación. No reintentar operaciones bloqueadas.
