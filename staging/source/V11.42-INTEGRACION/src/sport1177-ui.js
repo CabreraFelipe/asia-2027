@@ -75,6 +75,15 @@ function renderComparisons(b,g){
 }
 const catalogBox=n('details');catalogBox.append(n('summary','Biblioteca de rendimiento · fichas técnicas iniciales'));panel.append(catalogBox);for(const e of A.catalog){const d=n('details');d.append(n('summary',e.name),n('p',e.capacities.join(' · ')+' · '+(e.equipment.join(', ')||'Sin material')+' · '+e.technique));catalogBox.append(d);}
 const history=n('div');history.id='sportHistory1177';panel.append(history,status);
+const historyFilters=n('details');historyFilters.append(n('summary','Filtrar registros deportivos'));
+const historyFrom=field(historyFilters,'historyFrom','Desde (opcional)','date'),historyTo=field(historyFilters,'historyTo','Hasta (opcional)','date'),historyProfile=field(historyFilters,'historyProfile','Perfil deportivo','select','',['']),historyKind=field(historyFilters,'historyKind','Tipo de registro','select','',['','Evento','Previsto','Realizado','Medición']),historySearch=field(historyFilters,'historySearch','Buscar prueba, ejercicio o nota','search');
+historySearch.maxLength=150;
+const historyInputs=[historyFrom,historyTo,historyProfile,historyKind,historySearch];
+const historyCount=n('p');historyCount.id='sportHistoryCountV12';historyCount.setAttribute('role','status');
+const historyChanged=()=>renderSportHistory(record(),book(),date());
+for(const x of historyInputs)x.onchange=historyChanged;
+historySearch.oninput=historyChanged;
+btn(historyFilters,'sportHistoryClearV12','Limpiar filtros',()=>{for(const x of historyInputs)x.value='';historyChanged()});
 function renderSportHistory(b,g,today){
  const rows=[],profileLabel=id=>{const p=b.profiles[id];return (p.sport==='Otro'?p.other:p.sport)+' · '+(g.items.find(x=>x.id===p.goalId)?.title||'Meta deportiva')};
  const add=(day,kind,profileId,headline,details=[])=>rows.push({day,kind,profileId,headline,details});
@@ -82,15 +91,29 @@ function renderSportHistory(b,g,today){
  for(const r of A.effective(b))add(r.day,'planned',r.profileId,'Deportivo · Previsto · '+r.minutes+' min',r.drills.map(d=>A.find(d.exerciseId).name));
  for(const s of Object.values(b.sessions))add(s.day,'recorded',s.profileId,'Realizado · '+s.minutes+' min',[...(s.rpe===null?[]:['Esfuerzo percibido: '+s.rpe+'/10']),...(s.completed.length?['Ejercicios registrados: '+s.completed.map(id=>A.find(id).name).join(', ')]:[]),...(s.notes?[s.notes]:[])]);
  for(const m of Object.values(b.metrics))add(m.day,'measurement',m.profileId,m.kind+' · '+m.value+' '+m.unit,[m.protocol+' · '+m.surface+' · '+m.side]);
- history.replaceChildren(n('h3','Agenda y registros deportivos'));
+ const selectedProfile=historyProfile.value;
+ historyProfile.replaceChildren(new Option('Todos los perfiles',''),...Object.keys(b.profiles).map(id=>new Option(profileLabel(id),id)));
+ historyProfile.value=Object.hasOwn(b.profiles,selectedProfile)?selectedProfile:'';
+ const from=historyFrom.value,to=historyTo.value,kinds={Evento:'event',Previsto:'planned',Realizado:'recorded','Medición':'measurement'},kind=historyKind.value;
+ const validDay=d=>!d||/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='1900-01-01'&&d<='2199-12-31'&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-UY').trim();
+ const query=normalize(historySearch.value);
+ // Keep the filter controls mounted so typing does not lose focus.
+ if(!history.contains(historyFilters))history.append(n('h3','Agenda y registros deportivos'),historyFilters,historyCount);
+ while(history.children.length>3)history.lastElementChild.remove();
+ if(!validDay(from)||!validDay(to)||historyFrom.validity?.badInput||historyTo.validity?.badInput||(from&&to&&from>to)||(kind&&!Object.hasOwn(kinds,kind))){
+  historyCount.textContent='Revisá las fechas y el tipo de registro.';return;
+ }
+ const filtered=rows.filter(r=>(!from||r.day>=from)&&(!to||r.day<=to)&&(!historyProfile.value||r.profileId===historyProfile.value)&&(!kind||r.kind===kinds[kind])&&(!query||normalize([r.headline,profileLabel(r.profileId),...r.details].join(' ')).includes(query)));
+ historyCount.textContent=historyInputs.some(x=>x.value)?filtered.length+' de '+rows.length+' registros coincidentes':rows.length+' registros deportivos';
  const order=(a,b)=>a.day.localeCompare(b.day)||a.kind.localeCompare(b.kind)||a.headline.localeCompare(b.headline)||a.profileId.localeCompare(b.profileId);
  function group(title,items,empty){
   history.append(n('h4',title));
   if(!items.length)history.append(n('p',empty));
   for(const r of items){const item=n('div');item.className='history';item.dataset.sportDay=r.day;item.dataset.sportKind=r.kind;item.append(n('strong',r.day+' · '+r.headline),n('p',profileLabel(r.profileId)),...r.details.map(t=>n('p',t)));history.append(item);}
  }
- group('Próximas actividades',rows.filter(r=>r.day>today).sort(order),'No hay actividades futuras.');
- group('Hoy e historial',rows.filter(r=>r.day<=today).sort((a,b)=>b.day.localeCompare(a.day)||order(a,b)),'Todavía no hay registros para estas fechas.');
+ group('Próximas actividades',filtered.filter(r=>r.day>today).sort(order),'No hay actividades futuras que coincidan.');
+ group('Hoy e historial',filtered.filter(r=>r.day<=today).sort((a,b)=>b.day.localeCompare(a.day)||order(a,b)),'No hay registros que coincidan para estas fechas.');
 }
 function options(x,rows,blank){const selected=x.value;x.replaceChildren(new Option(blank,''),...rows.map(([k,v])=>new Option(v,k)));if([...x.options].some(o=>o.value===selected))x.value=selected;}
 function render(){const b=record(),g=book();options(goal,g.items.filter(x=>x.kind==='Rendimiento deportivo'&&x.status==='Activa').map(x=>[x.id,x.title]),'Nueva meta');options(profile,Object.values(b.profiles).map(p=>[p.id,(p.sport==='Otro'?p.other:p.sport)+' · '+p.location+' · '+p.created+' · '+(g.items.find(x=>x.id===p.goalId)?.title||'')]),'Elegí perfil');options(replace,Object.values(b.plans).filter(p=>b.profiles[p.profileId]?.goalId===b.profiles[profile.value]?.goalId).map(p=>[p.id,p.start+' a '+p.end]),'Nuevo bloque');options(logPlan,Object.values(b.plans).filter(p=>p.profileId===profile.value).map(p=>[p.id,p.start+' a '+p.end]),'Sin plan');const previousReduction=reducePlan.value;options(reducePlan,Object.values(b.plans).filter(p=>p.profileId===profile.value&&p.end>date()&&!Object.values(b.plans).some(q=>q.replaces===p.id)).map(p=>[p.id,p.start+' a '+p.end]),'Elegí bloque');if(previousReduction!==reducePlan.value)syncReductionDays();logDrills();renderComparisons(b,g);renderSportHistory(b,g,date());}

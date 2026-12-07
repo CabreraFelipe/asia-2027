@@ -141,3 +141,36 @@ function testSportMobileFields(source,assert){
 
 testSportMobileFields(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),assert);
 console.log('Mobile sports decimal and integer input modes PASS');
+
+function testSportHistoryFilters(source,A,book,profileState,pid,assert){
+ const start=source.indexOf("const history=n('div')"),end=source.indexOf('function options(',start);
+ assert.ok(start>=0&&end>start);
+ const n=(tag,text='')=>({tag,textContent:text,children:[],parent:null,dataset:{},value:'',validity:{badInput:false},append(...x){for(const e of x){e.parent=this;this.children.push(e)}},replaceChildren(...x){this.children=[];this.append(...x)},get lastElementChild(){return this.children.at(-1)},remove(){this.parent.children=this.parent.children.filter(x=>x!==this)},contains(x){return this===x||this.children.some(y=>y.contains(x))},setAttribute(k,v){this[k]=v}});
+ const panel=n('div'),status=n('p'),nodes={},field=(parent,id,label,type,value='')=>{const x=n(type);x.value=value;nodes[id]=x;parent.append(x);return x},btn=(parent,id,label,fn)=>{const x=n('button',label);x.onclick=fn;nodes[id]=x;parent.append(x);return x};
+ const today='2026-12-07',state=JSON.parse(JSON.stringify(profileState)),other='sportprofile-'+'c'.repeat(32);
+ state.profiles[other]={...state.profiles[pid],id:other,sport:'Tenis'};
+ const id=(prefix,i)=>prefix+'-'+i.toString(16).padStart(32,'0');
+ state.events[id('sportevent',1)]={day:'2026-12-09',profileId:pid,type:'Partido',minutes:90,notes:'Encuentro'};
+ state.events[id('sportevent',2)]={day:'2026-12-04',profileId:other,type:'Competición',minutes:60,notes:'Cancha'};
+ state.sessions[id('sportsession',1)]={day:'2026-12-05',profileId:pid,minutes:30,rpe:5,completed:[],notes:'Técnica de aceleración'};
+ state.metrics[id('sportmetric',1)]={day:'2026-12-06',profileId:pid,kind:'Sprint 10 m',value:2.3,unit:'s',protocol:'Cronómetro',surface:'Césped',side:'No aplica'};
+ state.metrics[id('sportmetric',2)]={day:'2026-12-03',profileId:other,kind:'Salto vertical',value:32,unit:'cm',protocol:'Cinta',surface:'Piso firme',side:'No aplica'};
+ const before=JSON.stringify(state),api={...A,effective:()=>[{day:'2026-12-08',profileId:pid,minutes:30,drills:[]}]};
+ const h=new Function('n','panel','status','field','btn','A','record','book','date','Option',source.slice(start,end)+'return {history,historyCount,renderSportHistory};')(n,panel,status,field,btn,api,()=>state,()=>book,()=>today,function(label,value){return {...n('option',label),value}});
+ const rows=()=>h.history.children.filter(x=>x.dataset.sportKind),set=(k,v)=>{nodes[k].value=v;nodes[k].onchange()};
+ h.renderSportHistory(state,book,today);
+ assert.equal(rows().length,6);assert.equal(h.historyCount.textContent,'6 registros deportivos');
+ assert.equal(rows()[0].dataset.sportDay,'2026-12-08');assert.equal(rows()[2].dataset.sportDay,'2026-12-06');
+ set('historyKind','Medición');assert.equal(rows().length,2);assert.ok(rows().every(x=>x.dataset.sportKind==='measurement'));
+ set('historyProfile',pid);assert.equal(rows().length,1);
+ set('historyFrom','2026-12-07');assert.equal(rows().length,0);assert.match(h.historyCount.textContent,/0 de 6/);
+ nodes.sportHistoryClearV12.onclick();assert.equal(rows().length,6);
+ const search=nodes.historySearch;search.value='cronometro';search.oninput();assert.equal(rows().length,1);assert.equal(rows()[0].dataset.sportDay,'2026-12-06');assert.equal(nodes.historySearch,search);
+ search.value='ACELERACION';search.oninput();assert.equal(rows().length,1);assert.equal(rows()[0].dataset.sportKind,'recorded');
+ nodes.sportHistoryClearV12.onclick();set('historyFrom','2026-12-09');set('historyTo','2026-12-01');assert.match(h.historyCount.textContent,/Revisá las fechas/);assert.equal(rows().length,0);
+ nodes.sportHistoryClearV12.onclick();set('historyFrom','2026-02-30');assert.match(h.historyCount.textContent,/Revisá las fechas/);
+ nodes.sportHistoryClearV12.onclick();assert.equal(rows().length,6);assert.equal(JSON.stringify(state),before);
+}
+
+testSportHistoryFilters(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,g,base,pid,assert);
+console.log('Sports history: profile, kind, date, accent-insensitive search, reset and no mutation PASS');
