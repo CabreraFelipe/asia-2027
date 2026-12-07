@@ -100,7 +100,7 @@ async function reviewDietWeekdays(){
  const dayFields=Array.from(panel.querySelectorAll('label')).filter(l=>l.firstChild?.textContent==='Día de semana').map(l=>l.querySelector('select'));
  const change=(el,v)=>{el.value=v;el.dispatchEvent(new Event('change'))};
  const initial=reviewCalls,coverage=panel.querySelector('#documentDietCoverageV12');
- check(map('Lunes').value==='?'&&coverage.textContent.includes('Lunes'),'Dos días detectados para lunes eligieron uno sin revisión');
+ check(map('Lunes').value==='?'&&map('Lunes').querySelector('option[value="?"]').disabled&&coverage.textContent.includes('Lunes'),'Dos días detectados para lunes eligieron uno sin revisión');
  await button('Revisar y guardar').onclick();check(reviewCalls===initial&&status.textContent.includes('ambiguas'),'Asignación ambigua llegó a revisión');
  change(dayFields[1],'2');check(map('Lunes').value==='0'&&map('Martes').value==='1','Corregir día no actualizó calendario');
  check(map('Lunes').querySelector('option[value="1"]').disabled,'Se permite elegir un día incompatible con el documento');
@@ -114,6 +114,19 @@ async function reviewDietWeekdays(){
  const end=Array.from(panel.querySelectorAll('label')).find(l=>l.firstChild?.textContent==='Fin').querySelector('input');
  change(end,'2026-12-07');
  await button('Revisar y guardar').onclick();check(reviewCalls===initial+1&&status.textContent==='Revisión aceptada'&&JSON.stringify(reviewedCalendar)===JSON.stringify([null,0,null,1,null,null,null]),'Asignación revisada incorrecta');
+ button('Descartar borrador').click();
+ extracted={...extracted,days:[{label:'Día único',weekday:null,sections:[section]}]};
+ const singleFiles=new DataTransfer();singleFiles.items.add(new File(['%PDF-1.7'],'unico.pdf',{type:'application/pdf'}));file.files=singleFiles.files;file.dispatchEvent(new Event('change'));consent.checked=true;
+ await button('Analizar archivo').onclick();
+ const singleDay=Array.from(panel.querySelectorAll('label')).find(l=>l.firstChild?.textContent==='Día de semana').querySelector('select'),allDays=button('Usar este día tipo los siete días');
+ allDays.click();check(map('Lunes').value==='0'&&map('Martes').value==='0','No se asignó el día tipo a toda la semana');
+ change(singleDay,'1');check(allDays.hidden&&map('Martes').value==='?'&&map('Martes').querySelector('option[value="?"]').disabled,'No se invalidó la asignación incompatible');
+ allDays.onclick();check(map('Martes').value==='?','Control oculto sobrescribió una asignación incompatible');
+ await button('Revisar y guardar').onclick();check(reviewCalls===initial+1&&status.textContent.includes('ambiguas'),'Asignación incompatible llegó a revisión');
+ change(singleDay,'');allDays.click();
+ for(const w of ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'])check(map(w).value==='0'&&!map(w).querySelector('option[value="?"]'),'Asignación semanal conservó una opción obsoleta');
+ change(Array.from(panel.querySelectorAll('label')).find(l=>l.firstChild?.textContent==='Fin').querySelector('input'),'2026-12-08');
+ await button('Revisar y guardar').onclick();check(reviewCalls===initial+2&&JSON.stringify(reviewedCalendar)===JSON.stringify([0,0,0,0,0,0,0]),'Asignación semanal revisada incorrecta');
  button('Descartar borrador').click();
 }
 async function reviewCancellation(){

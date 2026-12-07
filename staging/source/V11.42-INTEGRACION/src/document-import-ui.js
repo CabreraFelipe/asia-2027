@@ -119,12 +119,13 @@ function mount(kind,host){
    field(editor,'Inicio',config.start,v=>{config.start=v;showCoverage()},'date');field(editor,'Fin',config.end,v=>{config.end=v;showCoverage()},'date');
    const maps=[],manual=new Set();
    for(let w=0;w<7;w++)maps.push(select(editor,labels[w],[['','Sin plan'],...d.days.map((x,i)=>[String(i),x.label])],'',v=>{
-    if(v==='?')return;
+    if(v==='?'||!maps[w].isConnected||draft!==d||!panel.open)return;
+    if(v!==''&&(!/^\d+$/.test(v)||!d.days[Number(v)]||(d.days[Number(v)].weekday!==null&&d.days[Number(v)].weekday!==w))){maps[w].value=ambiguousDays.has(w)?'?':config.dayMap[w]===null?'':String(config.dayMap[w]);return;}
     manual.add(w);ambiguousDays.delete(w);maps[w].querySelector('option[value="?"]')?.remove();
     config.dayMap[w]=v===''?null:Number(v);maps[w].value=v;showCoverage();
    }));
    syncDayNames=(index,name)=>{for(const m of maps){const option=Array.from(m.options).find(o=>o.value===String(index));if(option)option.textContent=name;}};
-   const allDays=d.days.length===1?button(editor,'Usar este día tipo los siete días',()=>{config.dayMap.fill(0);for(let w=0;w<7;w++){manual.add(w);maps[w].value='0'}ambiguousDays.clear();showCoverage()}):null;
+   const allDays=d.days.length===1?button(editor,'Usar este día tipo los siete días',()=>{if(draft!==d||!panel.open||!allDays.isConnected||d.days[0].weekday!==null)return;config.dayMap.fill(0);for(let w=0;w<7;w++){manual.add(w);maps[w].querySelector('option[value="?"]')?.remove();maps[w].value='0'}ambiguousDays.clear();showCoverage()}):null;
    syncWeekdays=()=>{
     for(let w=0;w<7;w++){
      const m=maps[w],matches=d.days.flatMap((x,i)=>x.weekday===w?[i]:[]);
@@ -132,13 +133,13 @@ function mount(kind,host){
      if(manual.has(w)){
       const ix=config.dayMap[w];
       if(ix!==null&&d.days[ix].weekday!==null&&d.days[ix].weekday!==w){
-       config.dayMap[w]=null;ambiguousDays.add(w);m.prepend(new Option('Revisá la asignación','?'));m.value='?';
+       config.dayMap[w]=null;ambiguousDays.add(w);const placeholder=new Option('Revisá la asignación','?');placeholder.disabled=true;m.prepend(placeholder);m.value='?';
       }
       continue;
      }
      m.querySelector('option[value="?"]')?.remove();ambiguousDays.delete(w);
      config.dayMap[w]=matches.length===1?matches[0]:null;
-     if(matches.length>1){const o=new Option('Elegí el día tipo','?');m.prepend(o);m.value='?';ambiguousDays.add(w)}
+     if(matches.length>1){const o=new Option('Elegí el día tipo','?');o.disabled=true;m.prepend(o);m.value='?';ambiguousDays.add(w)}
      else m.value=config.dayMap[w]===null?'':String(config.dayMap[w]);
     }
     if(allDays)allDays.hidden=d.days[0].weekday!==null;
