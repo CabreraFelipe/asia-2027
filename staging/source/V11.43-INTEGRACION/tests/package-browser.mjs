@@ -205,12 +205,15 @@ try{
   const set=(id,value,type)=>{const e=el(id);e.value=value;e.dispatchEvent(new Event(type,{bubbles:true}))};
   const food=(i,j=0)=>'nutritionMenuFood-'+i+'-'+j,qty=(i,j=0)=>'nutritionMenuFactor-'+i+'-'+j,add=i=>el('nutritionMenuAdd-'+i).click();
   panel.open=true;panel.dispatchEvent(new Event('toggle'));
+  check(!el(food(0))&&!el(food(1))&&!el(food(2))&&!el(food(3)),'Comidas cerradas no construyen selectores');
+  const openMeal=i=>{const box=el('nutritionMenuMeal-'+i);box.open=true;box.dispatchEvent(new Event('toggle'));};openMeal(0);
+  check(!!el(food(0))&&!el(food(1))&&!el(food(2))&&!el(food(3)),'Abrir desayuno no construye otras comidas');
   set('nutritionMenuStrategy','fixture','change');
   set(food(0),'favorite-0','change');set(qty(0),'1','input');set(qty(0,1),'2','input');add(0);
   check(status.textContent.includes('Elegí un alimento')&&!el('nutritionMenuRemove-0-0')&&el(qty(0,1)).value==='2','No ignorar cantidad sin alimento');
   set(qty(0,1),'','input');add(0);check(!!el('nutritionMenuRemove-0-0'),'Alternativa válida conservada');
-  set(food(1),'favorite-0','change');add(1);check(!el('nutritionMenuRemove-1-0')&&status.textContent.includes('cantidades'),'No aceptar alimento sin cantidad');
-  for(let i=1;i<4;i++){set(food(i),'favorite-0','change');set(qty(i),'1','input');add(i);}
+  openMeal(1);set(food(1),'favorite-0','change');add(1);check(!el('nutritionMenuRemove-1-0')&&status.textContent.includes('cantidades'),'No aceptar alimento sin cantidad');
+  for(let i=1;i<4;i++){openMeal(i);set(food(i),'favorite-0','change');set(qty(i),'1','input');add(i);}
   el('nutritionMenuCompare').click();check(output.textContent.includes('2000 kcal')&&output.textContent.includes('120 g proteína'),'Comparación con dominio real');
   const generate=el('nutritionShoppingGenerate-0');check(!!generate,'Lista disponible desde el menú real');check(el('nutritionShoppingList-0').hidden&&el('nutritionShoppingList-0').childElementCount===0&&generate.getAttribute('aria-expanded')==='false','No generar ni mostrar lista sin petición explícita');generate.click();
   const shopping=el('nutritionShoppingList-0');check(!shopping.hidden&&!shopping.querySelector('input[type=checkbox]'),'Elegir período antes de generar');el('nutritionShoppingBuild-0').click();const checks=shopping.querySelectorAll('input[type=checkbox]');
