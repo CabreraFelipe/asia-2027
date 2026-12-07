@@ -39,8 +39,8 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
  let historyPage=0,historyRows=null,historyView=null,historyMatch=null,historyGoals=null;const historyPageSize=20;
  const historyPrev=btn(historyNav,'goalReportsPrevV12','Más recientes',()=>moveHistory(-1)),historyNext=btn(historyNav,'goalReportsNextV12','Más antiguos',()=>moveHistory(1));
  for(const x of [historyPrev,historyNext])x.setAttribute('aria-controls',list.id);
- const clearHistory=btn(history,'goalReportsClearV12','Limpiar filtros',()=>{historyKind.value=historySearch.value='';historyPage=0;renderHistory();});
- historySearch.setAttribute('aria-controls',list.id);
+ const clearHistory=btn(history,'goalReportsClearV12','Limpiar filtros',()=>{if(!host.open||!history.open||clearHistory.disabled)return;historyKind.value=historySearch.value='';historyPage=0;historySearch.focus();renderHistory();});
+ for(const x of [historySearch,historyKind,clearHistory])x.setAttribute('aria-controls',list.id);
  history.append(searchLabel,historySearch,historyLabel,historyKind,historyCount,list,historyNav);
  function releaseHistory(){historyBasis=historyRows=historyView=historyMatch=historyGoals=null;historyPage=0;list.replaceChildren();historyNav.hidden=true;}
  function moveHistory(delta){if(!host.open||!history.open||(delta<0?historyPrev.disabled:historyNext.disabled))return;historyPage+=delta;renderHistory();}

@@ -255,12 +255,14 @@ function testGoalHistoryPages(source,validateHistory,assert){
  const search=api.historySearch;search.focus();search.value='sintetico 2026-12';search.oninput();assert.deepEqual(visible(),[closure.id]);assert.equal(doc.activeElement,search);
  api.historyKind.value='';api.historyKind.onchange();search.value='FUTBOL 2026-01';search.oninput();assert.equal(list.children.length,20);assert.match(api.historyCount.textContent,/1999/);assert.equal(goalValidations,3);
  search.value='no existe';search.oninput();assert.equal(list.children.length,0);assert.match(api.historyCount.textContent,/Limpiar filtros/);assert.equal(api.historyNav.hidden,true);
- nodes.goalReportsClearV12.onclick();assert.equal(search.value,'');assert.equal(api.historyKind.value,'');assert.equal(list.children.length,20);assert.equal(nodes.goalReportsClearV12.disabled,true);assert.equal(exports,0);
+ nodes.goalReportsClearV12.focus();nodes.goalReportsClearV12.onclick();assert.equal(doc.activeElement,search);assert.equal(search.value,'');assert.equal(api.historyKind.value,'');assert.equal(list.children.length,20);assert.equal(nodes.goalReportsClearV12.disabled,true);assert.equal(exports,0);
+ assert.equal(api.historyKind['aria-controls'],list.id);assert.equal(nodes.goalReportsClearV12['aria-controls'],list.id);
  search.value='futbol';search.oninput();data.settings.goals101.items[0].title='Meta de resistencia';api.renderHistory();assert.equal(list.children.length,0);assert.equal(validated,2);search.value='resistencia';search.oninput();assert.equal(list.children.length,20);
  nodes.goalReportsClearV12.onclick();
  api.historyKind.value='extension';api.historyKind.onchange();assert.equal(list.children.length,20);assert.match(api.historyCount.textContent,/1999/);
  data.goalHistoryV12.entries=[closure];api.renderHistory();assert.equal(list.children.length,0);assert.match(api.historyCount.textContent,/No hay registros/);assert.equal(validated,3);
  history.open=false;api.renderHistory();assert.equal(list.children.length,0);history.open=true;api.historyKind.value='';api.renderHistory();assert.deepEqual(visible(),[closure.id]);assert.equal(validated,4);
+ search.value='sintetico';search.oninput();history.open=false;api.renderHistory();nodes.goalReportsClearV12.onclick();assert.equal(search.value,'sintetico');assert.equal(list.children.length,0);history.open=true;api.renderHistory();assert.deepEqual(visible(),[closure.id]);
  host.open=false;api.renderHistory();assert.equal(list.children.length,0);assert.equal(exports,0);
 }
 {
