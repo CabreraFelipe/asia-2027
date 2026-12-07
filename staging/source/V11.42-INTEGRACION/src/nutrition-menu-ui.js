@@ -24,10 +24,13 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
  const shoppingBasis=M.shoppingBasisV12(data.settings);
  function shoppingPanel(parent,menu,j){
   const list=n('div');list.id='nutritionShoppingList-'+j;list.hidden=true;
-  const close=()=>{list.replaceChildren();list.hidden=true;show.setAttribute('aria-expanded','false');status.textContent='Lista de compras cerrada. No se guardó ninguna compra.';show.focus();};
+  let review=null;
+  const close=token=>{if(review!==token||!list.isConnected||!output.contains(parent))return;review=null;list.replaceChildren();list.hidden=true;show.setAttribute('aria-expanded','false');status.textContent='Lista de compras cerrada. No se guardó ninguna compra.';show.focus();};
   const show=button(parent,'nutritionShoppingGenerate-'+j,'Preparar lista de compras',()=>{
    current();if(!parent.isConnected||!output.contains(parent))throw Error('Volvé a comparar el menú.');
    if(!list.hidden)return; // A repeated open must not discard the current draft or checklist.
+   const token={};review=token;
+   const active=()=>review===token&&list.isConnected&&!list.hidden&&output.contains(parent);
    list.hidden=false;show.setAttribute('aria-expanded','true');
    list.replaceChildren(n('h4','¿Para qué período?'));
    const period=n('select');period.id='nutritionShoppingPeriod-'+j;
@@ -38,8 +41,9 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
    const sl=n('label','Desde'),el=n('label','Hasta');sl.htmlFor=start.id;el.htmlFor=end.id;custom.append(sl,start,el,end);custom.hidden=true;
    const daysBox=n('div'),result=n('div');result.id='nutritionShoppingResult-'+j;
    let days=[],fields=[];
-   const clear=()=>{result.replaceChildren();status.textContent='Elegí o revisá los menús y generá la lista de compras.';};
+   const clear=()=>{if(!active())return;result.replaceChildren();status.textContent='Elegí o revisá los menús y generá la lista de compras.';};
    function rebuildDays(){
+    if(!active())return;
     clear();daysBox.replaceChildren();days=[];fields=[];custom.hidden=period.value!=='custom';
     days=M.shoppingPeriodV12(date(),period.value,start.value,end.value);
     daysBox.append(n('p','Elegí qué menú corresponde a cada día. No se repite automáticamente.'));
@@ -47,15 +51,15 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
      const sel=n('select');sel.id='nutritionShoppingDay-'+j+'-'+d;
      sel.append(new Option('Elegí menú',''),...r.menus.map((_,i)=>new Option('Opción '+(i+1),String(i))),new Option('Sin menú / omitir día','skip'));
      if(d===date())sel.value=String(j);
-     const label=n('label',d);label.htmlFor=sel.id;sel.onchange=clear;daysBox.append(label,sel);fields.push(sel);
+     const label=n('label',d);label.htmlFor=sel.id;sel.onchange=()=>{if(active()&&fields.includes(sel)&&daysBox.contains(sel))clear()};daysBox.append(label,sel);fields.push(sel);
     }
    }
    const redraw=()=>{try{rebuildDays()}catch(e){showError(e)}};
    period.onchange=redraw;start.onchange=redraw;end.onchange=redraw;
    list.append(pl,period,custom,daysBox);
-   button(list,'nutritionShoppingRepeat-'+j,'Usar esta opción todos los días',()=>{current();if(!list.isConnected||list.hidden||!output.contains(parent))throw Error('Volvé a solicitar la lista.');const selected=M.shoppingPeriodV12(date(),period.value,start.value,end.value);if(JSON.stringify(selected)!==JSON.stringify(days)||fields.length!==days.length)throw Error('Revisá las fechas de compra.');for(const sel of fields)sel.value=String(j);clear();});
+   button(list,'nutritionShoppingRepeat-'+j,'Usar esta opción todos los días',()=>{if(!active())return;current();const selected=M.shoppingPeriodV12(date(),period.value,start.value,end.value);if(JSON.stringify(selected)!==JSON.stringify(days)||fields.length!==days.length)throw Error('Revisá las fechas de compra.');for(const sel of fields)sel.value=String(j);clear();});
    button(list,'nutritionShoppingBuild-'+j,'Generar lista',()=>{
-    current();if(!list.isConnected||list.hidden||!output.contains(parent))throw Error('Volvé a solicitar la lista.');
+    if(!active())return;current();
     clear();const selected=M.shoppingPeriodV12(date(),period.value,start.value,end.value);
     if(JSON.stringify(selected)!==JSON.stringify(days)||fields.length!==days.length||fields.some(f=>f.value===''))throw Error('Elegí menú o indicá sin menú para cada día.');
     const draft=M.createShoppingPeriodV12(data.settings,days[0],days.at(-1),days.map((day,i)=>({day,menu:fields[i].value==='skip'?null:r.menus[Number(fields[i].value)]})),shoppingBasis,M);
@@ -71,7 +75,7 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
     section('Alimentos o platos a revisar',draft.favoritesToReview,x=>x.day+' · '+x.name+' · '+quantity(x.factor)+' × ('+x.basis+')');
     status.textContent='Lista de revisión generada para el período elegido.';
    });
-   list.append(result);button(list,'nutritionShoppingClose-'+j,'Cerrar lista de compras',close);rebuildDays();
+   list.append(result);button(list,'nutritionShoppingClose-'+j,'Cerrar lista de compras',()=>close(token));rebuildDays();
   });
   show.setAttribute('aria-expanded','false');show.setAttribute('aria-controls',list.id);parent.append(list);
  }

@@ -26,9 +26,10 @@ function runMenuFixture(source){
   contains(n){return this===n||this.children.some(c=>c.contains(n))}
   addEventListener(k,f){this.events[k]=f}
   setAttribute(k,v){this[k]=v}
+  focus(){}
  }
  const anchor=new Element('section'),get=id=>{const walk=x=>x.id===id?x:x.children.map(walk).find(Boolean);return walk(anchor)};
- const fixtureData={settings:JSON.parse(JSON.stringify(settings))},storage={getItem:()=> 'disk'},doc={getElementById:()=>anchor,createElement:t=>new Element(t)},Opt=function(t,v){const x=new Element('option',t);x.value=v;return x};
+ const fixtureData={settings:JSON.parse(JSON.stringify(settings))},storage={getItem:()=> 'disk'},doc={getElementById:()=>anchor,createElement:t=>new Element(t),createTextNode:t=>new Element('#text',t)},Opt=function(t,v){const x=new Element('option',t);x.value=v;return x};
  new Function('window','document','data','localStorage','key','disk600','blocked600','date','Option','confirm','refresh',source)({asiaNutritionMenu:M,asiaNutrition103:N},doc,fixtureData,storage,'key','disk',false,()=> '2026-12-05',Opt,()=>true,()=>{});
  const panel=get('nutritionMenu');panel.open=true;panel.events.toggle();
  const add=(i,j,factor=1)=>{get('nutritionMenuFood-'+i+'-0').value='favorite-'+j;get('nutritionMenuFactor-'+i+'-0').value=factor;get('nutritionMenuAdd-'+i).onclick()};
@@ -40,8 +41,27 @@ function runMenuFixture(source){
  add(0,1);staleFood.value='favorite-0';staleQty.value='1';staleAdd.onclick();oldRemove.onclick();assert.equal(alternativeCount(0),1);
  add(1,2);add(2,3);add(3,4);get('nutritionMenuStrategy').value=p.id;get('nutritionMenuCompare').onclick();assert.ok(get('nutritionMenuOutput').children.length>0);
  staleQty.events.input();staleFood.events.change();assert.ok(get('nutritionMenuOutput').children.length>0);
+
+ const generate=get('nutritionShoppingGenerate-0');generate.onclick();
+ const firstClose=get('nutritionShoppingClose-0'),firstBuild=get('nutritionShoppingBuild-0'),firstRepeat=get('nutritionShoppingRepeat-0'),firstPeriod=get('nutritionShoppingPeriod-0');
+ const firstDay=get('nutritionShoppingDay-0-2026-12-05');
+ firstBuild.onclick();assert.ok(get('nutritionShoppingResult-0').children.length>0);
+ firstClose.onclick();assert.equal(get('nutritionShoppingList-0').hidden,true);
+ generate.onclick();assert.equal(get('nutritionShoppingList-0').hidden,false);
+ const secondBuild=get('nutritionShoppingBuild-0'),secondResult=get('nutritionShoppingResult-0');
+ secondBuild.onclick();assert.ok(secondResult.children.length>0);
+ const beforeShoppingStatus=get('nutritionMenuStatus').textContent;
+ firstClose.onclick();assert.equal(get('nutritionShoppingList-0').hidden,false);
+ firstBuild.onclick();firstRepeat.onclick();firstPeriod.onchange();firstDay.onchange();
+ assert.equal(get('nutritionMenuStatus').textContent,beforeShoppingStatus);
+ assert.ok(secondResult.children.length>0);
+ const dayOld=get('nutritionShoppingDay-0-2026-12-05'),period=get('nutritionShoppingPeriod-0');
+ period.value='next7';period.onchange();get('nutritionShoppingRepeat-0').onclick();secondBuild.onclick();
+ assert.ok(secondResult.children.length>0);const periodStatus=get('nutritionMenuStatus').textContent;
+ dayOld.onchange();assert.ok(secondResult.children.length>0);assert.equal(get('nutritionMenuStatus').textContent,periodStatus);
+ get('nutritionShoppingClose-0').onclick();assert.equal(get('nutritionShoppingList-0').hidden,true);
  const currentRemove=get('nutritionMenuRemove-0-0');fixtureData.settings.favorites52[0].name='Ficha modificada';currentRemove.onclick();assert.equal(alternativeCount(0),1);assert.match(get('nutritionMenuStatus').textContent,/Cambió la biblioteca/);
  return true;
 }
 assert.ok(runMenuFixture(readFileSync(new URL('../src/nutrition-menu-ui.js',import.meta.url),'utf8')));
-console.log('Menu UI: stale add/remove/input controls and changed-library guard PASS');
+console.log('Menu UI: stale alternatives, shopping review lifecycle, obsolete day controls and changed-library guard PASS');
