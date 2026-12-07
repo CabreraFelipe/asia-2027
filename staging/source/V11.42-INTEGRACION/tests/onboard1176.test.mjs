@@ -82,3 +82,23 @@ function testOnboardMobileFields(source,assert){
 
 testOnboardMobileFields(readFileSync(new URL('../src/onboard1176-ui.js',import.meta.url),'utf8'),assert);
 console.log('Onboarding: mobile decimal and integer keyboard hints, native controls and labels PASS');
+
+
+function testOnboardRunningQuantitiesV12(source,assert){
+ const start=source.indexOf('function readOnboardRunningV12('),end=source.indexOf('function input(){',start);
+ assert.ok(start>=0&&end>start);
+ const read=new Function(source.slice(start,end)+'return readOnboardRunningV12;')();
+ const input=(value,badInput=false)=>({value,validity:{badInput}});
+ const quantity=(km,min)=>read(input(km),input(min));
+ assert.deepEqual(quantity('10','50'),{distanceM:10000,targetSeconds:3000});
+ assert.deepEqual(quantity('0',''),{distanceM:0,targetSeconds:null});
+ assert.deepEqual(quantity('200','10080'),{distanceM:200000,targetSeconds:604800});
+ assert.deepEqual(quantity('21.0975','90.5'),{distanceM:21098,targetSeconds:5430});
+ for(const km of ['200.0001','-0.0001','','Infinity','NaN'])assert.throws(()=>quantity(km,'50'));
+ for(const min of ['10080.001','0.999','0','-1','Infinity','NaN'])assert.throws(()=>quantity('10',min));
+ assert.throws(()=>read(input('10'),input('',true)));
+ assert.throws(()=>read(input('',true),input('50')));
+ assert.ok(source.includes('running:r?{...readOnboardRunningV12(distance,time),'));
+}
+testOnboardRunningQuantitiesV12(readFileSync(new URL('../src/onboard1176-ui.js',import.meta.url),'utf8'),assert);
+console.log('Onboarding Running: raw bounds before conversion, malformed optional input and legitimate zero PASS');
