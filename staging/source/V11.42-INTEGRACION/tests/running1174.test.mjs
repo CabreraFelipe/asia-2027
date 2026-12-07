@@ -169,3 +169,31 @@ function testRunningHistoryFilters(source,R,assert){
 
 testRunningHistoryFilters(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
 console.log('Running history filters: date/type/mode/distance, pagination, invalid/empty results, reset and immutability PASS');
+
+function testRunningPaceCalculator(source,R,assert){
+ const start=source.indexOf('function calculateRunPaceV12('),end=source.indexOf("const targetBox=",start);
+ assert.ok(start>=0&&end>start);
+ const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',validity:{badInput:false},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}});
+ const root=n('div'),nodes={},field=(parent,id,label,type,opts={})=>{const x=n(type);x.id=id;x.value=opts.values?.[0]??opts.value??'';nodes[id]=x;parent.append(x);return x},button=(parent,id,label,fn)=>{const x=n('button',label);x.onclick=fn;nodes[id]=x;parent.append(x);return x};
+ const num=e=>e.validity?.badInput||e.value===''?NaN:Number(e.value),km=m=>m/1000+' km',fmtPace=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' min/km';
+ const c=new Function('n','root','field','button','R','num','km','fmtPace',source.slice(start,end)+'return {calculateRunPaceV12,calculator,calcResult,calcStatus,calcLabel};')(n,root,field,button,R,num,km,fmtPace);
+ const calc=c.calculateRunPaceV12;
+ let r=calc(10000,'time',3000);assert.equal(r.pace,300);assert.equal(r.splits.length,10);assert.equal(r.splits[9].cumulative,3000);
+ r=calc(21097,'pace',300);assert.equal(r.totalSeconds,6329);assert.equal(r.splits.length,22);assert.equal(r.splits.at(-1).segmentM,97);assert.equal(r.splits.at(-1).seconds,29);
+ r=calc(2500,'time',1001);assert.equal(r.splits.length,3);assert.equal(r.splits.reduce((a,b)=>a+b.seconds,0),1001);assert.equal(r.splits.at(-1).cumulative,1001);
+ r=calc(200000,'pace',300);assert.equal(r.splits.length,200);assert.equal(r.totalSeconds,60000);
+ for(const args of [[0,'time',300],[1000,'time',0],[200001,'time',1000],[1000.5,'time',1000],[1000,'time',2.5],[1000,'invalid',60],[200000,'pace',604800],[1,'pace',1],[10000,'time',1]])assert.throws(()=>calc(...args));
+ const get=id=>nodes['runCalc'+id+'V12'],set=(id,v)=>{get(id).value=v;get(id).oninput()};
+ set('Km','10');set('Minutes','50');get('Calculate').onclick();assert.match(c.calcResult.children[1].textContent,/0:50:00.*5:00 min\/km/);
+ assert.equal(c.calcResult.children[2].children.length,11);
+ set('Mode','Tiempo a partir del ritmo');assert.equal(c.calcResult.children.length,0);assert.match(c.calcLabel.textContent,/por kilómetro/);
+ set('Minutes','5');get('Calculate').onclick();assert.match(c.calcResult.children[1].textContent,/0:50:00/);
+ set('Seconds','60');get('Calculate').onclick();assert.equal(c.calcResult.children.length,0);assert.match(c.calcStatus.textContent,/Revisá/);
+ set('Seconds','0');set('Km','10.0001');get('Calculate').onclick();assert.match(c.calcStatus.textContent,/tres decimales/);
+ set('Km','10');get('Minutes').validity.badInput=true;get('Calculate').onclick();assert.equal(c.calcResult.children.length,0);
+ get('Minutes').validity.badInput=false;get('Calculate').onclick();assert.match(c.calcStatus.textContent,/No se modificaron/);
+ c.calculator.open=false;c.calculator.ontoggle();assert.equal(c.calcResult.children.length,0);
+}
+
+testRunningPaceCalculator(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
+console.log('Running pace calculator: exact units, splits and partial km, boundaries, mobile inputs, no writes PASS');

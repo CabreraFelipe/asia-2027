@@ -17,6 +17,47 @@ window.asiaOpenRunning1174=reveal;
 const home=n('details');home.id='homeRunningPanel1174';home.className='card sectionfold';home.append(n('summary','Running y preparación de carreras'));const intro=n('p','Registrá carreras, revisá tu progreso y prepará tu próximo objetivo.');intro.className='meta';home.append(intro);button(home,'homeRunning1174','Abrir Running',reveal).className='secondary';el('home42').append(home);
 button(root,'runCreateGoal1174','Crear o editar una meta Running',()=>{tab('home');el('goals101').open=true;el('goalNew101').click();el('goal101-kind').value='Running';el('goals101').scrollIntoView({block:'start'})});
 const summary=n('div');summary.id='runSummary1174';root.append(summary);
+// MET-012: mathematical calculator, independent of diary, targets and plans.
+function calculateRunPaceV12(distanceM,kind,seconds){
+ if(!Number.isInteger(distanceM)||distanceM<1||distanceM>200000||!Number.isInteger(seconds)||seconds<1||seconds>604800||!['time','pace'].includes(kind))throw Error('Revisá distancia y tiempo.');
+ const totalSeconds=kind==='time'?seconds:Math.round(seconds*distanceM/1000);
+ if(totalSeconds<1||totalSeconds>604800)throw Error('El tiempo calculado queda fuera del rango de 1 segundo a 7 días.');
+ const pace=kind==='time'?R.pace(distanceM,totalSeconds):seconds;
+ if(pace<1)throw Error('El ritmo calculado es inferior a un segundo por kilómetro.');
+ const splits=[];
+ let previous=0;
+ for(let end=Math.min(1000,distanceM);;end=Math.min(end+1000,distanceM)){
+  const cumulative=kind==='time'?Math.round(totalSeconds*end/distanceM):Math.round(seconds*end/1000);
+  splits.push({endM:end,segmentM:end-(splits.at(-1)?.endM??0),seconds:cumulative-previous,cumulative});previous=cumulative;
+  if(end===distanceM)break;
+ }
+ return {distanceM,totalSeconds,pace,splits};
+}
+const calculator=n('details');calculator.id='runPaceCalculatorV12';calculator.append(n('summary','Calculadora de ritmo y parciales'),n('p','Calculá un ritmo o tiempo objetivo. Los parciales suponen ritmo constante y son aproximaciones matemáticas, no predicciones ni sesiones guardadas.'));root.append(calculator);
+const calcMode=field(calculator,'runCalcModeV12','Qué calcular','select',{values:['Ritmo a partir del tiempo','Tiempo a partir del ritmo']});
+const calcKm=field(calculator,'runCalcKmV12','Distancia (km)','number',{min:.001,max:200,step:.001});
+const calcLabel=n('p','Tiempo total de carrera');calculator.append(calcLabel);
+const calcH=field(calculator,'runCalcHoursV12','Horas','number',{min:0,max:168,step:1,value:'0'}),calcM=field(calculator,'runCalcMinutesV12','Minutos (0–59)','number',{min:0,max:59,step:1,value:'0'}),calcS=field(calculator,'runCalcSecondsV12','Segundos (0–59)','number',{min:0,max:59,step:1,value:'0'});
+const calcResult=n('div'),calcStatus=n('p');calcResult.id='runCalcResultV12';calcStatus.id='runCalcStatusV12';calcStatus.setAttribute('role','status');
+const clearCalc=()=>{calcResult.replaceChildren();calcStatus.textContent='';calcLabel.textContent=calcMode.value==='Tiempo a partir del ritmo'?'Ritmo objetivo por kilómetro':'Tiempo total de carrera';};
+for(const x of [calcMode,calcKm,calcH,calcM,calcS]){x.onchange=clearCalc;x.oninput=clearCalc;}
+calculator.ontoggle=()=>{if(!calculator.open)clearCalc()};
+const calcTimeText=s=>Math.floor(s/3600)+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+button(calculator,'runCalcCalculateV12','Calcular',()=>{
+ clearCalc();
+ try{
+  const read=(x,min,max)=>{const v=num(x);if(!Number.isFinite(v)||v<min||v>max)throw Error('Revisá las cantidades ingresadas.');return v;};
+  const dist=read(calcKm,.001,200),h=read(calcH,0,168),m=read(calcM,0,59),s=read(calcS,0,59);
+  if(![h,m,s].every(Number.isInteger)||Math.abs(dist*1000-Math.round(dist*1000))>1e-6)throw Error('Ingresá horas, minutos y segundos enteros y distancia con hasta tres decimales.');
+  const kind=calcMode.value==='Ritmo a partir del tiempo'?'time':calcMode.value==='Tiempo a partir del ritmo'?'pace':'';
+  const r=calculateRunPaceV12(Math.round(dist*1000),kind,h*3600+m*60+s);
+  calcResult.append(n('h4','Resultado'),n('p',km(r.distanceM)+' · Tiempo total: '+calcTimeText(r.totalSeconds)+' · Ritmo: '+fmtPace(r.pace)));
+  const partials=n('details');partials.append(n('summary','Ver parciales por km ('+r.splits.length+')'));
+  for(const part of r.splits)partials.append(n('p',km(part.endM)+' · Tramo '+km(part.segmentM)+' · '+calcTimeText(part.seconds)+' · Acumulado '+calcTimeText(part.cumulative)));
+  calcResult.append(partials);calcStatus.textContent='Cálculo de consulta. No se modificaron metas ni registros.';
+ }catch(e){calcStatus.textContent=e.message;}
+});
+calculator.append(calcResult,calcStatus);
 const targetBox=n('div');targetBox.append(n('h3','Objetivo de carrera'));root.append(targetBox);
 const targetGoal=field(targetBox,'runGoal1174','Meta Running activa','select'),distance=field(targetBox,'runDistance1174','Distancia objetivo (km; 0 = tiempo o bienestar)','number',{min:0,max:200,step:'0.0001'}),race=field(targetBox,'runRace1174','Fecha objetivo (opcional)','date'),targetTime=field(targetBox,'runTargetTime1174','Tiempo objetivo en minutos (opcional; también sin distancia)','number',{min:1,max:10080,step:'0.1'});
 button(targetBox,'runSaveGoal1174','Guardar objetivo',()=>{if(distance.value==='')throw Error('Ingresá la distancia objetivo en km, o 0 para una meta sin distancia.');const t={goalId:targetGoal.value,distanceM:Math.round(readRunQuantity(distance,'la distancia objetivo',0,200)*1000),raceDate:race.value,targetSeconds:targetTime.value===''&&!targetTime.validity?.badInput?null:Math.round(readRunQuantity(targetTime,'el tiempo objetivo',1,10080)*60)};if(t.raceDate&&t.raceDate<date())throw Error('Elegí una fecha objetivo actual o futura');if(!confirm('¿Guardar este objetivo Running? No cambia tu calendario.'))return;save(R.addTarget(data.running1174,t,book()));msg.textContent='Objetivo guardado.'});
