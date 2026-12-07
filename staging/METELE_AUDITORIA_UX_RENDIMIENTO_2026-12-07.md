@@ -57,3 +57,9 @@ P0: prioridad inmediata por escalabilidad/entrega; P1: alta, según alcance. Los
 
 ## Estado de entrega
 34 commits sobre eb37f26, 0 detrás, 26 archivos modificados únicamente en staging/source, CI exacta 0 ejecuciones. Se mantienen candidato verde, main y development/multiuser intactos. Sin despliegue, migración, cambios de permisos, datos reales ni reintento de operaciones bloqueadas. Preview sigue siendo prioridad de entrega.
+
+
+### UX-002 — paginación deportiva (7/12/2026)
+[69761b2](https://github.com/CabreraFelipe/asia-2027/commit/69761b26f8ba249ca394fd0423c20ba10e68e2d7): paginación independiente de próximas actividades e historial, 20 tarjetas por grupo, 40 simultáneas como máximo; conteos totales, reset de páginas con filtros, ajuste de páginas cuando cambian resultados, bloqueo de callbacks de navegación desmontados y conservación de las opciones de perfiles cuando su contenido no cambia (parte de UX-003). La búsqueda aún reconstruye y ordena la colección completa; agrupación de entradas, reutilización de filas derivadas y foco de los botones paginados en navegador quedan pendientes. No se modificó persistencia, planes ni registros. 108/108 comprobaciones dirigidas de Deporte (35 medición, 15 móvil, 46 historial, 12 ayuda), 25 nuevas. Fixture 2046 elementos (2000 mediciones, 45 eventos, una fila prevista simulada), acceso a las 100 páginas de mediciones sin omisiones; DOM simulado, no benchmark ni validación física.
+- Siguiente: UX-001 acotar selector abierto de Running o completar UX-002/003 (índice, actualizaciones agrupadas, foco). Evitar perder contexto al paginar. No cambiar Home/navegación ni escritor coordinado.
+- HEAD auxiliar 69761b26f8ba249ca394fd0423c20ba10e68e2d7, 35 commits sobre eb37f26, 0 detrás, 26 archivos modificados solo en staging/source. CI exacta 0. Candidato estable y ramas protegidas intactos.
