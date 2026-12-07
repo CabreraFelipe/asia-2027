@@ -156,8 +156,8 @@ console.log('Mobile sports decimal and integer input modes PASS');
 function testSportHistoryFilters(source,A,book,profileState,pid,assert){
  const start=source.indexOf("const history=n('div')"),end=source.indexOf('function options(',start);
  assert.ok(start>=0&&end>start);
- const n=(tag,text='')=>({tag,textContent:text,children:[],parent:null,dataset:{},value:'',validity:{badInput:false},append(...x){for(const e of x){e.parent=this;this.children.push(e)}},replaceChildren(...x){this.children=[];this.append(...x)},get lastElementChild(){return this.children.at(-1)},remove(){this.parent.children=this.parent.children.filter(x=>x!==this)},contains(x){return this===x||this.children.some(y=>y.contains(x))},setAttribute(k,v){this[k]=v}});
- const panel=n('div'),status=n('p'),nodes={},field=(parent,id,label,type,value='')=>{const x=n(type);x.value=value;nodes[id]=x;parent.append(x);return x},btn=(parent,id,label,fn)=>{const x=n('button',label);x.onclick=fn;nodes[id]=x;parent.append(x);return x};
+ const n=(tag,text='')=>({tag,textContent:text,children:[],parent:null,dataset:{},value:'',validity:{badInput:false},append(...x){for(const e of x){e.parent=this;this.children.push(e)}},replaceChildren(...x){this.children=[];this.append(...x)},get lastElementChild(){return this.children.at(-1)},remove(){this.parent.children=this.parent.children.filter(x=>x!==this)},contains(x){return !!x&&(this===x||this.children.some(y=>y.contains(x)))},setAttribute(k,v){this[k]=v}});
+ const panel=n('div'),status=n('p'),nodes={},field=(parent,id,label,type,value='')=>{const x=n(type);x.value=value;nodes[id]=x;parent.append(x);return x},btn=(parent,id,label,fn)=>{const x=n('button',label);x.onclick=fn;x.focus=()=>{doc.activeElement=x;};nodes[id]=x;parent.append(x);return x};
  const today='2026-12-07',state=JSON.parse(JSON.stringify(profileState)),other='sportprofile-'+'c'.repeat(32);
  state.profiles[other]={...state.profiles[pid],id:other,sport:'Tenis'};
  const id=(prefix,i)=>prefix+'-'+i.toString(16).padStart(32,'0');
@@ -166,8 +166,11 @@ function testSportHistoryFilters(source,A,book,profileState,pid,assert){
  state.sessions[id('sportsession',1)]={day:'2026-12-05',profileId:pid,minutes:30,rpe:5,completed:[],notes:'Técnica de aceleración'};
  state.metrics[id('sportmetric',1)]={day:'2026-12-06',profileId:pid,kind:'Sprint 10 m',value:2.3,unit:'s',protocol:'Cronómetro',surface:'Césped',side:'No aplica'};
  state.metrics[id('sportmetric',2)]={day:'2026-12-03',profileId:other,kind:'Salto vertical',value:32,unit:'cm',protocol:'Cinta',surface:'Piso firme',side:'No aplica'};
- const before=JSON.stringify(state),api={...A,effective:()=>[{day:'2026-12-08',profileId:pid,minutes:30,drills:[]}]};
- const h=new Function('n','panel','status','field','btn','A','record','book','date','Option',source.slice(start,end)+'return {history,historyCount,renderSportHistory};')(n,panel,status,field,btn,api,()=>state,()=>book,()=>today,function(label,value){return {...n('option',label),value}});
+ let builds=0;const before=JSON.stringify(state),api={...A,effective:()=>{builds++;return [{day:'2026-12-08',profileId:pid,minutes:30,drills:[]}]}};
+ panel.open=true;let frameId=0;const frames=new Map(),raf=fn=>{frames.set(++frameId,fn);return frameId},caf=id=>frames.delete(id),flush=()=>{const list=[...frames.values()];frames.clear();for(const fn of list)fn();};
+ const doc={activeElement:null,getElementById:id=>h.history.contains(nodes[id])?nodes[id]:null};
+ const h=new Function('n','panel','status','field','btn','A','record','book','date','Option','requestAnimationFrame','cancelAnimationFrame','document',source.slice(start,end)+'return {history,historyCount,renderSportHistory,releaseSportHistory};')(n,panel,status,field,btn,api,()=>state,()=>book,()=>today,function(label,value){return {...n('option',label),value}},raf,caf,doc);
+ h.historyCount.focus=()=>{doc.activeElement=h.historyCount;};
  const rows=()=>h.history.children.filter(x=>x.dataset.sportKind),set=(k,v)=>{nodes[k].value=v;nodes[k].onchange()};
  h.renderSportHistory(state,book,today);
  assert.equal(rows().length,6);assert.equal(h.historyCount.textContent,'6 registros deportivos');const initialOptions=nodes.historyProfile.children;
@@ -176,8 +179,8 @@ function testSportHistoryFilters(source,A,book,profileState,pid,assert){
  set('historyProfile',pid);assert.equal(rows().length,1);
  set('historyFrom','2026-12-07');assert.equal(rows().length,0);assert.match(h.historyCount.textContent,/0 de 6/);
  nodes.sportHistoryClearV12.onclick();assert.equal(rows().length,6);
- const search=nodes.historySearch;search.value='cronometro';search.oninput();assert.equal(rows().length,1);assert.equal(rows()[0].dataset.sportDay,'2026-12-06');assert.equal(nodes.historySearch,search);
- search.value='ACELERACION';search.oninput();assert.equal(rows().length,1);assert.equal(rows()[0].dataset.sportKind,'recorded');
+ const search=nodes.historySearch;search.value='cronometro';search.oninput();flush();assert.equal(rows().length,1);assert.equal(rows()[0].dataset.sportDay,'2026-12-06');assert.equal(nodes.historySearch,search);
+ search.value='ACELERACION';search.oninput();flush();assert.equal(rows().length,1);assert.equal(rows()[0].dataset.sportKind,'recorded');
  nodes.sportHistoryClearV12.onclick();set('historyFrom','2026-12-09');set('historyTo','2026-12-01');assert.match(h.historyCount.textContent,/Revisá las fechas/);assert.equal(rows().length,0);
  nodes.sportHistoryClearV12.onclick();set('historyFrom','2026-02-30');assert.match(h.historyCount.textContent,/Revisá las fechas/);
  nodes.sportHistoryClearV12.onclick();assert.equal(rows().length,6);assert.equal(JSON.stringify(state),before);
@@ -195,12 +198,25 @@ function testSportHistoryFilters(source,A,book,profileState,pid,assert){
  const secondPast=pastRows()[0].dataset.sportDay;staleNext.onclick();assert.equal(pastRows()[0].dataset.sportDay,secondPast);
  nodes['sportHistory-future-next'].onclick();assert.equal(pastRows()[0].dataset.sportDay,secondPast);nodes['sportHistory-future-next'].onclick();assert.equal(futureRows().length,6);assert.equal(nodes['sportHistory-future-next'].disabled,true);
  nodes['sportHistory-past-prev'].onclick();assert.equal(pastRows()[0].dataset.sportDay,firstPast);
- search.value='Protocolo 1999';search.oninput();assert.equal(rows().length,1);assert.equal(rows()[0].dataset.sportKind,'measurement');assert.match(h.historyCount.textContent,/1 de 2046/);
+ search.value='Protocolo 1999';search.oninput();flush();assert.equal(rows().length,1);assert.equal(rows()[0].dataset.sportKind,'measurement');assert.match(h.historyCount.textContent,/1 de 2046/);
  nodes.sportHistoryClearV12.onclick();assert.equal(pastRows()[0].dataset.sportDay,firstPast);assert.equal(futureRows()[0].dataset.sportDay,'2026-12-08');
  set('historyKind','Medición');assert.equal(futureRows().length,0);assert.equal(pastRows().length,20);assert.match(h.historyCount.textContent,/2000 de 2046/);
  const seen=new Set();for(let i=0;i<100;i++){for(const x of pastRows())seen.add(x.dataset.sportDay);if(i<99)nodes['sportHistory-past-next'].onclick();}
  assert.equal(seen.size,2000);assert.equal(nodes['sportHistory-past-next'].disabled,true);
  assert.equal(JSON.stringify(state),manyBefore);
+ // The large fixture should build exactly once after its insertion, even through 100 pages.
+ assert.equal(builds,2);
+ nodes.sportHistoryClearV12.onclick();
+ search.value='Protocolo 1';search.oninput();search.value='Protocolo 1999';search.oninput();assert.equal(frames.size,1);flush();assert.equal(rows().length,1);assert.equal(builds,2);
+ search.value='Protocolo 1988';search.oninput();nodes.sportHistoryClearV12.onclick();assert.equal(frames.size,0);flush();assert.equal(rows().length,40);
+ // In-place edits, title edits and date rollover must be visible; no stale cache.
+ const k=id('sportmetric',10);state.metrics[k].protocol='Nuevo protocolo';search.value='nuevo protocolo';search.oninput();flush();assert.equal(rows().length,1);assert.equal(builds,3);
+ const originalTitle=book.items[0].title;book.items[0].title='Meta renombrada';search.value='meta renombrada';search.oninput();flush();assert.equal(builds,4);assert.match(h.historyCount.textContent,/2046 de 2046/);
+ book.items[0].title=originalTitle;nodes.sportHistoryClearV12.onclick();assert.equal(builds,5);
+ const focused=nodes['sportHistory-past-next'];focused.focus();focused.onclick();assert.equal(doc.activeElement,nodes['sportHistory-past-next']);assert.ok(doc.activeElement!==focused);
+ nodes['sportHistory-past-prev'].focus();nodes['sportHistory-past-prev'].onclick();assert.equal(doc.activeElement,nodes['sportHistory-past-next']);
+ h.renderSportHistory(state,book,'2026-12-08');assert.equal(builds,5);assert.equal(rows().filter(x=>x.dataset.sportDay>'2026-12-08').length,20);
+ search.value='nuevo';search.oninput();panel.open=false;h.releaseSportHistory();assert.equal(frames.size,0);flush();panel.open=true;h.renderSportHistory(state,book,today);assert.equal(builds,6);assert.equal(rows().length,1);
 }
 
 testSportHistoryFilters(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,g,base,pid,assert);
