@@ -75,6 +75,24 @@ function shoppingBasisV12(settings){return snapshot(settings)}
 const gcd=(a,b)=>b?gcd(b,a%b):a;
 function fraction(n,d){const g=gcd(n,d);return {numerator:n/g,denominator:d/g}}
 function sum(a,b){return fraction(a.numerator*b.denominator+b.numerator*a.denominator,a.denominator*b.denominator)}
+// MET-022: reuse exact fractions from the shopping engine; never convert units or invent a base.
+function recipeBatchV12(settings,id,servings){
+ const lib=library(settings);
+ check(typeof id==='string'&&lib.some(x=>x.id===id&&x.source==='recipe')&&/^recipe-\d+$/.test(id),'Elegí una receta guardada');
+ check(Number.isInteger(servings)&&servings>=1&&servings<=50,'Elegí entre 1 y 50 porciones');
+ const recipe=settings.recipes52[Number(id.slice(7))],factor=fraction(servings,recipe.servings);
+ const ingredients=recipe.ingredients.map(i=>{
+  // Only complete, explicitly numeric bases can be scaled into a quantity. Preserve all other wording.
+  const match=i.basis.trim().match(/^(\d{1,6})(?:[.,](\d{1,3}))?\s*(g|kg|ml|l|unidad|unidades)$/i);
+  let quantity=null;
+  if(match){
+   const decimals=match[2]??'',den=10**decimals.length,n=Number(match[1])*den+Number(decimals||0);
+   if(n>0)quantity={...fraction(n*factor.numerator,den*factor.denominator),unit:match[3].toLowerCase().startsWith('unidad')?'unidad':match[3].toLowerCase()};
+  }
+  return {name:i.name,basis:i.basis,quantity,needsReview:quantity===null};
+ });
+ return {id,name:recipe.name,originalServings:recipe.servings,servings,factor,ingredients,reviewOnly:true};
+}
 function createShoppingDraftV12(settings,menu,expectedBasis,M){
  check(typeof expectedBasis==='string'&&expectedBasis===snapshot(settings),'Cambió la biblioteca o estrategia; volvé a comparar.');
  check(M&&typeof M.library==='function'&&typeof M.evaluate==='function','Biblioteca no disponible');
@@ -143,7 +161,7 @@ function createShoppingPeriodV12(settings,start,end,days,expectedBasis,M){
  check(expectedBasis===snapshot(settings),'Cambió la biblioteca o estrategia; volvé a comparar.');
  return {start,end,days:dates.length,coveredDays:dates.length-omittedDays.length,omittedDays,ingredients:[...ingredients.values()],favoritesToReview,reviewOnly:true};
 }
-return Object.freeze({shoppingBasisV12,createShoppingDraftV12,shoppingPeriodV12,createShoppingPeriodV12});
+return Object.freeze({shoppingBasisV12,createShoppingDraftV12,shoppingPeriodV12,createShoppingPeriodV12,recipeBatchV12});
 })();
 root.asiaNutritionMenu=Object.freeze({meals,library,evaluate,compare,substitutionsV12,recipeIngredientsV12,recipesByIngredientsV12,maxItems,maxAlternatives,...shoppingV12});
 })(globalThis);

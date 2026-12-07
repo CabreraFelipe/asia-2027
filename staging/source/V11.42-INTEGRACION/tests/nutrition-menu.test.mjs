@@ -43,6 +43,21 @@ assert.throws(()=>M.recipesByIngredientsV12(pantrySettings,['Arroz','Arroz']));
 const pantryRows=M.recipesByIngredientsV12(pantrySettings,['Arroz','Huevo']);
 assert.equal(pantryRows.length,2);assert.equal(pantryRows[0].name,'Completa');assert.deepEqual(pantryRows[0].missing,[]);assert.equal(pantryRows[1].name,'Parcial');assert.deepEqual(pantryRows[1].missing,['Tomate']);assert.equal(pantryRows[0].ingredients[0].basis,'1 porción');assert.equal(JSON.stringify(pantrySettings),pantryBefore);
 
+
+// MET-022: native recipe batch, explicit units, exact fractions, and unscaled bases.
+const batchSettings={recipes52:[{name:'Tanda',servings:3,ingredients:[{...f('Arroz',100,2),basis:'150 g'},{...f('Aceite',90,0),basis:'2,5 ml'},{...f('Huevos',90,7),basis:'2 unidades'},{...f('Condimento',0,0),basis:'Al gusto'},{...f('Verduras',50,2),basis:'100 g cocidos'},{...f('Salsa',40,0),basis:'0 g'}]}]};
+const batchBefore=JSON.stringify(batchSettings),batch=M.recipeBatchV12(batchSettings,'recipe-0',4);
+assert.deepEqual(batch.factor,{numerator:4,denominator:3});assert.equal(batch.originalServings,3);assert.equal(batch.servings,4);
+assert.deepEqual(batch.ingredients[0].quantity,{numerator:200,denominator:1,unit:'g'});
+assert.deepEqual(batch.ingredients[1].quantity,{numerator:10,denominator:3,unit:'ml'});
+assert.deepEqual(batch.ingredients[2].quantity,{numerator:8,denominator:3,unit:'unidad'});
+assert.ok(batch.ingredients.slice(3).every(i=>i.quantity===null&&i.needsReview));
+assert.equal(batch.ingredients[4].basis,'100 g cocidos');assert.equal(batch.reviewOnly,true);
+assert.equal(JSON.stringify(batchSettings),batchBefore);
+assert.deepEqual(M.recipeBatchV12(batchSettings,'recipe-0',3).factor,{numerator:1,denominator:1});
+for(const servings of [0,51,1.5,NaN,'4'])assert.throws(()=>M.recipeBatchV12(batchSettings,'recipe-0',servings));
+for(const id of ['favorite-0','recipe-1','recipe-00','__proto__'])assert.throws(()=>M.recipeBatchV12(batchSettings,id,4));
+
 async function runMenuFixture(source){
  class Element{
   constructor(tag,text=''){this.tag=tag;this.textContent=text;this.children=[];this.parent=null;this._value='';this.validity={badInput:false};this.events={};this.id='';this.style={};}
@@ -83,6 +98,18 @@ async function runMenuFixture(source){
  get('nutritionPantryRemoveV12-0').onclick();assert.equal(pantryResult.children.length,0);pantryFind.onclick();assert.match(get('nutritionPantryStatusV12').textContent,/al menos un/);
  pantryPicker.value='Ingrediente';pantryAdd.onclick();pantryFind.onclick();pantry.open=false;pantry.ontoggle();assert.equal(pantryResult.children.length,0);
  pantry.open=true;get('nutritionMenuRefresh').onclick();pantryPicker.value='Ingrediente';pantryAdd.onclick();assert.match(get('nutritionPantrySelectedV12').children[0].textContent,/Ningún/);assert.equal(JSON.stringify(fixtureData),subBefore);
+ const batchPanel=get('nutritionBatchV12');batchPanel.open=true;
+ const batchRecipe=get('nutritionBatchRecipeV12'),batchQty=get('nutritionBatchServingsV12'),batchCalc=get('nutritionBatchCalculateV12'),batchResult=get('nutritionBatchResultV12');
+ assert.equal(batchQty.inputMode,'numeric');assert.equal(batchQty.step,'1');assert.equal(batchRecipe.children.length,2);
+ batchRecipe.value='recipe-0';batchQty.value='4';batchCalc.onclick();assert.match(batchResult.children[0].textContent,/Receta · 4 porciones/);
+ assert.match(batchResult.children[1].textContent,/multiplicador exacto 2/);assert.match(batchResult.children[2].children[1].textContent,/2 × \(1 porción\)/);
+ assert.match(get('nutritionBatchStatusV12').textContent,/No se modificó/);assert.equal(JSON.stringify(fixtureData),subBefore);
+ batchQty.value='1.5';batchQty.events.input();assert.equal(batchResult.children.length,0);batchCalc.onclick();assert.match(get('nutritionBatchStatusV12').textContent,/1 y 50/);
+ batchQty.value='4';batchCalc.onclick();batchPanel.open=false;batchPanel.ontoggle();assert.equal(batchResult.children.length,0);batchCalc.onclick();assert.equal(batchResult.children.length,0);
+ batchPanel.open=true;get('nutritionMenuRefresh').onclick();batchQty.value='4';batchCalc.onclick();assert.equal(get('nutritionBatchResultV12').children.length,0);
+ const batchCurrent=get('nutritionBatchCalculateV12');get('nutritionBatchRecipeV12').value='recipe-0';get('nutritionBatchServingsV12').value='4';
+ fixtureData.settings.recipes52[0].name='Cambio temporal';batchCurrent.onclick();assert.match(get('nutritionBatchStatusV12').textContent,/Cambió la biblioteca/);assert.equal(get('nutritionBatchResultV12').children.length,0);fixtureData.settings.recipes52[0].name='Receta';
+
  const mobileQty=get('nutritionMenuFactor-0-0');assert.equal(mobileQty.inputMode,'decimal');assert.equal(mobileQty.step,'.01');
  add(0,0);add(0,1);assert.equal(alternativeCount(0),2);
  const staleRemove=get('nutritionMenuRemove-0-0');staleRemove.onclick();assert.equal(alternativeCount(0),1);staleRemove.onclick();assert.equal(alternativeCount(0),1);
