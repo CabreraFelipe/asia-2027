@@ -148,12 +148,14 @@ function testRunningHistoryFilters(source,R,assert){
  const root=n('div'),nodes={},field=(parent,id,label,type,opts={})=>{const x=n(type);x.id=id;x.options=opts.values??[];nodes[id]=x;parent.append(x);return x},button=(parent,id,label,fn)=>{const x=n('button',label);x.id=id;x.onclick=fn;nodes[id]=x;parent.append(x);return x};
  const state=R.empty();for(let i=0;i<41;i++){const id='run-'+i.toString(16).padStart(32,'0'),day=new Date(Date.parse('2026-11-01')+i*86400000).toISOString().slice(0,10);state.sessions[id]={id,day,time:'08:00',distanceM:i%2?5000:10000,seconds:i%2?1500:3000,mode:i%2?'Cinta':'Exterior',type:i%2?'Rodaje suave':'Carrera',rpe:null,heartRate:null,elevationM:null,notes:'Sesión '+i};}
  const before=JSON.stringify(state);
- const h=new Function('n','root','button','field','R','running','km','fmtPace',source.slice(start,end)+'return {renderHistory,historyList,historyCount,historyNav};')(n,root,button,field,R,()=>state,m=>m/1000+' km',p=>p+' s/km');
+ const h=new Function('n','root','button','field','R','running','km','fmtPace',source.slice(start,end)+'return {renderHistory,historyList,historyCount,historyNav,releaseRunHistory,cache:()=>({index:historyIndex,match:historyMatch})};')(n,root,button,field,R,()=>state,m=>m/1000+' km',p=>p+' s/km');
  const get=k=>nodes['runHistory'+k+'1174'],set=(k,v)=>{get(k).value=v;get(k).onchange()};
  h.renderHistory(state);assert.equal(h.historyList.children.length,20);assert.equal(h.historyCount.textContent,'Carreras 1–20 de 41');
- get('Next').onclick();assert.equal(h.historyCount.textContent,'Carreras 21–40 de 41');
+ const firstIndex=h.cache().index,firstMatch=h.cache().match,firstCards=h.historyList.children;
+ firstCards[0].open=true;h.renderHistory(JSON.parse(JSON.stringify(state)));assert.equal(h.historyList.children,firstCards);assert.equal(firstCards[0].open,true);assert.equal(h.cache().index,firstIndex);
+ get('Next').onclick();assert.equal(h.historyCount.textContent,'Carreras 21–40 de 41');assert.equal(h.cache().index,firstIndex);assert.equal(h.cache().match,firstMatch);
  get('Next').onclick();assert.equal(h.historyList.children.length,1);assert.equal(get('Next').disabled,true);
- set('Mode','Exterior');assert.equal(h.historyCount.textContent,'Carreras 1–20 de 21 coincidencias · 41 registros totales');assert.equal(get('Prev').disabled,true);
+ set('Mode','Exterior');assert.equal(h.historyCount.textContent,'Carreras 1–20 de 21 coincidencias · 41 registros totales');assert.equal(get('Prev').disabled,true);assert.equal(h.cache().index,firstIndex);assert.ok(h.cache().match!==firstMatch);
  set('From','2026-11-15');set('To','2026-11-21');assert.equal(h.historyList.children.length,4);
  assert.ok(h.historyList.children.every(x=>x.children[0].textContent.includes('Exterior')));
  set('MinKm','10');set('MaxKm','10');assert.equal(h.historyList.children.length,4);
@@ -165,6 +167,31 @@ function testRunningHistoryFilters(source,R,assert){
  set('MinKm','0.0001');assert.match(h.historyCount.textContent,/Revisá los filtros/);get('Clear').onclick();
  get('MaxKm').validity.badInput=true;get('MaxKm').onchange();assert.match(h.historyCount.textContent,/Revisá los filtros/);get('MaxKm').validity.badInput=false;get('Clear').onclick();
  assert.equal(JSON.stringify(state),before);h.renderHistory(R.empty());assert.equal(h.historyCount.textContent,'Todavía no registraste carreras.');
+ // Exact maximum: compare every displayed record with independent reference ordering.
+ state.sessions={};for(let i=0;i<10000;i++){const id='run-'+i.toString(16).padStart(32,'0'),d=new Date(Date.UTC(2025,0,1,0,i)).toISOString();state.sessions[id]={id,day:d.slice(0,10),time:d.slice(11,16),distanceM:i%2?5000:10000,seconds:i%2?1500:3000,mode:i%2?'Cinta':'Exterior',type:i%2?'Rodaje suave':'Carrera',rpe:null,heartRate:null,elevationM:null,notes:id};}
+ const snapshot=JSON.stringify(state),reference=Object.values(state.sessions).sort((a,b)=>(b.day+b.time).localeCompare(a.day+a.time));
+ h.renderHistory(state);const largeIndex=h.cache().index,largeMatch=h.cache().match;
+ const visible=()=>h.historyList.children.map(x=>x.children.at(-1).textContent);
+ for(let page=0;page<500;page++){
+  assert.equal(JSON.stringify(visible()),JSON.stringify(reference.slice(page*20,page*20+20).map(r=>r.id)));
+  assert.equal(h.cache().index,largeIndex);assert.equal(h.cache().match,largeMatch);
+  if(page<499)get('Next').onclick();
+ }
+ assert.equal(get('Next').disabled,true);get('Next').onclick();assert.equal(JSON.stringify(visible()),JSON.stringify(reference.slice(-20).map(r=>r.id)));
+ set('Mode','Exterior');const expected=reference.filter(r=>r.mode==='Exterior'),filteredMatch=h.cache().match;
+ for(let page=0;page<250;page++){
+  assert.equal(JSON.stringify(visible()),JSON.stringify(expected.slice(page*20,page*20+20).map(r=>r.id)));
+  assert.equal(h.cache().index,largeIndex);assert.equal(h.cache().match,filteredMatch);
+  if(page<249)get('Next').onclick();
+ }
+ assert.equal(get('Next').disabled,true);assert.equal(JSON.stringify(state),snapshot);
+ // Same object edited in place, deletion on last page, valid/invalid filter recovery and cache release.
+ get('Clear').onclick();const newest=reference[0];state.sessions[newest.id].notes='Nota corregida';h.renderHistory(state);assert.ok(h.cache().index!==largeIndex);assert.equal(visible()[0],'Nota corregida');
+ const rebuilt=h.cache().index;set('MinKm','10');set('MaxKm','9');assert.equal(h.historyList.children.length,0);set('MaxKm','10');assert.equal(h.cache().index,rebuilt);assert.equal(h.historyList.children.length,20);
+ get('Clear').onclick();for(let page=1;page<500;page++)get('Next').onclick();
+ for(const r of reference.slice(-20))delete state.sessions[r.id];
+ h.renderHistory(state);assert.equal(h.historyCount.textContent,'Carreras 9961–9980 de 9980');assert.equal(get('Next').disabled,true);
+ h.releaseRunHistory();assert.equal(h.cache().index,null);assert.equal(h.cache().match,null);h.renderHistory(state);assert.equal(h.historyCount.textContent,'Carreras 9961–9980 de 9980');
 }
 
 testRunningHistoryFilters(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);

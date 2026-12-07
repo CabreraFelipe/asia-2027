@@ -196,8 +196,8 @@ runComparison.ontoggle=()=>{if(!runComparison.open){compareBasis='';compareRows=
 runComparison.append(compareResult,compareStatus);
 const history=n('div');history.id='runHistory1174';root.append(history);
 const historyTitle=n('h3','Historial de carreras'),historyList=n('div'),historyCount=n('p'),historyNav=n('div');historyCount.setAttribute('role','status');
-let historyPage=0;
-const historyPrev=button(historyNav,'runHistoryPrev1174','Más recientes',()=>{historyPage=Math.max(0,historyPage-1);renderHistory(running())}),historyNext=button(historyNav,'runHistoryNext1174','Más antiguas',()=>{historyPage++;renderHistory(running())});
+let historyPage=0,historyIndex=null,historyMatch=null,historyView=null;
+const historyPrev=button(historyNav,'runHistoryPrev1174','Más recientes',()=>{if(historyPrev.disabled)return;historyPage=Math.max(0,historyPage-1);renderHistory(running())}),historyNext=button(historyNav,'runHistoryNext1174','Más antiguas',()=>{if(historyNext.disabled)return;historyPage++;renderHistory(running())});
 const historyFilters=n('details');historyFilters.append(n('summary','Filtrar carreras'));
 const historyFrom=field(historyFilters,'runHistoryFrom1174','Desde (opcional)','date'),historyTo=field(historyFilters,'runHistoryTo1174','Hasta (opcional)','date'),historyMode=field(historyFilters,'runHistoryMode1174','Modalidad','select',{values:['',...R.modes]}),historyType=field(historyFilters,'runHistoryType1174','Tipo','select',{values:['',...R.types]}),historyMinKm=field(historyFilters,'runHistoryMinKm1174','Distancia mínima (km, opcional)','number',{min:0,max:200,step:.001}),historyMaxKm=field(historyFilters,'runHistoryMaxKm1174','Distancia máxima (km, opcional)','number',{min:0,max:200,step:.001});
 const historyInputs=[historyFrom,historyTo,historyMode,historyType,historyMinKm,historyMaxKm];
@@ -206,18 +206,31 @@ for(const control of historyInputs)control.onchange=historyChanged;
 button(historyFilters,'runHistoryClear1174','Limpiar filtros',()=>{for(const control of historyInputs)control.value='';historyChanged()});
 history.append(historyTitle,historyFilters,historyCount,historyList,historyNav);
 function renderHistory(b){
- const all=Object.values(b.sessions),from=historyFrom.value,to=historyTo.value,mode=historyMode.value,type=historyType.value;
+ const from=historyFrom.value,to=historyTo.value,mode=historyMode.value,type=historyType.value;
  const filtered=historyInputs.some(x=>x.value!==''||x.validity?.badInput);
  const validDay=d=>!d||/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='1900-01-01'&&d<='2199-12-31'&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
  const distanceLimit=x=>x.value===''&&!x.validity?.badInput?null:x.validity?.badInput?NaN:Number(x.value);
  const min=distanceLimit(historyMinKm),max=distanceLimit(historyMaxKm);
  const validLimit=v=>v===null||Number.isFinite(v)&&v>=0&&v<=200&&Math.abs(v*1000-Math.round(v*1000))<1e-6;
  if(!validDay(from)||!validDay(to)||historyFrom.validity?.badInput||historyTo.validity?.badInput||(from&&to&&from>to)||(mode&&!R.modes.includes(mode))||(type&&!R.types.includes(type))||!validLimit(min)||!validLimit(max)||(min!==null&&max!==null&&min>max)){
-  historyPage=0;historyList.replaceChildren();historyCount.textContent='Revisá los filtros: fechas y distancias válidas, mínimo no superior al máximo.';historyPrev.disabled=historyNext.disabled=true;historyNav.hidden=true;return;
+  historyPage=0;historyView=null;historyList.replaceChildren();historyCount.textContent='Revisá los filtros: fechas y distancias válidas, mínimo no superior al máximo.';historyPrev.disabled=historyNext.disabled=true;historyNav.hidden=true;return;
  }
- const rows=all.filter(r=>(!from||r.day>=from)&&(!to||r.day<=to)&&(!mode||r.mode===mode)&&(!type||r.type===type)&&(min===null||r.distanceM>=Math.round(min*1000))&&(max===null||r.distanceM<=Math.round(max*1000))).sort((a,b)=>(b.day+b.time).localeCompare(a.day+a.time));
+ // UX-004: exact content invalidation; reuse chronological index and filter results.
+ const indexBasis=JSON.stringify(b.sessions);
+ if(historyIndex?.basis!==indexBasis){
+  historyIndex={basis:indexBasis,rows:Object.values(b.sessions).sort((a,b)=>(b.day+b.time).localeCompare(a.day+a.time))};
+  historyMatch=null;historyView=null;
+ }
+ const all=historyIndex.rows,filterBasis=JSON.stringify([from,to,mode,type,min,max]);
+ if(historyMatch?.basis!==filterBasis){
+  const minM=min===null?null:Math.round(min*1000),maxM=max===null?null:Math.round(max*1000);
+  historyMatch={basis:filterBasis,rows:filtered?all.filter(r=>(!from||r.day>=from)&&(!to||r.day<=to)&&(!mode||r.mode===mode)&&(!type||r.type===type)&&(minM===null||r.distanceM>=minM)&&(maxM===null||r.distanceM<=maxM)):all};
+ }
+ const rows=historyMatch.rows;
  const pageSize=20;historyPage=Math.min(historyPage,Math.max(0,Math.ceil(rows.length/pageSize)-1));const start=historyPage*pageSize;
  historyCount.textContent=rows.length?'Carreras '+(start+1)+'–'+Math.min(start+pageSize,rows.length)+' de '+rows.length+(filtered?' coincidencias · '+all.length+' registros totales':''):all.length&&filtered?'No hay carreras que coincidan con los filtros.':'Todavía no registraste carreras.';
+ // A refresh of an unrelated module must not collapse an already open card.
+ if(historyView?.match!==historyMatch||historyView.page!==historyPage){
  historyList.replaceChildren(...rows.slice(start,start+pageSize).map(r=>{
   const item=n('details'),headline=n('summary',r.day+' '+r.time+' · '+r.mode+' · '+km(r.distanceM)+' · '+fmtPace(R.pace(r.distanceM,r.seconds)));
   item.append(headline,n('p',r.type+' · '+Math.floor(r.seconds/60)+' min '+r.seconds%60+' s'));
@@ -226,8 +239,11 @@ function renderHistory(b){
   if(r.elevationM!==null)item.append(n('p','Desnivel positivo: '+r.elevationM+' m'));
   if(r.notes)item.append(n('p',r.notes));
   return item;
- }));historyPrev.disabled=historyPage===0;historyNext.disabled=start+pageSize>=rows.length;historyNav.hidden=rows.length<=pageSize;
+ }));historyView={match:historyMatch,page:historyPage};
+ }
+ historyPrev.disabled=historyPage===0;historyNext.disabled=start+pageSize>=rows.length;historyNav.hidden=rows.length<=pageSize;
 }
+function releaseRunHistory(){historyIndex=historyMatch=historyView=null;}
 const planBox=n('div');planBox.append(n('h3','Preparar un bloque de running'),n('p','Indicá tu volumen real reciente. Si no venís corriendo, elegí 0. Se propone un bloque suave según experiencia, disponibilidad y volumen real. La progresión es opcional. Si tenés dolor o síntomas preocupantes, no aumentes la carga y consultá antes de entrenar.'));root.append(planBox);
 const planGoal=field(planBox,'runPlanGoal1174','Objetivo asociado','select'),start=field(planBox,'runStart1174','Inicio','date',{value:date(),min:date()}),end=field(planBox,'runEnd1174','Último día del bloque','date',{value:date(),min:date()}),volume=field(planBox,'runVolume1174','Minutos de carrera por semana (recientes)','number',{min:0,max:600,step:1}),longest=field(planBox,'runLongest1174','Duración de tu rodaje más largo reciente (minutos)','number',{min:0,max:240,step:1});
 planBox.append(n('p','Elegí entre dos y cuatro días disponibles por semana.'));
@@ -293,5 +309,5 @@ function render(){const b=running(),g=book(),m=R.metrics(b,date()),active=g.item
  renderCoverageV12(b,g,date());
  const previousRecovery=recoveryPlan.value;recoveryPlan.replaceChildren(new Option('Elegí bloque',''));for(const p of Object.values(b.plans))if(p.end>date()&&!Object.values(b.plans).some(x=>x.replaces===p.id))recoveryPlan.add(new Option(p.start+' – '+p.end+' · '+(g.items.find(x=>x.id===p.goalId)?.title??'Running'),p.id));if([...recoveryPlan.options].some(o=>o.value===previousRecovery))recoveryPlan.value=previousRecovery;
  const oldSelection=replace.value;replace.replaceChildren(new Option('No reemplazar',''));for(const p of Object.values(b.plans))if(p.end>date()&&!Object.values(b.plans).some(x=>x.replaces===p.id))replace.add(new Option(p.start+' – '+p.end+' · '+(g.items.find(x=>x.id===p.goalId)?.title??'Running'),p.id));if([...replace.options].some(o=>o.value===oldSelection))replace.value=oldSelection;const rows=R.effectiveRows(b).filter(r=>r.day>=date()).slice(0,14);agenda.replaceChildren(n('h3','Próximas sesiones running'),...rows.map(r=>n('p',r.day+' · '+r.type+' · '+r.minutes+' min'+(S.planned(r.day,data.settings)!==null?' · Revisá coincidencia con fuerza':'')+(R.isQuality(r)?' · '+R.qualityDetails(r).effort:''))));}
-root.addEventListener('toggle',()=>{if(root.open)render();else{if(proposal||planReviewing)clearPlan('Borrador descartado. Sin cambios guardados.');if(recoveryRequest||recoveryReviewing)clearRecovery('Revisión descartada. Sin cambios guardados.')}});const previous=refresh;refresh=function(){const v=previous.apply(this,arguments);if(root.open)render();if(proposal&&snapshot!==planBasis())clearPlan('Cambió el diario. Generá nuevamente el borrador.');if(recoveryRequest&&recoveryBasis!==planBasis())clearRecovery('Cambió el diario. Revisá nuevamente el ajuste.');return v};render();
+root.addEventListener('toggle',()=>{if(root.open)render();else{releaseRunHistory();if(proposal||planReviewing)clearPlan('Borrador descartado. Sin cambios guardados.');if(recoveryRequest||recoveryReviewing)clearRecovery('Revisión descartada. Sin cambios guardados.')}});const previous=refresh;refresh=function(){const v=previous.apply(this,arguments);if(root.open)render();if(proposal&&snapshot!==planBasis())clearPlan('Cambió el diario. Generá nuevamente el borrador.');if(recoveryRequest&&recoveryBasis!==planBasis())clearRecovery('Cambió el diario. Revisá nuevamente el ajuste.');return v};render();
 })();
