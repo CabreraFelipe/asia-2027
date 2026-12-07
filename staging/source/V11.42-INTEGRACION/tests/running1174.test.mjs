@@ -98,7 +98,7 @@ console.log('Running recovery: no inferred misses, monotone future reduction, ex
 
 function testRunningInputs(source,R){
  const helperStart=source.indexOf('const optional='),helperEnd=source.indexOf('const fmtPace=',helperStart);
- const saveStart=source.indexOf("button(log,'runSave1174'"),saveEnd=source.indexOf('const history=',saveStart);
+ const saveStart=source.indexOf("button(log,'runSave1174'"),saveEnd=source.indexOf('// MET-015: comparison',saveStart);
  const goalStart=source.indexOf("button(targetBox,'runSaveGoal1174'"),goalEnd=source.indexOf('const targetList=',goalStart);
  assert.ok(helperStart>=0&&helperEnd>helperStart&&saveStart>=0&&saveEnd>saveStart&&goalStart>=0&&goalEnd>goalStart);
  const input=(value='')=>({value,validity:{badInput:false}});
