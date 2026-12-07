@@ -236,25 +236,31 @@ function testGoalHistoryPages(source,validateHistory,assert){
  const start=source.indexOf(' const historyCount=n('),end=source.indexOf(' function open(goalId,kind)',start);assert.ok(start>=0&&end>start);
  const doc={activeElement:null};const n=(tag,text='')=>({tag,textContent:text,children:[],dataset:{},value:'',open:true,hidden:false,disabled:false,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v},add(o){this.children.push(o)},focus(){doc.activeElement=this}});
  const host=n('details'),history=n('details'),list=n('div'),nodes={},btn=(p,id,t,fn)=>{const x=n('button',t);x.id=id;x.onclick=fn;p.append(x);nodes[id]=x;return x},Option=function(text,value){this.textContent=text;this.value=value};
- const gid='goal-'+'a'.repeat(32),closedId='goal-'+'b'.repeat(32),g={id:gid,title:'Meta sintética',status:'Activa'},closed={id:closedId,title:'Cierre sintético',kind:'Hábitos',target:'',motivation:'',start:'2026-01-01',deadline:'',status:'Cerrada',closedOn:'2026-12-07',result:''};
+ const gid='goal-'+'a'.repeat(32),closedId='goal-'+'b'.repeat(32),g={id:gid,title:'Meta sintética de fútbol',status:'Activa'},closed={id:closedId,title:'Cierre sintético',kind:'Hábitos',target:'',motivation:'',start:'2026-01-01',deadline:'',status:'Cerrada',closedOn:'2026-12-07',result:''};
  const report={version:1,goal:{...closed,status:'Activa',closedOn:'',result:''},closedOn:'2026-12-07',outcome:'partial',reflection:'',coverage:{from:'2026-01-01',to:'2026-12-07',plannedDays:341},weight:null,activity:{version:1,scope:{from:'2026-01-01',to:'2026-12-07'},running:null,strength:null,sport:null}};
  const extension=i=>({id:'goal-event-'+i.toString(16).padStart(32,'0'),goalId:gid,kind:'extension',day:'2026-01-01',previousDeadline:'',newDeadline:'2027-01-01',report:null});
  const closure={id:'goal-event-'+'f'.repeat(32),goalId:closedId,kind:'closure',day:'2026-12-07',previousDeadline:null,newDeadline:null,report};
  const entries=[...Array.from({length:1999},(_,i)=>extension(i)),closure],data={goalHistoryV12:{version:1,entries},settings:{goals101:{version:2,primary:gid,items:[g,closed]}}};
- const before=JSON.stringify(data);let validated=0,reports=0,exports=0;
- const validateGoals=x=>x,validate=(...args)=>{validated++;return validateHistory(...args)},showReport=(p,r)=>{reports++;p.append(n('p',r.goal.title))};
- const api=new Function('n','host','history','list','btn','Option','document','data','apis','validateGoalHistoryV12','showReport','active','check','createGoalReportPdfV12','confirm','dl','notify','let disposed=false,historyBasis=null;'+source.slice(start,end)+'return {renderHistory,releaseHistory,historyCount,historyKind,historyNav};')(n,host,history,list,btn,Option,doc,data,{goals:{validate:validateGoals}},validate,showReport,()=>true,(ok,m)=>{if(!ok)throw Error(m)},()=>{exports++;return {filename:'synthetic.pdf',bytes:new Uint8Array(),encodingNotice:false}},()=>false,()=>{throw Error('No export without confirmation')},()=>{});
+ const before=JSON.stringify(data);let validated=0,reports=0,exports=0,goalValidations=0;
+ const validateGoals=x=>{goalValidations++;return x},validate=(...args)=>{validated++;return validateHistory(...args)},showReport=(p,r)=>{reports++;p.append(n('p',r.goal.title))};
+ const api=new Function('n','host','history','list','btn','Option','document','data','apis','validateGoalHistoryV12','showReport','active','check','createGoalReportPdfV12','confirm','dl','notify','let disposed=false,historyBasis=null;'+source.slice(start,end)+'return {renderHistory,releaseHistory,historyCount,historyKind,historyNav,historySearch};')(n,host,history,list,btn,Option,doc,data,{goals:{validate:validateGoals}},validate,showReport,()=>true,(ok,m)=>{if(!ok)throw Error(m)},()=>{exports++;return {filename:'synthetic.pdf',bytes:new Uint8Array(),encodingNotice:false}},()=>false,()=>{throw Error('No export without confirmation')},()=>{});
  history.open=false;api.renderHistory();assert.equal(validated,0);assert.equal(list.children.length,0);
  history.open=true;api.renderHistory();assert.equal(validated,1);assert.equal(list.children.length,20);assert.equal(reports,1);assert.equal(exports,0);
  const prev=nodes.goalReportsPrevV12,next=nodes.goalReportsNextV12,visible=()=>list.children.map(x=>x.dataset.goalEvent);
  const reverse=entries.slice().reverse();next.focus();
  for(let i=0;i<100;i++){assert.deepEqual(visible(),reverse.slice(i*20,i*20+20).map(x=>x.id));assert.ok(list.children.length<=20);if(i<99)next.onclick();}
- assert.equal(validated,1);assert.equal(next.disabled,true);assert.equal(doc.activeElement,prev);assert.equal(exports,0);
+ assert.equal(validated,1);assert.equal(goalValidations,3);assert.equal(next.disabled,true);assert.equal(doc.activeElement,prev);assert.equal(exports,0);
  api.historyKind.focus();api.historyKind.value='closure';api.historyKind.onchange();assert.deepEqual(visible(),[closure.id]);assert.equal(doc.activeElement,api.historyKind);assert.equal(api.historyNav.hidden,true);
  const same=list.children;api.renderHistory();assert.equal(list.children,same);assert.equal(JSON.stringify(data),before);
+ const search=api.historySearch;search.focus();search.value='sintetico 2026-12';search.oninput();assert.deepEqual(visible(),[closure.id]);assert.equal(doc.activeElement,search);
+ api.historyKind.value='';api.historyKind.onchange();search.value='FUTBOL 2026-01';search.oninput();assert.equal(list.children.length,20);assert.match(api.historyCount.textContent,/1999/);assert.equal(goalValidations,3);
+ search.value='no existe';search.oninput();assert.equal(list.children.length,0);assert.match(api.historyCount.textContent,/Limpiar filtros/);assert.equal(api.historyNav.hidden,true);
+ nodes.goalReportsClearV12.onclick();assert.equal(search.value,'');assert.equal(api.historyKind.value,'');assert.equal(list.children.length,20);assert.equal(nodes.goalReportsClearV12.disabled,true);assert.equal(exports,0);
+ search.value='futbol';search.oninput();data.settings.goals101.items[0].title='Meta de resistencia';api.renderHistory();assert.equal(list.children.length,0);assert.equal(validated,2);search.value='resistencia';search.oninput();assert.equal(list.children.length,20);
+ nodes.goalReportsClearV12.onclick();
  api.historyKind.value='extension';api.historyKind.onchange();assert.equal(list.children.length,20);assert.match(api.historyCount.textContent,/1999/);
- data.goalHistoryV12.entries=[closure];api.renderHistory();assert.equal(list.children.length,0);assert.match(api.historyCount.textContent,/No hay registros/);assert.equal(validated,2);
- history.open=false;api.renderHistory();assert.equal(list.children.length,0);history.open=true;api.historyKind.value='';api.renderHistory();assert.deepEqual(visible(),[closure.id]);assert.equal(validated,3);
+ data.goalHistoryV12.entries=[closure];api.renderHistory();assert.equal(list.children.length,0);assert.match(api.historyCount.textContent,/No hay registros/);assert.equal(validated,3);
+ history.open=false;api.renderHistory();assert.equal(list.children.length,0);history.open=true;api.historyKind.value='';api.renderHistory();assert.deepEqual(visible(),[closure.id]);assert.equal(validated,4);
  host.open=false;api.renderHistory();assert.equal(list.children.length,0);assert.equal(exports,0);
 }
 {

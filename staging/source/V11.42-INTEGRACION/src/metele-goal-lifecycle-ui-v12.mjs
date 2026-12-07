@@ -29,33 +29,41 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
   parent.append(n('p','Resultado declarado por vos. Los indicadores no determinan automáticamente si alcanzaste la meta.'));
  }
  // UX-024: read-only history projection; existing report and private PDF action are unchanged.
- const historyCount=n('p'),historyNav=n('div'),historyLabel=n('label','Tipo de registro'),historyKind=n('select');
+ const historyCount=n('p'),historyNav=n('div'),historyLabel=n('label','Tipo de registro'),historyKind=n('select'),searchLabel=n('label','Buscar por nombre de meta o fecha del registro'),historySearch=n('input');
+ historySearch.type='search';historySearch.id='goalReportsSearchV12';searchLabel.htmlFor=historySearch.id;historySearch.placeholder='Ej.: Running, 2026-12';historySearch.maxLength=120;
+ const normalizeHistoryText=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  historyCount.id='goalReportsCountV12';historyCount.tabIndex=-1;historyCount.setAttribute('role','status');
  historyKind.id='goalReportsKindV12';historyLabel.htmlFor=historyKind.id;
  for(const [v,t] of [['','Todos'],['closure','Informes de cierre'],['extension','Extensiones']])historyKind.add(new Option(t,v));
  historyKind.value='';historyNav.setAttribute('role','group');historyNav.setAttribute('aria-label','Páginas de informes y extensiones');
- let historyPage=0,historyRows=null,historyView=null;const historyPageSize=20;
+ let historyPage=0,historyRows=null,historyView=null,historyMatch=null,historyGoals=null;const historyPageSize=20;
  const historyPrev=btn(historyNav,'goalReportsPrevV12','Más recientes',()=>moveHistory(-1)),historyNext=btn(historyNav,'goalReportsNextV12','Más antiguos',()=>moveHistory(1));
  for(const x of [historyPrev,historyNext])x.setAttribute('aria-controls',list.id);
- history.append(historyLabel,historyKind,historyCount,list,historyNav);
- function releaseHistory(){historyBasis=historyRows=historyView=null;historyPage=0;list.replaceChildren();historyNav.hidden=true;}
+ const clearHistory=btn(history,'goalReportsClearV12','Limpiar filtros',()=>{historyKind.value=historySearch.value='';historyPage=0;renderHistory();});
+ historySearch.setAttribute('aria-controls',list.id);
+ history.append(searchLabel,historySearch,historyLabel,historyKind,historyCount,list,historyNav);
+ function releaseHistory(){historyBasis=historyRows=historyView=historyMatch=historyGoals=null;historyPage=0;list.replaceChildren();historyNav.hidden=true;}
  function moveHistory(delta){if(!host.open||!history.open||(delta<0?historyPrev.disabled:historyNext.disabled))return;historyPage+=delta;renderHistory();}
- historyKind.onchange=()=>{historyPage=0;renderHistory();};
+ historyKind.onchange=historySearch.oninput=()=>{historyPage=0;renderHistory();};
  function renderHistory(){if(disposed)return;if(!host.open||!history.open){if(historyRows!==null)releaseHistory();return;}
   const basis=JSON.stringify([data.goalHistoryV12,data.settings?.goals101]);
   if(historyBasis!==basis||historyRows===null){
    const book=validateGoalHistoryV12(data.goalHistoryV12,data.settings?.goals101,apis.goals.validate);
-   historyRows=[...book.entries].reverse();historyBasis=basis;historyView=null;
+   historyGoals=new Map(apis.goals.validate(data.settings?.goals101).items.map(g=>[g.id,g]));
+   historyRows=[...book.entries].reverse().map(e=>({entry:e,text:normalizeHistoryText((e.kind==='closure'?e.report.goal.title:historyGoals.get(e.goalId)?.title??'')+' '+e.day)}));
+   historyBasis=basis;historyView=historyMatch=null;
   }
-  const kind=historyKind.value,rows=kind?historyRows.filter(e=>e.kind===kind):historyRows;
+  const kind=historyKind.value,query=normalizeHistoryText(historySearch.value),criteria=JSON.stringify([kind,query]);
+  if(historyMatch?.criteria!==criteria){const terms=query.split(/\s+/).filter(Boolean);historyMatch={criteria,rows:historyRows.filter(x=>(!kind||x.entry.kind===kind)&&terms.every(t=>x.text.includes(t))).map(x=>x.entry)};}
+  const rows=historyMatch.rows;clearHistory.disabled=!kind&&!query;
   const pages=Math.max(1,Math.ceil(rows.length/historyPageSize));historyPage=Math.max(0,Math.min(historyPage,pages-1));
   const start=historyPage*historyPageSize,focused=document.activeElement;
-  historyCount.textContent=rows.length?'Registros '+(start+1)+'–'+Math.min(start+historyPageSize,rows.length)+' de '+rows.length+(kind?' · '+historyRows.length+' totales':''):(historyRows.length?'No hay registros de este tipo.':'Todavía no hay informes ni extensiones guardados.');
+  historyCount.textContent=rows.length?'Registros '+(start+1)+'–'+Math.min(start+historyPageSize,rows.length)+' de '+rows.length+(kind||query?' · '+historyRows.length+' totales':''):(historyRows.length?'No hay registros que coincidan. Probá otros filtros o elegí Limpiar filtros.':'Todavía no hay informes ni extensiones guardados.');
   historyPrev.disabled=historyPage===0;historyNext.disabled=historyPage===pages-1;historyNav.hidden=pages===1;
   if(focused===historyPrev&&historyPrev.disabled)(historyNext.disabled?historyCount:historyNext).focus();else if(focused===historyNext&&historyNext.disabled)(historyPrev.disabled?historyCount:historyPrev).focus();
-  const view=JSON.stringify([kind,historyPage]);if(historyView===view)return;
+  const view=JSON.stringify([criteria,historyPage]);if(historyView===view)return;
   list.replaceChildren();historyView=view;
-  for(const e of rows.slice(start,start+historyPageSize)){const item=n('article');item.className='history';item.dataset.goalEvent=e.id;if(e.kind==='closure'){showReport(item,e.report);btn(item,'goalPdf-'+e.id,'Exportar PDF',()=>{try{check(active(),'Diario no verificado para exportar');const pdf=createGoalReportPdfV12({history:data.goalHistoryV12,book:data.settings?.goals101,validateGoals:apis.goals.validate,eventId:e.id});if(!confirm('¿Exportar este informe privado como PDF? El archivo puede contener información personal.'+(pdf.encodingNotice?' Algunos caracteres se representarán por su código Unicode.':'')))return;check(active(),'Diario cambió');dl(pdf.filename,pdf.bytes,'application/pdf');notify('PDF preparado para guardar.');}catch(err){notify(err.message||'No se pudo preparar el PDF');}});}else{const g=apis.goals.validate(data.settings?.goals101).items.find(x=>x.id===e.goalId);item.append(n('h4',g.title+' · Extensión'),n('p',e.day+' · '+(e.previousDeadline||'Sin plazo')+' → '+e.newDeadline));}list.append(item)}
+  for(const e of rows.slice(start,start+historyPageSize)){const item=n('article');item.className='history';item.dataset.goalEvent=e.id;if(e.kind==='closure'){showReport(item,e.report);btn(item,'goalPdf-'+e.id,'Exportar PDF',()=>{try{check(active(),'Diario no verificado para exportar');const pdf=createGoalReportPdfV12({history:data.goalHistoryV12,book:data.settings?.goals101,validateGoals:apis.goals.validate,eventId:e.id});if(!confirm('¿Exportar este informe privado como PDF? El archivo puede contener información personal.'+(pdf.encodingNotice?' Algunos caracteres se representarán por su código Unicode.':'')))return;check(active(),'Diario cambió');dl(pdf.filename,pdf.bytes,'application/pdf');notify('PDF preparado para guardar.');}catch(err){notify(err.message||'No se pudo preparar el PDF');}});}else{const g=historyGoals.get(e.goalId);item.append(n('h4',g.title+' · Extensión'),n('p',e.day+' · '+(e.previousDeadline||'Sin plazo')+' → '+e.newDeadline));}list.append(item)}
  }
  function open(goalId,kind){
   if(busy||disposed)return;reset();try{check(active(),'Guardá tus datos antes de revisar una meta');const g=apis.goals.validate(data.settings?.goals101).items.find(x=>x.id===goalId);check(g&&['Activa','Pausada'].includes(g.status)&&['close','extend'].includes(kind),'Meta no disponible');
