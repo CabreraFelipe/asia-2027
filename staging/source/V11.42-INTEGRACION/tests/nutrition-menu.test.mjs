@@ -80,7 +80,8 @@ async function runMenuFixture(source){
  const panel=get('nutritionMenu');panel.open=true;panel.events.toggle();
  const add=(i,j,factor=1)=>{get('nutritionMenuFood-'+i+'-0').value='favorite-'+j;get('nutritionMenuFactor-'+i+'-0').value=factor;get('nutritionMenuAdd-'+i).onclick()};
  const alternativeCount=i=>{let b=get('nutritionMenuAdd-'+i).parent;return Number(b.children.at(-1).children[0].textContent.split(' ')[0])};
- const substitutions=get('nutritionSubstitutionsV12');substitutions.open=true;
+ assert.equal(get('nutritionSubReferenceV12'),undefined);assert.equal(get('nutritionPantryIngredientV12'),undefined);assert.equal(get('nutritionBatchRecipeV12'),undefined);
+ const substitutions=get('nutritionSubstitutionsV12');substitutions.open=true;substitutions.ontoggle();assert.equal(get('nutritionPantryIngredientV12'),undefined);assert.equal(get('nutritionBatchRecipeV12'),undefined);
  const ref=get('nutritionSubReferenceV12'),amount=get('nutritionSubFactorV12'),subCompare=get('nutritionSubCompareV12'),subResult=get('nutritionSubResultV12');
  const subBefore=JSON.stringify(fixtureData);ref.value='favorite-0';subCompare.onclick();
  assert.ok(subResult.children.some(x=>x.tag==='div'&&x.children[0].textContent.includes('Receta')));
@@ -92,16 +93,17 @@ async function runMenuFixture(source){
  assert.equal(JSON.stringify(fixtureData),subBefore);
  substitutions.open=true;get('nutritionMenuRefresh').onclick();subCompare.onclick();assert.equal(get('nutritionSubResultV12').children.length,0);
 
- const pantry=get('nutritionPantryV12');pantry.open=true;const pantryPicker=get('nutritionPantryIngredientV12'),pantryAdd=get('nutritionPantryAddV12'),pantryFind=get('nutritionPantryFindV12'),pantryResult=get('nutritionPantryResultV12');
+ const pantry=get('nutritionPantryV12');pantry.open=true;pantry.ontoggle();assert.equal(get('nutritionBatchRecipeV12'),undefined);const pantryPicker=get('nutritionPantryIngredientV12'),pantryAdd=get('nutritionPantryAddV12'),pantryFind=get('nutritionPantryFindV12'),pantryResult=get('nutritionPantryResultV12');
  pantryFind.onclick();assert.match(get('nutritionPantryStatusV12').textContent,/al menos un/);
  pantryPicker.value='Ingrediente';pantryAdd.onclick();pantryFind.onclick();assert.equal(pantryResult.children.length,1);assert.match(pantryResult.children[0].children[0].textContent,/Receta · 1\/1/);assert.match(pantryResult.children[0].children[1].textContent,/verificá cantidades/);
  get('nutritionPantryRemoveV12-0').onclick();assert.equal(pantryResult.children.length,0);pantryFind.onclick();assert.match(get('nutritionPantryStatusV12').textContent,/al menos un/);
  pantryPicker.value='Ingrediente';pantryAdd.onclick();pantryFind.onclick();pantry.open=false;pantry.ontoggle();assert.equal(pantryResult.children.length,0);
  pantry.open=true;get('nutritionMenuRefresh').onclick();pantryPicker.value='Ingrediente';pantryAdd.onclick();assert.match(get('nutritionPantrySelectedV12').children[0].textContent,/Ningún/);assert.equal(JSON.stringify(fixtureData),subBefore);
- const batchPanel=get('nutritionBatchV12');batchPanel.open=true;
+ const batchPanel=get('nutritionBatchV12');batchPanel.open=true;batchPanel.ontoggle();
  const batchRecipe=get('nutritionBatchRecipeV12'),batchQty=get('nutritionBatchServingsV12'),batchCalc=get('nutritionBatchCalculateV12'),batchResult=get('nutritionBatchResultV12');
- assert.equal(batchQty.inputMode,'numeric');assert.equal(batchQty.step,'1');assert.equal(batchRecipe.children.length,2);
+ assert.equal(batchQty.inputMode,'numeric');assert.equal(get('nutritionPantryIngredientV12').tag,'select');assert.equal(batchQty.step,'1');assert.equal(batchRecipe.children.length,2);
  batchRecipe.value='recipe-0';batchQty.value='4';batchCalc.onclick();assert.match(batchResult.children[0].textContent,/Receta · 4 porciones/);
+ const stableBatch=batchRecipe,stablePantry=get('nutritionPantryIngredientV12');panel.open=false;panel.events.toggle();batchCalc.onclick();panel.open=true;panel.events.toggle();assert.equal(get('nutritionBatchRecipeV12'),stableBatch);assert.equal(get('nutritionPantryIngredientV12'),stablePantry);assert.equal(batchQty.value,'4');
  assert.match(batchResult.children[1].textContent,/multiplicador exacto 2/);assert.match(batchResult.children[2].children[1].textContent,/2 × \(1 porción\)/);
  assert.match(get('nutritionBatchStatusV12').textContent,/No se modificó/);assert.equal(JSON.stringify(fixtureData),subBefore);
  batchQty.value='1.5';batchQty.events.input();assert.equal(batchResult.children.length,0);batchCalc.onclick();assert.match(get('nutritionBatchStatusV12').textContent,/1 y 50/);
@@ -110,6 +112,8 @@ async function runMenuFixture(source){
  const batchCurrent=get('nutritionBatchCalculateV12');get('nutritionBatchRecipeV12').value='recipe-0';get('nutritionBatchServingsV12').value='4';
  fixtureData.settings.recipes52[0].name='Cambio temporal';batchCurrent.onclick();assert.match(get('nutritionBatchStatusV12').textContent,/Cambió la biblioteca/);assert.equal(get('nutritionBatchResultV12').children.length,0);fixtureData.settings.recipes52[0].name='Receta';
 
+ substitutions.open=false;substitutions.ontoggle();pantry.open=false;pantry.ontoggle();batchPanel.open=false;batchPanel.ontoggle();get('nutritionMenuRefresh').onclick();assert.equal(get('nutritionSubReferenceV12'),undefined);assert.equal(get('nutritionPantryIngredientV12'),undefined);assert.equal(get('nutritionBatchRecipeV12'),undefined);
+ batchPanel.open=true;batchPanel.ontoggle();assert.ok(get('nutritionBatchRecipeV12'));assert.equal(get('nutritionSubReferenceV12'),undefined);assert.equal(get('nutritionPantryIngredientV12'),undefined);
  const mobileQty=get('nutritionMenuFactor-0-0');assert.equal(mobileQty.inputMode,'decimal');assert.equal(mobileQty.step,'.01');
  add(0,0);add(0,1);assert.equal(alternativeCount(0),2);
  const staleRemove=get('nutritionMenuRemove-0-0');staleRemove.onclick();assert.equal(alternativeCount(0),1);staleRemove.onclick();assert.equal(alternativeCount(0),1);
@@ -153,6 +157,7 @@ async function runMenuFixture(source){
  dayOld.onchange();assert.ok(secondResult.children.length>0);assert.equal(get('nutritionMenuStatus').textContent,periodStatus);
  get('nutritionShoppingClose-0').onclick();assert.equal(get('nutritionShoppingList-0').hidden,true);
  const currentRemove=get('nutritionMenuRemove-0-0');fixtureData.settings.favorites52[0].name='Ficha modificada';currentRemove.onclick();assert.equal(alternativeCount(0),1);assert.match(get('nutritionMenuStatus').textContent,/Cambió la biblioteca/);
+ const oldBatch=get('nutritionBatchCalculateV12');panel.open=false;panel.events.toggle();panel.open=true;panel.events.toggle();assert.equal(get('nutritionBatchCalculateV12'),undefined);oldBatch.onclick();assert.equal(get('nutritionBatchResultV12'),undefined);batchPanel.open=false;batchPanel.ontoggle();batchPanel.open=true;batchPanel.ontoggle();assert.equal(get('nutritionBatchCalculateV12'),undefined);get('nutritionMenuRefresh').onclick();assert.ok(get('nutritionBatchCalculateV12'));assert.equal(get('nutritionSubReferenceV12'),undefined);assert.equal(get('nutritionPantryIngredientV12'),undefined);
  return true;
 }
 assert.ok(await runMenuFixture(readFileSync(new URL('../src/nutrition-menu-ui.js',import.meta.url),'utf8')));
