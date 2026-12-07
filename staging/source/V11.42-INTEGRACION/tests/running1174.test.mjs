@@ -95,3 +95,26 @@ const actualRun={...row,id:'run-'+'e'.repeat(32),day:coverage[0].day},withRun=R.
 assert.equal(R.coverage(withRun,goals,'2026-12-17')[0].records,1);
 assert.deepEqual((await readPortable88(await makePortable88({...diary,running1174:recovered},pair,'frase sintetica running'),'frase sintetica running')).legacy.running1174,recovered);
 console.log('Running recovery: no inferred misses, monotone future reduction, exact review, historical and portable preservation PASS');
+
+function testRunningInputs(source,R){
+ const helperStart=source.indexOf('const optional='),helperEnd=source.indexOf('const fmtPace=',helperStart);
+ const saveStart=source.indexOf("button(log,'runSave1174'"),saveEnd=source.indexOf('const history=',saveStart);
+ const goalStart=source.indexOf("button(targetBox,'runSaveGoal1174'"),goalEnd=source.indexOf('const targetList=',goalStart);
+ assert.ok(helperStart>=0&&helperEnd>helperStart&&saveStart>=0&&saveEnd>saveStart&&goalStart>=0&&goalEnd>goalStart);
+ const input=(value='')=>({value,validity:{badInput:false}});
+ const fields={logDay:input('2026-12-07'),time:input('08:00'),dist:input('10'),duration:input('50'),mode:input('Exterior'),type:input('Carrera'),effort:input(''),hr:input(''),elev:input('0'),notes:input(''),distance:input('10'),targetTime:input('50'),targetGoal:input('goal-'+'a'.repeat(32)),race:input('2027-01-07')};
+ const goals={items:[{id:fields.targetGoal.value,kind:'Running'}]},data={},callbacks={},msg={},button=(parent,id,label,fn)=>{callbacks[id]=fn},saved=[];
+ const f=new Function(...Object.keys(fields),'R','data','book','date','uuid','button','log','targetBox','msg','save','renderHistory','running','confirm',source.slice(helperStart,helperEnd)+'let historyPage=0;'+source.slice(saveStart,saveEnd)+source.slice(goalStart,goalEnd));
+ f(...Object.values(fields),R,data,()=>goals,()=> '2026-12-07',()=> 'run-'+'b'.repeat(32),button,{},{},msg,x=>saved.push(JSON.parse(JSON.stringify(x))),()=>{},()=>{},()=>true);
+ const run=callbacks.runSave1174,goal=callbacks.runSaveGoal1174;
+ const reject=(field,value,badInput=false)=>{const prior=field.value;field.value=value;field.validity.badInput=badInput;assert.throws(run);assert.equal(saved.length,0);field.value=prior;field.validity.badInput=false};
+ reject(fields.dist,'200.0001');reject(fields.dist,'0.0009');reject(fields.duration,'10080.001');reject(fields.duration,'0.099');reject(fields.duration,'',true);reject(fields.hr,'',true);reject(fields.effort,'1.5');reject(fields.elev,'-0.1');
+ fields.distance.value='-0.0001';assert.throws(goal);fields.distance.value='10';
+ fields.targetTime.value='';fields.targetTime.validity.badInput=true;assert.throws(goal);fields.targetTime.validity.badInput=false;
+ goal();assert.equal(saved.length,1);assert.equal(saved[0].targets[fields.targetGoal.value].targetSeconds,null);
+ fields.targetTime.value='50';goal();assert.equal(saved[1].targets[fields.targetGoal.value].targetSeconds,3000);
+ run();assert.equal(saved.length,3);const row=Object.values(saved[2].sessions)[0];assert.equal(row.distanceM,10000);assert.equal(row.seconds,3000);assert.equal(R.pace(row.distanceM,row.seconds),300);assert.equal(row.heartRate,null);assert.equal(row.elevationM,0);
+}
+
+testRunningInputs(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R);
+console.log('Running input: raw limits before conversion, malformed optional values, valid zero and 10K pace PASS');
