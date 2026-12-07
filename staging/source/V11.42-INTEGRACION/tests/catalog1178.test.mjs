@@ -30,6 +30,19 @@ assert.throws(()=>C.availableRelatedV12(chest.id,['Peso corporal','Peso corporal
 assert.throws(()=>C.availableRelatedV12('missing',['Peso corporal']));
 assert.ok(!C.availableRelatedV12(chest.id,['Peso corporal']).some(e=>e.required!=='Peso corporal'));
 
+// UX-005: compare indexed search against the original semantics, including combined filters.
+function testCatalogSearchParity(C,assert){
+ const norm=x=>String(x??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+ const reference=({q='',category='',equipment='',ready=false})=>C.entries.filter(e=>(!category||e.category===category)&&(!equipment||e.equipment===equipment)&&(!ready||e.classic||e.pro)&&(!norm(q)||norm([e.name,...e.aliases,...e.primary,...e.secondary,e.equipment,e.category].join(' ')).includes(norm(q))));
+ const terms=new Set(['','  ','ZZZ sin coincidencia','Pecho','pliometria','mancuerna','DEAD BUG',' remo ','CÉSPED',...C.entries.flatMap(e=>[e.name,...e.aliases,...e.primary,...e.secondary])]);
+ for(const q of terms)assert.deepEqual(C.search({q}).map(e=>e.id),reference({q}).map(e=>e.id));
+ for(const category of ['',...C.categories])for(const equipment of ['',...C.equipment])for(const ready of [false,true])for(const q of ['', 'remo','a']){
+  const criteria={category,equipment,ready,q};assert.deepEqual(C.search(criteria).map(e=>e.id),reference(criteria).map(e=>e.id));
+ }
+ assert.equal(C.entries.length,391);assert.ok(Object.isFrozen(C.entries));
+}
+testCatalogSearchParity(C,assert);
+
 // Catalog browsing: exact packaged UI, native catalog domain and a minimal DOM.
 // No exercise additions, persistence, backup or migration changes.
 {
@@ -44,19 +57,23 @@ assert.ok(!C.availableRelatedV12(chest.id,['Peso corporal']).some(e=>e.required!
   focus(){this.focused=true}
  }
  const anchor=new Element('div'),root={createElement:tag=>new Element(tag),getElementById:id=>id==='exerciseLibrary104'?anchor:null};
- const uiCtx=createContext({window:{asiaCatalog1178:C,asiaGym826:G},document:root,alternatives53:{'Press banca con barra':['Press banca con mancuernas','Pecho','Banco plano, bajá con control.']},Option:class{constructor(text,value){this.text=text;this.value=value;}}});
+ let searches=0,frameId=0;const frames=new Map(),flush=()=>{const pending=[...frames.values()];frames.clear();for(const fn of pending)fn()};const indexed={...C,search(criteria){searches++;return C.search(criteria)}};
+ const uiCtx=createContext({requestAnimationFrame:fn=>{frames.set(++frameId,fn);return frameId},cancelAnimationFrame:id=>frames.delete(id),window:{asiaCatalog1178:indexed,asiaGym826:G},document:root,alternatives53:{'Press banca con barra':['Press banca con mancuernas','Pecho','Banco plano, bajá con control.']},Option:class{constructor(text,value){this.text=text;this.value=value;}}});
  runInContext(readFileSync(dir+'catalog1178-ui.js','utf8'),uiCtx);
  const panel=anchor.inserted,find=(node,id)=>node.id===id?node:(node.children??[]).map(x=>find(x,id)).find(Boolean),get=id=>find(panel,id),query=get('catalogSearch1178'),category=get('catalogCategory1178'),reset=get('catalogReset1178'),count=get('catalogCount1178'),rows=get('catalogRows1178'),nav=get('catalogNavigation1178'),prev=get('catalogPrevious1178'),next=get('catalogNext1178');
 
+ panel.open=true;panel.listeners.toggle();assert.equal(searches,1);const firstCards=rows.children;firstCards[0].open=true;panel.listeners.toggle();assert.equal(rows.children,firstCards);assert.equal(firstCards[0].open,true);
  const occupied=get('catalogOccupiedV12'),ex=get('catalogOccupiedExerciseV12'),eq=get('catalogOccupiedEquipmentV12'),go=get('catalogOccupiedSearchV12'),out=get('catalogOccupiedResultV12'),feedback=get('catalogOccupiedStatusV12');
  occupied.open=true;ex.value=chest.id;eq.value='Mancuernas y banco';await go.onclick();assert.ok(out.children.some(x=>x.textContent==='Alternativa de la rutina original'));assert.ok(out.children.some(x=>x.textContent.includes('Press banca con mancuernas')));assert.match(feedback.textContent,/No se modificó la rutina/);
  assert.ok(out.children.some(x=>x.tagName==='details'));eq.listeners.change();assert.equal(out.children.length,0);
  eq.value='Peso corporal';await go.onclick();assert.ok(out.children.filter(x=>x.tagName==='details').every(x=>x.children[1].textContent.includes('Peso corporal')));
  occupied.open=false;occupied.listeners.toggle();assert.equal(ex.value,'');assert.equal(eq.value,'');assert.equal(out.children.length,0);
  assert.equal(count.textContent,'391 ejercicios · página 1 de 20');assert.equal(rows.children.length,20);assert.equal(count.attributes.role,'status');assert.ok(prev.disabled&&!next.disabled&&!nav.hidden&&reset.disabled);
- await next.onclick();assert.equal(count.textContent,'391 ejercicios · página 2 de 20');assert.ok(!prev.disabled);assert.equal(get('catalogNext1178'),next);
- query.value='sin coincidencia sintética zzzz';query.listeners.input();assert.equal(count.textContent,'0 ejercicios');assert.match(rows.children[0].textContent,/limpiá los filtros/);assert.ok(nav.hidden&&prev.disabled&&next.disabled&&!reset.disabled);
+ await next.onclick();assert.equal(searches,1);assert.equal(count.textContent,'391 ejercicios · página 2 de 20');assert.ok(!prev.disabled);assert.equal(get('catalogNext1178'),next);
+ query.value='remo';query.listeners.input();query.value='sin coincidencia sintética zzzz';query.listeners.input();assert.equal(frames.size,1);await next.onclick();assert.equal(searches,1);flush();assert.equal(searches,2);assert.equal(count.textContent,'0 ejercicios');assert.match(rows.children[0].textContent,/limpiá los filtros/);assert.ok(nav.hidden&&prev.disabled&&next.disabled&&!reset.disabled);
  await reset.onclick();assert.equal(query.value,'');assert.ok(query.focused&&reset.disabled);assert.equal(count.textContent,'391 ejercicios · página 1 de 20');
  category.value='Rendimiento deportivo';category.listeners.change();assert.equal(count.textContent,'24 ejercicios · página 1 de 2');await next.onclick();
- const noMaterial=C.entries.find(e=>e.category==='Rendimiento deportivo'&&Array.isArray(e.required)&&!e.required.length);assert.ok(noMaterial);query.value=noMaterial.name;query.listeners.input();assert.equal(count.textContent,'1 ejercicio · página 1 de 1');assert.ok(nav.hidden);assert.match(rows.children[0].children[1].textContent,/Sin material/);
+ const noMaterial=C.entries.find(e=>e.category==='Rendimiento deportivo'&&Array.isArray(e.required)&&!e.required.length);assert.ok(noMaterial);query.value=noMaterial.name;query.listeners.input();flush();assert.equal(count.textContent,'1 ejercicio · página 1 de 1');assert.ok(nav.hidden);assert.match(rows.children[0].children[1].textContent,/Sin material/);
+ query.value='remo';query.listeners.input();await reset.onclick();assert.equal(frames.size,0);flush();assert.equal(count.textContent,'391 ejercicios · página 1 de 20');
+ query.value='salto';query.listeners.input();panel.open=false;panel.listeners.toggle();assert.equal(frames.size,0);const beforeOpen=searches;flush();assert.equal(searches,beforeOpen);panel.open=true;panel.listeners.toggle();assert.equal(searches,beforeOpen+1);assert.ok(count.textContent.includes('ejercicio'));
 }

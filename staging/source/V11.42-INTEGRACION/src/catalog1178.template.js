@@ -8,7 +8,13 @@ const entries=[...old,...sports,...raw.entries.map(e=>{const r=reviews.get(e.id)
 function freeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){for(const v of Object.values(o))freeze(v);Object.freeze(o)}return o}
 check(new Set(entries.map(e=>e.id)).size===entries.length,'ID de catálogo duplicado');check(new Set(entries.map(e=>norm(e.name))).size===entries.length,'Nombre de catálogo duplicado');
 const list=freeze(entries),find=id=>list.find(x=>x.id===id)||null;
-function search({q='',category='',equipment='',ready=false}={}){const term=norm(q);return list.filter(e=>(!category||e.category===category)&&(!equipment||e.equipment===equipment)&&(!ready||e.classic||e.pro)&&(!term||norm([e.name,...e.aliases,...e.primary,...e.secondary,e.equipment,e.category].join(' ')).includes(term)));}
+// UX-005: lazy immutable search index; normalize each entry once on the first text search.
+let searchIndex=null;
+function search({q='',category='',equipment='',ready=false}={}){
+ const term=norm(q);
+ if(term&&searchIndex===null)searchIndex=list.map(e=>norm([e.name,...e.aliases,...e.primary,...e.secondary,e.equipment,e.category].join(' ')));
+ return list.filter((e,i)=>(!category||e.category===category)&&(!equipment||e.equipment===equipment)&&(!ready||e.classic||e.pro)&&(!term||searchIndex[i].includes(term)));
+}
 // MET-017: exploration by declared muscle groups and reviewed equipment, not an equivalence engine.
 const strengthEntries=freeze(list.filter(e=>e.category==='Fuerza'&&(e.source==='V10.6'||e.review)&&((e.review?.groups??e.primary).length>0)));
 const reviewedEquipment=freeze([...new Set(strengthEntries.filter(e=>e.review&&typeof e.required==='string').map(e=>e.required))].sort((a,b)=>a.localeCompare(b,'es-UY')));
