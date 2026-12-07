@@ -48,7 +48,7 @@ function documentDraftSummary(d,{scheduleRoutine=false,routineConfig=null,config
   let detail=(day.label?.trim()||'Día sin nombre')+' · '+weekday+' · '+count+(routine?' ejercicios indicados':' alimentos indicados');
   if(choices)detail+=' · '+choices+' alternativas (no se suman como una comida)';
   if(missing)detail+=' · '+missing+' cantidades no indicadas';
-  if(routine&&day.cardio){const c=day.cardio;if(c.state==='planned')detail+=' · Cardio previsto: '+(c.activity||'actividad no indicada')+' · '+(c.order==='before'?'antes de fuerza':c.order==='after'?'después de fuerza':'orden pendiente')+' · '+(Number.isFinite(c.minutes)?c.minutes+' min':'duración no indicada');else detail+=' · '+(c.state==='none'?'sin cardio':'cardio no especificado');}
+  if(routine&&day.cardio){const c=day.cardio;if(c.state==='planned')detail+=' · Cardio previsto: '+(c.activity||'actividad no indicada')+' · '+(c.order==='before'?'antes de fuerza':c.order==='after'?'después de fuerza':'orden pendiente')+' · '+(c.minutes===null?'duración no indicada':Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=360?c.minutes+' min':'duración por corregir');else detail+=' · '+(c.state==='none'?'sin cardio':'cardio no especificado');}
   lines.push(detail);
  }
  if(routine){lines.push(total+' ejercicios indicados en total (incluye repeticiones entre días).');lines.push(scheduleRoutine?'Destino elegido: nuevas plantillas y programa de calendario. '+(routineConfig?.start||'Inicio pendiente')+' a '+(routineConfig?.end||'fin pendiente')+'. Fechas sujetas a validación.':'Destino elegido: nuevas plantillas Gym; no se programan sesiones.');}
@@ -98,6 +98,8 @@ function mount(kind,host){
   const guide=reviewGuide=createDocumentReviewGuide(editor,()=>draft===d&&panel.open,()=>refreshSummary());
   const empty=x=>x.value.trim()===''||!!x.validity?.badInput;
   const watch=(x,label,pending,section)=>guide.watch(x,label,pending??(()=>empty(x)),section);
+  // Keep the advisory summary in step with current controls, not only blur/change.
+  const liveField=(...args)=>{const x=field(...args);x.oninput=x.onchange;return x;};
   // Advisory checks mirror the existing target template constraints, never adjust source values.
   let fieldSequence=0;
   function watchQuantity(parent,x,label,min,max,section=null,optional=()=>false,extra=()=>false,extraMessage='',active=()=>true){
@@ -148,8 +150,8 @@ function mount(kind,host){
     card.append(n('p',c.state==='unspecified'?'El documento no especifica cardio.':c.state==='none'?'El documento indica que no hay cardio.':'Cardio previsto en el documento.'));
     if(c.state==='planned'){
       watch(select(card,'Orden del cardio',[['','Elegí antes o después'],['before','Antes de fuerza'],['after','Después de fuerza']],c.order??'',v=>c.order=v||null),()=>day.label+' · orden del cardio',null,box);
-      field(card,'Actividad (vacío = no indicada)',c.activity,v=>c.activity=v.trim()||null);
-      const cardioMinutes=field(card,'Minutos previstos (vacío = no indicado)',c.minutes,v=>c.minutes=v===''?null:Number(v),'number');watchQuantity(card,cardioMinutes,()=>day.label+' · duración de cardio (1–360 min)',1,360,box,()=>!scheduleRoutine);
+      liveField(card,'Actividad (vacío = no indicada)',c.activity,v=>c.activity=v.trim()||null);
+      const cardioMinutes=liveField(card,'Minutos previstos (vacío = no indicado)',c.minutes,v=>c.minutes=v===''?null:Number(v),'number');watchQuantity(card,cardioMinutes,()=>day.label+' · duración de cardio (1–360 min)',1,360,box,()=>!scheduleRoutine);
       card.append(n('p','Los minutos previstos no se registran como realizados. Para programar en calendario, confirmá la duración si no figura.'));
      }
     if(c.source)card.append(n('small','Texto de origen: '+c.source));box.append(card);
@@ -157,8 +159,8 @@ function mount(kind,host){
    for(const section of day.sections){watch(field(box,'Comida o sección',section.label,v=>section.label=v),()=>day.label+' · nombre de la sección',null,box);
     for(const option of section.alternatives??[{items:section.items}]){
      if(option.label!==undefined)watch(field(box,'Alternativa',option.label,v=>option.label=v),()=>day.label+' · nombre de la alternativa',null,box);
-     for(const item of option.items){const row=n('div');row.append(n('small','Texto de origen: '+item.source));const nameInput=field(row,kind==='diet'?'Alimento':'Ejercicio (elegí del catálogo o escribí el nombre)',item.name,v=>item.name=v.trim());watch(nameInput,()=>day.label+' · '+(kind==='diet'?'nombre del alimento':'nombre del ejercicio'),null,box);if(kind==='routine')nameInput.setAttribute('list',catalogue.id);
-      if(kind==='diet')field(row,'Cantidad (vacío = no indicada)',item.quantity,v=>item.quantity=v.trim()||null);
+     for(const item of option.items){const row=n('div');row.append(n('small','Texto de origen: '+item.source));const nameInput=liveField(row,kind==='diet'?'Alimento':'Ejercicio (elegí del catálogo o escribí el nombre)',item.name,v=>item.name=v.trim());watch(nameInput,()=>day.label+' · '+(kind==='diet'?'nombre del alimento':'nombre del ejercicio'),null,box);if(kind==='routine')nameInput.setAttribute('list',catalogue.id);
+      if(kind==='diet')liveField(row,'Cantidad (vacío = no indicada)',item.quantity,v=>item.quantity=v.trim()||null);
       else{
        const quantities={};
        for(const [k,t,min,max] of [['sets','Series',1,12],['min','Repeticiones mínimas',1,100],['max','Repeticiones máximas',1,100],['rest','Descanso en segundos',15,600]]){
@@ -247,7 +249,7 @@ function mount(kind,host){
    const programmeName=field(fields,'Nombre del programa',routineConfig.name,v=>{routineConfig.name=v;programmeEdited=true});
    programmeName.oninput=programmeName.onchange;watch(programmeName,'Nombre del programa (hasta 48 caracteres)',()=>scheduleRoutine&&!validName(programmeName.value,48));
    syncProgrammeName=v=>{if(!programmeEdited){routineConfig.name=v;programmeName.value=v;}};
-   const startInput=field(fields,'Inicio',routineConfig.start,v=>routineConfig.start=v,'date'),endInput=field(fields,'Fin',routineConfig.end,v=>routineConfig.end=v,'date');watch(startInput,'Fecha de inicio válida, hoy o posterior',()=>scheduleRoutine&&(!validDay(startInput.value)||startInput.value<date()));watch(endInput,'Fecha de fin válida (período de hasta 52 semanas)',()=>scheduleRoutine&&(!validDay(endInput.value)||validDay(startInput.value)&&(endInput.value<startInput.value||Date.parse(endInput.value)-Date.parse(startInput.value)>363*86400000)));
+   const startInput=liveField(fields,'Inicio',routineConfig.start,v=>routineConfig.start=v,'date'),endInput=liveField(fields,'Fin',routineConfig.end,v=>routineConfig.end=v,'date');watch(startInput,'Fecha de inicio válida, hoy o posterior',()=>scheduleRoutine&&(!validDay(startInput.value)||startInput.value<date()));watch(endInput,'Fecha de fin válida (período de hasta 52 semanas)',()=>scheduleRoutine&&(!validDay(endInput.value)||validDay(startInput.value)&&(endInput.value<startInput.value||Date.parse(endInput.value)-Date.parse(startInput.value)>363*86400000)));
    const objectiveInput=select(fields,'Objetivo',[['','Elegí'],...api.S.objectives.map(x=>[x,x])],'',v=>routineConfig.objective=v);watch(objectiveInput,'Objetivo del programa',()=>scheduleRoutine&&!api.S.objectives.includes(objectiveInput.value));
    const equipmentInput=select(fields,'Equipamiento',[['','Elegí'],...api.S.equipment.map(x=>[x,x])],'',v=>routineConfig.equipment=v);watch(equipmentInput,'Equipamiento del programa',()=>scheduleRoutine&&!api.S.equipment.includes(equipmentInput.value));
    const minutesInput=field(fields,'Tiempo disponible por sesión (minutos)',null,v=>routineConfig.minutes=v===''?null:Number(v),'number');watchQuantity(fields,minutesInput,'Tiempo disponible por sesión (30–120 min)',30,120,null,()=>false,()=>false,'',()=>scheduleRoutine);
