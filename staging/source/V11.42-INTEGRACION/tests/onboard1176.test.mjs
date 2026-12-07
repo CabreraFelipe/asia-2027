@@ -43,7 +43,7 @@ console.log('Optional goal-only onboarding does not create unused modules or cha
 function testHybridPreview(source){
  const start=source.indexOf('function showHybridWeeks('),end=source.indexOf('\nfunction show(p)',start);
  assert.ok(start>=0&&end>start);
- const n=(tag,text='')=>({tag,text,children:[],append(...x){this.children.push(...x)}});
+ const n=(tag,text='')=>({tag,text,children:[],append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x}});
  const preview=n('div'),O={add:(d,k)=>new Date(Date.parse(d)+k*86400000).toISOString().slice(0,10)};
  const show=new Function('n','preview','O',source.slice(start,end)+';return showHybridWeeks;')(n,preview,O);
  const training={config:{start:'2026-12-29',end:'2027-01-05'},templates:[{weekday:2,routine:{name:'Torso'}},{weekday:4,routine:{name:'Piernas'}}]};
@@ -55,13 +55,24 @@ function testHybridPreview(source){
  assert.equal(weeks.length,2);assert.equal(weeks[0].open,true);assert.equal(weeks[1].open,false);
  assert.match(weeks[0].children[0].text,/2026.*2027.*2 fuerza \/ 2 Running/);
  assert.match(weeks[1].children[0].text,/2027.*1 fuerza \/ 1 Running/);
- const first=weeks[0].children[1].children,second=weeks[1].children[1].children;
+ const first=weeks[0].children[1].children;assert.equal(weeks[1].children[1].children.length,0);
+ weeks[0].ontoggle();assert.equal(weeks[0].children[1].children,first);assert.equal(first.length,4);
+ weeks[1].open=true;weeks[1].ontoggle();const second=weeks[1].children[1].children;
  assert.deepEqual(first.map(x=>x.children[0].dateTime),['2026-12-29','2026-12-30','2026-12-31','2027-01-02']);
  assert.equal(second.length,1);assert.equal(second[0].children[0].dateTime,'2027-01-05');
  assert.match(second[0].children[1],/Fuerza.*Torso.*Running.*20 min/);
+ weeks[1].ontoggle();assert.equal(weeks[1].children[1].children,second);assert.equal(second.length,1);
+ weeks[1].open=false;weeks[1].ontoggle();assert.equal(weeks[1].children[1].children.length,0);assert.equal(weeks[0].children[1].children,first);
+ weeks[1].open=true;weeks[1].ontoggle();assert.deepEqual(weeks[1].children[1].children,second);
+ weeks[0].open=false;weeks[0].ontoggle();assert.equal(weeks[0].children[1].children.length,0);weeks[0].open=true;weeks[0].ontoggle();assert.deepEqual(weeks[0].children[1].children,first);
  assert.equal(JSON.stringify([training,run]),original);
  const empty=n('div');new Function('n','preview','O',source.slice(start,end)+';return showHybridWeeks;')(n,empty,O)({config:{start:'2027-01-01',end:'2027-01-01'},templates:[]},{rows:[]});
  assert.equal(empty.children[0].children.filter(x=>x.tag==='details').length,0);
+ const longTraining={config:{start:'2026-10-05',end:'2027-01-02'},templates:[{weekday:1,routine:{name:'Torso'}},{weekday:3,routine:{name:'Piernas'}}]},longRun={rows:Array.from({length:12},(_,i)=>({day:O.add('2026-10-09',i*7),type:'Rodaje suave',minutes:30}))};
+ const large=n('div');new Function('n','preview','O',source.slice(start,end)+';return showHybridWeeks;')(n,large,O)(longTraining,longRun);
+ const all=large.children[0].children.filter(x=>x.tag==='details');assert.equal(all.length,13);assert.equal(all.reduce((sum,w)=>sum+w.children[1].children.length,0),3);
+ const dates=[];for(const w of all){w.open=true;w.ontoggle();dates.push(...w.children[1].children.map(li=>li.children[0].dateTime));w.open=false;w.ontoggle();assert.equal(w.children[1].children.length,0);}
+ assert.equal(dates.length,38);assert.equal(new Set(dates).size,38);assert.deepEqual(dates,[...dates].sort());
 }
 
 testHybridPreview(readFileSync(new URL('../src/onboard1176-ui.js',import.meta.url),'utf8'));

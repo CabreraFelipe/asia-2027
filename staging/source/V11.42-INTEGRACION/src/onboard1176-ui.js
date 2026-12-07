@@ -78,11 +78,15 @@ function showHybridWeeks(training,run){
   week.open=monday===weeks.keys().next().value;
   week.append(n('summary','Semana del '+fullDate.format(new Date(monday))+' al '+fullDate.format(new Date(O.add(monday,6)))+' · '+strength+' fuerza / '+running+' Running'));
   const list=n('ul');week.append(list);
-  for(const {day,sessions:entries} of rows){
-   const item=n('li'),stamp=n('time',format.format(new Date(day)));stamp.dateTime=day;
-   item.append(stamp,' · '+entries.map(s=>s.label).join(' / '));list.append(item);
-  }
-  section.append(week);
+  const renderWeek=()=>{
+   if(!week.open){if(list.children.length)list.replaceChildren();return;}
+   if(list.children.length)return;
+   for(const {day,sessions:entries} of rows){
+    const item=n('li'),stamp=n('time',format.format(new Date(day)));stamp.dateTime=day;
+    item.append(stamp,' · '+entries.map(s=>s.label).join(' / '));list.append(item);
+   }
+  };
+  week.ontoggle=renderWeek;renderWeek();section.append(week);
  }
  preview.append(section);
 }

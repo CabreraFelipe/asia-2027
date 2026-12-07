@@ -726,10 +726,15 @@ try{
   if(!apply.disabled||diaryB.getElementById('onboardPreview1176').childElementCount||!obStatus.textContent.includes('Revisá nuevamente')||goalRead()!==intakeBefore)throw Error('Edición conserva propuesta obsoleta');
   ob('title').value='Plan manual B';ob('title').dispatchEvent(new w.Event('input',{bubbles:true}));
   review.click();await wait(()=>!apply.disabled&&diaryB.getElementById('onboardPreview1176').textContent.includes('Fuerza manual B')&&onboard.getAttribute('aria-busy')==='false','No se recuperó revisión tras editar');
-  const weeks=diaryB.getElementById('onboardHybridWeeks'),sessions=[...weeks.querySelectorAll('li')];
-  const days=sessions.map(li=>li.querySelector('time').dateTime);
-  if(weeks.querySelectorAll('details').length<2||!weeks.querySelector('details').open||!sessions.some(li=>li.textContent.includes('Fuerza ·'))||!sessions.some(li=>li.textContent.includes('Running ·')))throw Error('Vista híbrida incompleta');
+  const weeks=diaryB.getElementById('onboardHybridWeeks'),weekCards=[...weeks.querySelectorAll('details')];
+  if(weekCards.length<2||!weekCards[0].open||weekCards.slice(1).some(card=>card.open||card.querySelector('li')))throw Error('Carga inicial semanal no acotada');
+  for(const card of weekCards)card.open=true;
+  await wait(()=>weekCards.every(card=>card.querySelector('li')),'No se cargaron las semanas abiertas');
+  const sessions=[...weeks.querySelectorAll('li')],days=sessions.map(li=>li.querySelector('time').dateTime);
+  if(!sessions.some(li=>li.textContent.includes('Fuerza ·'))||!sessions.some(li=>li.textContent.includes('Running ·')))throw Error('Vista híbrida incompleta');
   if(days.some((day,i)=>day<obStart||day>obEnd||(i>0&&day<=days[i-1])))throw Error('Fechas híbridas fuera de orden o del borrador');
+  for(const card of weekCards.slice(1))card.open=false;
+  await wait(()=>weekCards.slice(1).every(card=>!card.querySelector('li')),'Las semanas cerradas conservan filas innecesarias');
   if(goalRead()!==intakeBefore)throw Error('La revisión semanal modificó el diario');
   diaryB.getElementById('onboardReject1176').click();if(!obStatus.textContent.includes('Sin cambios')||!apply.disabled)throw Error('Rechazo no disponible o aplicación habilitada');review.click();await wait(()=>diaryB.getElementById('onboardPreview1176').textContent.includes('Fuerza manual B')&&onboard.getAttribute('aria-busy')==='false','Segunda revisión no disponible');
   try{w.confirm=()=>false;apply.click();await wait(()=>onboard.getAttribute('aria-busy')==='false','Cancelación no terminó');if(apply.disabled||goalRead()!==intakeBefore)throw Error('Cancelar confirmación alteró el borrador o diario');w.confirm=()=>true;apply.click()}finally{w.confirm=originalConfirm}
