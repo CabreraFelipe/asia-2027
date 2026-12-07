@@ -15,6 +15,26 @@ function evaluate(items,lib){
  const rows=items.map(x=>{check(exact(x,['id','factor'])&&num(x.factor,.01,20)&&Math.abs(x.factor*100-Math.round(x.factor*100))<1e-6,'Revisá las cantidades confirmadas');const f=lib.find(y=>y.id===x.id);check(f,'Cambió la biblioteca');const v=Object.fromEntries(macros.map(k=>[k,f[k]===null?null:round(f[k]*x.factor)]));check(macros.every((k,i)=>v[k]===null&&i>=2||num(v[k],0,caps[i])),'Porción fuera de rango');return {id:f.id,name:f.name,basis:f.basis,source:f.source,factor:x.factor,...v}});
  return {rows,totals:sum(rows)};
 }
+// MET-009: comparison only, based on the native library and evaluated portion.
+function substitutionsV12(settings,reference){
+ const lib=library(settings),original=evaluate([reference],lib).rows[0];
+ check(original.kcal>0,'Elegí una porción con energía positiva para comparar');
+ const alternatives=[];
+ for(const f of lib){
+  if(f.id===original.id||f.kcal<=0)continue;
+  const exactFactor=original.kcal/f.kcal;
+  if(!num(exactFactor,.01,20))continue;
+  const factor=Math.round(exactFactor*100)/100;
+  // Keep native portion bounds and precision; never clamp an unsuitable portion.
+  if(!macros.every((k,i)=>f[k]===null||num(round(f[k]*factor),0,caps[i])))continue;
+  const row=evaluate([{id:f.id,factor}],lib).rows[0];
+  if(row.kcal<=0)continue;
+  const delta=Object.fromEntries(macros.map(k=>[k,row[k]===null||original[k]===null?null:round(row[k]-original[k])]));
+  alternatives.push({row,delta});
+ }
+ alternatives.sort((a,b)=>Math.abs(a.delta.kcal)-Math.abs(b.delta.kcal)||a.row.id.localeCompare(b.row.id));
+ return {original,alternatives,comparisonOnly:true};
+}
 function compare(settings,strategy,choices,N){
  check(N&&typeof N.validate==='function'&&typeof N.preview==='function','Estrategias no disponibles');const st=N.validate(settings?.nutrition103),p=st.plans.find(x=>x.id===strategy);check(p,'Elegí una estrategia guardada y revisada');const target=N.preview(p),lib=library(settings);
  check(Array.isArray(choices)&&choices.length===4,'Completá las cuatro comidas');const options=choices.map(a=>{check(Array.isArray(a)&&num(a.length,1,maxAlternatives),'Elegí entre una y seis alternativas por comida');const seen=new Set();return a.map(x=>{const y=evaluate(x,lib),sig=JSON.stringify(y.rows.map(r=>[r.id,r.factor]).sort());check(!seen.has(sig),'Alternativa repetida');seen.add(sig);return y})});
@@ -108,5 +128,5 @@ function createShoppingPeriodV12(settings,start,end,days,expectedBasis,M){
 }
 return Object.freeze({shoppingBasisV12,createShoppingDraftV12,shoppingPeriodV12,createShoppingPeriodV12});
 })();
-root.asiaNutritionMenu=Object.freeze({meals,library,evaluate,compare,maxItems,maxAlternatives,...shoppingV12});
+root.asiaNutritionMenu=Object.freeze({meals,library,evaluate,compare,substitutionsV12,maxItems,maxAlternatives,...shoppingV12});
 })(globalThis);

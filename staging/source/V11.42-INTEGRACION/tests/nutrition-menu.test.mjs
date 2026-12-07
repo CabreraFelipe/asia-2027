@@ -14,6 +14,24 @@ assert.equal(M.evaluate(pick(0,.5),M.library(settings)).totals.kcal,250);
 assert.throws(()=>M.library({...settings,recipes52:[{name:'R',servings:0,ingredients:[f('A',500,10)]}]}));
 console.log('Local menu comparison: native library, recipes, exact portions, missing macros, no mutation, strategy reference and rejection PASS');
 
+
+const substitutionReport=M.substitutionsV12(settings,{id:'favorite-0',factor:1});
+assert.equal(substitutionReport.comparisonOnly,true);
+assert.equal(substitutionReport.original.kcal,500);
+assert.equal(substitutionReport.alternatives.length,5);
+const subRecipe=substitutionReport.alternatives.find(x=>x.row.id==='recipe-0');
+assert.equal(subRecipe.row.factor,1.25);assert.equal(subRecipe.row.kcal,500);assert.equal(subRecipe.delta.kcal,0);assert.equal(subRecipe.delta.protein,12.5);
+const subMissing=substitutionReport.alternatives.find(x=>x.row.id==='favorite-1');assert.equal(subMissing.row.factor,1.43);assert.equal(subMissing.delta.carbs,null);assert.equal(subMissing.delta.fat,null);
+assert.ok(substitutionReport.alternatives.every(x=>x.row.id!=='favorite-0'));
+assert.equal(JSON.stringify(settings),before);
+assert.throws(()=>M.substitutionsV12(settings,{id:'missing',factor:1}));
+assert.throws(()=>M.substitutionsV12(settings,{id:'favorite-0',factor:.001}));
+assert.throws(()=>M.substitutionsV12(settings,{id:'favorite-0',factor:NaN}));
+const zeros={favorites52:[f('Referencia',500,20,10,5),f('Sin energía',0,0,0,0),f('Muy pequeña',1,0,0,0),f('Muy grande',15000,0,0,0)]};
+assert.equal(M.substitutionsV12(zeros,{id:'favorite-0',factor:.01}).alternatives.length,1);
+assert.throws(()=>M.substitutionsV12(zeros,{id:'favorite-1',factor:1}));
+assert.equal(M.substitutionsV12({favorites52:[f('Única',500,20)]},{id:'favorite-0',factor:1}).alternatives.length,0);
+
 function runMenuFixture(source){
  class Element{
   constructor(tag,text=''){this.tag=tag;this.textContent=text;this.children=[];this.parent=null;this._value='';this.validity={badInput:false};this.events={};this.id='';this.style={};}
@@ -34,6 +52,17 @@ function runMenuFixture(source){
  const panel=get('nutritionMenu');panel.open=true;panel.events.toggle();
  const add=(i,j,factor=1)=>{get('nutritionMenuFood-'+i+'-0').value='favorite-'+j;get('nutritionMenuFactor-'+i+'-0').value=factor;get('nutritionMenuAdd-'+i).onclick()};
  const alternativeCount=i=>{let b=get('nutritionMenuAdd-'+i).parent;return Number(b.children.at(-1).children[0].textContent.split(' ')[0])};
+ const substitutions=get('nutritionSubstitutionsV12');substitutions.open=true;
+ const ref=get('nutritionSubReferenceV12'),amount=get('nutritionSubFactorV12'),subCompare=get('nutritionSubCompareV12'),subResult=get('nutritionSubResultV12');
+ const subBefore=JSON.stringify(fixtureData);ref.value='favorite-0';subCompare.onclick();
+ assert.ok(subResult.children.some(x=>x.tag==='div'&&x.children[0].textContent.includes('Receta')));
+ assert.ok(subResult.children.some(x=>x.tag==='div'&&x.children[2].textContent.includes('Sin datos comparables')));
+ assert.equal(get('nutritionSubStatusV12').textContent,'Comparación de consulta. No se guardó ninguna ingesta.');
+ amount.value='';amount.events.input();assert.equal(subResult.children.length,0);subCompare.onclick();assert.equal(subResult.children.length,0);
+ amount.value='1';subCompare.onclick();assert.ok(subResult.children.length>0);
+ substitutions.open=false;substitutions.ontoggle();assert.equal(subResult.children.length,0);subCompare.onclick();assert.equal(subResult.children.length,0);
+ assert.equal(JSON.stringify(fixtureData),subBefore);
+ substitutions.open=true;get('nutritionMenuRefresh').onclick();subCompare.onclick();assert.equal(get('nutritionSubResultV12').children.length,0);
  const mobileQty=get('nutritionMenuFactor-0-0');assert.equal(mobileQty.inputMode,'decimal');assert.equal(mobileQty.step,'.01');
  add(0,0);add(0,1);assert.equal(alternativeCount(0),2);
  const staleRemove=get('nutritionMenuRemove-0-0');staleRemove.onclick();assert.equal(alternativeCount(0),1);staleRemove.onclick();assert.equal(alternativeCount(0),1);

@@ -4,7 +4,7 @@ const M=window.asiaNutritionMenu,N=window.asiaNutrition103,anchor=document.getEl
 const n=(tag,t)=>{const x=document.createElement(tag);if(t!==undefined)x.textContent=t;return x},panel=n('details');panel.id='nutritionMenu';panel.className='mini573';anchor.append(panel);
 panel.append(n('summary','Planificar comidas con mi biblioteca'),n('p','Compará menús con una estrategia que ya guardaste. Elegí solo alimentos, recetas y cantidades que hayas revisado y sean apropiados para vos. No se comprueban alergias, necesidades médicas ni suficiencia nutricional. Las cantidades no cambian automáticamente y no se registra ninguna ingesta.'));
 const strategy=n('select');strategy.id='nutritionMenuStrategy';const sl=n('label','Estrategia de referencia');sl.htmlFor=strategy.id;const input=n('div'),output=n('div'),status=n('p');status.id='nutritionMenuStatus';status.setAttribute('role','status');output.id='nutritionMenuOutput';
-let options=[[],[],[],[]],basis='',lib=[],drafts=[];
+let options=[[],[],[],[]],basis='',lib=[],drafts=[];const substitute=n('details');substitute.id='nutritionSubstitutionsV12';
 const hasQuantity=qty=>qty.value!==''||qty.validity.badInput;
 const hasDraft=()=>drafts.some(fields=>fields.some(({sel,qty})=>sel.value||hasQuantity(qty)));
 const stamp=()=>JSON.stringify([data.settings?.nutrition103??null,data.settings?.favorites52??null,data.settings?.recipes52??null,date()]);
@@ -13,13 +13,41 @@ function showError(e){status.textContent=e.message||'No se completó la comparac
 function button(parent,id,label,fn){const b=n('button',label);b.type='button';b.id=id;b.style.minHeight='44px';b.onclick=()=>{try{fn()}catch(e){showError(e)}};parent.append(b);return b}
 function format(t){return t.kcal+' kcal · '+t.protein+' g proteína · '+(t.carbs===null?'carbohidratos incompletos':t.carbs+' g carb.')+' · '+(t.fat===null?'grasas incompletas':t.fat+' g grasas')}
 function invalidate(){output.replaceChildren();status.textContent='Volvé a comparar después de cambiar la selección.'}
-function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.validate(data.settings?.nutrition103);basis=stamp();lib=nextLibrary;options=[[],[],[],[]];drafts=[];const st=nextStrategies;strategy.replaceChildren(new Option('Elegí una estrategia guardada',''),...st.plans.map(x=>new Option(x.name+' · '+x.calories+' kcal · '+x.protein+' g proteína',x.id)));input.replaceChildren();output.replaceChildren();status.textContent=lib.length?'Elegí alimentos o recetas. Una cantidad de 1 corresponde exactamente a la base indicada.':'Primero guardá alimentos favoritos o recetas en la biblioteca.';M.meals.forEach((meal,i)=>{
+function rebuildSubstitutions(){
+ substitute.replaceChildren(n('summary','Comparar sustituciones por energía'),n('p','Elegí una ficha y cantidad de su base original. Las alternativas son cálculos aproximados de energía similar, no equivalencias nutricionales ni recomendaciones. No se comprueban alergias ni necesidades médicas. No se cambia la dieta.'));
+ const ref=n('select'),qty=n('input'),rl=n('label','Alimento o receta de referencia'),ql=n('label','Cantidad de la base indicada'),result=n('div'),feedback=n('p');
+ ref.id='nutritionSubReferenceV12';qty.id='nutritionSubFactorV12';result.id='nutritionSubResultV12';feedback.id='nutritionSubStatusV12';feedback.setAttribute('role','status');
+ rl.htmlFor=ref.id;ql.htmlFor=qty.id;ref.add(new Option('Elegí una ficha',''));for(const f of lib)ref.add(new Option(f.name+' · '+f.basis,f.id));
+ qty.type='number';qty.inputMode='decimal';qty.min='.01';qty.max='20';qty.step='.01';qty.value='1';
+ const active=()=>substitute.isConnected&&substitute.contains(ref)&&substitute.contains(result);
+ const clear=()=>{if(active()){result.replaceChildren();feedback.textContent=''}};
+ ref.onchange=clear;qty.addEventListener('input',clear);
+ substitute.append(rl,ref,ql,qty);
+ button(substitute,'nutritionSubCompareV12','Comparar porciones',()=>{
+  if(!active()||!substitute.open)return;clear();
+  try{
+   current();const factor=qty.value===''||qty.validity.badInput?NaN:Number(qty.value);
+   const report=M.substitutionsV12(data.settings,{id:ref.value,factor});
+   const portion=x=>x.factor+' × ('+x.basis+') · '+x.name;
+   const delta=(v,u)=>v===null?'Sin datos comparables':(v>0?'+':'')+v+' '+u;
+   result.append(n('h4','Porción de referencia'),n('p',portion(report.original)),n('p',format(report.original)),n('h4','Alternativas de tu biblioteca'));
+   for(const {row,delta:d} of report.alternatives){
+    const item=n('div');item.append(n('strong',portion(row)),n('p',format(row)),n('p','Diferencias: energía '+delta(d.kcal,'kcal')+' · proteína '+delta(d.protein,'g')+' · carbohidratos '+delta(d.carbs,'g')+' · grasas '+delta(d.fat,'g')));result.append(item);
+   }
+   if(!report.alternatives.length)result.append(n('p','No hay alternativas con una porción representable dentro de los límites de la biblioteca.'));
+   feedback.textContent='Comparación de consulta. No se guardó ninguna ingesta.';
+  }catch(e){result.replaceChildren();feedback.textContent=e.message;}
+ });
+ substitute.append(result,feedback);
+ substitute.ontoggle=()=>{if(!substitute.open)clear()};
+}
+function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.validate(data.settings?.nutrition103);basis=stamp();lib=nextLibrary;options=[[],[],[],[]];drafts=[];const st=nextStrategies;strategy.replaceChildren(new Option('Elegí una estrategia guardada',''),...st.plans.map(x=>new Option(x.name+' · '+x.calories+' kcal · '+x.protein+' g proteína',x.id)));input.replaceChildren();output.replaceChildren();rebuildSubstitutions();status.textContent=lib.length?'Elegí alimentos o recetas. Una cantidad de 1 corresponde exactamente a la base indicada.':'Primero guardá alimentos favoritos o recetas en la biblioteca.';M.meals.forEach((meal,i)=>{
  const box=n('details');box.append(n('summary',meal));const rows=n('div'),list=n('div');box.append(rows);input.append(box);const activeBox=()=>box.isConnected&&input.contains(box);
  const fields=Array.from({length:M.maxItems},(_,j)=>{const sel=n('select'),qty=n('input'),label=n('label','Alimento '+(j+1)),ql=n('label','Cantidad de la base');sel.id='nutritionMenuFood-'+i+'-'+j;qty.id='nutritionMenuFactor-'+i+'-'+j;label.htmlFor=sel.id;ql.htmlFor=qty.id;sel.add(new Option('Sin alimento',''));for(const f of lib)sel.add(new Option(f.name+' · '+f.basis+' · '+f.kcal+' kcal ('+f.source+')',f.id));qty.type='number';qty.inputMode='decimal';qty.min='.01';qty.max='20';qty.step='.01';qty.value='';const changed=()=>{if(activeBox()&&rows.contains(sel)&&rows.contains(qty))invalidate()};sel.addEventListener('change',changed);qty.addEventListener('input',changed);rows.append(label,sel,ql,qty);return {sel,qty}});drafts.push(fields);
  function redraw(){list.replaceChildren(n('p',options[i].length+' alternativas'));options[i].forEach((a,j)=>{const v=M.evaluate(a,lib);const b=n('div');b.append(n('p',v.rows.map(x=>x.factor+' × '+x.name+' ('+x.basis+')').join(' + ')),n('p',format(v.totals)));button(b,'nutritionMenuRemove-'+i+'-'+j,'Quitar alternativa',()=>{if(!activeBox()||!list.contains(b)||options[i][j]!==a)return;current();options[i].splice(j,1);invalidate();redraw()});list.append(b)})}
  button(box,'nutritionMenuAdd-'+i,'Añadir alternativa de '+meal,()=>{if(!activeBox())return;current();if(options[i].length>=M.maxAlternatives)throw Error('Máximo seis alternativas por comida');if(fields.some(({sel,qty})=>!sel.value&&hasQuantity(qty)))throw Error('Elegí un alimento para cada cantidad ingresada');const a=fields.flatMap(({sel,qty})=>sel.value?[{id:sel.value,factor:qty.value===''||qty.validity.badInput?NaN:Number(qty.value)}]:[]);M.evaluate(a,lib);if(options[i].some(x=>JSON.stringify([...x].sort((a,b)=>a.id.localeCompare(b.id)))===JSON.stringify([...a].sort((a,b)=>a.id.localeCompare(b.id)))))throw Error('Alternativa repetida');options[i].push(a);for(const {sel,qty} of fields){sel.value='';qty.value=''}invalidate();redraw()});box.append(list);redraw()
  });}
- panel.append(sl,strategy);button(panel,'nutritionMenuRefresh','Actualizar biblioteca y estrategias',()=>{if((options.some(a=>a.length)||hasDraft())&&!confirm('¿Descartar alternativas sin guardar?'))return;rebuild()});panel.append(input);
+ panel.append(substitute,sl,strategy);button(panel,'nutritionMenuRefresh','Actualizar biblioteca y estrategias',()=>{if((options.some(a=>a.length)||hasDraft())&&!confirm('¿Descartar alternativas sin guardar?'))return;rebuild()});panel.append(input);
  button(panel,'nutritionMenuCompare','Comparar menús diarios',()=>{output.replaceChildren();current();if(hasDraft())throw Error('Añadí o limpiá las alternativas pendientes antes de comparar');const r=M.compare(data.settings,strategy.value,options,N);output.replaceChildren(n('h3','Comparación · '+r.strategy.name),n('p',r.combinations+' combinaciones revisadas. Se ordenan por cercanía a tus referencias de energía y proteína; no por calidad dietética.'),n('p','Referencia: '+r.strategy.calories+' kcal · '+r.strategy.protein+' g proteína · '+r.strategy.fat+' g grasas · '+r.strategy.carbs+' g carbohidratos orientativos'));
  const shoppingBasis=M.shoppingBasisV12(data.settings);
  function shoppingPanel(parent,menu,j){
@@ -80,6 +108,6 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
   show.setAttribute('aria-expanded','false');show.setAttribute('aria-controls',list.id);parent.append(list);
  }
  r.menus.forEach((menu,j)=>{const box=n('details');box.open=j===0;box.append(n('summary','Opción '+(j+1)+' · '+format(menu.totals)),n('p','Diferencia: '+menu.delta.kcal+' kcal · '+menu.delta.protein+' g proteína'));menu.selections.forEach((m,i)=>box.append(n('h4',M.meals[i]),...m.rows.map(x=>n('p',x.factor+' × '+x.name+' · '+x.basis+' · '+x.kcal+' kcal · '+x.protein+' g proteína')),n('p',format(m.totals))));shoppingPanel(box,menu,j);output.append(box)});status.textContent='Borradores de menú. No se han guardado comidas ni cambiado metas.'});
- panel.append(output,status);strategy.onchange=invalidate;panel.addEventListener('toggle',()=>{if(panel.open){try{if(!basis)rebuild();else if(basis!==stamp()){output.replaceChildren();status.textContent='Cambió la biblioteca. Actualizá para continuar.'}}catch(e){showError(e)}}});
- const prior=refresh;refresh=function(){const r=prior.apply(this,arguments);if(basis&&basis!==stamp()){output.replaceChildren();status.textContent='Cambió la biblioteca o estrategia. Actualizá para continuar.'}return r};
+ panel.append(output,status);strategy.onchange=invalidate;panel.addEventListener('toggle',()=>{if(panel.open){try{if(!basis)rebuild();else if(basis!==stamp()){output.replaceChildren();substitute.replaceChildren(n('summary','Comparar sustituciones por energía'),n('p','Actualizá la biblioteca para continuar.'));status.textContent='Cambió la biblioteca. Actualizá para continuar.'}}catch(e){showError(e)}}});
+ const prior=refresh;refresh=function(){const r=prior.apply(this,arguments);if(basis&&(basis!==stamp()||blocked600||localStorage.getItem(key)!==disk600)){output.replaceChildren();substitute.replaceChildren(n('summary','Comparar sustituciones por energía'),n('p','Actualizá la biblioteca para continuar.'));status.textContent='Cambió la biblioteca o estrategia. Actualizá para continuar.'}return r};
 })();
