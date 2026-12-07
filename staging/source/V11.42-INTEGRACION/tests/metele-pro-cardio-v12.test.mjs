@@ -161,12 +161,13 @@ function testAvailableWarmupsV12(availableWarmupsV12,plates,patchedLab,assert){
  }
  const start=patchedLab.indexOf('function toolPanel(){'),end=patchedLab.indexOf('\nfunction ',start+1),nodes={};
  const input=(name,value)=>nodes[name]={value:String(value),validity:{badInput:false}},sel=(name,options,value)=>nodes[name]={value},elem=(tag,text='')=>({tag,textContent:text,children:[],append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}}),field=(label,control)=>({label,control}),button=(label,click)=>({label,click}),card=(title,...parts)=>({title,parts}),grid=(...parts)=>({parts});
- const panel=new Function('input','sel','elem','field','button','card','grid','plates','availableWarmupsV12',patchedLab.slice(start,end)+'\nreturn toolPanel();')(input,sel,elem,field,button,card,grid,plates,availableWarmupsV12);
+ let plateCalls=0,warmupCalls=0;
+ const panel=new Function('input','sel','elem','field','button','card','grid','plates','availableWarmupsV12',patchedLab.slice(start,end)+'\nreturn toolPanel();')(input,sel,elem,field,button,card,grid,(...args)=>{plateCalls++;return plates(...args)},(...args)=>{warmupCalls++;return availableWarmupsV12(...args)});
  const query=panel.parts.find(x=>x.label==='Consultar aproximaciones'),result=panel.parts.at(-3);
  nodes['Carga total'].value='80';nodes.Disponibilidad.value='limited';nodes.Disponibilidad.onchange();nodes['Cantidad de discos por peso'].value='20:2,10:2,5:4,2.5:4';
- query.click();assert.ok(result.children.some(x=>x.textContent.includes('45 kg × 5')));assert.ok(result.children.some(x=>x.textContent.includes('no agrega series')));
- nodes['Cantidad de discos por peso'].value='20:1';nodes['Cantidad de discos por peso'].oninput();assert.equal(result.children.length,0);query.click();assert.ok(result.children.some(x=>x.textContent.includes('no es alcanzable')));
- panel.parts.find(x=>x.label==='Calcular').click();assert.equal(result.children.length,0);
+ query.click();assert.equal(plateCalls,0);assert.equal(warmupCalls,1);assert.match(panel.parts.at(-2).textContent,/total 80 kg/);assert.ok(result.children.some(x=>x.textContent.includes('45 kg × 5')));assert.ok(result.children.some(x=>x.textContent.includes('no agrega series')));
+ nodes['Cantidad de discos por peso'].value='20:1';nodes['Cantidad de discos por peso'].oninput();assert.equal(result.children.length,0);query.click();assert.equal(plateCalls,0);assert.equal(warmupCalls,2);assert.match(panel.parts.at(-2).textContent,/total 20 kg.*faltan 60 kg/);assert.ok(result.children.some(x=>x.textContent.includes('no es alcanzable')));
+ panel.parts.find(x=>x.label==='Calcular').click();assert.equal(plateCalls,1);assert.equal(warmupCalls,2);assert.equal(result.children.length,0);
 }
 testAvailableWarmupsV12(availableWarmupsV12,plates,patchedLab,assert);
 console.log('MET-023: native warmups with attainable symmetric loads, no duplicate steps, no automatic write PASS');
