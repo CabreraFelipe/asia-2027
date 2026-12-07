@@ -66,3 +66,19 @@ function testHybridPreview(source){
 
 testHybridPreview(readFileSync(new URL('../src/onboard1176-ui.js',import.meta.url),'utf8'));
 console.log('Hybrid weekly preview: explicit planned sessions, counts, partial weeks, year boundary, same-day labels and no mutation PASS');
+
+function testOnboardMobileFields(source,assert){
+ const start=source.indexOf('const field='),end=source.indexOf('let flight=',start);
+ assert.ok(start>=0&&end>start);
+ const n=(tag,text)=>({tag,text,add(o){(this.options??=[]).push(o)}});
+ const field=new Function('n','Option',source.slice(start,end)+'return field;')(n,function(label,value){this.label=label;this.value=value});
+ const parent={children:[],append(...x){this.children.push(...x)}};
+ for(const id of ['distance','time']){const x=field(parent,id,'Cantidad','number');assert.equal(x.inputMode,'decimal');assert.equal(x.step,'any');assert.equal(x.value,'')}
+ for(const id of ['strengthMinutes','weekly','longest','available','kcal','protein','fat','share0','share3']){const x=field(parent,id,'Cantidad','number');assert.equal(x.inputMode,'numeric');assert.equal(x.step,'1')}
+ const date=field(parent,'start','Inicio','date','2026-12-07');assert.equal(date.value,'2026-12-07');assert.equal(date.inputMode,undefined);
+ assert.equal(field(parent,'mode','Entrenamiento','select','Solo meta',['Solo meta','Fuerza']).options.length,2);
+ assert.equal(field(parent,'sd1','Lunes','checkbox').type,'checkbox');assert.equal(parent.children[0].htmlFor,'ob1176-distance');
+}
+
+testOnboardMobileFields(readFileSync(new URL('../src/onboard1176-ui.js',import.meta.url),'utf8'),assert);
+console.log('Onboarding: mobile decimal and integer keyboard hints, native controls and labels PASS');

@@ -10,7 +10,7 @@ const hasDraft=()=>drafts.some(fields=>fields.some(({sel,qty})=>sel.value||hasQu
 const stamp=()=>JSON.stringify([data.settings?.nutrition103??null,data.settings?.favorites52??null,data.settings?.recipes52??null,date()]);
 function current(){if(blocked600||localStorage.getItem(key)!==disk600||basis!==stamp())throw Error('Cambió la biblioteca o estrategia. Actualizá antes de comparar.')}
 function showError(e){status.textContent=e.message||'No se completó la comparación'}
-function button(parent,id,label,fn){const b=n('button',label);b.type='button';b.id=id;b.onclick=()=>{try{fn()}catch(e){showError(e)}};parent.append(b);return b}
+function button(parent,id,label,fn){const b=n('button',label);b.type='button';b.id=id;b.style.minHeight='44px';b.onclick=()=>{try{fn()}catch(e){showError(e)}};parent.append(b);return b}
 function format(t){return t.kcal+' kcal · '+t.protein+' g proteína · '+(t.carbs===null?'carbohidratos incompletos':t.carbs+' g carb.')+' · '+(t.fat===null?'grasas incompletas':t.fat+' g grasas')}
 function invalidate(){output.replaceChildren();status.textContent='Volvé a comparar después de cambiar la selección.'}
 function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.validate(data.settings?.nutrition103);basis=stamp();lib=nextLibrary;options=[[],[],[],[]];drafts=[];const st=nextStrategies;strategy.replaceChildren(new Option('Elegí una estrategia guardada',''),...st.plans.map(x=>new Option(x.name+' · '+x.calories+' kcal · '+x.protein+' g proteína',x.id)));input.replaceChildren();output.replaceChildren();status.textContent=lib.length?'Elegí alimentos o recetas. Una cantidad de 1 corresponde exactamente a la base indicada.':'Primero guardá alimentos favoritos o recetas en la biblioteca.';M.meals.forEach((meal,i)=>{
@@ -69,7 +69,7 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
     const quantity=f=>f.denominator===1?String(f.numerator):f.numerator+'/'+f.denominator;
     const section=(title,rows,describe)=>{
      result.append(n('h5',title));if(!rows.length){result.append(n('p','Sin elementos'));return}
-     for(const item of rows){const label=n('label'),check=n('input');check.type='checkbox';check.style.width='auto';label.append(check,document.createTextNode(' '+describe(item)));const line=n('p');line.append(label);result.append(line);}
+     for(const item of rows){const label=n('label'),check=n('input'),description=n('span',describe(item));check.type='checkbox';check.style.width='auto';check.style.minWidth='20px';check.style.minHeight='20px';check.style.flexShrink='0';label.style.display='flex';label.style.alignItems='center';label.style.gap='8px';label.style.minHeight='44px';description.style.minWidth='0';description.style.overflowWrap='anywhere';label.append(check,description);const line=n('p');line.append(label);result.append(line);}
     };
     section('Ingredientes de recetas',draft.ingredients,x=>x.name+' · '+quantity(x.factor)+' × ('+x.basis+') · '+x.recipe);
     section('Alimentos o platos a revisar',draft.favoritesToReview,x=>x.day+' · '+x.name+' · '+quantity(x.factor)+' × ('+x.basis+')');

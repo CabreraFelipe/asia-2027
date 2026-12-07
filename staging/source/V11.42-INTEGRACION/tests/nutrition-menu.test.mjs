@@ -16,7 +16,7 @@ console.log('Local menu comparison: native library, recipes, exact portions, mis
 
 function runMenuFixture(source){
  class Element{
-  constructor(tag,text=''){this.tag=tag;this.textContent=text;this.children=[];this.parent=null;this._value='';this.validity={badInput:false};this.events={};this.id='';}
+  constructor(tag,text=''){this.tag=tag;this.textContent=text;this.children=[];this.parent=null;this._value='';this.validity={badInput:false};this.events={};this.id='';this.style={};}
   get isConnected(){return this===anchor||!!this.parent?.isConnected}
   get value(){return this._value}
   set value(v){this._value=String(v)}
@@ -46,11 +46,17 @@ function runMenuFixture(source){
  const generate=get('nutritionShoppingGenerate-0');generate.onclick();
  const firstClose=get('nutritionShoppingClose-0'),firstBuild=get('nutritionShoppingBuild-0'),firstRepeat=get('nutritionShoppingRepeat-0'),firstPeriod=get('nutritionShoppingPeriod-0');
  const firstDay=get('nutritionShoppingDay-0-2026-12-05');
- firstBuild.onclick();assert.ok(get('nutritionShoppingResult-0').children.length>0);
+ firstBuild.onclick();const firstResult=get('nutritionShoppingResult-0');
+ const labels=firstResult.children.filter(x=>x.tag==='p').flatMap(x=>x.children.filter(c=>c.tag==='label'));
+ assert.equal(labels.length,4);
+ assert.equal(get('nutritionMenuStatus').textContent,'Lista de revisión generada para el período elegido.');
+ assert.equal(generate.style.minHeight,'44px');assert.equal(firstBuild.style.minHeight,'44px');assert.equal(firstClose.style.minHeight,'44px');
+ for(const label of labels){assert.equal(label.style.minHeight,'44px');assert.equal(label.style.display,'flex');assert.equal(label.children[0].type,'checkbox');assert.equal(label.children[0].style.flexShrink,'0');assert.equal(label.children[1].tag,'span');assert.equal(label.children[1].style.overflowWrap,'anywhere');assert.match(label.children[1].textContent,/2026-12-05/)}
+ assert.ok(labels.some(l=>l.children[1].textContent.includes('Desayuno B')));
  firstClose.onclick();assert.equal(get('nutritionShoppingList-0').hidden,true);
  generate.onclick();assert.equal(get('nutritionShoppingList-0').hidden,false);
  const secondBuild=get('nutritionShoppingBuild-0'),secondResult=get('nutritionShoppingResult-0');
- secondBuild.onclick();assert.ok(secondResult.children.length>0);
+ secondBuild.onclick();assert.equal(secondResult.children.filter(x=>x.tag==='p'&&x.children.some(c=>c.tag==='label')).length,4);
  const beforeShoppingStatus=get('nutritionMenuStatus').textContent;
  firstClose.onclick();assert.equal(get('nutritionShoppingList-0').hidden,false);
  firstBuild.onclick();firstRepeat.onclick();firstPeriod.onchange();firstDay.onchange();
@@ -58,7 +64,7 @@ function runMenuFixture(source){
  assert.ok(secondResult.children.length>0);
  const dayOld=get('nutritionShoppingDay-0-2026-12-05'),period=get('nutritionShoppingPeriod-0');
  period.value='next7';period.onchange();get('nutritionShoppingRepeat-0').onclick();secondBuild.onclick();
- assert.ok(secondResult.children.length>0);const periodStatus=get('nutritionMenuStatus').textContent;
+ assert.equal(secondResult.children.filter(x=>x.tag==='p'&&x.children.some(c=>c.tag==='label')).length,28);assert.equal(get('nutritionMenuStatus').textContent,'Lista de revisión generada para el período elegido.');const periodStatus=get('nutritionMenuStatus').textContent;
  dayOld.onchange();assert.ok(secondResult.children.length>0);assert.equal(get('nutritionMenuStatus').textContent,periodStatus);
  get('nutritionShoppingClose-0').onclick();assert.equal(get('nutritionShoppingList-0').hidden,true);
  const currentRemove=get('nutritionMenuRemove-0-0');fixtureData.settings.favorites52[0].name='Ficha modificada';currentRemove.onclick();assert.equal(alternativeCount(0),1);assert.match(get('nutritionMenuStatus').textContent,/Cambió la biblioteca/);
