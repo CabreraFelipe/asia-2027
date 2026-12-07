@@ -144,7 +144,7 @@ console.log('Mobile Running numeric input modes PASS');
 function testRunningHistoryFilters(source,R,assert){
  const start=source.indexOf("const history=n('div')"),end=source.indexOf("const planBox=",start);
  assert.ok(start>=0&&end>start);
- const doc={activeElement:null};const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',validity:{badInput:false},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v},focus(){doc.activeElement=this}});
+ const doc={activeElement:null};const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',validity:{badInput:false},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]},focus(){doc.activeElement=this}});
  const root=n('div'),nodes={},field=(parent,id,label,type,opts={})=>{const x=n(type);x.id=id;x.options=opts.values??[];nodes[id]=x;parent.append(x);return x},button=(parent,id,label,fn)=>{const x=n('button',label);x.id=id;x.onclick=fn;nodes[id]=x;parent.append(x);return x};
  const state=R.empty();for(let i=0;i<41;i++){const id='run-'+i.toString(16).padStart(32,'0'),day=new Date(Date.parse('2026-11-01')+i*86400000).toISOString().slice(0,10);state.sessions[id]={id,day,time:'08:00',distanceM:i%2?5000:10000,seconds:i%2?1500:3000,mode:i%2?'Cinta':'Exterior',type:i%2?'Rodaje suave':'Carrera',rpe:null,heartRate:null,elevationM:null,notes:'Sesión '+i};}
  const before=JSON.stringify(state);
@@ -161,11 +161,12 @@ function testRunningHistoryFilters(source,R,assert){
  set('MinKm','10');set('MaxKm','10');assert.equal(h.historyList.children.length,4);
  set('Type','Rodaje suave');assert.match(h.historyCount.textContent,/No hay carreras.*Limpiar filtros/);assert.equal(h.historyNav.hidden,true);
  set('Type','Carrera');assert.equal(h.historyList.children.length,4);
- set('MaxKm','9');assert.match(h.historyCount.textContent,/Revisá los filtros/);assert.equal(h.historyList.children.length,0);
- get('Clear').onclick();assert.equal(h.historyCount.textContent,'Carreras 1–20 de 41');
- set('From','2026-02-30');assert.match(h.historyCount.textContent,/Revisá los filtros/);get('Clear').onclick();
- set('MinKm','0.0001');assert.match(h.historyCount.textContent,/Revisá los filtros/);get('Clear').onclick();
- get('MaxKm').validity.badInput=true;get('MaxKm').onchange();assert.match(h.historyCount.textContent,/Revisá los filtros/);get('MaxKm').validity.badInput=false;get('Clear').onclick();
+ set('MaxKm','9');assert.match(h.historyCount.textContent,/distancia máxima no puede ser menor/);assert.equal(h.historyList.children.length,0);assert.equal(get('MaxKm')['aria-invalid'],'true');assert.equal(get('MinKm')['aria-invalid'],undefined);assert.equal(get('MaxKm')['aria-describedby'],h.historyCount.id);
+ get('Clear').focus();get('Clear').onclick();assert.equal(doc.activeElement,get('From'));assert.equal(get('MaxKm')['aria-invalid'],undefined);assert.equal(h.historyCount.textContent,'Carreras 1–20 de 41');
+ set('From','2026-02-30');assert.match(h.historyCount.textContent,/fecha de inicio válida/);assert.equal(get('From')['aria-invalid'],'true');get('Clear').onclick();
+ set('From','2026-11-21');set('To','2026-11-15');assert.match(h.historyCount.textContent,/fecha de fin no puede ser anterior/);assert.equal(get('To')['aria-invalid'],'true');set('To','2026-11-21');assert.equal(get('To')['aria-invalid'],undefined);get('Clear').onclick();
+ set('MinKm','0.0001');assert.match(h.historyCount.textContent,/distancia mínima de 0 a 200 km/);assert.equal(get('MinKm')['aria-invalid'],'true');get('Clear').onclick();
+ get('MaxKm').validity.badInput=true;get('MaxKm').onchange();assert.match(h.historyCount.textContent,/distancia máxima de 0 a 200 km/);assert.equal(get('MaxKm')['aria-invalid'],'true');get('MaxKm').validity.badInput=false;get('Clear').onclick();assert.equal(get('MaxKm')['aria-invalid'],undefined);
  assert.equal(JSON.stringify(state),before);h.renderHistory(R.empty());assert.equal(h.historyCount.textContent,'Todavía no registraste carreras.');
  // Exact maximum: compare every displayed record with independent reference ordering.
  state.sessions={};for(let i=0;i<10000;i++){const id='run-'+i.toString(16).padStart(32,'0'),d=new Date(Date.UTC(2025,0,1,0,i)).toISOString();state.sessions[id]={id,day:d.slice(0,10),time:d.slice(11,16),distanceM:i%2?5000:10000,seconds:i%2?1500:3000,mode:i%2?'Cinta':'Exterior',type:i%2?'Rodaje suave':'Carrera',rpe:null,heartRate:null,elevationM:null,notes:id};}

@@ -204,8 +204,8 @@ const historyFilters=n('details');historyFilters.append(n('summary','Filtrar car
 const historyFrom=field(historyFilters,'runHistoryFrom1174','Desde (opcional)','date'),historyTo=field(historyFilters,'runHistoryTo1174','Hasta (opcional)','date'),historyMode=field(historyFilters,'runHistoryMode1174','Modalidad','select',{values:['',...R.modes]}),historyType=field(historyFilters,'runHistoryType1174','Tipo','select',{values:['',...R.types]}),historyMinKm=field(historyFilters,'runHistoryMinKm1174','Distancia mínima (km, opcional)','number',{min:0,max:200,step:.001}),historyMaxKm=field(historyFilters,'runHistoryMaxKm1174','Distancia máxima (km, opcional)','number',{min:0,max:200,step:.001});
 const historyInputs=[historyFrom,historyTo,historyMode,historyType,historyMinKm,historyMaxKm];
 const historyChanged=()=>{historyPage=0;renderHistory(running())};
-for(const control of historyInputs)control.onchange=historyChanged;
-button(historyFilters,'runHistoryClear1174','Limpiar filtros',()=>{for(const control of historyInputs)control.value='';historyChanged()});
+for(const control of historyInputs){control.onchange=historyChanged;control.setAttribute('aria-controls',historyList.id);control.setAttribute('aria-describedby',historyCount.id);}
+const historyClear=button(historyFilters,'runHistoryClear1174','Limpiar filtros',()=>{for(const control of historyInputs)control.value='';historyFrom.focus();historyChanged()});historyClear.setAttribute('aria-controls',historyList.id);
 history.append(historyTitle,historyFilters,historyCount,historyList,historyNav);
 function renderHistory(b){
  const focused=document.activeElement;
@@ -216,8 +216,20 @@ function renderHistory(b){
  const distanceLimit=x=>x.value===''&&!x.validity?.badInput?null:x.validity?.badInput?NaN:Number(x.value);
  const min=distanceLimit(historyMinKm),max=distanceLimit(historyMaxKm);
  const validLimit=v=>v===null||Number.isFinite(v)&&v>=0&&v<=200&&Math.abs(v*1000-Math.round(v*1000))<1e-6;
- if(!validDay(from)||!validDay(to)||historyFrom.validity?.badInput||historyTo.validity?.badInput||(from&&to&&from>to)||(mode&&!R.modes.includes(mode))||(type&&!R.types.includes(type))||!validLimit(min)||!validLimit(max)||(min!==null&&max!==null&&min>max)){
-  historyPage=0;historyView=null;historyList.replaceChildren();historyCount.textContent='Revisá los filtros: fechas y distancias válidas, mínimo no superior al máximo.';historyPrev.disabled=historyNext.disabled=true;historyNav.hidden=true;restoreNavigationFocus();return;
+ const issues=[];
+ const invalid=(control,message)=>issues.push({control,message});
+ if(!validDay(from)||historyFrom.validity?.badInput)invalid(historyFrom,'Ingresá una fecha de inicio válida.');
+ if(!validDay(to)||historyTo.validity?.badInput)invalid(historyTo,'Ingresá una fecha de fin válida.');
+ if(mode&&!R.modes.includes(mode))invalid(historyMode,'Elegí una modalidad válida.');
+ if(type&&!R.types.includes(type))invalid(historyType,'Elegí un tipo de carrera válido.');
+ if(!validLimit(min))invalid(historyMinKm,'Ingresá una distancia mínima de 0 a 200 km, con hasta tres decimales.');
+ if(!validLimit(max))invalid(historyMaxKm,'Ingresá una distancia máxima de 0 a 200 km, con hasta tres decimales.');
+ if(from&&to&&validDay(from)&&validDay(to)&&!historyFrom.validity?.badInput&&!historyTo.validity?.badInput&&from>to)invalid(historyTo,'La fecha de fin no puede ser anterior a la de inicio.');
+ if(min!==null&&max!==null&&validLimit(min)&&validLimit(max)&&min>max)invalid(historyMaxKm,'La distancia máxima no puede ser menor que la mínima.');
+ const invalidControls=new Set(issues.map(x=>x.control));
+ for(const control of historyInputs){if(invalidControls.has(control))control.setAttribute('aria-invalid','true');else control.removeAttribute('aria-invalid');}
+ if(issues.length){
+  historyPage=0;historyView=null;historyList.replaceChildren();historyCount.textContent='Revisá los filtros: '+issues.map(x=>x.message).join(' ');historyPrev.disabled=historyNext.disabled=true;historyNav.hidden=true;restoreNavigationFocus();return;
  }
  // UX-004: exact content invalidation; reuse chronological index and filter results.
  const indexBasis=JSON.stringify(b.sessions);
