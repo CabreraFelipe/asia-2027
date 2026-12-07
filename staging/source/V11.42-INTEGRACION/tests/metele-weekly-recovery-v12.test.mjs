@@ -47,3 +47,29 @@ assert.equal(JSON.stringify(packaged),JSON.stringify(result));
 assert.ok(recoveryComparisonRowsV12(x,(v,n)=>v.toFixed(n)).every(row=>row[1].includes('No comparable: cobertura incompleta')));
 assert.throws(()=>weeklyRecoverySourceV12('missing','missing'),/Marcadores/);
 console.log('Weekly recovery: identical packaged calculation and coverage-aware report rows PASS');
+
+function checkRecoveryPrecision(weeklyRecoveryV12,recoveryComparisonRowsV12,recoveryApi,assert){
+ const end='2026-12-06',today='2026-12-07',diet={};
+ for(let i=0;i<14;i++){const date=new Date(Date.parse(end)-i*86400000).toISOString().slice(0,10);diet[date]={sleep:i<7?'7.02':'7',recovery:'3',fatigue43:i<7?'2':'3'};}
+ const diary={diet},before=JSON.stringify(diary),fmt=(v,n)=>v.toFixed(n),read=()=>weeklyRecoveryV12({diary,end,today,recoveryApi}),rows=()=>recoveryComparisonRowsV12(read(),fmt);
+ let result=rows();
+ assert.match(result[0][1],/Aumento inferior a 0.05 h/);
+ assert.match(result[1][1],/Sin cambio registrado/);
+ assert.match(result[2][1],/Cambio: -1.0 \/5/);
+ assert.equal(JSON.stringify(diary),before);
+ for(const [d,record] of Object.entries(diet))if(d>='2026-11-30')record.sleep='6.98';
+ assert.match(rows()[0][1],/Descenso inferior a 0.05 h/);
+ diet[end].sleep='0';
+ assert.equal(read().current.metrics.sleep.days,7);
+ assert.ok(read().current.metrics.sleep.mean>0);
+ delete diet[end].sleep;
+ assert.equal(read().current.metrics.sleep.days,6);
+ assert.match(rows()[0][1],/No comparable: cobertura incompleta/);
+ assert.match(rows()[0][1],/6\/7 días/);
+ for(const record of Object.values(diet))delete record.sleep;
+ assert.match(rows()[0][1],/Sin registros \(0\/7 días\)/);
+ assert.match(rows()[0][1],/No comparable/);
+}
+
+checkRecoveryPrecision(weeklyRecoveryV12,recoveryComparisonRowsV12,recoveryApi,assert);
+console.log('Weekly recovery display: small differences, exact equality, valid zero and missing coverage PASS');
