@@ -211,3 +211,25 @@ function testContextHelpV12(source,assert){
 }
 testContextHelpV12(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),assert);
 console.log('MET-013 contextual help: optional native disclosure, correct content, no data dependencies PASS');
+
+
+function testRunComparisonV12(source,R,assert){
+ const start=source.indexOf('// MET-015: comparison'),end=source.indexOf("const history=n('div');",start);assert.ok(start>=0&&end>start);
+ const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',open:false,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}});
+ const root=n('div'),nodes={},field=(parent,id)=>{const x=n('select');nodes[id]=x;parent.append(x);return x},button=(parent,id,label,fn)=>{const x=n('button',label);nodes[id]=x;x.onclick=fn;parent.append(x);return x},Option=function(text,value){return {text,value}};
+ const b=R.empty(),a='run-'+'a'.repeat(32),z='run-'+'b'.repeat(32);
+ const row={day:'2026-12-01',time:'08:00',mode:'Exterior',type:'Rodaje suave',distanceM:5000,seconds:1800,heartRate:140,rpe:4,elevationM:0,notes:''};
+ b.sessions[a]={...row,id:a};b.sessions[z]={...row,id:z,day:'2026-12-02',seconds:1500,heartRate:null,rpe:5};
+ const before=JSON.stringify(b),x=new Function('n','root','field','button','Option','R','running','km','fmtPace',source.slice(start,end)+'return {compareRunRowsV12,syncRunComparison,runComparison,compareResult,compareStatus};')(n,root,field,button,Option,R,()=>b,m=>m/1000+' km',v=>v+' s/km');
+ const result=x.compareRunRowsV12(b,a,z);assert.equal(result.delta.seconds,-300);assert.equal(result.delta.pace,-60);assert.equal(result.delta.heartRate,null);assert.equal(result.delta.rpe,1);assert.equal(result.delta.elevationM,0);assert.equal(result.sameKind,true);
+ assert.throws(()=>x.compareRunRowsV12(b,a,a));assert.throws(()=>x.compareRunRowsV12(b,a,'missing'));
+ x.runComparison.open=true;x.syncRunComparison(b);nodes.runCompareFirstV12.value=a;nodes.runCompareSecondV12.value=z;nodes.runCompareGoV12.onclick();assert.ok(x.compareResult.children.length>0);assert.equal(JSON.stringify(b),before);
+ nodes.runCompareFirstV12.onchange();assert.equal(x.compareResult.children.length,0);
+ b.sessions[z].mode='Cinta';const different=x.compareRunRowsV12(b,a,z);assert.equal(different.delta.pace,null);assert.equal(different.delta.seconds,null);assert.equal(different.delta.rpe,null);assert.equal(different.sameKind,false);
+ b.sessions[z].mode='Exterior';b.sessions[z].distanceM=6000;assert.equal(x.compareRunRowsV12(b,a,z).delta.seconds,null);
+ x.syncRunComparison(b);assert.equal(x.compareResult.children.length,0);
+ delete b.sessions[z];x.syncRunComparison(b);assert.equal(nodes.runCompareSecondV12.value,'');assert.match(x.compareStatus.textContent,/al menos dos/);
+ x.runComparison.open=false;x.runComparison.ontoggle();assert.equal(nodes.runCompareFirstV12.value,'');assert.equal(x.compareResult.children.length,0);
+}
+testRunComparisonV12(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
+console.log('MET-015 Running comparison: native pace, missing metrics, comparison guards, invalidation, no writes PASS');

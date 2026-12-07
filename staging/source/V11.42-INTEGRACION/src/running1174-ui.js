@@ -70,6 +70,50 @@ const targetList=n('div');targetList.id='runTargets1174';targetBox.append(target
 const log=n('div');log.append(n('h3','Registrar entrenamiento'));root.append(log);
 const logDay=field(log,'runDay1174','Fecha','date',{value:date(),max:date()}),time=field(log,'runTime1174','Hora local de inicio','time'),dist=field(log,'runKm1174','Distancia (km)','number',{min:.001,max:200,step:.001}),duration=field(log,'runMinutes1174','Duración (minutos)','number',{min:.1,max:10080,step:.1}),mode=field(log,'runMode1174','Modalidad','select',{values:['',...R.modes]}),type=field(log,'runType1174','Tipo','select',{values:['',...R.types]}),effort=field(log,'runRpe1174','Esfuerzo percibido 1–10 (opcional)','number',{min:1,max:10,step:1}),hr=field(log,'runHr1174','Frecuencia cardíaca media (opcional)','number',{min:30,max:250,step:1}),elev=field(log,'runElev1174','Desnivel positivo en metros (opcional)','number',{min:0,max:20000,step:1}),notes=field(log,'runNotes1174','Notas (opcional)','text',{maxLength:500});
 button(log,'runSave1174','Guardar carrera',()=>{if(!time.value)throw Error('Ingresá la hora local de inicio de la carrera.');if(!mode.value)throw Error('Elegí la modalidad de la carrera.');if(!type.value)throw Error('Elegí el tipo de carrera.');const row={id:uuid('run'),day:logDay.value,time:time.value,distanceM:Math.round(readRunQuantity(dist,'la distancia',.001,200)*1000),seconds:Math.round(readRunQuantity(duration,'la duración',.1,10080)*60),mode:mode.value,type:type.value,rpe:readRunQuantity(effort,'el esfuerzo percibido',1,10,true),heartRate:readRunQuantity(hr,'la frecuencia cardíaca',30,250,true),elevationM:readRunQuantity(elev,'el desnivel',0,20000,true),notes:notes.value.trim()};save(R.addSession(data.running1174,row,book(),date()));historyPage=0;renderHistory(running());time.value=mode.value=type.value=dist.value=duration.value=effort.value=hr.value=elev.value=notes.value='';msg.textContent='Carrera guardada.'});
+// MET-015: comparison of two existing Running records, no persistence.
+function compareRunRowsV12(b,first,second){
+ if(first===second||!Object.hasOwn(b.sessions,first)||!Object.hasOwn(b.sessions,second))throw Error('Elegí dos carreras diferentes y vigentes.');
+ const pick=r=>({day:r.day,time:r.time,mode:r.mode,type:r.type,distanceM:r.distanceM,seconds:r.seconds,pace:R.pace(r.distanceM,r.seconds),heartRate:r.heartRate,rpe:r.rpe,elevationM:r.elevationM});
+ const a=pick(b.sessions[first]),z=pick(b.sessions[second]),sameKind=a.mode===z.mode&&a.type===z.type;
+ const delta=(x,y)=>x===null||y===null?null:y-x;
+ return {a,z,sameKind,sameDistance:a.distanceM===z.distanceM,delta:{distanceM:z.distanceM-a.distanceM,seconds:sameKind&&a.distanceM===z.distanceM?z.seconds-a.seconds:null,pace:sameKind?z.pace-a.pace:null,heartRate:sameKind?delta(a.heartRate,z.heartRate):null,rpe:sameKind?delta(a.rpe,z.rpe):null,elevationM:delta(a.elevationM,z.elevationM)}};
+}
+const runComparison=n('details');runComparison.id='runComparisonV12';runComparison.append(n('summary','Comparar dos carreras'),n('p','Elegí dos registros. Compará condiciones similares; las diferencias no demuestran por sí solas una mejora del rendimiento.'));root.append(runComparison);
+const compareFirst=field(runComparison,'runCompareFirstV12','Primera carrera','select'),compareSecond=field(runComparison,'runCompareSecondV12','Segunda carrera','select'),compareResult=n('div'),compareStatus=n('p');compareResult.id='runCompareResultV12';compareStatus.setAttribute('role','status');
+let compareBasis='';
+const clearRunComparison=()=>{compareResult.replaceChildren();compareStatus.textContent='';};
+function syncRunComparison(b){
+ const rows=Object.values(b.sessions).sort((a,z)=>(z.day+z.time).localeCompare(a.day+a.time));
+ const basis=JSON.stringify(rows);
+ if(basis===compareBasis)return;
+ compareBasis=basis;clearRunComparison();
+ for(const select of [compareFirst,compareSecond]){
+  const prev=select.value;select.replaceChildren(new Option('Elegí una carrera',''),...rows.map(r=>new Option(r.day+' '+r.time+' · '+r.mode+' · '+r.type+' · '+km(r.distanceM),r.id)));
+  select.value=Object.hasOwn(b.sessions,prev)?prev:'';
+ }
+ compareStatus.textContent=rows.length<2?'Registrá al menos dos carreras para comparar.':'Elegí dos carreras diferentes.';
+}
+compareFirst.onchange=compareSecond.onchange=clearRunComparison;
+const compareTime=s=>Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+const compareOptional=(v,unit)=>v===null?'Sin registro':v+' '+unit;
+const compareDelta=(v,unit)=>v===null?'No comparable':(v>0?'+':'')+v+' '+unit;
+button(runComparison,'runCompareGoV12','Comparar',()=>{
+ clearRunComparison();if(!runComparison.open)return;
+ try{
+  const b=running();syncRunComparison(b);
+  const {a,z,sameKind,sameDistance,delta}=compareRunRowsV12(b,compareFirst.value,compareSecond.value);
+  const describe=(title,r)=>n('div'); 
+  for(const [title,r] of [['Primera carrera',a],['Segunda carrera',z]]){
+   const card=describe(title,r);card.append(n('h4',title+' · '+r.day+' '+r.time),n('p',r.mode+' · '+r.type+' · '+km(r.distanceM)),n('p',compareTime(r.seconds)+' · '+fmtPace(r.pace)),n('p','FC media: '+compareOptional(r.heartRate,'lpm')+' · Esfuerzo: '+compareOptional(r.rpe,'/10')+' · Desnivel: '+compareOptional(r.elevationM,'m')));compareResult.append(card);
+  }
+  compareResult.append(n('h4','Diferencias (segunda menos primera)'),n('p','Distancia: '+compareDelta(delta.distanceM,'m')+' · Duración: '+compareDelta(delta.seconds,'s')+' · Ritmo: '+compareDelta(delta.pace,'s/km')),n('p','FC media: '+compareDelta(delta.heartRate,'lpm')+' · Esfuerzo: '+compareDelta(delta.rpe,'/10')+' · Desnivel: '+compareDelta(delta.elevationM,'m')));
+  if(!sameKind)compareResult.append(n('p','Modalidad o tipo diferente: no se comparan ritmo, duración, frecuencia cardíaca ni esfuerzo.'));
+  else if(!sameDistance)compareResult.append(n('p','Distancias diferentes: no se compara la duración total.'));
+  compareResult.append(n('p','Las condiciones de terreno, clima y fatiga pueden variar. No se modificó ningún registro.'));
+ }catch(e){compareStatus.textContent=e.message;}
+});
+runComparison.ontoggle=()=>{if(!runComparison.open){compareFirst.value=compareSecond.value='';clearRunComparison();}else syncRunComparison(running());};
+runComparison.append(compareResult,compareStatus);
 const history=n('div');history.id='runHistory1174';root.append(history);
 const historyTitle=n('h3','Historial de carreras'),historyList=n('div'),historyCount=n('p'),historyNav=n('div');historyCount.setAttribute('role','status');
 let historyPage=0;
@@ -148,7 +192,7 @@ function options(select,rows){const value=select.value;select.replaceChildren(ne
 function render(){const b=running(),g=book(),m=R.metrics(b,date()),active=g.items.filter(x=>x.kind==='Running'&&x.status==='Activa');options(targetGoal,active.filter(x=>!Object.hasOwn(b.targets,x.id)));options(planGoal,active.filter(x=>Object.hasOwn(b.targets,x.id)));
  summary.replaceChildren(n('h3','Últimos 7 días'),n('p',km(m.distanceM)+' · '+m.sessions+' sesiones · fondo mayor '+km(m.longestM)),...R.modes.map(mode=>n('p',mode+': '+km(m.byMode[mode].distanceM)+' · '+fmtPace(m.byMode[mode].pace))));
  targetList.replaceChildren(...Object.values(b.targets).map(t=>n('p',(g.items.find(x=>x.id===t.goalId)?.title??'Meta')+' · '+(t.distanceM?km(t.distanceM):'Sin distancia fija')+' · '+(t.raceDate||'Sin fecha')+(t.targetSeconds?' · '+(t.distanceM?fmtPace(R.pace(t.distanceM,t.targetSeconds)):(t.targetSeconds/60)+' min objetivo'):'') )));
- renderHistory(b);
+ renderHistory(b);syncRunComparison(b);
  const coverage=R.coverage(b,g,date());coverageBox.replaceChildren(n('h3','Últimos 14 días de calendario Running'),n('p',coverage.filter(r=>r.records>0).length+' fechas con actividad registrada · '+coverage.filter(r=>!r.records).length+' sin registro. No acredita cumplimiento de la sesión prevista.'),...coverage.map(r=>n('p',r.day+' · '+r.type+' · '+(r.records?r.records+' registro(s) ese día':'Sin registro'))));
  const previousRecovery=recoveryPlan.value;recoveryPlan.replaceChildren(new Option('Elegí bloque',''));for(const p of Object.values(b.plans))if(p.end>date()&&!Object.values(b.plans).some(x=>x.replaces===p.id))recoveryPlan.add(new Option(p.start+' – '+p.end+' · '+(g.items.find(x=>x.id===p.goalId)?.title??'Running'),p.id));if([...recoveryPlan.options].some(o=>o.value===previousRecovery))recoveryPlan.value=previousRecovery;
  const oldSelection=replace.value;replace.replaceChildren(new Option('No reemplazar',''));for(const p of Object.values(b.plans))if(p.end>date()&&!Object.values(b.plans).some(x=>x.replaces===p.id))replace.add(new Option(p.start+' – '+p.end+' · '+(g.items.find(x=>x.id===p.goalId)?.title??'Running'),p.id));if([...replace.options].some(o=>o.value===oldSelection))replace.value=oldSelection;const rows=R.effectiveRows(b).filter(r=>r.day>=date()).slice(0,14);agenda.replaceChildren(n('h3','Próximas sesiones running'),...rows.map(r=>n('p',r.day+' · '+r.type+' · '+r.minutes+' min'+(S.planned(r.day,data.settings)!==null?' · Revisá coincidencia con fuerza':'')+(R.isQuality(r)?' · '+R.qualityDetails(r).effort:''))));}
