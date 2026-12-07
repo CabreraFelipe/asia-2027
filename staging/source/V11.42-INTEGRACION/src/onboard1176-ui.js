@@ -4,10 +4,10 @@ const O=window.asiaOnboard1176,api={G:window.asiaGoals101,S:window.asiaSchedule8
 const panel=n('details');panel.id='onboard1176';panel.className='card sectionfold';panel.append(n('summary','Configurar un plan personal'),n('p','Camino manual opcional: elegí tu meta, entrenamiento y estrategia nutricional. No se cambian datos antes de confirmar. La planificación clásica y Running se coordinan y se verifica la agenda PRO local al revisar y guardar. El Coach IA todavía no está habilitado para generar este plan.'));
 el('home42').append(panel);
 const message=n('p');message.id='onboardStatus1176';message.setAttribute('role','status');
-const field=(parent,id,label,type,value='',values=[])=>{const l=n('label',label),x=n(type==='select'?'select':'input');x.id='ob1176-'+id;l.htmlFor=x.id;if(type==='select')for(const v of values)x.add(new Option(v,v));else{x.type=type;if(type==='number'){const decimal=id==='distance'||id==='time';x.inputMode=decimal?'decimal':'numeric';x.step=decimal?'any':'1'}}x.value=value;parent.append(l,x);return x};
+const field=(parent,id,label,type,value='',values=[])=>{const l=n('label',label),x=n(type==='select'?'select':'input');x.id='ob1176-'+id;l.htmlFor=x.id;if(type==='select')for(const v of values)x.add(new Option(v,v));else{x.type=type;if(type==='number'){const decimal=id==='distance'||id==='time';x.inputMode=decimal?'decimal':'numeric';x.step=decimal?'any':'1'}}x.value=value;parent.append(l,x);if(type==='number'){const error=n('p','');error.id=x.id+'-numericError';error.hidden=true;x.setAttribute('aria-describedby',error.id);x.numericFeedback=message=>{error.textContent=message;error.hidden=!message;if(message)x.setAttribute('aria-invalid','true');else x.removeAttribute('aria-invalid');};x.addEventListener('input',()=>x.numericFeedback(''));parent.append(error);}return x};
 let flight=false;
-const btn=(id,t,fn)=>{const b=n('button',t);b.id=id;b.type='button';b.onclick=async()=>{if(flight)return;flight=true;panel.setAttribute('aria-busy','true');try{const result=fn();if(result&&typeof result.then==='function')await result}catch(e){message.textContent=e.message}finally{flight=false;panel.setAttribute('aria-busy','false')}};panel.append(b);return b};
-const value=x=>x.value.trim(),num=x=>x.value===''?NaN:Number(x.value),optional=x=>x.value===''?null:Number(x.value);
+const btn=(id,t,fn)=>{const b=n('button',t);b.id=id;b.type='button';b.style.minHeight='44px';b.style.minWidth='44px';b.style.maxWidth='100%';b.style.whiteSpace='normal';b.style.overflowWrap='anywhere';b.onclick=async()=>{if(flight)return;flight=true;panel.setAttribute('aria-busy','true');try{const result=fn();if(result&&typeof result.then==='function')await result}catch(e){message.textContent=e.message}finally{flight=false;panel.setAttribute('aria-busy','false')}};panel.append(b);return b};
+const value=x=>x.value.trim();
 const goalSection=n('div');goalSection.append(n('h3','1. Elegí tu meta'),n('p','Podés guardar solo una meta, sin crear rutinas ni configurar nutrición.'));panel.append(goalSection);
 const title=field(goalSection,'title','Nombre de la meta','text'),kind=field(goalSection,'kind','Tipo de meta','select','',['',...window.asiaExtras830.goalKinds101.filter(k=>k!=='Otro'),'Otro']),target=field(goalSection,'target','Objetivo concreto (opcional)','text'),motivation=field(goalSection,'why','Motivación (opcional)','text'),start=field(goalSection,'start','Inicio','date',date()),deadline=field(goalSection,'deadline','Fecha objetivo (opcional)','date');
 const primary=field(goalSection,'primary','Elegir como meta principal','checkbox');
@@ -37,18 +37,18 @@ function syncOnboardSections(openNew=false){
 syncOnboardSections();
 const preview=n('div');preview.id='onboardPreview1176';let proposal=null,rawAtReview='',reviewBasis=null,reviewDate='',generation=0,reviewing=false;
 // Validate raw quantities before converting to integer metres/seconds.
+function onboardNumericError(x,message){x.numericFeedback?.(message);const section=x.closest?.('details');if(section)section.open=true;x.focus?.();throw Error(message);}
+function readOnboardQuantity(x,label,min,max,{optional=false,integer=true}={}){
+ if(optional&&x.value===''&&!x.validity?.badInput){x.numericFeedback?.('');return null;}
+ const v=x.value===''||x.validity?.badInput?NaN:Number(x.value);
+ if(!Number.isFinite(v)||v<min||v>max||(integer&&!Number.isInteger(v)))onboardNumericError(x,'Revisá '+label+': ingresá un '+(integer?'entero':'número')+' entre '+min+' y '+max+(optional?' o dejalo vacío':'')+'.');
+ x.numericFeedback?.('');return v;
+}
 function readOnboardRunningV12(distance,time){
- const read=(x,label,min,max,optional=false)=>{
-  if(x.validity?.badInput)throw Error('Ingresá '+label+' válida.');
-  if(x.value===''){if(optional)return null;throw Error('Ingresá '+label+'.');}
-  const v=Number(x.value);
-  if(!Number.isFinite(v)||v<min||v>max)throw Error('Revisá '+label+': debe estar entre '+min+' y '+max+'.');
-  return v;
- };
- const km=read(distance,'la distancia',0,200),minutes=read(time,'el tiempo objetivo',1,10080,true);
+ const km=readOnboardQuantity(distance,'la distancia (km)',0,200,{integer:false}),minutes=readOnboardQuantity(time,'el tiempo objetivo (min)',1,10080,{optional:true,integer:false});
  return {distanceM:Math.round(km*1000),targetSeconds:minutes===null?null:Math.round(minutes*60)};
 }
-function input(){const f=mode.value==='Fuerza'||mode.value==='Híbrido',r=mode.value==='Running'||mode.value==='Híbrido';return {goal:{title:value(title),kind:kind.value,target:value(target),motivation:value(motivation),start:start.value,deadline:deadline.value},primary:primary.checked,personalStart:personal.checked?start.value:null,strength:f?{config:{name:value(name),objective:objective.value,equipment:equipment.value,minutes:num(strengthMinutes),start:start.value,end:end.value,days:strengthDays()},templates:null}:null,running:r?{...readOnboardRunningV12(distance,time),raceDate:deadline.value,start:start.value,end:end.value,days:runningDays(),weeklyMinutes:num(weekly),longestMinutes:num(longest),profile:{level:level.value,surface:surface.value,availableMinutes:num(available),progress:progress.checked,symptoms:symptoms.value}}:null,nutrition:action.value==='Sin estrategia'?null:{apply:action.value==='Guardar y aplicar',plan:{name:'Estrategia '+value(title).slice(0,65),kind:nutKind.value,review:'',calories:num(kcal),protein:num(protein),fat:num(fat),shares:shares.map(num)}}}}
+function input(){const f=mode.value==='Fuerza'||mode.value==='Híbrido',r=mode.value==='Running'||mode.value==='Híbrido';return {goal:{title:value(title),kind:kind.value,target:value(target),motivation:value(motivation),start:start.value,deadline:deadline.value},primary:primary.checked,personalStart:personal.checked?start.value:null,strength:f?{config:{name:value(name),objective:objective.value,equipment:equipment.value,minutes:readOnboardQuantity(strengthMinutes,'el tiempo de fuerza (min)',30,120),start:start.value,end:end.value,days:strengthDays()},templates:null}:null,running:r?{...readOnboardRunningV12(distance,time),raceDate:deadline.value,start:start.value,end:end.value,days:runningDays(),weeklyMinutes:readOnboardQuantity(weekly,'los minutos semanales recientes',0,600),longestMinutes:readOnboardQuantity(longest,'el rodaje más largo (min)',0,240),profile:{level:level.value,surface:surface.value,availableMinutes:readOnboardQuantity(available,'los minutos disponibles',10,240),progress:progress.checked,symptoms:symptoms.value}}:null,nutrition:action.value==='Sin estrategia'?null:{apply:action.value==='Guardar y aplicar',plan:{name:'Estrategia '+value(title).slice(0,65),kind:nutKind.value,review:'',calories:readOnboardQuantity(kcal,'la energía diaria (kcal)',1200,4500),protein:readOnboardQuantity(protein,'la proteína (g)',40,250),fat:readOnboardQuantity(fat,'las grasas (g)',20,150),shares:shares.map((x,i)=>readOnboardQuantity(x,['el desayuno','el almuerzo','la merienda','la cena'][i]+' (%)',5,85))}}}}
 function busy(){return blocked600||localStorage.getItem(key)!==disk600||window.asiaGym84Ready!==true||window.asiaGym84Active===true||window.asiaGymHasSession532?.()||window.asiaClassicRunning532?.()||el('routine').disabled}
 function showHybridWeeks(training,run){
  const section=n('section');

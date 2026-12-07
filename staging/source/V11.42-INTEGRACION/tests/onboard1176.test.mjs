@@ -70,14 +70,14 @@ console.log('Hybrid weekly preview: explicit planned sessions, counts, partial w
 function testOnboardMobileFields(source,assert){
  const start=source.indexOf('const field='),end=source.indexOf('let flight=',start);
  assert.ok(start>=0&&end>start);
- const n=(tag,text)=>({tag,text,add(o){(this.options??=[]).push(o)}});
+ const n=(tag,text)=>({tag,text,attrs:{},events:{},add(o){(this.options??=[]).push(o)},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},addEventListener(k,v){this.events[k]=v}});
  const field=new Function('n','Option',source.slice(start,end)+'return field;')(n,function(label,value){this.label=label;this.value=value});
  const parent={children:[],append(...x){this.children.push(...x)}};
  for(const id of ['distance','time']){const x=field(parent,id,'Cantidad','number');assert.equal(x.inputMode,'decimal');assert.equal(x.step,'any');assert.equal(x.value,'')}
  for(const id of ['strengthMinutes','weekly','longest','available','kcal','protein','fat','share0','share3']){const x=field(parent,id,'Cantidad','number');assert.equal(x.inputMode,'numeric');assert.equal(x.step,'1')}
  const date=field(parent,'start','Inicio','date','2026-12-07');assert.equal(date.value,'2026-12-07');assert.equal(date.inputMode,undefined);
  assert.equal(field(parent,'mode','Entrenamiento','select','Solo meta',['Solo meta','Fuerza']).options.length,2);
- assert.equal(field(parent,'sd1','Lunes','checkbox').type,'checkbox');assert.equal(parent.children[0].htmlFor,'ob1176-distance');
+ assert.equal(field(parent,'sd1','Lunes','checkbox').type,'checkbox');assert.equal(parent.children[0].htmlFor,'ob1176-distance');const x=parent.children[1],error=parent.children[2];assert.equal(x.attrs['aria-describedby'],error.id);x.numericFeedback('Error');assert.equal(error.hidden,false);assert.equal(x.attrs['aria-invalid'],'true');x.events.input();assert.equal(error.hidden,true);assert.equal(x.attrs['aria-invalid'],undefined);
 }
 
 testOnboardMobileFields(readFileSync(new URL('../src/onboard1176-ui.js',import.meta.url),'utf8'),assert);
@@ -85,10 +85,10 @@ console.log('Onboarding: mobile decimal and integer keyboard hints, native contr
 
 
 function testOnboardRunningQuantitiesV12(source,assert){
- const start=source.indexOf('function readOnboardRunningV12('),end=source.indexOf('function input(){',start);
+ const start=source.indexOf('function onboardNumericError('),end=source.indexOf('function input(){',start);
  assert.ok(start>=0&&end>start);
  const read=new Function(source.slice(start,end)+'return readOnboardRunningV12;')();
- const input=(value,badInput=false)=>({value,validity:{badInput}});
+ const section={open:false},input=(value,badInput=false)=>({value,validity:{badInput},numericFeedback(v){this.error=v},closest:()=>section,focus(){this.focused=true}});
  const quantity=(km,min)=>read(input(km),input(min));
  assert.deepEqual(quantity('10','50'),{distanceM:10000,targetSeconds:3000});
  assert.deepEqual(quantity('0',''),{distanceM:0,targetSeconds:null});
@@ -97,7 +97,7 @@ function testOnboardRunningQuantitiesV12(source,assert){
  for(const km of ['200.0001','-0.0001','','Infinity','NaN'])assert.throws(()=>quantity(km,'50'));
  for(const min of ['10080.001','0.999','0','-1','Infinity','NaN'])assert.throws(()=>quantity('10',min));
  assert.throws(()=>read(input('10'),input('',true)));
- assert.throws(()=>read(input('',true),input('50')));
+ const bad=input('',true);assert.throws(()=>read(bad,input('50')));assert.ok(bad.focused);assert.ok(section.open);assert.match(bad.error,/Revisá la distancia/);bad.value='10';bad.validity.badInput=false;read(bad,input('50'));assert.equal(bad.error,'');
  assert.ok(source.includes('running:r?{...readOnboardRunningV12(distance,time),'));
 }
 testOnboardRunningQuantitiesV12(readFileSync(new URL('../src/onboard1176-ui.js',import.meta.url),'utf8'),assert);
@@ -107,7 +107,7 @@ console.log('Onboarding Running: raw bounds before conversion, malformed optiona
 // UX-017: real presentation and input functions, preserving drafts and native review contract.
 function testOnboardSections(source,assert){
  const from=source.indexOf('function syncOnboardSections('),to=source.indexOf("const preview=n('div');",from);
- const a=source.indexOf('function readOnboardRunningV12('),z=source.indexOf('function busy()',a);
+ const a=source.indexOf('function onboardNumericError('),z=source.indexOf('function busy()',a);
  assert.ok(from>=0&&to>from&&a>=0&&z>a);
  const f=(value='',checked=false)=>({value,checked,hidden:false,open:false,textContent:'',validity:{badInput:false}});
  const controls={mode:f('Solo meta'),kind:f('Hábitos'),strength:f(),run:f(),blockDates:f(),nutritionFields:f(),action:f('Sin estrategia'),modeHelp:f(),title:f('Meta propia'),target:f(''),motivation:f(''),start:f('2026-12-07'),deadline:f(''),end:f('2027-01-03'),primary:f('',false),personal:f('',false),name:f('Mi plan'),objective:f('Bienestar general'),equipment:f('Mancuernas y banco'),strengthMinutes:f('45'),distance:f('10'),time:f('50'),weekly:f('90'),longest:f('40'),available:f('45'),level:f('Habitual'),surface:f('Exterior'),progress:f('',false),symptoms:f('Sin síntomas preocupantes'),kcal:f('2200'),protein:f('120'),fat:f('70'),nutKind:f('Rendimiento deportivo'),shares:[f('20'),f('30'),f('20'),f('30')]};
@@ -122,7 +122,7 @@ function testOnboardSections(source,assert){
  c.strength.open=false;update();assert.equal(c.strength.open,false);
  c.action.value='Guardar';update();assert.equal(c.nutritionFields.hidden,false);assert.equal(api.input().nutrition.apply,false);assert.equal(api.input().nutrition.plan.calories,2200);
  c.action.value='Sin estrategia';c.mode.value='Solo meta';update();raw=api.input();assert.equal(raw.nutrition,null);assert.equal(raw.strength,null);assert.equal(raw.running,null);assert.equal(c.nutritionFields.hidden,true);assert.equal(c.blockDates.hidden,true);
- c.mode.value='Híbrido';c.action.value='Guardar y aplicar';update();assert.equal(api.input().nutrition.apply,true);assert.equal(api.input().strength.config.minutes,45);assert.equal(api.input().running.distanceM,10000);assert.equal(c.kcal.value,'2200');
+ c.mode.value='Híbrido';c.action.value='Guardar y aplicar';update();assert.equal(api.input().nutrition.apply,true);assert.equal(api.input().strength.config.minutes,45);assert.equal(api.input().running.distanceM,10000);assert.equal(c.kcal.value,'2200');c.kcal.value='1199';assert.throws(()=>api.input());c.kcal.value='2200';c.strengthMinutes.value='30.5';assert.throws(()=>api.input());c.strengthMinutes.value='30';c.weekly.value='0';assert.equal(api.input().running.weeklyMinutes,0);c.weekly.validity.badInput=true;assert.throws(()=>api.input());c.weekly.validity.badInput=false;c.action.value='Sin estrategia';c.kcal.value='';assert.equal(api.input().nutrition,null);c.mode.value='Solo meta';c.strengthMinutes.value='';assert.equal(api.input().strength,null);
  assert.ok(source.includes("syncOnboardSections(true);if(action.value!=='Sin estrategia')nutrition.open=true;panel.open=true;"));
  assert.ok(source.includes("if(e.target===mode||e.target===action||e.target===kind)syncOnboardSections(e.target===mode)"));
 }

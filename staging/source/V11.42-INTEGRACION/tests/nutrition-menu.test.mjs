@@ -109,7 +109,8 @@ async function runMenuFixture(source){
   contains(n){return this===n||this.children.some(c=>c.contains(n))}
   addEventListener(k,f){this.events[k]=f}
   setAttribute(k,v){this[k]=v}
-  focus(){}
+  removeAttribute(k){delete this[k]}
+  focus(){this.focused=true}
   select(){this.selectedText=true;}
  }
  const anchor=new Element('section'),get=id=>{const walk=x=>x.id===id?x:x.children.map(walk).find(Boolean);return walk(anchor)};
@@ -128,7 +129,7 @@ async function runMenuFixture(source){
  assert.ok(subResult.children.some(x=>x.tag==='div'&&x.children[0].textContent.includes('Receta')));
  assert.ok(subResult.children.some(x=>x.tag==='div'&&x.children[2].textContent.includes('Sin datos comparables')));
  assert.equal(get('nutritionSubStatusV12').textContent,'Comparación de consulta. No se guardó ninguna ingesta.');
- amount.value='';amount.events.input();assert.equal(subResult.children.length,0);subCompare.onclick();assert.equal(subResult.children.length,0);
+ amount.value='';amount.events.input();assert.equal(subResult.children.length,0);subCompare.onclick();assert.equal(subResult.children.length,0);assert.equal(amount['aria-invalid'],'true');assert.ok(amount.focused);assert.match(get(amount['aria-describedby']).textContent,/0,01 y 20/);amount.value='1';amount.events.input();assert.equal(amount['aria-invalid'],undefined);assert.equal(get(amount['aria-describedby']).hidden,true);
  amount.value='1';subCompare.onclick();assert.ok(subResult.children.length>0);
  substitutions.open=false;substitutions.ontoggle();assert.equal(subResult.children.length,0);subCompare.onclick();assert.equal(subResult.children.length,0);
  assert.equal(JSON.stringify(fixtureData),subBefore);
@@ -147,7 +148,7 @@ async function runMenuFixture(source){
  const stableBatch=batchRecipe,stablePantry=get('nutritionPantryIngredientV12');panel.open=false;panel.events.toggle();batchCalc.onclick();panel.open=true;panel.events.toggle();assert.equal(get('nutritionBatchRecipeV12'),stableBatch);assert.equal(get('nutritionPantryIngredientV12'),stablePantry);assert.equal(batchQty.value,'4');
  assert.match(batchResult.children[1].textContent,/multiplicador exacto 2/);assert.match(batchResult.children[2].children[1].textContent,/2 × \(1 porción\)/);
  assert.match(get('nutritionBatchStatusV12').textContent,/No se modificó/);assert.equal(JSON.stringify(fixtureData),subBefore);
- batchQty.value='1.5';batchQty.events.input();assert.equal(batchResult.children.length,0);batchCalc.onclick();assert.match(get('nutritionBatchStatusV12').textContent,/1 y 50/);
+ batchQty.value='1.5';batchQty.events.input();assert.equal(batchResult.children.length,0);batchCalc.onclick();assert.match(get('nutritionBatchStatusV12').textContent,/1 y 50/);assert.equal(batchQty['aria-invalid'],'true');assert.ok(batchQty.focused);
  batchQty.value='4';batchCalc.onclick();batchPanel.open=false;batchPanel.ontoggle();assert.equal(batchResult.children.length,0);batchCalc.onclick();assert.equal(batchResult.children.length,0);
  batchPanel.open=true;get('nutritionMenuRefresh').onclick();batchQty.value='4';batchCalc.onclick();assert.equal(get('nutritionBatchResultV12').children.length,0);
  const batchCurrent=get('nutritionBatchCalculateV12');get('nutritionBatchRecipeV12').value='recipe-0';get('nutritionBatchServingsV12').value='4';
@@ -159,7 +160,7 @@ async function runMenuFixture(source){
  const dinner=openMeal(3),dinnerFood=get('nutritionMenuFood-3-0'),dinnerQty=get('nutritionMenuFactor-3-0');dinnerFood.value='favorite-4';dinnerQty.value='1.5';dinner.open=false;dinner.ontoggle();
  openMeal(0);assert.equal(get('nutritionMenuFood-1-0'),undefined);assert.equal(get('nutritionMenuFood-2-0'),undefined);assert.equal(get('nutritionMenuFood-3-0'),dinnerFood);assert.equal(dinnerQty.value,'1.5');
  get('nutritionMenuCompare').onclick();assert.match(get('nutritionMenuStatus').textContent,/alternativas pendientes/);openMeal(3);assert.equal(get('nutritionMenuFood-3-0'),dinnerFood);assert.equal(dinnerFood.value,'favorite-4');dinnerFood.value='';dinnerQty.value='';dinner.open=false;dinner.ontoggle();
- const mobileQty=get('nutritionMenuFactor-0-0');assert.equal(mobileQty.inputMode,'decimal');assert.equal(mobileQty.step,'.01');
+ const mobileQty=get('nutritionMenuFactor-0-0');assert.equal(mobileQty.inputMode,'decimal');assert.equal(mobileQty.step,'.01');const mobileFood=get('nutritionMenuFood-0-0');mobileFood.value='favorite-0';mobileQty.value='1.001';get('nutritionMenuAdd-0').onclick();assert.equal(mobileQty['aria-invalid'],'true');assert.ok(mobileQty.focused);assert.equal(mobileFood.value,'favorite-0');mobileQty.value='';mobileQty.events.input();mobileFood.value='';assert.equal(mobileQty['aria-invalid'],undefined);
  add(0,0);add(0,1);assert.equal(alternativeCount(0),2);
  const staleRemove=get('nutritionMenuRemove-0-0');staleRemove.onclick();assert.equal(alternativeCount(0),1);staleRemove.onclick();assert.equal(alternativeCount(0),1);
  const staleAdd=get('nutritionMenuAdd-0'),staleFood=get('nutritionMenuFood-0-0'),staleQty=get('nutritionMenuFactor-0-0'),oldRemove=get('nutritionMenuRemove-0-0');
