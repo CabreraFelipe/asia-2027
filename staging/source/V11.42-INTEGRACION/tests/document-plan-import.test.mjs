@@ -94,3 +94,42 @@ async function testImportPreflight(source,assert){
  enabled=false;open();choose('application/pdf',16);authorize();assert.equal(x.analyze.disabled,true);assert.match(x.status.textContent,/no está habilitada/);await x.analyze.onclick();assert.equal(calls,3);
 }
 await testImportPreflight(readFileSync(new URL('../src/document-import-ui.js',import.meta.url),'utf8'),assert);
+
+
+// UX-016: run the real local review editor with a synthetic DOM; no provider or writer.
+function testDocumentReviewGuide(source,assert){
+ const from=source.indexOf('function createDocumentReviewGuide('),to=source.indexOf("mount('diet',",from);
+ const renderFrom=source.indexOf(' function render(){',from),renderTo=source.indexOf("  const saveButton=button(editor,'Revisar y guardar'",renderFrom);
+ assert.ok(from>=0&&to>renderFrom&&renderTo>renderFrom);
+ let focused=null;
+ class Element{
+  constructor(tag,text=''){this.tag=tag;this.textContent=text;this.children=[];this.parent=null;this.value='';this.checked=false;this.open=false;this.attrs={};this.validity={badInput:false};this.events={};this.hidden=false;}
+  get isConnected(){return this===host||!!this.parent?.isConnected}
+  append(...x){for(const e of x){e.parent=this;this.children.push(e)}}prepend(...x){for(const e of x){e.parent=this;this.children.unshift(e)}}
+  replaceChildren(...x){for(const e of this.children)e.parent=null;this.children=[];this.append(...x)}
+  addEventListener(k,f){this.events[k]=f}setAttribute(k,v){this.attrs[k]=v}
+  add(o){this.append(o)}get options(){return this.children}querySelector(q){return this.children.find(x=>x.value==='?')}
+  remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null}
+  focus(){focused=this;}
+ }
+ const host=new Element('host'),n=(tag,text)=>new Element(tag,text),button=(parent,text,fn)=>{const b=n('button',text);b.onclick=fn;parent.append(b);return b};
+ const field=(parent,label,value,change,type='text')=>{const l=n('label',label),x=n('input');x.type=type;x.value=value==null?'':String(value);x.onchange=()=>change(x.value);l.append(x);parent.append(l);return x};
+ const Option=function(text,value){this.textContent=text;this.value=value;this.tag='option';this.children=[];this.remove=function(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null}};
+ const select=(parent,label,options,value,change)=>{const l=n('label',label),x=n('select');for(const [v,t] of options)x.add(new Option(t,v));x.value=value??'';x.onchange=()=>change(x.value);l.append(x);parent.append(l);return x};
+ const walk=x=>[x,...x.children.flatMap(walk)],win={asiaSchedule829:{objectives:['Fuerza'],equipment:['Gimnasio']},addEventListener(){}},Gym={names104:()=>['Sentadilla'],equipment104:['Gimnasio'],groups104:['Cuádriceps','Glúteos']},D={dietScheduleCoverage:()=>({missingWeekdays:[],scheduledDays:1})};
+ const create=new Function('n','button','field','select','Option','window','Gym','D','data','date','labels','editor','panel','kind','draft','reviewGuide',source.slice(from,source.indexOf('function mount(',from))+source.slice(renderFrom,renderTo)+'return reviewGuide;}return render();');
+ const run=(kind,draft)=>{const editor=n('div'),panel=n('details');panel.open=true;host.append(panel);panel.append(editor);const guide=create(n,button,field,select,Option,win,Gym,D,{settings:{}},()=> '2026-12-07',['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],editor,panel,kind,draft,null);return {editor,panel,guide};};
+ const plan={kind:'routine',name:'Rutina',notes:null,uncertainties:['Revisar repeticiones'],days:[{label:'Piernas',weekday:1,cardio:{state:'planned',order:null,activity:'Bici',minutes:null,source:'Bici'},sections:[{label:'Fuerza',items:[{name:'Sentadilla',sets:null,min:8,max:10,rest:0,source:'Sentadilla'}]}]}]};
+ const x=run('routine',plan),byLabel=(x,label)=>walk(x.editor).find(e=>e.tag==='label'&&e.textContent===label)?.children[0],byButton=(x,label)=>walk(x.editor).find(e=>e.tag==='button'&&e.textContent===label),guideStatus=x.editor.children[0].children[1];
+ const jump=byButton(x,'Ir al primer pendiente'),issue=byLabel(x,'Revisé las incertidumbres y corregí los datos.'),order=byLabel(x,'Orden del cardio'),sets=byLabel(x,'Series'),dayBox=sets.parent.parent.parent;
+ assert.match(guideStatus.textContent,/3 campos/);assert.equal(jump.disabled,false);jump.onclick();assert.equal(focused,issue);
+ issue.checked=true;x.guide.refresh();assert.match(guideStatus.textContent,/2 campos/);dayBox.open=false;jump.onclick();assert.equal(focused,order);assert.equal(dayBox.open,true);
+ order.value='after';order.onchange();sets.value='3';sets.onchange();x.guide.refresh();assert.equal(jump.disabled,true);assert.equal(plan.days[0].sections[0].items[0].rest,0);assert.equal(plan.days[0].cardio.minutes,null);
+ const schedule=byLabel(x,'Programar también en mi calendario (requiere calendario personal activo o período posterior al original)');schedule.checked=true;schedule.onchange();x.guide.refresh();assert.match(guideStatus.textContent,/1 campos/);jump.onclick();assert.equal(focused,byLabel(x,'Minutos previstos (vacío = no indicado)'));schedule.checked=false;schedule.onchange();x.guide.refresh();assert.equal(jump.disabled,true);
+ sets.validity.badInput=true;x.guide.refresh();assert.equal(jump.disabled,false);sets.validity.badInput=false;x.guide.refresh();assert.equal(jump.disabled,true);
+ const name=byLabel(x,'Ejercicio (elegí del catálogo o escribí el nombre)');name.value='Nuevo';name.onchange();x.guide.refresh();assert.match(guideStatus.textContent,/1 campos/);jump.onclick();assert.equal(focused,byButton(x,'Actualizar ejercicios nuevos'));byButton(x,'Actualizar ejercicios nuevos').onclick();x.guide.refresh();assert.match(guideStatus.textContent,/4 campos/);name.value='Sentadilla';name.onchange();x.guide.refresh();assert.equal(jump.disabled,true);
+ x.panel.open=false;focused=null;jump.onclick();assert.equal(focused,null);
+ const diet={kind:'diet',name:'Dieta',notes:null,uncertainties:[],days:[{label:'A',weekday:1,sections:[{label:'Desayuno',items:[{name:'Avena',quantity:null,source:'Avena'}]}]},{label:'B',weekday:1,sections:[{label:'Desayuno',items:[{name:'Leche',quantity:null,source:'Leche'}]}]}]};
+ const y=run('diet',diet),status=y.editor.children[0].children[1],dietJump=byButton(y,'Ir al primer pendiente');assert.match(status.textContent,/1 campos/);dietJump.onclick();assert.equal(focused,byLabel(y,'Lunes'));focused.value='0';focused.onchange();y.guide.refresh();assert.equal(dietJump.disabled,true);assert.equal(diet.days[0].sections[0].items[0].quantity,null);
+}
+testDocumentReviewGuide(readFileSync(new URL('../src/document-import-ui.js',import.meta.url),'utf8'),assert);
