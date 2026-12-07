@@ -190,8 +190,20 @@ function mount(kind,host){
   const config={start:date(),end:date(),dayMap:Array(7).fill(null)},ambiguousDays=new Set();
   if(kind==='diet'){
    const coverage=n('p');coverage.id='documentDietCoverageV12';coverage.setAttribute('role','status');
-   const showCoverage=()=>{try{if(ambiguousDays.size){coverage.textContent='Revisá los días del documento y elegí un día tipo o Sin plan para: '+[...ambiguousDays].map(w=>labels[w]).join(', ')+'.';return}const x=D.dietScheduleCoverage(config.start,config.end,config.dayMap);coverage.textContent=x.missingWeekdays.length?'Revisá las fechas: no hay '+x.missingWeekdays.map(w=>labels[w]).join(', ')+' en el período.':x.scheduledDays+' días con dieta prevista. '+(x.scheduledDays?'El resto queda sin plan.':'Asigná los días que correspondan.');}catch(e){coverage.textContent=e.message}};
-   field(editor,'Inicio',config.start,v=>{config.start=v;showCoverage()},'date');field(editor,'Fin',config.end,v=>{config.end=v;showCoverage()},'date');
+   let calendarCoverage=null,calendarInvalid=false;
+   const showCoverage=()=>{
+    calendarCoverage=null;calendarInvalid=false;
+    try{calendarCoverage=D.dietScheduleCoverage(config.start,config.end,config.dayMap);}
+    catch(e){calendarInvalid=true;coverage.textContent=e.message;return;}
+    if(ambiguousDays.size){coverage.textContent='Revisá los días del documento y elegí un día tipo o Sin plan para: '+[...ambiguousDays].map(w=>labels[w]).join(', ')+'.';return;}
+    const x=calendarCoverage;
+    coverage.textContent=x.missingWeekdays.length?'Revisá las fechas: no hay '+x.missingWeekdays.map(w=>labels[w]).join(', ')+' en el período.':x.scheduledDays+' días con dieta prevista. '+(x.scheduledDays?'El resto queda sin plan.':'Asigná los días que correspondan.');
+   };
+   const dietStart=field(editor,'Inicio',config.start,v=>{config.start=v;showCoverage()},'date'),dietEnd=field(editor,'Fin',config.end,v=>{config.end=v;showCoverage()},'date');
+   for(const x of [dietStart,dietEnd]){x.oninput=x.onchange;x.setAttribute('aria-describedby',coverage.id);}
+   const invalidDate=x=>!!x.validity?.badInput||!validDay(x.value);
+   watch(dietStart,'Fecha de inicio válida',()=>invalidDate(dietStart));
+   watch(dietEnd,'Período válido que incluya los días asignados',()=>invalidDate(dietEnd)||!invalidDate(dietStart)&&(calendarInvalid||(!ambiguousDays.size&&!!calendarCoverage?.missingWeekdays.length)));
    const maps=[],manual=new Set();
    for(let w=0;w<7;w++)maps.push(select(editor,labels[w],[['','Sin plan'],...d.days.map((x,i)=>[String(i),x.label])],'',v=>{
     if(v==='?'||!maps[w].isConnected||draft!==d||!panel.open)return;
@@ -200,6 +212,8 @@ function mount(kind,host){
     config.dayMap[w]=v===''?null:Number(v);maps[w].value=v;showCoverage();
    }));
    for(const [w,m] of maps.entries())watch(m,labels[w]+' · confirmar asignación',()=>ambiguousDays.has(w));
+   const firstAssignable=()=>maps.findIndex((_,w)=>d.days.some(day=>day.weekday===null||day.weekday===w));
+   for(const [w,m] of maps.entries())watch(m,'Asignar al menos un día de dieta',()=>!ambiguousDays.size&&config.dayMap.every(i=>i===null)&&firstAssignable()===w);
    syncDayNames=(index,name)=>{for(const m of maps){const option=Array.from(m.options).find(o=>o.value===String(index));if(option)option.textContent=name;}};
    const allDays=d.days.length===1?button(editor,'Usar este día tipo los siete días',()=>{if(draft!==d||!panel.open||!allDays.isConnected||d.days[0].weekday!==null)return;config.dayMap.fill(0);for(let w=0;w<7;w++){manual.add(w);maps[w].querySelector('option[value="?"]')?.remove();maps[w].value='0'}ambiguousDays.clear();showCoverage()}):null;
    syncWeekdays=()=>{

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {dietScheduleCoverage} from '../src/document-diet-plan.mjs';
 import {createRequire} from 'node:module';
 import {validatePlanFile,validateExtractedPlan,extractDocumentPlan,reviewNativeRoutines,applyNativeRoutines} from '../src/document-plan-import.mjs';
 const require=createRequire(import.meta.url);require('../../../../gym826.js');const Gym=globalThis.asiaGym826;
@@ -116,7 +117,7 @@ function testDocumentReviewGuide(source,assert){
  const field=(parent,label,value,change,type='text')=>{const l=n('label',label),x=n('input');x.type=type;x.value=value==null?'':String(value);x.onchange=()=>change(x.value);l.append(x);parent.append(l);return x};
  const Option=function(text,value){this.textContent=text;this.value=value;this.tag='option';this.children=[];this.remove=function(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null}};
  const select=(parent,label,options,value,change)=>{const l=n('label',label),x=n('select');for(const [v,t] of options)x.add(new Option(t,v));x.value=value??'';x.onchange=()=>change(x.value);l.append(x);parent.append(l);return x};
- const walk=x=>[x,...x.children.flatMap(walk)],win={asiaSchedule829:{objectives:['Fuerza'],equipment:['Gimnasio']},addEventListener(){}},Gym={names104:()=>['Sentadilla'],equipment104:['Gimnasio'],groups104:['Cuádriceps','Glúteos']},D={dietScheduleCoverage:()=>({missingWeekdays:[],scheduledDays:1})};
+ const walk=x=>[x,...x.children.flatMap(walk)],win={asiaSchedule829:{objectives:['Fuerza'],equipment:['Gimnasio']},addEventListener(){}},Gym={names104:()=>['Sentadilla'],equipment104:['Gimnasio'],groups104:['Cuádriceps','Glúteos']},D={dietScheduleCoverage};
  const create=new Function('n','button','field','select','Option','window','Gym','D','data','date','labels','editor','panel','kind','draft','reviewGuide',source.slice(from,source.indexOf('function mount(',from))+source.slice(renderFrom,renderTo)+'return reviewGuide;}return render();');
  const run=(kind,draft)=>{const editor=n('div'),panel=n('details');panel.open=true;host.append(panel);panel.append(editor);const guide=create(n,button,field,select,Option,win,Gym,D,{settings:{}},()=> '2026-12-07',['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],editor,panel,kind,draft,null);return {editor,panel,guide};};
  const plan={kind:'routine',name:'Rutina',notes:null,uncertainties:['Revisar repeticiones'],days:[{label:'Piernas',weekday:1,cardio:{state:'planned',order:null,activity:'Bici',minutes:null,source:'Bici'},sections:[{label:'Fuerza',items:[{name:'Sentadilla',sets:null,min:8,max:10,rest:0,source:'Sentadilla'}]}]}]};
@@ -132,6 +133,16 @@ function testDocumentReviewGuide(source,assert){
  preview.open=false;preview.events.toggle();assert.equal(preview.children[2].children.length,0);x.panel.open=false;focused=null;jump.onclick();assert.equal(focused,null);preview.open=true;preview.events.toggle();assert.equal(preview.children[2].children.length,0);
  const diet={kind:'diet',name:'Dieta',notes:null,uncertainties:[],days:[{label:'A',weekday:1,sections:[{label:'Desayuno',items:[{name:'Avena',quantity:null,source:'Avena'}]}]},{label:'B',weekday:1,sections:[{label:'Desayuno',items:[{name:'Leche',quantity:null,source:'Leche'}]}]}]};
  const y=run('diet',diet),status=y.editor.children[0].children[1],dietJump=byButton(y,'Ir al primer pendiente');assert.match(status.textContent,/1 campos/);dietJump.onclick();assert.equal(focused,byLabel(y,'Lunes'));focused.value='0';focused.onchange();y.guide.refresh();assert.equal(dietJump.disabled,true);assert.equal(diet.days[0].sections[0].items[0].quantity,null);const dp=walk(y.editor).find(e=>e.tag==='details'&&e.children[0]?.textContent==='Vista previa del borrador');dp.open=true;dp.events.toggle();const dt=()=>dp.children[2].children.map(e=>e.textContent).join('\n');assert.match(dt(),/1 de 7 días de semana asignados/);assert.match(dt(),/2 cantidades no indicadas/);assert.match(dt(),/No representa una ingesta/);assert.ok(!dt().includes('asignaciones por confirmar'));
+ const start=byLabel(y,'Inicio'),end=byLabel(y,'Fin'),monday=byLabel(y,'Lunes');
+ assert.equal(start.attrs['aria-describedby'],'documentDietCoverageV12');assert.equal(end.attrs['aria-describedby'],'documentDietCoverageV12');
+ start.value='';start.oninput();y.guide.refresh();assert.equal(dietJump.disabled,false);dietJump.onclick();assert.equal(focused,start);assert.match(dt(),/Inicio pendiente/);
+ start.value='2026-12-08';start.oninput();end.value='2026-12-09';end.oninput();y.guide.refresh();assert.equal(dietJump.disabled,false);dietJump.onclick();assert.equal(focused,end);
+ end.value='2026-12-14';end.oninput();y.guide.refresh();assert.equal(dietJump.disabled,true);assert.match(dt(),/2026-12-08 a 2026-12-14/);
+ end.value='2028-12-14';end.oninput();y.guide.refresh();assert.equal(dietJump.disabled,false);dietJump.onclick();assert.equal(focused,end);
+ end.value='2026-12-07';end.oninput();y.guide.refresh();assert.equal(dietJump.disabled,false);end.value='2026-12-14';end.oninput();y.guide.refresh();assert.equal(dietJump.disabled,true);
+ monday.value='';monday.onchange();y.guide.refresh();assert.match(status.textContent,/1 campos/);dietJump.onclick();assert.equal(focused,monday);assert.match(dt(),/0 de 7 días/);
+ monday.value='0';monday.onchange();y.guide.refresh();assert.equal(dietJump.disabled,true);assert.equal(diet.days[0].sections[0].items[0].quantity,null);
+ const z=run('diet',{kind:'diet',name:'Dieta flexible',notes:null,uncertainties:[],days:[{label:'Flexible',weekday:null,sections:[{label:'Almuerzo',items:[{name:'Arroz',quantity:null,source:'Arroz'}]}]}]}),zJump=byButton(z,'Ir al primer pendiente');assert.equal(zJump.disabled,false);zJump.onclick();assert.equal(focused,byLabel(z,'Domingo'));byButton(z,'Usar este día tipo los siete días').onclick();z.guide.refresh();assert.equal(zJump.disabled,false);zJump.onclick();assert.equal(focused,byLabel(z,'Fin'));const zEnd=byLabel(z,'Fin');zEnd.value='2026-12-13';zEnd.oninput();z.guide.refresh();assert.equal(zJump.disabled,true);
 }
 testDocumentReviewGuide(readFileSync(new URL('../src/document-import-ui.js',import.meta.url),'utf8'),assert);
 
