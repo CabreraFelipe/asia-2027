@@ -85,7 +85,7 @@ function renderComparisons(b,g){
  // Both callers supply record()/book(), which validate the complete state.
  const signature=JSON.stringify([selectedProfile,asOf,b.profiles[selectedProfile]??null,Object.values(b.metrics).filter(m=>m.profileId===selectedProfile&&m.day<=asOf)]);
  if(renderComparisons.basis===signature)return;
- const rows=A.metricComparisons(b,g,selectedProfile,asOf);
+ const rows=A.metricComparisons(b,g,selectedProfile,asOf,{includeDaily:true});
  comparisonBox.replaceChildren(n('h3','Ficha de rendimiento · Marcas comparables'),n('p','Solo mismo perfil, prueba, protocolo escrito, superficie y lado. Compará únicamente condiciones realmente equivalentes. Mejor intento por fecha; no aumenta la carga automáticamente.'));
  const keyOf=r=>JSON.stringify([r.kind,r.unit,r.protocol,r.surface,r.side]);
  if(!rows.length)comparisonBox.append(n('p','Sin mediciones comparables para este perfil.'));
@@ -97,6 +97,22 @@ function renderComparisons(b,g){
   card.append(n('strong',r.kind+' · '+r.side),n('p',r.protocol+' · '+r.surface+' · '+r.count+' intentos en '+r.days+' fechas'),n('p','Mejor marca: '+fmt(r.best)+' · '+r.bestDay+(r.bestDays>1?' (igualada en '+r.bestDays+' fechas)':'')+' · Última fecha '+r.lastDay+': '+fmt(r.latest)));
   if(r.improvement===null)card.append(n('p','Sin comparación temporal: se necesitan dos fechas comparables.'));
   else {const delta=Math.abs(r.improvement),direction=r.improvement===0?'Sin cambio':r.lower?(r.improvement>0?'Tiempo menor':'Tiempo mayor'):(r.improvement>0?'Marca mayor':'Marca menor');const difference=r.improvement===0?'':delta<.0001?': diferencia inferior a 0,0001 '+r.unit:': '+fmt(delta);card.append(n('p','Primera fecha '+r.firstDay+': '+fmt(r.first)+' · '+direction+difference));card.append(n('p','Diferencia observada entre los mejores intentos de ambas fechas; no demuestra por sí sola una tendencia ni un cambio real del rendimiento.'));}
+  // MET-027: show the same daily bests as the summary; render at most 20 dates on demand.
+  const evolution=n('details'),timeline=n('div');evolution.append(n('summary','Ver evolución por fecha'),timeline);card.append(evolution);
+  let page=0;const pageSize=20,active=()=>panel.open&&metrics.open&&evolution.open&&comparisonBox.contains(card)&&profile.value===selectedProfile&&date()===asOf;
+  const renderDaily=()=>{
+   if(!active())return;
+   const daily=r.daily,pages=Math.ceil(daily.length/pageSize);page=Math.min(Math.max(0,page),pages-1);
+   timeline.replaceChildren(n('p','Mejor intento de cada fecha, en las mismas condiciones. No se estiman valores entre fechas.'));
+   const table=n('table'),head=n('thead'),header=n('tr'),body=n('tbody');table.append(head,body);head.append(header);
+   for(const label of ['Fecha','Mejor marca ('+r.unit+')','Intentos']){const th=n('th',label);th.scope='col';header.append(th)}
+   for(const d of daily.slice(Math.max(0,daily.length-(page+1)*pageSize),daily.length-page*pageSize).reverse()){const tr=n('tr');tr.append(n('td',d.day),n('td',String(d.best).replace('.',',')),n('td',String(d.attempts)));body.append(tr)}
+   timeline.append(table);
+   const count=n('p','Fechas '+(page*pageSize+1)+'–'+Math.min((page+1)*pageSize,daily.length)+' de '+daily.length);count.setAttribute('role','status');count.tabIndex=-1;timeline.append(count);
+   if(pages>1){const nav=n('div');timeline.append(nav);const move=(delta)=>{if(!active()||!timeline.contains(nav)||page+delta<0||page+delta>=pages)return;page+=delta;renderDaily();const next=timeline.children[timeline.children.length-1];const target=next.children[delta<0?0:1];(target.disabled?next.children[delta<0?1:0]:target).focus();};
+    const prev=btn(nav,'sportDailyPrevV12-'+index,'Más recientes',()=>move(-1)),next=btn(nav,'sportDailyNextV12-'+index,'Más antiguas',()=>move(1));prev.disabled=page===0;next.disabled=page===pages-1;}
+  };
+  evolution.ontoggle=()=>{if(!evolution.open){timeline.replaceChildren();page=0;}else renderDaily();};
   // MET-021: copy only conditions to the native form, never a recorded result.
   btn(card,'sportRepeatMetricV12-'+index,'Repetir estas condiciones',()=>{
    if(!panel.open||!metrics.open||!comparisonBox.contains(card)||profile.value!==selectedProfile)return;

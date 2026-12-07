@@ -97,7 +97,7 @@ function activateReduction(raw,proposal,key,g,settings,running,today,S,R,work){
  b.plans[key]={id:key,...actual.plan};validate(b,g);assertCalendar(b,settings,running,S,R);return b;
 }
 // Derived read-only comparisons; never infer equivalence or mutate training prescriptions.
-function metricComparisons(raw,g,profileId,asOf){
+function metricComparisons(raw,g,profileId,asOf,{includeDaily=false}={}){
  const b=validate(raw,g);check(day(asOf),'Fecha de comparación inválida');if(!Object.hasOwn(b.profiles,profileId))return [];
  const groups=new Map();
  for(const m of Object.values(b.metrics)){
@@ -114,7 +114,7 @@ function metricComparisons(raw,g,profileId,asOf){
   const days=[...daily.keys()].sort(),firstDay=days[0],lastDay=days.at(-1),first=bestOf(daily.get(firstDay)),latest=bestOf(daily.get(lastDay));
   const improvement=days.length>1?(lower?first-latest:latest-first):null;
   const best=bestOf(rows.map(m=>m.value)),bestDays=days.filter(d=>bestOf(daily.get(d))===best);
-  return {kind,unit,protocol,surface,side,lower,count:rows.length,days:days.length,firstDay,lastDay,first,latest,best,bestDay:bestDays[0],bestDays:bestDays.length,improvement};
+  return {kind,unit,protocol,surface,side,lower,count:rows.length,days:days.length,firstDay,lastDay,first,latest,best,bestDay:bestDays[0],bestDays:bestDays.length,improvement,...(includeDaily===true?{daily:days.map(day=>({day,best:bestOf(daily.get(day)),attempts:daily.get(day).length}))}:{})};
  });
 }
 root.asiaSport1177=Object.freeze({sports,capacities,equipment,locations,levels,surfaces,eventTypes,symptoms,catalog,metricKinds,metricComparisons,proCalendarGuard,empty,validate,put,eligible,draft,activate,draftReduction,activateReduction,effective,planned,eventsOn,assertCalendar,add,find});

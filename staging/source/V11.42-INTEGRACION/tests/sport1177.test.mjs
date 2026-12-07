@@ -81,6 +81,8 @@ assert.equal(summaries.find(x=>x.kind==='Equilibrio unilateral').improvement,5);
 assert.equal(plain(A.metricComparisons(series,g,otherPid,today))[0].best,1.3);
 assert.equal(plain(A.metricComparisons(series,g,pid,'2026-11-24')).find(x=>x.kind==='Sprint 10 m').improvement,null);
 assert.equal(JSON.stringify(series),beforeSeries);
+const dailyGroups=plain(A.metricComparisons(series,g,pid,today,{includeDaily:true})),dailySprint=dailyGroups.find(x=>x.kind==='Sprint 10 m'&&x.protocol===m.protocol&&x.surface===m.surface);
+assert.deepEqual(dailySprint.daily,[{day:'2026-11-24',best:2.5,attempts:1},{day:today,best:1.9,attempts:3}]);assert.deepEqual(dailyGroups.map(({daily,...summary})=>summary),summaries);assert.equal(JSON.stringify(series),beforeSeries);
 assert.deepEqual(plain(A.metricComparisons(undefined,g,pid,today)),[]);
 assert.throws(()=>A.metricComparisons(series,g,pid,'invalid'));
 const diary={body:{},diet:{},work:{},settings},f={...diary,sport1177:active};inspectLegacy88(f);
@@ -100,7 +102,7 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
  kind.onchange();assert.equal(prompts,2);val.validity.badInput=true;accept=false;kind.value='Sprint 10 m';kind.onchange();assert.equal(kind.value,'Salto vertical');assert.equal(prompts,3);
  const from=source.indexOf('function renderComparisons(b,g)'),to=source.indexOf('const catalogBox=',from);
  assert.ok(from>=0&&to>from);
- const n=(tag,text='')=>({tag,text,children:[],append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a}});
+ const n=(tag,text='')=>({tag,text,children:[],append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a},contains(x){return this===x||this.children.some(y=>y.contains(x))},setAttribute(k,v){this[k]=v},focus(){this.focused=true}});
  const box=n('div');box.contains=x=>box.children.includes(x);
  const controls={profile:{value:pid},kind:{value:'',onchange(){controls.val.value='';controls.protocol.value='';controls.side.value='';}},val:{value:'',focus(){this.focused=true}},protocol:{value:''},metricSurface:{value:''},side:{value:''},metricDay:{value:''},status:{textContent:''},panel:{open:true},metrics:{open:true}};
  let allowDiscard=true,comparisonCalls=0,asOf='2026-12-07';const api={...A,metricComparisons(...args){comparisonCalls++;return A.metricComparisons(...args);}};const btn=(parent,id,text,fn)=>{const x=n('button',text);x.id=id;x.onclick=fn;parent.append(x);return x};
@@ -126,6 +128,7 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
  assert.match(card('Sprint 10 m'),/no demuestra por sí sola una tendencia/);
  assert.equal(JSON.stringify(state),before);
  const sprintCard=box.children.find(x=>x.tag==='div'&&x.children[0].text.startsWith('Sprint 10 m · ')),repeat=sprintCard.children.find(x=>x.tag==='button');
+ const evolution=sprintCard.children.find(x=>x.tag==='details'),timeline=evolution.children[1];assert.equal(timeline.children.length,0);evolution.open=true;evolution.ontoggle();assert.equal(timeline.children[1].tag,'table');assert.deepEqual(timeline.children[1].children[1].children.map(tr=>tr.children.map(td=>td.text)),[['2026-12-07','2,0234','1'],['2026-12-01','2,1234','1']]);evolution.open=false;evolution.ontoggle();assert.equal(timeline.children.length,0);
  assert.ok(repeat);repeat.onclick();assert.equal(controls.kind.value,'Sprint 10 m');assert.equal(controls.protocol.value,'Cronómetro');assert.equal(controls.metricSurface.value,'Césped');assert.equal(controls.side.value,'No aplica');assert.equal(controls.metricDay.value,'2026-12-07');assert.equal(controls.val.value,'');assert.ok(controls.val.focused);assert.match(controls.status.textContent,/No se guardó nada/);
  controls.val.value='2.5';allowDiscard=false;repeat.onclick();assert.equal(controls.val.value,'2.5');allowDiscard=true;repeat.onclick();assert.equal(controls.val.value,'');controls.val.validity={badInput:true};controls.protocol.value='Borrador';allowDiscard=false;repeat.onclick();assert.equal(controls.protocol.value,'Borrador');controls.val.validity.badInput=false;allowDiscard=true;
  controls.profile.value='another';controls.protocol.value='Manual';repeat.onclick();assert.equal(controls.protocol.value,'Manual');controls.profile.value=pid;
@@ -144,6 +147,8 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
  controls.panel.open=false;show(state,book);assert.equal(box.children.length,0);assert.equal(comparisonCalls,5);controls.panel.open=true;show(state,book);assert.equal(comparisonCalls,6);
  const current=box.children.find(x=>x.tag==='div'&&x.children[0].text.startsWith('Sprint 10 m · ')).children.find(x=>x.tag==='button');const oldState=state;state=JSON.parse(JSON.stringify(state));for(const [id,m] of Object.entries(state.metrics))if(m.kind==='Sprint 10 m')delete state.metrics[id];assert.throws(()=>current.onclick());assert.equal(controls.protocol.value,'Manual');state=oldState;
  assert.equal(JSON.stringify(state),before);
+ const old=state;state=JSON.parse(JSON.stringify(profileState));for(let i=0;i<25;i++){const day=new Date(Date.parse(asOf)-i*86400000).toISOString().slice(0,10);state=A.put(state,'metrics',{id:'sportmetric-'+(200+i).toString(16).padStart(32,'0'),profileId:pid,day,kind:'Sprint 10 m',unit:'s',protocol:'Cronómetro',surface:'Césped',side:'No aplica',value:2+i/100},book,asOf);}
+ show(state,book);const big=box.children.find(x=>x.tag==='div').children.find(x=>x.tag==='details'),t=big.children[1];big.open=true;big.ontoggle();assert.equal(t.children[1].children[1].children.length,20);const stale=t.children.at(-1).children[1];stale.onclick();assert.equal(t.children[1].children[1].children.length,5);assert.equal(t.children.at(-1).children[1].disabled,true);stale.onclick();assert.equal(t.children[1].children[1].children.length,5);big.open=false;big.ontoggle();assert.equal(t.children.length,0);state=old;
 }
 
 testSportMeasurementUI(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,g,base,pid);
