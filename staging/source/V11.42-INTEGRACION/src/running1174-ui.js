@@ -225,6 +225,23 @@ planBox.addEventListener('input',planEdited);planBox.addEventListener('change',p
 planBox.append(preview);
 const recovery=n('details');recovery.append(n('summary','Revisar continuidad y recuperación'),n('p','Las fechas sin registro no prueban que hayas faltado. Si necesitás bajar carga, podés transformar las sesiones de calidad futuras en rodajes suaves y reducir duración. No se compensan sesiones ni se agregan días. Si tenés síntomas preocupantes, no entrenes sin valoración.'));root.append(recovery);
 const coverageBox=n('div');coverageBox.id='runCoverage1197';recovery.append(coverageBox);
+// MET-024: descriptive date comparison, never infer compliance or missed workouts.
+function renderCoverageV12(b,g,today){
+ const rows=R.coverageComparisonV12(b,g,today),planned=rows.filter(r=>r.planId!==null),recordedOnly=rows.filter(r=>r.planId===null);
+ const duration=s=>Math.floor(s/60)+' min'+(s%60?' '+s%60+' s':'');
+ const table=n('table');table.setAttribute('aria-label','Running previsto y registrado por fecha');
+ const header=n('thead'),headRow=n('tr');
+ for(const label of ['Fecha','Previsto','Registrado']){const th=n('th',label);th.setAttribute('scope','col');headRow.append(th);}
+ header.append(headRow);table.append(header);
+ const body=n('tbody');
+ for(const r of rows){
+  const tr=n('tr'),dayCell=n('th',r.day);dayCell.setAttribute('scope','row');
+  tr.append(dayCell,n('td',r.minutes===null?'Sin sesión prevista':r.type+' · '+r.minutes+' min'),n('td',r.recordedSeconds===null?'Sin registro':duration(r.recordedSeconds)+' · '+r.records+' registro(s)'));body.append(tr);
+ }
+ table.append(body);
+ coverageBox.replaceChildren(n('h3','Running previsto y registrado · últimos 14 días completos'),n('p',planned.filter(r=>r.records>0).length+' fechas previstas con actividad registrada · '+planned.filter(r=>!r.records).length+' fechas previstas sin registro · '+recordedOnly.length+' fechas registradas sin sesión prevista.'),n('p','Se muestran fechas con planificación efectiva o actividad registrada, hasta ayer. Los registros del día no se vinculan automáticamente a la sesión prevista. Sin registro no significa incumplimiento; no se evalúan los días de descanso.'));
+ if(rows.length)coverageBox.append(table);else coverageBox.append(n('p','No hay fechas previstas ni carreras registradas en este período.'));
+}
 const recoveryPlan=field(recovery,'runRecoveryPlan1197','Bloque vigente','select'),recoveryStart=field(recovery,'runRecoveryStart1197','Desde (fecha futura)','date',{value:new Date(Date.parse(date())+86400000).toISOString().slice(0,10)}),recoveryMode=field(recovery,'runRecoveryMode1197','Ajuste','select',{values:['Retirar calidad y reducir duración','Retirar solo calidad']}),recoveryConfirm=field(recovery,'runRecoveryConfirm1197','Confirmo que no hay síntomas preocupantes y quiero revisar este ajuste','checkbox');
 const recoveryPreview=n('div');recoveryPreview.id='runRecoveryPreview1197';let recoveryRequest=null,recoveryBasis='',recoveryGeneration=0,recoveryReviewing=false;
 const recoveryInput=()=>({planId:recoveryPlan.value,start:recoveryStart.value,reduceMinutes:recoveryMode.value==='Retirar calidad y reducir duración'});
@@ -244,7 +261,7 @@ function render(){const b=running(),g=book(),m=R.metrics(b,date()),active=g.item
  summary.replaceChildren(n('h3','Últimos 7 días'),n('p',km(m.distanceM)+' · '+m.sessions+' sesiones · fondo mayor '+km(m.longestM)),...R.modes.map(mode=>n('p',mode+': '+km(m.byMode[mode].distanceM)+' · '+fmtPace(m.byMode[mode].pace))));
  targetList.replaceChildren(...Object.values(b.targets).map(t=>n('p',(g.items.find(x=>x.id===t.goalId)?.title??'Meta')+' · '+(t.distanceM?km(t.distanceM):'Sin distancia fija')+' · '+(t.raceDate||'Sin fecha')+(t.targetSeconds?' · '+(t.distanceM?fmtPace(R.pace(t.distanceM,t.targetSeconds)):(t.targetSeconds/60)+' min objetivo'):'') )));
  renderHistory(b);syncRunComparison(b);
- const coverage=R.coverage(b,g,date());coverageBox.replaceChildren(n('h3','Últimos 14 días de calendario Running'),n('p',coverage.filter(r=>r.records>0).length+' fechas con actividad registrada · '+coverage.filter(r=>!r.records).length+' sin registro. No acredita cumplimiento de la sesión prevista.'),...coverage.map(r=>n('p',r.day+' · '+r.type+' · '+(r.records?r.records+' registro(s) ese día':'Sin registro'))));
+ renderCoverageV12(b,g,date());
  const previousRecovery=recoveryPlan.value;recoveryPlan.replaceChildren(new Option('Elegí bloque',''));for(const p of Object.values(b.plans))if(p.end>date()&&!Object.values(b.plans).some(x=>x.replaces===p.id))recoveryPlan.add(new Option(p.start+' – '+p.end+' · '+(g.items.find(x=>x.id===p.goalId)?.title??'Running'),p.id));if([...recoveryPlan.options].some(o=>o.value===previousRecovery))recoveryPlan.value=previousRecovery;
  const oldSelection=replace.value;replace.replaceChildren(new Option('No reemplazar',''));for(const p of Object.values(b.plans))if(p.end>date()&&!Object.values(b.plans).some(x=>x.replaces===p.id))replace.add(new Option(p.start+' – '+p.end+' · '+(g.items.find(x=>x.id===p.goalId)?.title??'Running'),p.id));if([...replace.options].some(o=>o.value===oldSelection))replace.value=oldSelection;const rows=R.effectiveRows(b).filter(r=>r.day>=date()).slice(0,14);agenda.replaceChildren(n('h3','Próximas sesiones running'),...rows.map(r=>n('p',r.day+' · '+r.type+' · '+r.minutes+' min'+(S.planned(r.day,data.settings)!==null?' · Revisá coincidencia con fuerza':'')+(R.isQuality(r)?' · '+R.qualityDetails(r).effort:''))));}
 root.addEventListener('toggle',()=>{if(root.open)render();else{if(proposal||planReviewing)clearPlan('Borrador descartado. Sin cambios guardados.');if(recoveryRequest||recoveryReviewing)clearRecovery('Revisión descartada. Sin cambios guardados.')}});const previous=refresh;refresh=function(){const v=previous.apply(this,arguments);if(root.open)render();if(proposal&&snapshot!==planBasis())clearPlan('Cambió el diario. Generá nuevamente el borrador.');if(recoveryRequest&&recoveryBasis!==planBasis())clearRecovery('Cambió el diario. Revisá nuevamente el ajuste.');return v};render();

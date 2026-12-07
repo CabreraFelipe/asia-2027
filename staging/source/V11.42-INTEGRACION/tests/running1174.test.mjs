@@ -262,3 +262,36 @@ function testRunningStrategyV12(source,R,assert){
 }
 testRunningStrategyV12(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
 console.log('MET-020: variable pace/time strategy, matched distance, exact cumulative totals, input guards and UI lifecycle PASS');
+
+
+function testCoverageComparisonV12(source,R,assert){
+ const id='goal-'+'a'.repeat(32),goals={version:2,primary:id,items:[{id,kind:'Running',status:'Activa'}]},planId='runplan-'+'b'.repeat(32),replacementId='runplan-'+'c'.repeat(32);
+ const start='2026-12-24',end='2027-01-06',today='2027-01-04',schedule={planned:()=>null};
+ let state=R.addTarget(undefined,{goalId:id,distanceM:10000,raceDate:'',targetSeconds:3000},goals);
+ const initial=R.draft({goalId:id,start,end,days:[2,4],weeklyMinutes:90,longestMinutes:40},state,goals,{},start,schedule);state=R.activate(state,initial,planId,goals,{},start,schedule);
+ const revised=R.draft({...initial,start:'2026-12-31',weeklyMinutes:60,longestMinutes:30,replaces:planId},state,goals,{},'2026-12-25',schedule);state=R.activate(state,revised,replacementId,goals,{},'2026-12-25',schedule);
+ const row={day:'2026-12-29',time:'08:00',distanceM:1000,seconds:650,mode:'Exterior',type:'Rodaje suave',rpe:null,heartRate:null,elevationM:null,notes:''};
+ for(const [i,date,time,seconds] of [[1,'2026-12-29','08:00',650],[2,'2026-12-29','09:00',1021],[3,'2026-12-30','08:00',900],[4,'2027-01-04','08:00',1200],[5,'2026-12-20','08:00',600],[6,'2027-01-05','08:00',600]]){
+  const s={...row,id:'run-'+i.toString(16).padStart(32,'0'),day:date,time,seconds};state=R.addSession(state,s,goals,'2027-01-06');
+ }
+ const snapshot=JSON.stringify(state),rows=R.coverageComparisonV12(state,goals,today);
+ assert.deepEqual(rows.map(r=>r.day),['2026-12-24','2026-12-29','2026-12-30','2026-12-31']);
+ assert.equal(rows[0].minutes,40);assert.equal(rows[0].recordedSeconds,null);assert.equal(rows[0].records,0);
+ assert.equal(rows[1].records,2);assert.equal(rows[1].recordedSeconds,1671);
+ assert.equal(rows[2].minutes,null);assert.equal(rows[2].planId,null);assert.equal(rows[2].type,null);assert.equal(rows[2].recordedSeconds,900);
+ assert.equal(rows[3].planId,replacementId);assert.equal(rows[3].minutes,30);assert.equal(rows[3].recordedSeconds,null);
+ assert.deepEqual(R.coverage(state,goals,today),rows.filter(r=>r.planId!==null).map(({day,planId,type,minutes,records})=>({day,planId,type,minutes,records})));
+ assert.equal(R.coverageComparisonV12(state,goals,today,4).length,1);
+ assert.deepEqual(R.coverageComparisonV12(undefined,goals,today),[]);
+ for(const lookback of [0,91,1.5])assert.throws(()=>R.coverageComparisonV12(state,goals,today,lookback));
+ assert.throws(()=>R.coverageComparisonV12(state,goals,'invalid'));assert.equal(JSON.stringify(state),snapshot);
+ const a=source.indexOf('function renderCoverageV12('),z=source.indexOf('const recoveryPlan=',a);assert.ok(a>=0&&z>a);
+ const n=(tag,text='')=>({tag,text,children:[],append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}});
+ const box=n('div'),render=new Function('R','n','coverageBox',source.slice(a,z)+'return renderCoverageV12;')(R,n,box);
+ render(state,goals,today);assert.match(box.children[0].text,/14 días completos/);assert.match(box.children[1].text,/1 fechas previstas con actividad registrada · 2 fechas previstas sin registro · 1 fechas registradas sin sesión prevista/);assert.match(box.children[2].text,/Sin registro no significa incumplimiento/);
+ const table=box.children.find(x=>x.tag==='table');assert.ok(table);assert.equal(table['aria-label'],'Running previsto y registrado por fecha');assert.equal(table.children[0].children[0].children[1].scope,'col');
+ const lines=table.children[1].children;assert.equal(lines.length,4);assert.equal(lines[0].children[0].scope,'row');assert.equal(lines[0].children[2].text,'Sin registro');assert.match(lines[1].children[2].text,/27 min 51 s · 2 registro/);assert.equal(lines[2].children[1].text,'Sin sesión prevista');
+ render(undefined,goals,today);assert.ok(!box.children.some(x=>x.tag==='table'));assert.match(box.children.at(-1).text,/No hay fechas/);assert.equal(JSON.stringify(state),snapshot);
+}
+testCoverageComparisonV12(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
+console.log('MET-024: effective plan and actual recorded seconds by date, no adherence inference, replan and year boundary PASS');

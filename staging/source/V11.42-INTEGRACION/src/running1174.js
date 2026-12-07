@@ -104,11 +104,21 @@ function activate(raw,proposal,planId,goals,settings,today,schedule){
  const b=clone(validate(raw,goals));check(!Object.hasOwn(b.plans,planId),'Plan ya existe');b.plans[planId]={id:planId,...clone(actual)};return validate(b,goals);
 }
 // Historical date coverage only; a missing record is not proof of a missed workout.
-function coverage(raw,goals,today,lookback=14){
+// MET-024: separate effective schedule from all actual Running records on the same civil date.
+function coverageComparisonV12(raw,goals,today,lookback=14){
  const b=validate(raw,goals);check(day(today)&&int(lookback,1,90),'Período inválido');
- const from=add(today,-lookback),counts=new Map();
- for(const s of Object.values(b.sessions))if(s.day>=from&&s.day<today)counts.set(s.day,(counts.get(s.day)??0)+1);
- return effectiveRows(b).filter(r=>r.day>=from&&r.day<today).map(r=>({day:r.day,planId:r.planId,type:r.type,minutes:r.minutes,records:counts.get(r.day)??0}));
+ const from=add(today,-lookback),rows=new Map(),inPeriod=d=>d>=from&&d<today;
+ for(const r of effectiveRows(b))if(inPeriod(r.day))rows.set(r.day,{day:r.day,planId:r.planId,type:r.type,minutes:r.minutes,records:0,recordedSeconds:null});
+ for(const s of Object.values(b.sessions))if(inPeriod(s.day)){
+  let r=rows.get(s.day);
+  if(!r){r={day:s.day,planId:null,type:null,minutes:null,records:0,recordedSeconds:null};rows.set(s.day,r);}
+  r.records++;r.recordedSeconds=(r.recordedSeconds??0)+s.seconds;
+ }
+ return [...rows.values()].sort((a,b)=>a.day.localeCompare(b.day));
+}
+// Preserve the original coverage contract for existing consumers.
+function coverage(raw,goals,today,lookback=14){
+ return coverageComparisonV12(raw,goals,today,lookback).filter(r=>r.planId!==null).map(({day,planId,type,minutes,records})=>({day,planId,type,minutes,records}));
 }
 // Reduce future prescribed work only; no recovery debt, shifted dates or new quality.
 function draftRecovery(input,raw,goals,settings,today,schedule,work={}){
@@ -136,5 +146,5 @@ function metrics(raw,today){check(day(today),'Fecha inválida');const from=add(t
  const byMode={};for(const mode of modes){const list=rows.filter(x=>x.mode===mode),distanceM=list.reduce((s,r)=>s+r.distanceM,0),seconds=list.reduce((s,r)=>s+r.seconds,0);byMode[mode]={sessions:list.length,distanceM,seconds,pace:distanceM?Math.round(seconds*1000/distanceM):null}}
  return {sessions:rows.length,distanceM:rows.reduce((s,r)=>s+r.distanceM,0),seconds:rows.reduce((s,r)=>s+r.seconds,0),longestM:Math.max(0,...rows.map(r=>r.distanceM)),byMode}
 }
-root.asiaRunning1174=Object.freeze({empty,validate,addTarget,addSession,pace,draft,activate,planned,effectiveRows,assertStrengthChange,validateHybrid,metrics,modes,types,levels,isQuality,qualityDetails,qualityTypes,coverage,draftRecovery,activateRecovery});
+root.asiaRunning1174=Object.freeze({empty,validate,addTarget,addSession,pace,draft,activate,planned,effectiveRows,assertStrengthChange,validateHybrid,metrics,modes,types,levels,isQuality,qualityDetails,qualityTypes,coverage,coverageComparisonV12,draftRecovery,activateRecovery});
 })(globalThis);
