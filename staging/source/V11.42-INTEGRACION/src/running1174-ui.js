@@ -28,11 +28,26 @@ const history=n('div');history.id='runHistory1174';root.append(history);
 const historyTitle=n('h3','Historial de carreras'),historyList=n('div'),historyCount=n('p'),historyNav=n('div');historyCount.setAttribute('role','status');
 let historyPage=0;
 const historyPrev=button(historyNav,'runHistoryPrev1174','Más recientes',()=>{historyPage=Math.max(0,historyPage-1);renderHistory(running())}),historyNext=button(historyNav,'runHistoryNext1174','Más antiguas',()=>{historyPage++;renderHistory(running())});
-history.append(historyTitle,historyCount,historyList,historyNav);
+const historyFilters=n('details');historyFilters.append(n('summary','Filtrar carreras'));
+const historyFrom=field(historyFilters,'runHistoryFrom1174','Desde (opcional)','date'),historyTo=field(historyFilters,'runHistoryTo1174','Hasta (opcional)','date'),historyMode=field(historyFilters,'runHistoryMode1174','Modalidad','select',{values:['',...R.modes]}),historyType=field(historyFilters,'runHistoryType1174','Tipo','select',{values:['',...R.types]}),historyMinKm=field(historyFilters,'runHistoryMinKm1174','Distancia mínima (km, opcional)','number',{min:0,max:200,step:.001}),historyMaxKm=field(historyFilters,'runHistoryMaxKm1174','Distancia máxima (km, opcional)','number',{min:0,max:200,step:.001});
+const historyInputs=[historyFrom,historyTo,historyMode,historyType,historyMinKm,historyMaxKm];
+const historyChanged=()=>{historyPage=0;renderHistory(running())};
+for(const control of historyInputs)control.onchange=historyChanged;
+button(historyFilters,'runHistoryClear1174','Limpiar filtros',()=>{for(const control of historyInputs)control.value='';historyChanged()});
+history.append(historyTitle,historyFilters,historyCount,historyList,historyNav);
 function renderHistory(b){
- const rows=Object.values(b.sessions).sort((a,b)=>(b.day+b.time).localeCompare(a.day+a.time));
+ const all=Object.values(b.sessions),from=historyFrom.value,to=historyTo.value,mode=historyMode.value,type=historyType.value;
+ const filtered=historyInputs.some(x=>x.value!==''||x.validity?.badInput);
+ const validDay=d=>!d||/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='1900-01-01'&&d<='2199-12-31'&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ const distanceLimit=x=>x.value===''&&!x.validity?.badInput?null:x.validity?.badInput?NaN:Number(x.value);
+ const min=distanceLimit(historyMinKm),max=distanceLimit(historyMaxKm);
+ const validLimit=v=>v===null||Number.isFinite(v)&&v>=0&&v<=200&&Math.abs(v*1000-Math.round(v*1000))<1e-6;
+ if(!validDay(from)||!validDay(to)||historyFrom.validity?.badInput||historyTo.validity?.badInput||(from&&to&&from>to)||(mode&&!R.modes.includes(mode))||(type&&!R.types.includes(type))||!validLimit(min)||!validLimit(max)||(min!==null&&max!==null&&min>max)){
+  historyPage=0;historyList.replaceChildren();historyCount.textContent='Revisá los filtros: fechas y distancias válidas, mínimo no superior al máximo.';historyPrev.disabled=historyNext.disabled=true;historyNav.hidden=true;return;
+ }
+ const rows=all.filter(r=>(!from||r.day>=from)&&(!to||r.day<=to)&&(!mode||r.mode===mode)&&(!type||r.type===type)&&(min===null||r.distanceM>=Math.round(min*1000))&&(max===null||r.distanceM<=Math.round(max*1000))).sort((a,b)=>(b.day+b.time).localeCompare(a.day+a.time));
  const pageSize=20;historyPage=Math.min(historyPage,Math.max(0,Math.ceil(rows.length/pageSize)-1));const start=historyPage*pageSize;
- historyCount.textContent=rows.length?'Carreras '+(start+1)+'–'+Math.min(start+pageSize,rows.length)+' de '+rows.length:'Todavía no registraste carreras.';
+ historyCount.textContent=rows.length?'Carreras '+(start+1)+'–'+Math.min(start+pageSize,rows.length)+' de '+rows.length+(filtered?' coincidencias · '+all.length+' registros totales':''):all.length&&filtered?'No hay carreras que coincidan con los filtros.':'Todavía no registraste carreras.';
  historyList.replaceChildren(...rows.slice(start,start+pageSize).map(r=>{
   const item=n('details'),headline=n('summary',r.day+' '+r.time+' · '+r.mode+' · '+km(r.distanceM)+' · '+fmtPace(R.pace(r.distanceM,r.seconds)));
   item.append(headline,n('p',r.type+' · '+Math.floor(r.seconds/60)+' min '+r.seconds%60+' s'));

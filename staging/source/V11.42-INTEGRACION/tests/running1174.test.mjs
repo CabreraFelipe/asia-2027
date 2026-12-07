@@ -140,3 +140,32 @@ function testRunningMobileFields(source,assert){
 
 testRunningMobileFields(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),assert);
 console.log('Mobile Running numeric input modes PASS');
+
+function testRunningHistoryFilters(source,R,assert){
+ const start=source.indexOf("const history=n('div')"),end=source.indexOf("const planBox=",start);
+ assert.ok(start>=0&&end>start);
+ const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',validity:{badInput:false},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}});
+ const root=n('div'),nodes={},field=(parent,id,label,type,opts={})=>{const x=n(type);x.id=id;x.options=opts.values??[];nodes[id]=x;parent.append(x);return x},button=(parent,id,label,fn)=>{const x=n('button',label);x.id=id;x.onclick=fn;nodes[id]=x;parent.append(x);return x};
+ const state=R.empty();for(let i=0;i<41;i++){const id='run-'+i.toString(16).padStart(32,'0'),day=new Date(Date.parse('2026-11-01')+i*86400000).toISOString().slice(0,10);state.sessions[id]={id,day,time:'08:00',distanceM:i%2?5000:10000,seconds:i%2?1500:3000,mode:i%2?'Cinta':'Exterior',type:i%2?'Rodaje suave':'Carrera',rpe:null,heartRate:null,elevationM:null,notes:'Sesión '+i};}
+ const before=JSON.stringify(state);
+ const h=new Function('n','root','button','field','R','running','km','fmtPace',source.slice(start,end)+'return {renderHistory,historyList,historyCount,historyNav};')(n,root,button,field,R,()=>state,m=>m/1000+' km',p=>p+' s/km');
+ const get=k=>nodes['runHistory'+k+'1174'],set=(k,v)=>{get(k).value=v;get(k).onchange()};
+ h.renderHistory(state);assert.equal(h.historyList.children.length,20);assert.equal(h.historyCount.textContent,'Carreras 1–20 de 41');
+ get('Next').onclick();assert.equal(h.historyCount.textContent,'Carreras 21–40 de 41');
+ get('Next').onclick();assert.equal(h.historyList.children.length,1);assert.equal(get('Next').disabled,true);
+ set('Mode','Exterior');assert.equal(h.historyCount.textContent,'Carreras 1–20 de 21 coincidencias · 41 registros totales');assert.equal(get('Prev').disabled,true);
+ set('From','2026-11-15');set('To','2026-11-21');assert.equal(h.historyList.children.length,4);
+ assert.ok(h.historyList.children.every(x=>x.children[0].textContent.includes('Exterior')));
+ set('MinKm','10');set('MaxKm','10');assert.equal(h.historyList.children.length,4);
+ set('Type','Rodaje suave');assert.match(h.historyCount.textContent,/No hay carreras/);assert.equal(h.historyNav.hidden,true);
+ set('Type','Carrera');assert.equal(h.historyList.children.length,4);
+ set('MaxKm','9');assert.match(h.historyCount.textContent,/Revisá los filtros/);assert.equal(h.historyList.children.length,0);
+ get('Clear').onclick();assert.equal(h.historyCount.textContent,'Carreras 1–20 de 41');
+ set('From','2026-02-30');assert.match(h.historyCount.textContent,/Revisá los filtros/);get('Clear').onclick();
+ set('MinKm','0.0001');assert.match(h.historyCount.textContent,/Revisá los filtros/);get('Clear').onclick();
+ get('MaxKm').validity.badInput=true;get('MaxKm').onchange();assert.match(h.historyCount.textContent,/Revisá los filtros/);get('MaxKm').validity.badInput=false;get('Clear').onclick();
+ assert.equal(JSON.stringify(state),before);h.renderHistory(R.empty());assert.equal(h.historyCount.textContent,'Todavía no registraste carreras.');
+}
+
+testRunningHistoryFilters(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
+console.log('Running history filters: date/type/mode/distance, pagination, invalid/empty results, reset and immutability PASS');
