@@ -8,7 +8,7 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
  const n=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x},check=(x,m)=>{if(!x)throw Error(m)},apis={goals:window.asiaGoals101,profile:window.asiaExtras830.profile100,validateDiary:d=>window.asiaExtras830.diary(d),running:window.asiaRunning1174,sport:window.asiaSport1177,diet:window.asiaImportedDiet,validateGym};
  const area=n('section'),form=n('div'),preview=n('div'),status=n('p'),history=n('details'),list=n('div');
  area.id='goalLifecycleV12';area.hidden=true;preview.id='goalLifecyclePreviewV12';status.id='goalLifecycleStatusV12';status.setAttribute('role','status');area.append(form,preview,status);host.append(area);
- history.id='goalReportsV12';history.append(n('summary','Informes y extensiones guardados'),list);host.append(history);
+ history.id='goalReportsV12';list.id='goalReportsRowsV12';history.append(n('summary','Informes y extensiones guardados'));host.append(history);
  let generation=0,pending=null,busy=false,saving=false,disposed=false,stamp=null,historyBasis=null;
  const outcomes={achieved:'Alcanzada',partial:'Parcialmente alcanzada','not-achieved':'No alcanzada','not-assessable':'No evaluable'};
  const active=()=>!disposed&&!blocked600&&typeof disk600==='string'&&localStorage.getItem(key)===disk600&&JSON.stringify(data)===disk600&&window.asiaGym84Ready===true&&!window.asiaGym84Active&&!window.asiaGymHasSession532?.()&&!window.asiaClassicRunning532?.();
@@ -28,10 +28,34 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
   if(!r.weight&&!a.running&&!a.strength&&!a.sport&&!a.nutrition)parent.append(n('p','No elegiste indicadores para este informe.'));
   parent.append(n('p','Resultado declarado por vos. Los indicadores no determinan automáticamente si alcanzaste la meta.'));
  }
- function renderHistory(){if(disposed)return;const basis=JSON.stringify([data.goalHistoryV12,data.settings?.goals101]);if(historyBasis===basis)return;
-  const book=validateGoalHistoryV12(data.goalHistoryV12,data.settings?.goals101,apis.goals.validate);list.replaceChildren();historyBasis=basis;
-  if(!book.entries.length)list.append(n('p','Todavía no hay informes ni extensiones guardados.'));
-  for(const e of [...book.entries].reverse()){const item=n('article');item.className='history';item.dataset.goalEvent=e.id;if(e.kind==='closure'){showReport(item,e.report);btn(item,'goalPdf-'+e.id,'Exportar PDF',()=>{try{check(active(),'Diario no verificado para exportar');const pdf=createGoalReportPdfV12({history:data.goalHistoryV12,book:data.settings?.goals101,validateGoals:apis.goals.validate,eventId:e.id});if(!confirm('¿Exportar este informe privado como PDF? El archivo puede contener información personal.'+(pdf.encodingNotice?' Algunos caracteres se representarán por su código Unicode.':'')))return;check(active(),'Diario cambió');dl(pdf.filename,pdf.bytes,'application/pdf');notify('PDF preparado para guardar.');}catch(err){notify(err.message||'No se pudo preparar el PDF');}});}else{const g=apis.goals.validate(data.settings?.goals101).items.find(x=>x.id===e.goalId);item.append(n('h4',g.title+' · Extensión'),n('p',e.day+' · '+(e.previousDeadline||'Sin plazo')+' → '+e.newDeadline));}list.append(item)}
+ // UX-024: read-only history projection; existing report and private PDF action are unchanged.
+ const historyCount=n('p'),historyNav=n('div'),historyLabel=n('label','Tipo de registro'),historyKind=n('select');
+ historyCount.id='goalReportsCountV12';historyCount.tabIndex=-1;historyCount.setAttribute('role','status');
+ historyKind.id='goalReportsKindV12';historyLabel.htmlFor=historyKind.id;
+ for(const [v,t] of [['','Todos'],['closure','Informes de cierre'],['extension','Extensiones']])historyKind.add(new Option(t,v));
+ historyKind.value='';historyNav.setAttribute('role','group');historyNav.setAttribute('aria-label','Páginas de informes y extensiones');
+ let historyPage=0,historyRows=null,historyView=null;const historyPageSize=20;
+ const historyPrev=btn(historyNav,'goalReportsPrevV12','Más recientes',()=>moveHistory(-1)),historyNext=btn(historyNav,'goalReportsNextV12','Más antiguos',()=>moveHistory(1));
+ for(const x of [historyPrev,historyNext])x.setAttribute('aria-controls',list.id);
+ history.append(historyLabel,historyKind,historyCount,list,historyNav);
+ function releaseHistory(){historyBasis=historyRows=historyView=null;historyPage=0;list.replaceChildren();historyNav.hidden=true;}
+ function moveHistory(delta){if(!host.open||!history.open||(delta<0?historyPrev.disabled:historyNext.disabled))return;historyPage+=delta;renderHistory();}
+ historyKind.onchange=()=>{historyPage=0;renderHistory();};
+ function renderHistory(){if(disposed)return;if(!host.open||!history.open){if(historyRows!==null)releaseHistory();return;}
+  const basis=JSON.stringify([data.goalHistoryV12,data.settings?.goals101]);
+  if(historyBasis!==basis||historyRows===null){
+   const book=validateGoalHistoryV12(data.goalHistoryV12,data.settings?.goals101,apis.goals.validate);
+   historyRows=[...book.entries].reverse();historyBasis=basis;historyView=null;
+  }
+  const kind=historyKind.value,rows=kind?historyRows.filter(e=>e.kind===kind):historyRows;
+  const pages=Math.max(1,Math.ceil(rows.length/historyPageSize));historyPage=Math.max(0,Math.min(historyPage,pages-1));
+  const start=historyPage*historyPageSize,focused=document.activeElement;
+  historyCount.textContent=rows.length?'Registros '+(start+1)+'–'+Math.min(start+historyPageSize,rows.length)+' de '+rows.length+(kind?' · '+historyRows.length+' totales':''):(historyRows.length?'No hay registros de este tipo.':'Todavía no hay informes ni extensiones guardados.');
+  historyPrev.disabled=historyPage===0;historyNext.disabled=historyPage===pages-1;historyNav.hidden=pages===1;
+  if(focused===historyPrev&&historyPrev.disabled)(historyNext.disabled?historyCount:historyNext).focus();else if(focused===historyNext&&historyNext.disabled)(historyPrev.disabled?historyCount:historyPrev).focus();
+  const view=JSON.stringify([kind,historyPage]);if(historyView===view)return;
+  list.replaceChildren();historyView=view;
+  for(const e of rows.slice(start,start+historyPageSize)){const item=n('article');item.className='history';item.dataset.goalEvent=e.id;if(e.kind==='closure'){showReport(item,e.report);btn(item,'goalPdf-'+e.id,'Exportar PDF',()=>{try{check(active(),'Diario no verificado para exportar');const pdf=createGoalReportPdfV12({history:data.goalHistoryV12,book:data.settings?.goals101,validateGoals:apis.goals.validate,eventId:e.id});if(!confirm('¿Exportar este informe privado como PDF? El archivo puede contener información personal.'+(pdf.encodingNotice?' Algunos caracteres se representarán por su código Unicode.':'')))return;check(active(),'Diario cambió');dl(pdf.filename,pdf.bytes,'application/pdf');notify('PDF preparado para guardar.');}catch(err){notify(err.message||'No se pudo preparar el PDF');}});}else{const g=apis.goals.validate(data.settings?.goals101).items.find(x=>x.id===e.goalId);item.append(n('h4',g.title+' · Extensión'),n('p',e.day+' · '+(e.previousDeadline||'Sin plazo')+' → '+e.newDeadline));}list.append(item)}
  }
  function open(goalId,kind){
   if(busy||disposed)return;reset();try{check(active(),'Guardá tus datos antes de revisar una meta');const g=apis.goals.validate(data.settings?.goals101).items.find(x=>x.id===goalId);check(g&&['Activa','Pausada'].includes(g.status)&&['close','extend'].includes(kind),'Meta no disponible');
@@ -71,6 +95,7 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
  }
  window.asiaGoalLifecycleV12=Object.freeze({open});
  const prior=refresh;refresh=function(){const r=prior.apply(this,arguments);if(!busy&&stamp&&(stamp.raw!==disk600||stamp.today!==date()))reset();renderHistory();return r;};
- host.addEventListener('toggle',()=>{if(!host.open&&!saving)reset();});
- window.addEventListener('pagehide',()=>{disposed=true;reset();list.replaceChildren()},{once:true});renderHistory();
+ history.addEventListener('toggle',()=>{if(history.open)renderHistory();else releaseHistory();});
+ host.addEventListener('toggle',()=>{if(!host.open&&!saving)reset();if(host.open)renderHistory();else releaseHistory();});
+ window.addEventListener('pagehide',()=>{disposed=true;reset();releaseHistory()},{once:true});renderHistory();
 }
