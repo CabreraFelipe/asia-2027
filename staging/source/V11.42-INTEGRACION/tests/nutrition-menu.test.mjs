@@ -14,6 +14,45 @@ assert.equal(M.evaluate(pick(0,.5),M.library(settings)).totals.kcal,250);
 assert.throws(()=>M.library({...settings,recipes52:[{name:'R',servings:0,ingredients:[f('A',500,10)]}]}));
 console.log('Local menu comparison: native library, recipes, exact portions, missing macros, no mutation, strategy reference and rejection PASS');
 
+// UX-008: maximum native comparison, deterministic ties and representability boundaries.
+// No timing threshold in CI: this is a correctness contract, not a device benchmark.
+function testMaximumMenuComparison(M,assert){
+ const round=x=>Math.round(x*10)/10,keys=['kcal','protein','carbs','fat'],caps=[15000,1000,2000,1000];
+ const fixture={favorites52:Array.from({length:100},(_,i)=>f('Ficha '+i,50+i%37,4+i%13,i%11===0?null:12+i%17,i%13===0?null:3+i%9)),recipes52:Array.from({length:40},(_,i)=>({name:'Receta '+i,servings:4,ingredients:Array.from({length:30},(_,j)=>f('Ingrediente '+j,45+j%10,3+j%4,8,2))}))};
+ const alternatives=Array.from({length:4},(_,i)=>Array.from({length:6},(_,j)=>Array.from({length:4},(_,k)=>({id:'favorite-'+(i*24+j*4+k),factor:1+j*.25}))));
+ const reference=(s,choices)=>{
+  const lib=M.library(s),opts=choices.map(meal=>meal.map(a=>M.evaluate(a,lib))),target=N.preview(p),relative=(a,b)=>Math.abs(a-b)/Math.max(1,b),all=[];
+  for(let i=0;i<opts[0].length;i++)for(let j=0;j<opts[1].length;j++)for(let k=0;k<opts[2].length;k++)for(let l=0;l<opts[3].length;l++){
+   const selections=[opts[0][i],opts[1][j],opts[2][k],opts[3][l]],totals={};
+   for(const key of keys){const values=selections.map(x=>x.totals[key]);totals[key]=values.includes(null)?null:round(values.reduce((a,b)=>a+b,0));}
+   if(keys.some((key,i)=>totals[key]!==null&&totals[key]>caps[i]))continue;
+   const perMeal=selections.reduce((n,m,i)=>n+(relative(m.totals.kcal,target.meals[i].calories)+relative(m.totals.protein,target.meals[i].protein))/8,0);
+   const score=relative(totals.kcal,p.calories)+relative(totals.protein,p.protein)+perMeal;
+   all.push({selections,totals,score,delta:{kcal:round(totals.kcal-p.calories),protein:round(totals.protein-p.protein)},ordinal:all.length});
+  }
+  all.sort((a,b)=>a.score-b.score||a.ordinal-b.ordinal);
+  return {count:all.length,menus:all.slice(0,3).map(({ordinal,...menu})=>menu)};
+ };
+ const check=(s,c)=>{
+  const before=JSON.stringify([s,c]),expected=reference(s,c),actual=M.compare(s,p.id,c,N);
+  assert.equal(actual.combinations,expected.count);assert.deepEqual(actual.menus,expected.menus);assert.equal(JSON.stringify([s,c]),before);
+  return actual;
+ };
+ assert.equal(M.library(fixture).length,140);
+ assert.equal(check(fixture,alternatives).combinations,1296);
+ const ties={favorites52:Array.from({length:6},(_,i)=>f('Empate '+i,500,30,null,null))};
+ const tiedChoices=Array.from({length:4},()=>Array.from({length:6},(_,i)=>pick(i)));
+ const tied=check(ties,tiedChoices);assert.equal(tied.combinations,1296);
+ assert.deepEqual(tied.menus.map(m=>m.selections.map(x=>x.rows[0].id)),[0,1,2].map(i=>['favorite-0','favorite-0','favorite-0','favorite-'+i]));
+ assert.ok(tied.menus.every(m=>m.totals.carbs===null&&m.totals.fat===null));
+ const mixed={favorites52:[f('Normal',500,30,60,15),f('Energía límite',15000,30,60,15),f('Proteína límite',500,1000,60,15),f('Carbohidrato límite',500,30,2000,15),f('Grasa límite',500,30,60,1000)]};
+ const mixedChoices=Array.from({length:4},()=>Array.from({length:5},(_,i)=>pick(i)));
+ assert.equal(check(mixed,mixedChoices).combinations,1);
+ assert.throws(()=>M.compare(mixed,p.id,Array.from({length:4},()=>[pick(1)]),N));
+}
+testMaximumMenuComparison(M,assert);
+
+
 
 const substitutionReport=M.substitutionsV12(settings,{id:'favorite-0',factor:1});
 assert.equal(substitutionReport.comparisonOnly,true);
