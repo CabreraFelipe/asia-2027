@@ -32,6 +32,17 @@ assert.equal(M.substitutionsV12(zeros,{id:'favorite-0',factor:.01}).alternatives
 assert.throws(()=>M.substitutionsV12(zeros,{id:'favorite-1',factor:1}));
 assert.equal(M.substitutionsV12({favorites52:[f('Única',500,20)]},{id:'favorite-0',factor:1}).alternatives.length,0);
 
+
+// MET-016: exact ingredient names, missing items, no writes.
+const pantrySettings={recipes52:[{name:'Completa',servings:2,ingredients:[f('Arroz',100,2),f('Huevo',90,7)]},{name:'Parcial',servings:1,ingredients:[f('Arroz',100,2),f('Tomate',30,1)]},{name:'Otra',servings:1,ingredients:[f('Papa',80,2)]}]};
+const pantryBefore=JSON.stringify(pantrySettings);
+assert.deepEqual(M.recipeIngredientsV12(pantrySettings),['Arroz','Huevo','Papa','Tomate']);
+assert.deepEqual(M.recipesByIngredientsV12(pantrySettings,[]),[]);
+assert.throws(()=>M.recipesByIngredientsV12(pantrySettings,['arroz']));
+assert.throws(()=>M.recipesByIngredientsV12(pantrySettings,['Arroz','Arroz']));
+const pantryRows=M.recipesByIngredientsV12(pantrySettings,['Arroz','Huevo']);
+assert.equal(pantryRows.length,2);assert.equal(pantryRows[0].name,'Completa');assert.deepEqual(pantryRows[0].missing,[]);assert.equal(pantryRows[1].name,'Parcial');assert.deepEqual(pantryRows[1].missing,['Tomate']);assert.equal(pantryRows[0].ingredients[0].basis,'1 porción');assert.equal(JSON.stringify(pantrySettings),pantryBefore);
+
 async function runMenuFixture(source){
  class Element{
   constructor(tag,text=''){this.tag=tag;this.textContent=text;this.children=[];this.parent=null;this._value='';this.validity={badInput:false};this.events={};this.id='';this.style={};}
@@ -65,6 +76,13 @@ async function runMenuFixture(source){
  substitutions.open=false;substitutions.ontoggle();assert.equal(subResult.children.length,0);subCompare.onclick();assert.equal(subResult.children.length,0);
  assert.equal(JSON.stringify(fixtureData),subBefore);
  substitutions.open=true;get('nutritionMenuRefresh').onclick();subCompare.onclick();assert.equal(get('nutritionSubResultV12').children.length,0);
+
+ const pantry=get('nutritionPantryV12');pantry.open=true;const pantryPicker=get('nutritionPantryIngredientV12'),pantryAdd=get('nutritionPantryAddV12'),pantryFind=get('nutritionPantryFindV12'),pantryResult=get('nutritionPantryResultV12');
+ pantryFind.onclick();assert.match(get('nutritionPantryStatusV12').textContent,/al menos un/);
+ pantryPicker.value='Ingrediente';pantryAdd.onclick();pantryFind.onclick();assert.equal(pantryResult.children.length,1);assert.match(pantryResult.children[0].children[0].textContent,/Receta · 1\/1/);assert.match(pantryResult.children[0].children[1].textContent,/verificá cantidades/);
+ get('nutritionPantryRemoveV12-0').onclick();assert.equal(pantryResult.children.length,0);pantryFind.onclick();assert.match(get('nutritionPantryStatusV12').textContent,/al menos un/);
+ pantryPicker.value='Ingrediente';pantryAdd.onclick();pantryFind.onclick();pantry.open=false;pantry.ontoggle();assert.equal(pantryResult.children.length,0);
+ pantry.open=true;get('nutritionMenuRefresh').onclick();pantryPicker.value='Ingrediente';pantryAdd.onclick();assert.match(get('nutritionPantrySelectedV12').children[0].textContent,/Ningún/);assert.equal(JSON.stringify(fixtureData),subBefore);
  const mobileQty=get('nutritionMenuFactor-0-0');assert.equal(mobileQty.inputMode,'decimal');assert.equal(mobileQty.step,'.01');
  add(0,0);add(0,1);assert.equal(alternativeCount(0),2);
  const staleRemove=get('nutritionMenuRemove-0-0');staleRemove.onclick();assert.equal(alternativeCount(0),1);staleRemove.onclick();assert.equal(alternativeCount(0),1);

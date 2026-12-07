@@ -15,6 +15,23 @@ function evaluate(items,lib){
  const rows=items.map(x=>{check(exact(x,['id','factor'])&&num(x.factor,.01,20)&&Math.abs(x.factor*100-Math.round(x.factor*100))<1e-6,'Revisá las cantidades confirmadas');const f=lib.find(y=>y.id===x.id);check(f,'Cambió la biblioteca');const v=Object.fromEntries(macros.map(k=>[k,f[k]===null?null:round(f[k]*x.factor)]));check(macros.every((k,i)=>v[k]===null&&i>=2||num(v[k],0,caps[i])),'Porción fuera de rango');return {id:f.id,name:f.name,basis:f.basis,source:f.source,factor:x.factor,...v}});
  return {rows,totals:sum(rows)};
 }
+// MET-016: find saved recipes by explicitly selected ingredient names.
+function recipeIngredientsV12(settings){
+ library(settings);const names=new Set();
+ for(const r of settings?.recipes52??[])for(const i of r.ingredients)names.add(i.name.trim());
+ return [...names].sort((a,b)=>a.localeCompare(b,'es-UY'));
+}
+function recipesByIngredientsV12(settings,available){
+ const names=recipeIngredientsV12(settings),allowed=new Set(names);
+ check(Array.isArray(available)&&available.length<=names.length&&new Set(available).size===available.length&&available.every(x=>allowed.has(x)),'Revisá los ingredientes seleccionados');
+ const chosen=new Set(available);if(!chosen.size)return [];
+ return (settings?.recipes52??[]).map((r,index)=>{
+  const ingredients=r.ingredients.map(i=>({name:i.name,basis:i.basis,available:chosen.has(i.name.trim())}));
+  const missing=[...new Set(ingredients.filter(i=>!i.available).map(i=>i.name.trim()))];
+  const required=new Set(ingredients.map(i=>i.name.trim()));
+  return {id:'recipe-'+index,name:r.name,servings:r.servings,ingredients,missing,matched:required.size-missing.length,total:required.size};
+ }).filter(r=>r.matched>0).sort((a,b)=>a.missing.length-b.missing.length||b.matched-a.matched||a.name.localeCompare(b.name,'es-UY')||a.id.localeCompare(b.id));
+}
 // MET-009: comparison only, based on the native library and evaluated portion.
 function substitutionsV12(settings,reference){
  const lib=library(settings),original=evaluate([reference],lib).rows[0];
@@ -128,5 +145,5 @@ function createShoppingPeriodV12(settings,start,end,days,expectedBasis,M){
 }
 return Object.freeze({shoppingBasisV12,createShoppingDraftV12,shoppingPeriodV12,createShoppingPeriodV12});
 })();
-root.asiaNutritionMenu=Object.freeze({meals,library,evaluate,compare,substitutionsV12,maxItems,maxAlternatives,...shoppingV12});
+root.asiaNutritionMenu=Object.freeze({meals,library,evaluate,compare,substitutionsV12,recipeIngredientsV12,recipesByIngredientsV12,maxItems,maxAlternatives,...shoppingV12});
 })(globalThis);
