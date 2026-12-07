@@ -67,8 +67,14 @@ kind.onchange=()=>{unit.textContent=Object.hasOwn(A.metricKinds,kind.value)?'Uni
 btn(metrics,'sportSaveMetric1177','Guardar medición',()=>{save(A.put(data.sport1177,'metrics',{id:uid('sportmetric'),profileId:profile.value,day:metricDay.value,kind:kind.value,unit:A.metricKinds[kind.value],value:num(val),protocol:protocol.value.trim(),surface:metricSurface.value,side:side.value},book(),date()));val.value='';status.textContent='Medición deportiva guardada.';});
 const comparisonBox=n('div');comparisonBox.id='sportComparisons1191';metrics.append(comparisonBox);
 function renderComparisons(b,g){
+ // UX-003: render only the open measurement view, keeping unchanged cards and draft controls.
+ if(!panel.open||!metrics.open){releaseComparisons();return;}
+ const selectedProfile=profile.value,asOf=date();
+ // Both callers supply record()/book(), which validate the complete state.
+ const signature=JSON.stringify([selectedProfile,asOf,b.profiles[selectedProfile]??null,Object.values(b.metrics).filter(m=>m.profileId===selectedProfile&&m.day<=asOf)]);
+ if(renderComparisons.basis===signature)return;
+ const rows=A.metricComparisons(b,g,selectedProfile,asOf);
  comparisonBox.replaceChildren(n('h3','Ficha de rendimiento · Marcas comparables'),n('p','Solo mismo perfil, prueba, protocolo escrito, superficie y lado. Compará únicamente condiciones realmente equivalentes. Mejor intento por fecha; no aumenta la carga automáticamente.'));
- const selectedProfile=profile.value,rows=A.metricComparisons(b,g,selectedProfile,date());
  const keyOf=r=>JSON.stringify([r.kind,r.unit,r.protocol,r.surface,r.side]);
  if(!rows.length)comparisonBox.append(n('p','Sin mediciones comparables para este perfil.'));
  else comparisonBox.append(n('p',new Set(rows.map(r=>r.kind)).size+' tipos de prueba · '+rows.length+' grupos de condiciones · '+rows.reduce((sum,r)=>sum+r.count,0)+' intentos registrados.'));
@@ -90,7 +96,10 @@ function renderComparisons(b,g){
   });
   comparisonBox.append(card);
  }
+ renderComparisons.basis=signature;
 }
+function releaseComparisons(){if(renderComparisons.basis!==undefined){renderComparisons.basis=undefined;comparisonBox.replaceChildren();}}
+metrics.ontoggle=()=>{if(panel.open&&metrics.open)renderComparisons(record(),book());else releaseComparisons();};
 const catalogBox=n('details');catalogBox.append(n('summary','Biblioteca de rendimiento · fichas técnicas iniciales'));panel.append(catalogBox);for(const e of A.catalog){const d=n('details');d.append(n('summary',e.name),n('p',e.capacities.join(' · ')+' · '+(e.equipment.join(', ')||'Sin material')+' · '+e.technique));catalogBox.append(d);}
 const history=n('div');history.id='sportHistory1177';panel.append(history,status);
 const historyFilters=n('details');historyFilters.append(n('summary','Filtrar registros deportivos'));
@@ -171,5 +180,5 @@ function renderSportHistory(b,g,today){
 }
 function options(x,rows,blank){const selected=x.value,signature=JSON.stringify([blank,rows]);if(x.sportOptionsV12===signature)return;x.replaceChildren(new Option(blank,''),...rows.map(([k,v])=>new Option(v,k)));x.sportOptionsV12=signature;if([...x.options].some(o=>o.value===selected))x.value=selected;}
 function render(){const b=record(),g=book();options(goal,g.items.filter(x=>x.kind==='Rendimiento deportivo'&&x.status==='Activa').map(x=>[x.id,x.title]),'Nueva meta');options(profile,Object.values(b.profiles).map(p=>[p.id,(p.sport==='Otro'?p.other:p.sport)+' · '+p.location+' · '+p.created+' · '+(g.items.find(x=>x.id===p.goalId)?.title||'')]),'Elegí perfil');options(replace,Object.values(b.plans).filter(p=>b.profiles[p.profileId]?.goalId===b.profiles[profile.value]?.goalId).map(p=>[p.id,p.start+' a '+p.end]),'Nuevo bloque');options(logPlan,Object.values(b.plans).filter(p=>p.profileId===profile.value).map(p=>[p.id,p.start+' a '+p.end]),'Sin plan');const previousReduction=reducePlan.value;options(reducePlan,Object.values(b.plans).filter(p=>p.profileId===profile.value&&p.end>date()&&!Object.values(b.plans).some(q=>q.replaces===p.id)).map(p=>[p.id,p.start+' a '+p.end]),'Elegí bloque');if(previousReduction!==reducePlan.value)syncReductionDays();logDrills();renderComparisons(b,g);renderSportHistory(b,g,date());}
-profile.onchange=()=>{eventMinutes.value=eventNotes.value=logMinutes.value=rpe.value=notes.value=val.value=protocol.value=metricSurface.value=side.value='';logPlan.value='';drillBasis=null;render();};panel.ontoggle=()=>{if(panel.open)render();else releaseSportHistory();};const prior=refresh;refresh=function(){const v=prior.apply(this,arguments);if(panel.open)render();return v};render();
+profile.onchange=()=>{eventMinutes.value=eventNotes.value=logMinutes.value=rpe.value=notes.value=val.value=protocol.value=metricSurface.value=side.value='';logPlan.value='';drillBasis=null;render();};panel.ontoggle=()=>{if(panel.open)render();else{releaseSportHistory();releaseComparisons();}};const prior=refresh;refresh=function(){const v=prior.apply(this,arguments);if(panel.open)render();return v};render();
 })();

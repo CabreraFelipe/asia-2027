@@ -750,7 +750,7 @@ try{
   diaryB.getElementById('sportReviewReduction1192').click();await wait(()=>spStatus.textContent==='Reducción revisada. Sin guardar.'&&sport.getAttribute('aria-busy')==='false','Reducción no revisada nuevamente');
   try{w.confirm=()=>true;diaryB.getElementById('sportApplyReduction1192').click()}finally{w.confirm=originalConfirm}
   await wait(()=>spStatus.textContent==='Reducción deportiva guardada.'&&el('status1140').textContent.includes('saved'),'Reducción no guardada: '+spStatus.textContent);
-  const metricToday=sp('metricDay').value,comparison=diaryB.getElementById('sportComparisons1191');
+  const metricToday=sp('metricDay').value,comparison=diaryB.getElementById('sportComparisons1191');comparison.closest('details').open=true;
   const metricUnit=diaryB.getElementById('sportMetricUnit1177'),metricBefore=goalRead();
   for(const [k,v] of Object.entries({metricDay:addDay(metricToday,-1),metricValue:'2.5',protocol:'Cronómetro sintético B',metricSurface:'Césped',side:'No aplica'}))sp(k).value=v;
   diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent.includes('Medición deportiva inválida')&&sport.getAttribute('aria-busy')==='false','Medición sin prueba no rechazada');if(goalRead()!==metricBefore)throw Error('Medición incompleta modificó diario');
