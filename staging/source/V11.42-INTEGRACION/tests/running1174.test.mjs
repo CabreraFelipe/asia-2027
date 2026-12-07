@@ -101,19 +101,19 @@ function testRunningInputs(source,R){
  const saveStart=source.indexOf("button(log,'runSave1174'"),saveEnd=source.indexOf('// MET-015: comparison',saveStart);
  const goalStart=source.indexOf("button(targetBox,'runSaveGoal1174'"),goalEnd=source.indexOf('const targetList=',goalStart);
  assert.ok(helperStart>=0&&helperEnd>helperStart&&saveStart>=0&&saveEnd>saveStart&&goalStart>=0&&goalEnd>goalStart);
- const input=(value='')=>({value,validity:{badInput:false}});
+ const input=(value='')=>({value,validity:{badInput:false},focus(){this.focused=true},numericFeedback(v){this.error=v}});
  const fields={logDay:input('2026-12-07'),time:input('08:00'),dist:input('10'),duration:input('50'),mode:input('Exterior'),type:input('Carrera'),effort:input(''),hr:input(''),elev:input('0'),notes:input(''),distance:input('10'),targetTime:input('50'),targetGoal:input('goal-'+'a'.repeat(32)),race:input('2027-01-07')};
  const goals={items:[{id:fields.targetGoal.value,kind:'Running'}]},data={},callbacks={},msg={},button=(parent,id,label,fn)=>{callbacks[id]=fn},saved=[];
  const f=new Function(...Object.keys(fields),'R','data','book','date','uuid','button','log','targetBox','msg','save','renderHistory','running','confirm',source.slice(helperStart,helperEnd)+'let historyPage=0;'+source.slice(saveStart,saveEnd)+source.slice(goalStart,goalEnd));
  f(...Object.values(fields),R,data,()=>goals,()=> '2026-12-07',()=> 'run-'+'b'.repeat(32),button,{},{},msg,x=>saved.push(JSON.parse(JSON.stringify(x))),()=>{},()=>{},()=>true);
  const run=callbacks.runSave1174,goal=callbacks.runSaveGoal1174;
- const reject=(field,value,badInput=false)=>{const prior=field.value;field.value=value;field.validity.badInput=badInput;assert.throws(run);assert.equal(saved.length,0);field.value=prior;field.validity.badInput=false};
+ const reject=(field,value,badInput=false)=>{const prior=field.value;field.value=value;field.validity.badInput=badInput;assert.throws(run);assert.equal(saved.length,0);assert.ok(field.focused);assert.match(field.error,/Revisá/);field.value=prior;field.validity.badInput=false};
  reject(fields.dist,'200.0001');reject(fields.dist,'0.0009');reject(fields.duration,'10080.001');reject(fields.duration,'0.099');reject(fields.duration,'',true);reject(fields.hr,'',true);reject(fields.effort,'1.5');reject(fields.elev,'-0.1');
  fields.distance.value='-0.0001';assert.throws(goal);fields.distance.value='10';
  fields.targetTime.value='';fields.targetTime.validity.badInput=true;assert.throws(goal);fields.targetTime.validity.badInput=false;
  goal();assert.equal(saved.length,1);assert.equal(saved[0].targets[fields.targetGoal.value].targetSeconds,null);
  fields.targetTime.value='50';goal();assert.equal(saved[1].targets[fields.targetGoal.value].targetSeconds,3000);
- run();assert.equal(saved.length,3);const row=Object.values(saved[2].sessions)[0];assert.equal(row.distanceM,10000);assert.equal(row.seconds,3000);assert.equal(R.pace(row.distanceM,row.seconds),300);assert.equal(row.heartRate,null);assert.equal(row.elevationM,0);
+ run();assert.equal(saved.length,3);const row=Object.values(saved[2].sessions)[0];assert.equal(row.distanceM,10000);assert.equal(row.seconds,3000);assert.equal(R.pace(row.distanceM,row.seconds),300);assert.equal(row.heartRate,null);assert.equal(row.elevationM,0);assert.equal(fields.effort.error,'');assert.equal(fields.hr.error,'');assert.equal(fields.elev.error,'');
 }
 
 testRunningInputs(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R);
@@ -122,7 +122,7 @@ console.log('Running input: raw limits before conversion, malformed optional val
 function testRunningMobileFields(source,assert){
  const start=source.indexOf('const field='),end=source.indexOf('const uuid=',start);
  assert.ok(start>=0&&end>start);
- const n=(tag,text)=>({tag,text,add(o){(this.options??=[]).push(o)}});
+ const n=(tag,text)=>({tag,text,attrs:{},events:{},add(o){(this.options??=[]).push(o)},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},addEventListener(k,v){this.events[k]=v}});
  const field=new Function('n','Option',source.slice(start,end)+'return field;')(n,function(label,value){this.label=label;this.value=value});
  const parent={children:[],append(...x){this.children.push(...x)}};
  const distance=field(parent,'distance','Distancia','number',{min:.001,max:200,step:.001});
@@ -135,7 +135,7 @@ function testRunningMobileFields(source,assert){
  assert.equal(field(parent,'custom','Personalizado','number',{step:1,inputMode:'decimal'}).inputMode,'decimal');
  assert.equal(field(parent,'date','Fecha','date').inputMode,undefined);
  assert.equal(field(parent,'mode','Modalidad','select',{values:['Exterior','Pista']}).options.length,2);
- assert.equal(parent.children[0].htmlFor,distance.id);
+ assert.equal(parent.children[0].htmlFor,distance.id);const manual=field(parent,'runRpe1174','Esfuerzo','number',{step:1});const error=parent.children.at(-1);assert.equal(manual.attrs['aria-describedby'],error.id);manual.numericFeedback('Revisá el esfuerzo');assert.equal(error.hidden,false);assert.equal(manual.attrs['aria-invalid'],'true');manual.events.input();assert.equal(error.hidden,true);assert.equal(manual.attrs['aria-invalid'],undefined);
 }
 
 testRunningMobileFields(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),assert);

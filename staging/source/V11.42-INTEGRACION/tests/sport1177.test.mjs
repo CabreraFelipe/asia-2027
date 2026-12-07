@@ -150,12 +150,12 @@ testSportMeasurementUI(readFileSync(new URL('../src/sport1177-ui.js',import.meta
 console.log('Sports measurement UI: protocol reset, precision, descriptive comparisons, missing dates and immutable records PASS');
 
 function testSportEntryGuards(source,assert){
- const a=source.indexOf("num=x=>"),z=source.indexOf(",book=",a),r=source.indexOf("function optionalSportRpe("),s=source.indexOf("function busy()",r);
- const {num,optionalSportRpe}=new Function("const "+source.slice(a,z)+";"+source.slice(r,s)+";return {num,optionalSportRpe}")();
- const x={value:'',validity:{badInput:false},focus(){this.focused=true}};
+ const a=source.indexOf("num=x=>"),z=source.indexOf(",book=",a),r=source.indexOf("function readSportQuantity("),s=source.indexOf("function busy()",r);
+ const {num,optionalSportRpe,readSportQuantity}=new Function("const "+source.slice(a,z)+";"+source.slice(r,s)+";return {num,optionalSportRpe,readSportQuantity,metricSportValue}")();
+ const x={value:'',validity:{badInput:false},focus(){this.focused=true},numericFeedback(v){this.error=v}};
  assert.equal(optionalSportRpe(x),null);assert.ok(Number.isNaN(num(x)));x.validity.badInput=true;assert.throws(()=>optionalSportRpe(x));assert.ok(x.focused);assert.ok(Number.isNaN(num(x)));
  x.validity.badInput=false;for(const value of ['0','11','2.5','NaN']){x.value=value;assert.throws(()=>optionalSportRpe(x));}
- x.value='10';assert.equal(optionalSportRpe(x),10);x.value='1';assert.equal(optionalSportRpe(x),1);x.value='2.75';assert.equal(num(x),2.75);
+ assert.match(x.error,/1 a 10/);x.value='10';assert.equal(optionalSportRpe(x),10);assert.equal(x.error,'');x.value='1';assert.equal(optionalSportRpe(x),1);x.value='2.75';assert.equal(num(x),2.75);assert.equal(readSportQuantity(x,0,500,'Resultado inválido',{integer:false,positive:true}),2.75);x.value='0';assert.throws(()=>readSportQuantity(x,0,500,'Resultado inválido',{integer:false,positive:true}));assert.equal(x.error,'Resultado inválido');x.value='20';assert.equal(readSportQuantity(x,20,90,'Duración inválida'),20);x.value='20.5';assert.throws(()=>readSportQuantity(x,20,90,'Duración inválida'));
  const from=source.indexOf('let selectedSportProfile='),to=source.indexOf('function render()',from),on=source.indexOf('profile.onchange=()=>{',to),end=source.indexOf('panel.ontoggle=',on);
  const controls=Object.fromEntries(['eventMinutes','eventNotes','logMinutes','rpe','notes','val','protocol','metricSurface','side','logPlan'].map(k=>[k,{value:''}]));
  controls.profile={value:'p1'};controls.completed={querySelector:()=>null};let renders=0,allow=false,prompts=0;
@@ -170,11 +170,11 @@ testSportEntryGuards(readFileSync(new URL('../src/sport1177-ui.js',import.meta.u
 function testSportMobileFields(source,assert){
  const start=source.indexOf('const field='),end=source.indexOf('let sportFlight=',start);
  assert.ok(start>=0&&end>start);
- const n=(tag,text)=>({tag,text,add(o){(this.options??=[]).push(o)}});
+ const n=(tag,text)=>({tag,text,attrs:{},events:{},add(o){(this.options??=[]).push(o)},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},addEventListener(k,v){this.events[k]=v}});
  const field=new Function('n','Option',source.slice(start,end)+'return field;')(n,function(label,value){this.label=label;this.value=value});
  const parent={children:[],append(...x){this.children.push(...x)}};
  const metric=field(parent,'metricValue','Resultado','number');
- assert.equal(metric.inputMode,'decimal');assert.equal(metric.step,'any');assert.equal(metric.value,'');
+ assert.equal(metric.inputMode,'decimal');assert.equal(metric.step,'any');assert.equal(metric.value,'');const error=parent.children[2];assert.equal(metric.attrs['aria-describedby'],error.id);assert.equal(error.hidden,true);metric.numericFeedback('Revisá el resultado');assert.equal(error.hidden,false);assert.equal(error.textContent,'Revisá el resultado');assert.equal(metric.attrs['aria-invalid'],'true');metric.events.input();assert.equal(error.hidden,true);assert.equal(metric.attrs['aria-invalid'],undefined);
  for(const id of ['minutes','eventMinutes','logMinutes','rpe']){const v=field(parent,id,'Cantidad','number');assert.equal(v.inputMode,'numeric');assert.equal(v.step,'1')}
  assert.equal(field(parent,'metricDay','Fecha','date','2026-12-07').inputMode,undefined);
  assert.equal(field(parent,'sport','Deporte','select','',['','Fútbol']).options.length,2);
