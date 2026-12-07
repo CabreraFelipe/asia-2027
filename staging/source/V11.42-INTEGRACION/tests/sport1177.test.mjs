@@ -207,7 +207,7 @@ function testSportHistoryFilters(source,A,book,profileState,pid,assert){
  // The large fixture should build exactly once after its insertion, even through 100 pages.
  assert.equal(builds,2);
  nodes.sportHistoryClearV12.onclick();
- search.value='Protocolo 1';search.oninput();search.value='Protocolo 1999';search.oninput();assert.equal(frames.size,1);flush();assert.equal(rows().length,1);assert.equal(builds,2);
+ search.value='Protocolo 1';search.oninput();nodes['sportHistory-past-next'].onclick();assert.equal(frames.size,1);flush();assert.match(nodes['sportHistory-past-prev'].disabled.toString(),/true/);assert.match(h.historyCount.textContent,/1111 de 2046/);search.value='Protocolo 19';search.oninput();search.value='Protocolo 1999';search.oninput();assert.equal(frames.size,1);flush();assert.equal(rows().length,1);assert.equal(builds,2);
  search.value='Protocolo 1988';search.oninput();nodes.sportHistoryClearV12.onclick();assert.equal(frames.size,0);flush();assert.equal(rows().length,40);
  // In-place edits, title edits and date rollover must be visible; no stale cache.
  const k=id('sportmetric',10);state.metrics[k].protocol='Nuevo protocolo';search.value='nuevo protocolo';search.oninput();flush();assert.equal(rows().length,1);assert.equal(builds,3);
@@ -221,6 +221,19 @@ function testSportHistoryFilters(source,A,book,profileState,pid,assert){
 
 testSportHistoryFilters(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,g,base,pid,assert);
 console.log('Sports history: profile, kind, date, accent-insensitive search, reset and no mutation PASS');
+
+function testSportStableOptionsV12(source,assert){
+ const start=source.indexOf('function options('),end=source.indexOf('function render()',start);assert.ok(start>=0&&end>start);
+ const option=(label,value)=>({label,value}),select={value:'',options:[],writes:0,replaceChildren(...options){this.options=options;this.value=options[0]?.value??'';this.writes++;}};
+ const update=new Function('Option',source.slice(start,end)+'return options;')(function(label,value){return option(label,value)});
+ update(select,[['a','A'],['b','B']],'Elegí');assert.equal(select.writes,1);select.value='b';
+ update(select,[['a','A'],['b','B']],'Elegí');assert.equal(select.writes,1);assert.equal(select.value,'b');
+ update(select,[['a','A'],['b','B nuevo']],'Elegí');assert.equal(select.writes,2);assert.equal(select.value,'b');assert.equal(select.options[2].label,'B nuevo');
+ update(select,[['a','A']],'Elegí');assert.equal(select.value,'');assert.equal(select.writes,3);
+ update(select,[['a','A']],'Otra etiqueta');assert.equal(select.options[0].label,'Otra etiqueta');assert.equal(select.writes,4);
+}
+testSportStableOptionsV12(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),assert);
+
 
 function testContextHelpV12(source,assert){
  const start=source.indexOf('// MET-013: optional contextual help, no reads or writes.'),end=source.indexOf("const metricDay=field(metrics,",start);
