@@ -99,7 +99,10 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
  const from=source.indexOf('function renderComparisons(b,g)'),to=source.indexOf('const catalogBox=',from);
  assert.ok(from>=0&&to>from);
  const n=(tag,text='')=>({tag,text,children:[],append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a}});
- const box=n('div'),show=new Function('A','comparisonBox','n','profile','date',source.slice(from,to)+';return renderComparisons;')(A,box,n,{value:pid},()=> '2026-12-07');
+ const box=n('div');box.contains=x=>box.children.includes(x);
+ const controls={profile:{value:pid},kind:{value:'',onchange(){controls.val.value='';controls.protocol.value='';controls.side.value='';}},val:{value:'',focus(){this.focused=true}},protocol:{value:''},metricSurface:{value:''},side:{value:''},metricDay:{value:''},status:{textContent:''},panel:{open:true},metrics:{open:true}};
+ let allowDiscard=true;const btn=(parent,id,text,fn)=>{const x=n('button',text);x.id=id;x.onclick=fn;parent.append(x);return x};
+ const show=new Function('A','comparisonBox','n','date','btn','record','book','confirm',...Object.keys(controls),source.slice(from,to)+';return renderComparisons;')(A,box,n,()=> '2026-12-07',btn,()=>state,()=>book,()=>allowDiscard,...Object.values(controls));
  let state=JSON.parse(JSON.stringify(profileState));
  const entries=[
  ['Sprint 10 m','s','Cronómetro','No aplica','2026-12-01',2.1234],['Sprint 10 m','s','Cronómetro','No aplica','2026-12-07',2.0234],
@@ -119,6 +122,14 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
  assert.match(card('Cambio de dirección 505'),/Tiempo mayor: 0,2 s/);
  assert.match(card('Resistencia intermitente'),/Sin cambio/);
  assert.match(card('Sprint 10 m'),/no demuestra por sí sola una tendencia/);
+ assert.equal(JSON.stringify(state),before);
+ const sprintCard=box.children.find(x=>x.tag==='div'&&x.children[0].text.startsWith('Sprint 10 m · ')),repeat=sprintCard.children.find(x=>x.tag==='button');
+ assert.ok(repeat);repeat.onclick();assert.equal(controls.kind.value,'Sprint 10 m');assert.equal(controls.protocol.value,'Cronómetro');assert.equal(controls.metricSurface.value,'Césped');assert.equal(controls.side.value,'No aplica');assert.equal(controls.metricDay.value,'2026-12-07');assert.equal(controls.val.value,'');assert.ok(controls.val.focused);assert.match(controls.status.textContent,/No se guardó nada/);
+ controls.val.value='2.5';allowDiscard=false;repeat.onclick();assert.equal(controls.val.value,'2.5');allowDiscard=true;repeat.onclick();assert.equal(controls.val.value,'');
+ controls.profile.value='another';controls.protocol.value='Manual';repeat.onclick();assert.equal(controls.protocol.value,'Manual');controls.profile.value=pid;
+ controls.metrics.open=false;repeat.onclick();assert.equal(controls.protocol.value,'Manual');controls.metrics.open=true;
+ show(state,book);repeat.onclick();assert.equal(controls.protocol.value,'Manual');
+ const current=box.children.find(x=>x.tag==='div'&&x.children[0].text.startsWith('Sprint 10 m · ')).children.find(x=>x.tag==='button');const oldState=state;state=JSON.parse(JSON.stringify(state));for(const [id,m] of Object.entries(state.metrics))if(m.kind==='Sprint 10 m')delete state.metrics[id];assert.throws(()=>current.onclick());assert.equal(controls.protocol.value,'Manual');state=oldState;
  assert.equal(JSON.stringify(state),before);
 }
 
