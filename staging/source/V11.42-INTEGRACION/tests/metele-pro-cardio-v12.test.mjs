@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {seedGym,applyGym,validateGym,cardioChoice84V12,sessionMetrics} from '../dist/assets/v11.42/gym84.mjs';
+import {seedGym,applyGym,validateGym,cardioChoice84V12,sessionMetrics,plates} from '../dist/assets/v11.42/gym84.mjs';
 import {patchProCoreV12,patchProLabV12,patchHistoricalGymEstimateV12} from './patch-pro-cardio-v12.mjs';
 import {reconcileGym1165} from '../dist/assets/v11.42/staging/source/V11.42-INTEGRACION/src/recovery-apply1162.mjs';
 const date='2027-04-05',now=Date.parse(date+'T12:00:00Z'),seed=seedGym(),copy=structuredClone;
@@ -108,3 +108,35 @@ cmp.b.value='missing';cmp.click();assert.match(cmp.out.textContent,/dos sesiones
 const sameDayCmp=comparisonFixture({sessions:[],pro:[compareSession('a','2026-11-01'),compareSession('b','2026-11-01')]});
 sameDayCmp.click();assert.match(sameDayCmp.out.textContent,/mismo día/);assert.equal(sameDayCmp.calls(),1);
 console.log('Gym history compare: source-qualified IDs, same session, reverse dates, stale result, potential overlap and same-day wording PASS');
+
+import {plates as originalPlates} from '../../../../gym84.mjs';
+
+function testPlateInventoryV12(plates,old,patchedLab,assert){
+ for(const [target,bar,discs] of [[60,20,[25,20,15,10,5,2.5,1.25]],[72.25,20,[10,5,1.25]],[20,20,[]],[97,15,[5,2.5,1.25]]])assert.deepEqual(plates(target,bar,discs),old(target,bar,discs));
+ const before=[20,10,5],counts=[2,2,4],snapshot=JSON.stringify([before,counts]);
+ assert.deepEqual(plates(100,20,before,counts),{perSide:[20,10,5,5],actual:100,exact:true,short:0});
+ assert.deepEqual(plates(100,20,[20,10,5],[1,2,2]),{perSide:[10,5],actual:50,exact:false,short:50});
+ assert.deepEqual(plates(50,20,[15,10,5],[0,2,2]),{perSide:[10,5],actual:50,exact:true,short:0});
+ assert.deepEqual(plates(21.25,20,[.25],[8]),{perSide:[.25,.25],actual:21,exact:false,short:.25});
+ assert.deepEqual(plates(60,20,[],[]),{perSide:[],actual:20,exact:false,short:40});
+ assert.equal(JSON.stringify([before,counts]),snapshot);
+ for(const args of [[40,20,[10],[1.5]],[40,20,[10],[-1]],[40,20,[10],[]],[40,20,[10,10],[2,2]],[40,20,[10],[4001]],[10,20,[10],[2]],[40,20,[.1],[2]],[40,20,[10],null]])assert.throws(()=>plates(...args));
+ for(let a=0;a<=3;a++)for(let b=0;b<=3;b++)for(let c=0;c<=3;c++)for(let target=20;target<=45;target+=2.5){
+  let best=20,min=0;for(let x=0;x<=Math.floor(a/2);x++)for(let y=0;y<=Math.floor(b/2);y++)for(let z=0;z<=Math.floor(c/2);z++){const total=20+2*(5*x+2.5*y+1.25*z),n=x+y+z;if(total<=target&&(total>best||total===best&&n<min)){best=total;min=n}}
+  const r=plates(target,20,[5,2.5,1.25],[a,b,c]);assert.equal(r.actual,best);assert.equal(r.perSide.length,min);
+ }
+ const start=patchedLab.indexOf('function toolPanel(){'),end=patchedLab.indexOf('\nfunction ',start+1);
+ assert.ok(start>=0&&end>start);
+ const nodes={},input=(name,value)=>nodes[name]={value:String(value),validity:{badInput:false}},sel=(name,options,value)=>nodes[name]={value},elem=(tag,text='')=>({tag,textContent:text,setAttribute(k,v){this[k]=v}}),field=(label,control)=>({label,control}),button=(label,click)=>({label,click}),card=(title,...parts)=>({title,parts}),grid=(...parts)=>({parts});
+ const panel=new Function('input','sel','elem','field','button','card','grid','plates',patchedLab.slice(start,end)+'\nreturn toolPanel();')(input,sel,elem,field,button,card,grid,plates);
+ const mode=nodes.Disponibilidad,stock=nodes['Cantidad de discos por peso'],unlimited=nodes['Discos disponibles'],out=panel.parts.at(-2),go=panel.parts.find(x=>x.label==='Calcular');
+ go.click();assert.match(out.textContent,/total 60 kg/);assert.equal(panel.parts[3].hidden,true);
+ mode.value='limited';mode.onchange();assert.equal(out.textContent,'');assert.equal(panel.parts[2].hidden,true);assert.equal(panel.parts[3].hidden,false);
+ stock.value='20:1,10:2';go.click();assert.match(out.textContent,/total 40 kg.*faltan 20 kg/);
+ stock.value='20:2.5';stock.oninput();assert.equal(out.textContent,'');assert.throws(()=>go.click());
+ nodes['Carga total'].value='';assert.throws(()=>go.click());
+ nodes['Carga total'].value='60';mode.value='unlimited';mode.onchange();unlimited.value='20,10';go.click();assert.match(out.textContent,/total 60 kg/);
+}
+
+testPlateInventoryV12(plates,originalPlates,patchedLab,assert);
+console.log('MET-014: finite physical disc inventory, unlimited compatibility, exhaustive oracle, UI invalidation PASS');
