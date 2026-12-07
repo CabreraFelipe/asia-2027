@@ -1,0 +1,46 @@
+# Metele V12.0 — continuidad consolidada · 7/12/2026 (Uruguay)
+
+Este documento actualiza el estado y las decisiones de [maestro del 3/12](https://github.com/CabreraFelipe/asia-2027/blob/3c5d074d44cc5b2308a4cf166ec6400df72e81e7/staging/METELE_MAESTRO_CONTINUIDAD_CONSOLIDACION_CODEX_2026-12-03.md) y [checkpoint del 4/12](METELE_CHECKPOINT_CI_VERDE_PILOTO_2026-12-04.md). Leer AGENTS.md. No volver a aplicar cambios ya incorporados. El propietario desea acciones concretas, preservar V10.6, publicar un piloto navegable cuanto antes, no solicitar más Codex, y avisar al aproximarse un cambio de chat. Las aprobaciones de nuevas mejoras no levantan restricciones ni autorizan publicación.
+
+## Referencias exactas
+- Candidato estable congelado draft/metele-cardio-order eb37f260281eee245d964b5347f332298ef62921; árbol 503bc810dbab034e4ee51efec3fae5d76f81ca40; [CI 47255629652](https://github.com/CabreraFelipe/asia-2027/actions/runs/47255629652) completada SUCCESS, ambos jobs, paquete y Chromium normal/lento; 110 originales y 244 recursos verificados en logs. No artefacto descargable ni huella exacta del entry.js verificada. Esta CI NO corresponde al nuevo candidato.
+- Rama de mejoras draft/metele-import-calendar-polish-v12 81267dd72d9285d8ee310ecb45083ed1f11e1e5b; 18 commits por delante, 0 por detrás, 19 blobs modificados (8 src y 11 tests/adaptación), 1328 archivos en ambas referencias, 1309 idénticos, 0 altas/bajas. Todo delta dentro de staging/source/V11.42-INTEGRACION. Sin cambios SQL/workflows/originales. No ejecución CI para este SHA; no promoción. Verificar nuevamente las cabezas y evidencia remota antes de cualquier cambio posterior.
+- main V10.6 061bb34dc3735d38dfd14eeb77f1054f34b63578, development/multiuser 524f0ea079b4ec3c60dd3ad225ffea81f18e7cbe, RC1 84b1aecf10341bc3d0a248c84d81349860ae7a44: referencias históricas protegidas; no modificar. Último piloto confirmado b742d1ad80c9e7b119f25db6ca5c7bf2930df385 (27/11, run 46057920827). [Piloto viejo](https://asia-v1142-candidate-staging.cabrerafelipe2003.workers.dev/v11.42/index.html) no contiene todos los avances y no es para datos reales.
+
+## Historial de 18 bloques incorporados solo en rama auxiliar
+| Commit | Alcance | Prueba dirigida comunicada |
+|---|---|---|
+| 436e87e | Asignación semanal importación, controles descartados | 9/9 lógica calendario simulada; fixture navegador no ejecutado |
+| e4a5c69 | Progresión PRO: no ignorar sesión reciente incompleta | 32/32 |
+| 797060b | Comparación Gym, fuentes separadas y fechas | 18/18 |
+| 3c270f3 | Planificador comidas, controles obsoletos | 28/28 |
+| 7f15d33 | Cantidades de plato, evitar duplicar confirmación | 17/17 handler aislado |
+| 381c600 | Lista compras, vigencia de controles | 39/39 suite menú |
+| 5c7bf85 | Running, límites antes de conversión | 28/28 |
+| 527c229 | Borrador híbrido, semanas y recuentos | 14/14 |
+| 8f84215 | Deporte, precisión y protocolo | 14/14 |
+| 53c65f6 | Recuperación semanal, cambios pequeños y ausencia | 12/12 |
+| 58b7f64 | MET-008 teclados numéricos y decimales | 13+15+41, menú incluye previas |
+| 02f28e2 | MET-008 onboarding y controles táctiles compras | 30+75, menú incluye previas |
+| 11ba6d7 | MET-009 alternativas nutricionales por energía de biblioteca | 103, incluye previas |
+| 4dc3a2b | MET-010 Running filtros y paginación | 22/22 |
+| d2d4dce | MET-010 deporte filtros y búsqueda sin tildes | 21/21 |
+| 7317c08 | MET-011 texto de lista vigente y copia explícita | 120, incluye previas |
+| c1a0b53 | MET-012 calculadora tiempo/ritmo y parciales | 33/33 |
+| 81267dd | MET-013 ayuda opcional Running/Nutrición/Deporte | 36/36 |
+
+Todos son cambios de código reales guardados en GitHub; pruebas dirigidas de fuente/handlers y DOM simulado, no ejecución integral del paquete ni navegador real. En 53c65f6 hubo revisión sintáctica adaptada 18/18; no extrapolar al SHA actual. Algunos fixtures antiguos incluían encabezados sin comprobar filas; se reforzó en 02f28e2. No inventar acumulados de pruebas ni porcentaje global. Las demos interactivas del chat no son capturas reales; por ejemplo categorías de compras, atajos 5K/10K y velocidad media fueron ilustrativos, no implementados en ese bloque. Revisar compatibilidad y pruebas por SHA antes de integrar. No seguir acumulando cambios por inercia. MET-008 falta aceptación móvil/foco y tamaños; MET-010 Gym y MET-013 Gym/recuperación pendientes donde permitido. MET-009 no convierte unidades ni cambia dietas; MET-011 no envía a apps; MET-012 no guarda. [Registro](METELE_PROPUESTAS_DE_MEJORA.md) actualizado.
+
+## Camino crítico sin cerrar
+Gym PRO/Nutrición PRO sustituyen clásicos únicamente con escritor coordinado autorizado y paridad real. Una historia nativa sin pestañas importadas, preservar todas las fechas/valores/imágenes/18 indicadores Xiaomi, 12 módulos IndexedDB, gráficas, informes, preferencias, metas, rutinas y dietas; Salud remota excluida del respaldo portátil. Inventario de datos reales no realizado, G05 restauración cifrada aislada y G04 físico Windows/iPhone/Android pendientes. Cinco SVG originales confirmados; PNG y retratos no instalados. Meta de agua personal y avisos opcionales, integración en Inicio/Gym/Nutrición pendiente; water52/waterHistory880 fuente única. Cardio por día solo si previsto, orden de rutina y override. Importación de foto rutina/dieta ya desarrollada; proveedor real pendiente. Vacaciones sustituye anterior. No ampliación arquitectónica, no duplicar motores, no servicios reales sin autorización.
+
+## Bloqueos y soporte
+Caso OpenAI 21665424. Novinia confirmó preparación de revisión técnica el 3/12 a las 21:43 UY (4/12 UTC), sin fecha; pidió no repetir operaciones ni reenviar detalles. El 7/12 el propietario pidió follow-up, enviado efectivamente desde Gmail Personal en el hilo original: [mensaje enviado](https://mail.google.com/mail/u/?authuser=cabreras2003%40gmail.com#all/1a2516b4215eb928). Pedimos estado/plazo, no se presume resolución. Consultar respuesta por hilo/caso solo si pertinente; no duplicar automatización existente Metele auditoría (6b1033a596d881918df3f128fdd27731). No pedir más Codex. Operaciones bloqueadas: escritor coordinado, Vacaciones, Coach presupuesto, Salud/Novedades, portátil/gráficas, login/encabezado, control adicional de paquete, Home/navegación, accesos y otros rechazos específicos. No reintentar ni eludir por ZIP, Codex, otros ejecutores, permisos, workflow/trigger o acción del usuario. No tocar datos reales, desplegar ni migrar.
+
+## Publicación
+Capturas del propietario: entorno asia-v12-pilot requiere revisor CabreraFelipe, solo development/multiuser permitido; ruleset Metele - Protected branches activo, Restrict updates, sin bypass y aplica a main y development/multiuser. Workflows de publicación conocidos dependen de push a development/multiuser; no workflow_dispatch identificado. Ruta gestionada existente asia-v12-pilot-managed-hotfix.yml requiere marca de aprobación y entorno protegido; valida bindings/esquema existente, huella y rutas privadas, no nuevas migraciones. No modificar reglas, ramas, disparadores o permisos. No usar flujo antiguo incompatible. La aprobación previa RC1 no es transferible. No hay ruta de publicación verificada bajo restricciones actuales. El bloqueo GitHub es independiente de soporte; resolución del caso no garantiza autorización de GitHub. Nunca afirmar que el candidato reciente está desplegado o validado integralmente.
+
+## Siguiente chat
+1. Leer este documento, AGENTS y maestro 3/12. Confirmar dos cabezas, CI exacta y novedades de soporte si procede. No repetir auditorías innecesarias.
+2. Priorizar gate integral autorizado y candidato navegable; no promover 81267dd sin evidencia CI por SHA y revisión/aceptación correspondiente. Mantener eb37f26 congelado como punto verde. Revisar únicamente defectos independientes demostrables, no ampliar por inercia ni construir componentes paralelos. Si no hay trabajo permitido de impacto, comunicarlo y detener acumulación.
+3. Al resolverse por vía autorizada los bloqueos: cerrar escritor único, Gym/Nutrición, hidratación, vacaciones, marca, preservación, validación física; publicación sintética con autorización específica y verificación de huella. Nunca datos reales en piloto. Usuario quiere ver avances; diferenciar demos de versión real.
