@@ -75,3 +75,31 @@ function plateFixture(source){
 }
 plateFixture(readFileSync(new URL('nutrition52.js',dir),'utf8'));
 console.log('Meal plate: invalid quantities, stale draft, changed destination and repeated save guard PASS');
+
+
+function testActivityMilestonesV12(features,Running,Sport,assert,context){
+ const today='2027-05-10',goal='goal-'+'a'.repeat(32),pid='sportprofile-'+'b'.repeat(32);
+ const goals={version:2,primary:goal,items:[{id:goal,title:'Fútbol',kind:'Rendimiento deportivo',target:'Mejorar',motivation:'',start:'2027-04-30',deadline:'',status:'Activa',closedOn:'',result:''}]};
+ context.asiaExtras830={goals101:()=>goals};context.asiaRunning1174=Running;context.asiaSport1177=Sport;
+ const diary={settings:{goals101:goals},body:{'2027-05-01':{weight:83}},work:{},diet:{},running1174:Running.empty(),sport1177:Sport.empty()};
+ for(let i=0;i<11;i++){const id='run-'+i.toString(16).padStart(32,'0'),day=new Date(Date.parse('2027-04-30')+i*86400000).toISOString().slice(0,10);diary.running1174.sessions[id]={id,day,time:'08:00',mode:'Exterior',type:'Rodaje suave',distanceM:5000,seconds:1800,rpe:null,heartRate:null,elevationM:null,notes:''};}
+ const future='run-'+'f'.repeat(32);diary.running1174.sessions[future]={...diary.running1174.sessions['run-'+'0'.repeat(32)],id:future,day:'2027-05-11',distanceM:200000,seconds:72000};
+ const prof={id:pid,goalId:goal,created:'2027-04-30',sport:'Fútbol',other:'',position:'Extremo',level:'Habitual',strength:'Habitual',plyometrics:'Habitual',context:'Recreativo',priorities:['Aceleración'],location:'Cancha',surface:'Césped',inventory:['Conos'],minutes:40,symptoms:'Sin síntomas preocupantes',safeSpace:true};
+ diary.sport1177=Sport.put(diary.sport1177,'profiles',prof,goals,prof.created);
+ diary.sport1177=Sport.put(diary.sport1177,'sessions',{id:'sportsession-'+'c'.repeat(32),profileId:pid,planId:null,day:'2027-05-02',minutes:30,rpe:null,notes:'',completed:[]},goals,today);
+ diary.sport1177=Sport.put(diary.sport1177,'metrics',{id:'sportmetric-'+'d'.repeat(32),profileId:pid,day:'2027-05-03',kind:'Sprint 10 m',unit:'s',value:2.1,protocol:'Cronómetro manual',surface:'Césped',side:'No aplica'},goals,today);
+ const before=JSON.stringify(diary),events=features.milestones(diary,today),get=t=>events.find(x=>x.title===t);
+ assert.equal(get('Primera carrera registrada').date,'2027-04-30');
+ assert.equal(get('10 carreras registradas').date,'2027-05-09');
+ assert.equal(get('10 km acumulados').date,'2027-05-01');assert.equal(get('50 km acumulados').date,'2027-05-09');
+ assert.ok(!get('100 km acumulados'));assert.equal(get('Primera sesión deportiva registrada').date,'2027-05-02');
+ assert.equal(get('Primera medición deportiva registrada').date,'2027-05-03');assert.equal(get('Primer pesaje').date,'2027-05-01');
+ assert.ok(!events.some(e=>e.date>today));assert.equal(JSON.stringify(diary),before);
+ assert.equal(features.milestones({...diary,running1174:{version:2}},today).some(x=>x.title==='Primera carrera registrada'),false);
+ assert.equal(features.milestones({settings:{goals101:goals},body:{},work:{},diet:{}},today).length,0);
+}
+const activityCtx={module:{exports:{}}};
+for(const file of ['running1174.js','sport1177.js'])runInNewContext(readFileSync(new URL('../src/'+file,import.meta.url),'utf8'),activityCtx);
+runInNewContext(readFileSync(new URL('features896.js',dir),'utf8'),activityCtx);
+testActivityMilestonesV12(activityCtx.module.exports,activityCtx.asiaRunning1174,activityCtx.asiaSport1177,assert,activityCtx);
+console.log('MET-019 existing timeline: real activity milestones, future exclusion, native validation, no mutation PASS');
