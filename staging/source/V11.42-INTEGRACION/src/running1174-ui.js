@@ -134,6 +134,7 @@ const compareFirst=field(runComparison,'runCompareFirstV12','Primera carrera','s
 let compareBasis='';
 const clearRunComparison=()=>{compareResult.replaceChildren();compareStatus.textContent='';};
 function syncRunComparison(b){
+ if(!runComparison.open)return; // Do not sort or populate history for a closed optional tool.
  const rows=Object.values(b.sessions).sort((a,z)=>(z.day+z.time).localeCompare(a.day+a.time));
  const basis=JSON.stringify(rows);
  if(basis===compareBasis)return;
@@ -163,7 +164,7 @@ button(runComparison,'runCompareGoV12','Comparar',()=>{
   compareResult.append(n('p','Las condiciones de terreno, clima y fatiga pueden variar. No se modificó ningún registro.'));
  }catch(e){compareStatus.textContent=e.message;}
 });
-runComparison.ontoggle=()=>{if(!runComparison.open){compareFirst.value=compareSecond.value='';clearRunComparison();}else syncRunComparison(running());};
+runComparison.ontoggle=()=>{if(!runComparison.open){compareBasis='';for(const select of [compareFirst,compareSecond]){select.replaceChildren();select.value='';}clearRunComparison();}else syncRunComparison(running());};
 runComparison.append(compareResult,compareStatus);
 const history=n('div');history.id='runHistory1174';root.append(history);
 const historyTitle=n('h3','Historial de carreras'),historyList=n('div'),historyCount=n('p'),historyNav=n('div');historyCount.setAttribute('role','status');

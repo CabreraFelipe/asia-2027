@@ -223,13 +223,16 @@ function testRunComparisonV12(source,R,assert){
  const before=JSON.stringify(b),x=new Function('n','root','field','button','Option','R','running','km','fmtPace',source.slice(start,end)+'return {compareRunRowsV12,syncRunComparison,runComparison,compareResult,compareStatus};')(n,root,field,button,Option,R,()=>b,m=>m/1000+' km',v=>v+' s/km');
  const result=x.compareRunRowsV12(b,a,z);assert.equal(result.delta.seconds,-300);assert.equal(result.delta.pace,-60);assert.equal(result.delta.heartRate,null);assert.equal(result.delta.rpe,1);assert.equal(result.delta.elevationM,0);assert.equal(result.sameKind,true);
  assert.throws(()=>x.compareRunRowsV12(b,a,a));assert.throws(()=>x.compareRunRowsV12(b,a,'missing'));
- x.runComparison.open=true;x.syncRunComparison(b);nodes.runCompareFirstV12.value=a;nodes.runCompareSecondV12.value=z;nodes.runCompareGoV12.onclick();assert.ok(x.compareResult.children.length>0);assert.equal(JSON.stringify(b),before);
+ x.syncRunComparison(b);assert.equal(nodes.runCompareFirstV12.children.length,0);assert.equal(nodes.runCompareSecondV12.children.length,0);
+ x.runComparison.open=true;x.syncRunComparison(b);assert.equal(nodes.runCompareFirstV12.children.length,3);nodes.runCompareFirstV12.value=a;nodes.runCompareSecondV12.value=z;nodes.runCompareGoV12.onclick();assert.ok(x.compareResult.children.length>0);assert.equal(JSON.stringify(b),before);
  nodes.runCompareFirstV12.onchange();assert.equal(x.compareResult.children.length,0);
  b.sessions[z].mode='Cinta';const different=x.compareRunRowsV12(b,a,z);assert.equal(different.delta.pace,null);assert.equal(different.delta.seconds,null);assert.equal(different.delta.rpe,null);assert.equal(different.sameKind,false);
  b.sessions[z].mode='Exterior';b.sessions[z].distanceM=6000;assert.equal(x.compareRunRowsV12(b,a,z).delta.seconds,null);
  x.syncRunComparison(b);assert.equal(x.compareResult.children.length,0);
  delete b.sessions[z];x.syncRunComparison(b);assert.equal(nodes.runCompareSecondV12.value,'');assert.match(x.compareStatus.textContent,/al menos dos/);
- x.runComparison.open=false;x.runComparison.ontoggle();assert.equal(nodes.runCompareFirstV12.value,'');assert.equal(x.compareResult.children.length,0);
+ x.runComparison.open=false;x.runComparison.ontoggle();assert.equal(nodes.runCompareFirstV12.value,'');assert.equal(x.compareResult.children.length,0);assert.equal(nodes.runCompareFirstV12.children.length,0);assert.equal(nodes.runCompareSecondV12.children.length,0);
+ b.sessions[z]={...row,id:z,day:'2026-12-03'};x.syncRunComparison(b);assert.equal(nodes.runCompareFirstV12.children.length,0);
+ x.runComparison.open=true;x.runComparison.ontoggle();assert.equal(nodes.runCompareFirstV12.children.length,3);assert.equal(nodes.runCompareSecondV12.children.length,3);assert.equal(nodes.runCompareFirstV12.value,'');
 }
 testRunComparisonV12(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
 console.log('MET-015 Running comparison: native pace, missing metrics, comparison guards, invalidation, no writes PASS');
