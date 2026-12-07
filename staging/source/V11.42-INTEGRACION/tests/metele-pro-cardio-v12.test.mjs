@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {seedGym,applyGym,validateGym,cardioChoice84V12,sessionMetrics,plates} from '../dist/assets/v11.42/gym84.mjs';
+import {seedGym,applyGym,validateGym,cardioChoice84V12,sessionMetrics,plates,availableWarmupsV12} from '../dist/assets/v11.42/gym84.mjs';
 import {patchProCoreV12,patchProLabV12,patchHistoricalGymEstimateV12} from './patch-pro-cardio-v12.mjs';
 import {reconcileGym1165} from '../dist/assets/v11.42/staging/source/V11.42-INTEGRACION/src/recovery-apply1162.mjs';
 const date='2027-04-05',now=Date.parse(date+'T12:00:00Z'),seed=seedGym(),copy=structuredClone;
@@ -111,7 +111,7 @@ console.log('Gym history compare: source-qualified IDs, same session, reverse da
 
 import {plates as originalPlates} from '../../../../gym84.mjs';
 
-function testPlateInventoryV12(plates,old,patchedLab,assert){
+function testPlateInventoryV12(plates,old,patchedLab,assert,availableWarmupsV12){
  for(const [target,bar,discs] of [[60,20,[25,20,15,10,5,2.5,1.25]],[72.25,20,[10,5,1.25]],[20,20,[]],[97,15,[5,2.5,1.25]]])assert.deepEqual(plates(target,bar,discs),old(target,bar,discs));
  const before=[20,10,5],counts=[2,2,4],snapshot=JSON.stringify([before,counts]);
  assert.deepEqual(plates(100,20,before,counts),{perSide:[20,10,5,5],actual:100,exact:true,short:0});
@@ -127,8 +127,8 @@ function testPlateInventoryV12(plates,old,patchedLab,assert){
  }
  const start=patchedLab.indexOf('function toolPanel(){'),end=patchedLab.indexOf('\nfunction ',start+1);
  assert.ok(start>=0&&end>start);
- const nodes={},input=(name,value)=>nodes[name]={value:String(value),validity:{badInput:false}},sel=(name,options,value)=>nodes[name]={value},elem=(tag,text='')=>({tag,textContent:text,setAttribute(k,v){this[k]=v}}),field=(label,control)=>({label,control}),button=(label,click)=>({label,click}),card=(title,...parts)=>({title,parts}),grid=(...parts)=>({parts});
- const panel=new Function('input','sel','elem','field','button','card','grid','plates',patchedLab.slice(start,end)+'\nreturn toolPanel();')(input,sel,elem,field,button,card,grid,plates);
+ const nodes={},input=(name,value)=>nodes[name]={value:String(value),validity:{badInput:false}},sel=(name,options,value)=>nodes[name]={value},elem=(tag,text='')=>({tag,textContent:text,children:[],append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}}),field=(label,control)=>({label,control}),button=(label,click)=>({label,click}),card=(title,...parts)=>({title,parts}),grid=(...parts)=>({parts});
+ const panel=new Function('input','sel','elem','field','button','card','grid','plates','availableWarmupsV12',patchedLab.slice(start,end)+'\nreturn toolPanel();')(input,sel,elem,field,button,card,grid,plates,availableWarmupsV12);
  const mode=nodes.Disponibilidad,stock=nodes['Cantidad de discos por peso'],unlimited=nodes['Discos disponibles'],out=panel.parts.at(-2),go=panel.parts.find(x=>x.label==='Calcular');
  go.click();assert.match(out.textContent,/total 60 kg/);assert.equal(panel.parts[3].hidden,true);
  mode.value='limited';mode.onchange();assert.equal(out.textContent,'');assert.equal(panel.parts[2].hidden,true);assert.equal(panel.parts[3].hidden,false);
@@ -138,5 +138,35 @@ function testPlateInventoryV12(plates,old,patchedLab,assert){
  nodes['Carga total'].value='60';mode.value='unlimited';mode.onchange();unlimited.value='20,10';go.click();assert.match(out.textContent,/total 60 kg/);
 }
 
-testPlateInventoryV12(plates,originalPlates,patchedLab,assert);
+testPlateInventoryV12(plates,originalPlates,patchedLab,assert,availableWarmupsV12);
 console.log('MET-014: finite physical disc inventory, unlimited compatibility, exhaustive oracle, UI invalidation PASS');
+
+
+function testAvailableWarmupsV12(availableWarmupsV12,plates,patchedLab,assert){
+ const weights=[20,10,5,2.5],counts=[2,2,4,4],before=JSON.stringify([weights,counts]);
+ let r=availableWarmupsV12(80,20,weights,counts);
+ assert.equal(r.working.actual,80);assert.equal(r.reason,'');assert.deepEqual(r.rows.map(x=>x.kg),[30,45,60]);assert.deepEqual(r.rows.map(x=>x.reps),[8,5,3]);
+ for(const row of r.rows){assert.ok(row.kg<=row.requested&&row.kg<80);assert.equal(20+2*row.perSide.reduce((a,b)=>a+b,0),row.kg);}
+ assert.equal(JSON.stringify([weights,counts]),before);
+ r=availableWarmupsV12(60,20,[20],[2]);assert.equal(r.working.exact,true);assert.deepEqual(r.rows.map(x=>x.kg),[20]);assert.equal(r.rows[0].reps,8);
+ r=availableWarmupsV12(80,20,[20],[1]);assert.equal(r.reason,'unreachable');assert.equal(r.working.actual,20);assert.deepEqual(r.rows,[]);
+ r=availableWarmupsV12(20,20,[],[]);assert.equal(r.reason,'bar-only');assert.deepEqual(r.rows,[]);
+ r=availableWarmupsV12(22.5,20,[1.25],[2]);assert.deepEqual(r.rows.map(x=>x.kg),[20]);
+ assert.equal(availableWarmupsV12(80,20,[10,5]).working.exact,true);
+ for(const args of [[10,20,[5],[2]],[60,20,[20],[-1]],[60,20,[20,20],[2,2]],[60.1,20,[20],[2]]])assert.throws(()=>availableWarmupsV12(...args));
+ for(let a=0;a<=4;a++)for(let b=0;b<=4;b++)for(let target=20;target<=80;target+=5){
+  const rows=availableWarmupsV12(target,20,[10,2.5],[a,b]);assert.equal(rows.working.actual,plates(target,20,[10,2.5],[a,b]).actual);
+  if(!rows.working.exact)assert.equal(rows.rows.length,0);
+  else {assert.ok(rows.rows.every((x,i)=>x.kg<target&&x.kg<=x.requested&&(i===0||x.kg>rows.rows[i-1].kg)));for(const row of rows.rows)assert.equal(row.kg,plates(row.requested,20,[10,2.5],[a,b]).actual);}
+ }
+ const start=patchedLab.indexOf('function toolPanel(){'),end=patchedLab.indexOf('\nfunction ',start+1),nodes={};
+ const input=(name,value)=>nodes[name]={value:String(value),validity:{badInput:false}},sel=(name,options,value)=>nodes[name]={value},elem=(tag,text='')=>({tag,textContent:text,children:[],append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}}),field=(label,control)=>({label,control}),button=(label,click)=>({label,click}),card=(title,...parts)=>({title,parts}),grid=(...parts)=>({parts});
+ const panel=new Function('input','sel','elem','field','button','card','grid','plates','availableWarmupsV12',patchedLab.slice(start,end)+'\nreturn toolPanel();')(input,sel,elem,field,button,card,grid,plates,availableWarmupsV12);
+ const query=panel.parts.find(x=>x.label==='Consultar aproximaciones'),result=panel.parts.at(-3);
+ nodes['Carga total'].value='80';nodes.Disponibilidad.value='limited';nodes.Disponibilidad.onchange();nodes['Cantidad de discos por peso'].value='20:2,10:2,5:4,2.5:4';
+ query.click();assert.ok(result.children.some(x=>x.textContent.includes('45 kg × 5')));assert.ok(result.children.some(x=>x.textContent.includes('no agrega series')));
+ nodes['Cantidad de discos por peso'].value='20:1';nodes['Cantidad de discos por peso'].oninput();assert.equal(result.children.length,0);query.click();assert.ok(result.children.some(x=>x.textContent.includes('no es alcanzable')));
+ panel.parts.find(x=>x.label==='Calcular').click();assert.equal(result.children.length,0);
+}
+testAvailableWarmupsV12(availableWarmupsV12,plates,patchedLab,assert);
+console.log('MET-023: native warmups with attainable symmetric loads, no duplicate steps, no automatic write PASS');
