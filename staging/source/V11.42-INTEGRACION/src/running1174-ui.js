@@ -17,6 +17,11 @@ window.asiaOpenRunning1174=reveal;
 const home=n('details');home.id='homeRunningPanel1174';home.className='card sectionfold';home.append(n('summary','Running y preparación de carreras'));const intro=n('p','Registrá carreras, revisá tu progreso y prepará tu próximo objetivo.');intro.className='meta';home.append(intro);button(home,'homeRunning1174','Abrir Running',reveal).className='secondary';el('home42').append(home);
 button(root,'runCreateGoal1174','Crear o editar una meta Running',()=>{tab('home');el('goals101').open=true;el('goalNew101').click();el('goal101-kind').value='Running';el('goals101').scrollIntoView({block:'start'})});
 const summary=n('div');summary.id='runSummary1174';root.append(summary);
+// MET-013: optional contextual help, no reads or writes.
+{
+ const help=n('details');help.id="runHelpV12";
+ help.append(n('summary',"Ayuda · ritmo y esfuerzo"),n('p',"Ritmo: minutos y segundos por kilómetro. 5:00 min/km significa recorrer un kilómetro en cinco minutos."),n('p',"Esfuerzo percibido (1–10): tu valoración subjetiva del esfuerzo de la sesión; 1 es muy bajo y 10 es máximo. No equivale a frecuencia cardíaca."),n('p',"Parcial: tiempo de un tramo. Acumulado: tiempo transcurrido desde la salida. La calculadora supone ritmo constante."));root.append(help);
+}
 // MET-012: mathematical calculator, independent of diary, targets and plans.
 function calculateRunPaceV12(distanceM,kind,seconds){
  if(!Number.isInteger(distanceM)||distanceM<1||distanceM>200000||!Number.isInteger(seconds)||seconds<1||seconds>604800||!['time','pace'].includes(kind))throw Error('Revisá distancia y tiempo.');

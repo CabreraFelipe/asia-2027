@@ -3,6 +3,11 @@
 const M=window.asiaNutritionMenu,N=window.asiaNutrition103,anchor=document.getElementById('nutrition103');if(!M||!N||!anchor)return;
 const n=(tag,t)=>{const x=document.createElement(tag);if(t!==undefined)x.textContent=t;return x},panel=n('details');panel.id='nutritionMenu';panel.className='mini573';anchor.append(panel);
 panel.append(n('summary','Planificar comidas con mi biblioteca'),n('p','Compará menús con una estrategia que ya guardaste. Elegí solo alimentos, recetas y cantidades que hayas revisado y sean apropiados para vos. No se comprueban alergias, necesidades médicas ni suficiencia nutricional. Las cantidades no cambian automáticamente y no se registra ninguna ingesta.'));
+// MET-013: optional contextual help, no reads or writes.
+{
+ const help=n('details');help.id="nutritionHelpV12";
+ help.append(n('summary',"Ayuda · energía, macros y porciones"),n('p',"Energía (kcal): aporte energético de la cantidad indicada. Proteínas, carbohidratos y grasas se expresan en gramos."),n('p',"Cantidad de la base: 1 usa la porción escrita en la ficha, 0,5 usa la mitad y 2 usa el doble. No siempre equivale a gramos."),n('p',"Sin datos de un macronutriente no significa cero. Las porciones con energía similar pueden tener distinta composición nutricional."));panel.append(help);
+}
 const strategy=n('select');strategy.id='nutritionMenuStrategy';const sl=n('label','Estrategia de referencia');sl.htmlFor=strategy.id;const input=n('div'),output=n('div'),status=n('p');status.id='nutritionMenuStatus';status.setAttribute('role','status');output.id='nutritionMenuOutput';
 let options=[[],[],[],[]],basis='',lib=[],drafts=[];const substitute=n('details');substitute.id='nutritionSubstitutionsV12';
 const hasQuantity=qty=>qty.value!==''||qty.validity.badInput;

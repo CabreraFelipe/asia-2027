@@ -197,3 +197,17 @@ function testRunningPaceCalculator(source,R,assert){
 
 testRunningPaceCalculator(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
 console.log('Running pace calculator: exact units, splits and partial km, boundaries, mobile inputs, no writes PASS');
+
+function testContextHelpV12(source,assert){
+ const start=source.indexOf('// MET-013: optional contextual help, no reads or writes.'),end=source.indexOf("// MET-012: mathematical calculator",start);
+ assert.ok(start>=0&&end>start);
+ const n=(tag,text='')=>({tag,textContent:text,children:[],open:false,append(...x){this.children.push(...x)}}),host=n('div');
+ new Function('n',"root",source.slice(start,end))(n,host);
+ assert.equal(host.children.length,1);const help=host.children[0];assert.equal(help.tag,'details');assert.equal(help.open,false);assert.equal(help.id,"runHelpV12");assert.equal(help.children[0].tag,'summary');assert.equal(help.children[0].textContent,"Ayuda · ritmo y esfuerzo");assert.equal(help.children.length,4);
+ assert.equal(help.children[1].textContent,"Ritmo: minutos y segundos por kilómetro. 5:00 min/km significa recorrer un kilómetro en cinco minutos.");
+ assert.equal(help.children[2].textContent,"Esfuerzo percibido (1–10): tu valoración subjetiva del esfuerzo de la sesión; 1 es muy bajo y 10 es máximo. No equivale a frecuencia cardíaca.");
+ assert.equal(help.children[3].textContent,"Parcial: tiempo de un tramo. Acumulado: tiempo transcurrido desde la salida. La calculadora supone ritmo constante.");
+ assert.ok(help.children.slice(1).every(x=>x.tag==='p'));
+}
+testContextHelpV12(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),assert);
+console.log('MET-013 contextual help: optional native disclosure, correct content, no data dependencies PASS');

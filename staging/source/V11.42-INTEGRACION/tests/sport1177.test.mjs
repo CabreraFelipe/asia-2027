@@ -174,3 +174,17 @@ function testSportHistoryFilters(source,A,book,profileState,pid,assert){
 
 testSportHistoryFilters(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,g,base,pid,assert);
 console.log('Sports history: profile, kind, date, accent-insensitive search, reset and no mutation PASS');
+
+function testContextHelpV12(source,assert){
+ const start=source.indexOf('// MET-013: optional contextual help, no reads or writes.'),end=source.indexOf("const metricDay=field(metrics,",start);
+ assert.ok(start>=0&&end>start);
+ const n=(tag,text='')=>({tag,textContent:text,children:[],open:false,append(...x){this.children.push(...x)}}),host=n('div');
+ new Function('n',"metrics",source.slice(start,end))(n,host);
+ assert.equal(host.children.length,1);const help=host.children[0];assert.equal(help.tag,'details');assert.equal(help.open,false);assert.equal(help.id,"sportHelpV12");assert.equal(help.children[0].tag,'summary');assert.equal(help.children[0].textContent,"Ayuda · mediciones comparables");assert.equal(help.children.length,4);
+ assert.equal(help.children[1].textContent,"Protocolo: describí cómo mediste, por ejemplo distancia, método de cronometraje y condiciones, para repetir la prueba de manera comparable.");
+ assert.equal(help.children[2].textContent,"En un sprint, menos segundos representa un tiempo menor. En un salto vertical, más centímetros representa una altura mayor.");
+ assert.equal(help.children[3].textContent,"Mejor intento y última marca pueden ser distintos. Una diferencia entre dos fechas no demuestra por sí sola una tendencia.");
+ assert.ok(help.children.slice(1).every(x=>x.tag==='p'));
+}
+testContextHelpV12(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),assert);
+console.log('MET-013 contextual help: optional native disclosure, correct content, no data dependencies PASS');
