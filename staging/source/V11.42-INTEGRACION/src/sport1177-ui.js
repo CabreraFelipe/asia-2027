@@ -58,7 +58,7 @@ logPlan.onchange=logDay.onchange=logDrills;
 btn(log,'sportSaveSession1177','Guardar sesión',()=>{const row={id:uid('sportsession'),profileId:profile.value,planId:logPlan.value||null,day:logDay.value,minutes:num(logMinutes),rpe:rpe.value===''?null:num(rpe),notes:notes.value.trim(),completed:[...completed.querySelectorAll('input:checked')].map(x=>x.value)};save(A.put(data.sport1177,'sessions',row,book(),date()));logMinutes.value=rpe.value=notes.value='';for(const x of completed.querySelectorAll('input'))x.checked=false;status.textContent='Sesión deportiva guardada.';});
 const metrics=n('details');metrics.append(n('summary','Mediciones de rendimiento'),n('p','Ingresá solo resultados reales, sin necesidad de hacer pruebas máximas. Usá el mismo protocolo para comparar.'));panel.append(metrics);
 const metricDay=field(metrics,'metricDay','Fecha','date',date()),kind=field(metrics,'metric','Prueba','select','',['',...Object.keys(A.metricKinds)]),val=field(metrics,'metricValue','Resultado (unidad indicada)','number'),unit=n('p','Elegí una prueba para ver su unidad.');unit.id='sportMetricUnit1177';unit.setAttribute('role','status');val.setAttribute('aria-describedby',unit.id);metrics.append(unit);const protocol=field(metrics,'protocol','Protocolo y condiciones','text'),metricSurface=field(metrics,'metricSurface','Superficie','select','',['',...A.surfaces]),side=field(metrics,'side','Lado','select','',['','No aplica','Izquierda','Derecha']);
-kind.onchange=()=>{unit.textContent=Object.hasOwn(A.metricKinds,kind.value)?'Unidad: '+A.metricKinds[kind.value]:'Elegí una prueba para ver su unidad.';val.value='';side.value='';};
+kind.onchange=()=>{unit.textContent=Object.hasOwn(A.metricKinds,kind.value)?'Unidad: '+A.metricKinds[kind.value]:'Elegí una prueba para ver su unidad.';val.value='';side.value='';protocol.value='';};
 btn(metrics,'sportSaveMetric1177','Guardar medición',()=>{save(A.put(data.sport1177,'metrics',{id:uid('sportmetric'),profileId:profile.value,day:metricDay.value,kind:kind.value,unit:A.metricKinds[kind.value],value:num(val),protocol:protocol.value.trim(),surface:metricSurface.value,side:side.value},book(),date()));val.value='';status.textContent='Medición deportiva guardada.';});
 const comparisonBox=n('div');comparisonBox.id='sportComparisons1191';metrics.append(comparisonBox);
 function renderComparisons(b,g){
@@ -66,10 +66,10 @@ function renderComparisons(b,g){
  const rows=A.metricComparisons(b,g,profile.value,date());
  if(!rows.length)comparisonBox.append(n('p','Sin mediciones comparables para este perfil.'));
  for(const r of rows){
-  const card=n('div');card.className='history';const fmt=v=>Number(v.toFixed(4)).toLocaleString('es-UY')+' '+r.unit;
+  const card=n('div');card.className='history';const fmt=v=>Number(v.toFixed(4)).toLocaleString('es-UY',{maximumFractionDigits:4})+' '+r.unit;
   card.append(n('strong',r.kind+' · '+r.side),n('p',r.protocol+' · '+r.surface+' · '+r.count+' intentos en '+r.days+' fechas'),n('p','Mejor marca: '+fmt(r.best)+' · Última fecha '+r.lastDay+': '+fmt(r.latest)));
-  if(r.improvement===null)card.append(n('p','Sin tendencia: se necesitan dos fechas comparables.'));
-  else card.append(n('p','Primera fecha '+r.firstDay+': '+fmt(r.first)+' · '+(r.improvement>0?'Mejora':r.improvement<0?'Retroceso':'Sin cambio')+(r.improvement===0?'':': '+fmt(Math.abs(r.improvement)))));
+  if(r.improvement===null)card.append(n('p','Sin comparación temporal: se necesitan dos fechas comparables.'));
+  else {const delta=Math.abs(r.improvement),direction=r.improvement===0?'Sin cambio':r.lower?(r.improvement>0?'Tiempo menor':'Tiempo mayor'):(r.improvement>0?'Marca mayor':'Marca menor');const difference=r.improvement===0?'':delta<.0001?': diferencia inferior a 0,0001 '+r.unit:': '+fmt(delta);card.append(n('p','Primera fecha '+r.firstDay+': '+fmt(r.first)+' · '+direction+difference));card.append(n('p','Diferencia observada entre los mejores intentos de ambas fechas; no demuestra por sí sola una tendencia ni un cambio real del rendimiento.'));}
   comparisonBox.append(card);
  }
 }

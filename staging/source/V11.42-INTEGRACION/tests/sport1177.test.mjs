@@ -90,3 +90,37 @@ const restored=(await readPortable88(await makePortable88(f,pair,phrase),phrase)
 console.log('Sports: profile, equipment-safe catalog, review/activation, schedule conflicts, symptoms, metrics, stable-ID recovery and portable roundtrip PASS');
 
 assert.throws(()=>A.validate({...active,profiles:{[pid]:{...prof,symptoms:'Sí / no estoy seguro'}}},g));
+
+function testSportMeasurementUI(source,A,book,profileState,pid){
+ const start=source.indexOf('kind.onchange=()=>{unit.textContent='),end=source.indexOf("btn(metrics,'sportSaveMetric1177'",start);
+ const kind={value:'Salto vertical'},unit={},val={value:'3.2'},side={value:'Izquierda'},protocol={value:'Cronómetro sprint'};
+ new Function('kind','unit','val','side','protocol','A',source.slice(start,end))(kind,unit,val,side,protocol,A);
+ kind.onchange();assert.equal(unit.textContent,'Unidad: cm');assert.equal(val.value,'');assert.equal(side.value,'');assert.equal(protocol.value,'');
+ const from=source.indexOf('function renderComparisons(b,g)'),to=source.indexOf('const catalogBox=',from);
+ assert.ok(from>=0&&to>from);
+ const n=(tag,text='')=>({tag,text,children:[],append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a}});
+ const box=n('div'),show=new Function('A','comparisonBox','n','profile','date',source.slice(from,to)+';return renderComparisons;')(A,box,n,{value:pid},()=> '2026-12-07');
+ let state=JSON.parse(JSON.stringify(profileState));
+ const entries=[
+ ['Sprint 10 m','s','Cronómetro','No aplica','2026-12-01',2.1234],['Sprint 10 m','s','Cronómetro','No aplica','2026-12-07',2.0234],
+ ['Sprint 20 m','s','Cronómetro','No aplica','2026-12-01',3.12344],['Sprint 20 m','s','Cronómetro','No aplica','2026-12-07',3.12343],
+ ['Salto vertical','cm','Cinta','No aplica','2026-12-01',30],['Salto vertical','cm','Cinta','No aplica','2026-12-07',32],
+ ['Equilibrio unilateral','s','Ojos abiertos','Izquierda','2026-12-07',25],
+ ['Cambio de dirección 505','s','Cronómetro','Derecha','2026-12-01',3],['Cambio de dirección 505','s','Cronómetro','Derecha','2026-12-07',3.2],
+ ['Resistencia intermitente','m','Test fijo','No aplica','2026-12-01',500],['Resistencia intermitente','m','Test fijo','No aplica','2026-12-07',500]
+ ];
+ for(const [i,[kind,unit,protocol,side,day,value]] of entries.entries())state=A.put(state,'metrics',{id:'sportmetric-'+(100+i).toString(16).padStart(32,'0'),profileId:pid,day,kind,unit,protocol,side,surface:'Césped',value},book,'2026-12-07');
+ const before=JSON.stringify(state);show(state,book);
+ const card=kind=>box.children.find(x=>x.tag==='div'&&x.children[0].text.startsWith(kind+' · ')).children.map(x=>x.text).join(' | ');
+ assert.match(card('Sprint 10 m'),/2,0234 s/);assert.match(card('Sprint 10 m'),/Tiempo menor: 0,1 s/);
+ assert.match(card('Sprint 20 m'),/diferencia inferior a 0,0001 s/);
+ assert.match(card('Salto vertical'),/Marca mayor: 2 cm/);
+ assert.match(card('Equilibrio unilateral'),/Sin comparación temporal/);
+ assert.match(card('Cambio de dirección 505'),/Tiempo mayor: 0,2 s/);
+ assert.match(card('Resistencia intermitente'),/Sin cambio/);
+ assert.match(card('Sprint 10 m'),/no demuestra por sí sola una tendencia/);
+ assert.equal(JSON.stringify(state),before);
+}
+
+testSportMeasurementUI(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,g,base,pid);
+console.log('Sports measurement UI: protocol reset, precision, descriptive comparisons, missing dates and immutable records PASS');
