@@ -244,11 +244,11 @@ console.log('MET-013 contextual help: optional native disclosure, correct conten
 function testRunComparisonV12(source,R,assert){
  const start=source.indexOf('// MET-015: comparison'),end=source.indexOf("const history=n('div');",start);assert.ok(start>=0&&end>start);
  const doc={activeElement:null};const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',open:false,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v},focus(){doc.activeElement=this}});
- const root=n('div'),nodes={},field=(parent,id)=>{const x=n('select');nodes[id]=x;parent.append(x);return x},button=(parent,id,label,fn)=>{const x=n('button',label);nodes[id]=x;x.onclick=fn;parent.append(x);return x},Option=function(text,value){return {text,value}};
+ const root=n('div'),nodes={},field=(parent,id)=>{const x=n('select');x.id=id;nodes[id]=x;parent.append(x);return x},button=(parent,id,label,fn)=>{const x=n('button',label);nodes[id]=x;x.onclick=fn;parent.append(x);return x},Option=function(text,value){return {text,value}};
  const b=R.empty(),a='run-'+'a'.repeat(32),z='run-'+'b'.repeat(32);
  const row={day:'2026-12-01',time:'08:00',mode:'Exterior',type:'Rodaje suave',distanceM:5000,seconds:1800,heartRate:140,rpe:4,elevationM:0,notes:''};
  b.sessions[a]={...row,id:a};b.sessions[z]={...row,id:z,day:'2026-12-02',seconds:1500,heartRate:null,rpe:5};
- const before=JSON.stringify(b),x=new Function('document','n','root','field','button','Option','R','running','km','fmtPace',source.slice(start,end)+'return {compareRunRowsV12,syncRunComparison,runComparison,compareResult,compareStatus};')(doc,n,root,field,button,Option,R,()=>b,m=>m/1000+' km',v=>v+' s/km');
+ const before=JSON.stringify(b),x=new Function('document','n','root','field','button','Option','R','running','km','fmtPace',source.slice(start,end)+'return {compareRunRowsV12,syncRunComparison,runComparison,compareResult,compareStatus,comparePickers};')(doc,n,root,field,button,Option,R,()=>b,m=>m/1000+' km',v=>v+' s/km');
  const result=x.compareRunRowsV12(b,a,z);assert.equal(result.delta.seconds,-300);assert.equal(result.delta.pace,-60);assert.equal(result.delta.heartRate,null);assert.equal(result.delta.rpe,1);assert.equal(result.delta.elevationM,0);assert.equal(result.sameKind,true);
  assert.throws(()=>x.compareRunRowsV12(b,a,a));assert.throws(()=>x.compareRunRowsV12(b,a,'missing'));
  x.syncRunComparison(b);assert.equal(nodes.runCompareFirstV12.children.length,0);assert.equal(nodes.runCompareSecondV12.children.length,0);
@@ -266,10 +266,12 @@ function testRunComparisonV12(source,R,assert){
  const snapshot=JSON.stringify(b);x.syncRunComparison(b);
  const first=nodes.runCompareFirstV12,second=nodes.runCompareSecondV12,search=nodes.runCompareSearchFirstV12,next=nodes.runCompareNextFirstV12,prev=nodes.runComparePrevFirstV12;
  assert.equal(first.children.length,49);assert.equal(second.children.length,49);assert.equal(prev.disabled,true);
+ const firstPicker=x.comparePickers[0],secondPicker=x.comparePickers[1];assert.ok(firstPicker.match);assert.ok(secondPicker.match);assert.equal(search['aria-controls'],first.id);assert.equal(next['aria-controls'],first.id);assert.equal(first['aria-describedby'],firstPicker.count.id);
+ search.value='rodaje suave';search.oninput();const filteredMatch=firstPicker.match,otherMatch=secondPicker.match;assert.equal(filteredMatch.matches.length,9999);next.onclick();assert.equal(firstPicker.match,filteredMatch);assert.equal(secondPicker.match,otherMatch);prev.onclick();assert.equal(firstPicker.match,filteredMatch);search.value='';search.oninput();assert.ok(firstPicker.match!==filteredMatch);
  first.value=a;first.onchange();assert.equal(first.value,a);
- const seen=new Set();let pages=0;next.focus();
+ const seen=new Set(),unfilteredMatch=firstPicker.match;let pages=0;next.focus();
  while(true){
-  assert.ok(first.children.length<=50);assert.equal(first.value,a);
+  assert.ok(first.children.length<=50);assert.equal(first.value,a);assert.equal(firstPicker.match,unfilteredMatch);
   for(const option of first.children)if(option.value&&!option.text.startsWith('Seleccionada · '))seen.add(option.value);
   pages++;if(next.disabled)break;assert.ok(pages<210);next.onclick();
  }
@@ -280,8 +282,8 @@ function testRunComparisonV12(source,R,assert){
  search.value='sin coincidencias';search.oninput();assert.match(x.runComparison.children.find(c=>c.id==='runCompareCountFirstV12').textContent,/Probá otra búsqueda/);assert.equal(first.children.length,2);assert.equal(first.value,match.value);
  second.value=z;second.onchange();nodes.runCompareGoV12.onclick();assert.ok(x.compareResult.children.length>0);
  assert.equal(JSON.stringify(b),snapshot);
- delete b.sessions[match.value];x.syncRunComparison(b);assert.equal(first.value,'');assert.equal(second.value,z);assert.equal(x.compareResult.children.length,0);
- x.runComparison.open=false;x.runComparison.ontoggle();assert.equal(first.children.length,0);assert.equal(search.value,'');assert.equal(second.children.length,0);
+ const matchBeforeDeletion=firstPicker.match;delete b.sessions[match.value];x.syncRunComparison(b);assert.ok(firstPicker.match!==matchBeforeDeletion);assert.equal(firstPicker.match.matches.length,0);assert.equal(first.value,'');assert.equal(second.value,z);assert.equal(x.compareResult.children.length,0);
+ x.runComparison.open=false;x.runComparison.ontoggle();assert.equal(first.children.length,0);assert.equal(search.value,'');assert.equal(second.children.length,0);assert.equal(firstPicker.match,null);assert.equal(secondPicker.match,null);
 
 }
 testRunComparisonV12(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);

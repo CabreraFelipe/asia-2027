@@ -137,8 +137,9 @@ const clearRunComparison=()=>{compareResult.replaceChildren();compareStatus.text
 const compareSearchText=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 function renderComparePicker(p){
  const selected=compareById.get(p.select.value);
- const terms=compareSearchText(p.search.value).split(/\s+/).filter(Boolean);
- const matches=terms.length?compareRows.filter(r=>terms.every(t=>r.search.includes(t))):compareRows;
+ const terms=compareSearchText(p.search.value).split(/\s+/).filter(Boolean),query=JSON.stringify(terms);
+ if(p.match?.rows!==compareRows||p.match.query!==query)p.match={rows:compareRows,query,matches:terms.length?compareRows.filter(r=>terms.every(t=>r.search.includes(t))):compareRows};
+ const matches=p.match.matches;
  const pageSize=48,totalPages=Math.max(1,Math.ceil(matches.length/pageSize));
  p.page=Math.max(0,Math.min(p.page,totalPages-1));
  const offset=p.page*pageSize,visible=matches.slice(offset,offset+pageSize);
@@ -153,9 +154,11 @@ function makeComparePicker(suffix,label){
  const search=field(runComparison,'runCompareSearch'+suffix+'V12','Buscar '+label+' (fecha, modalidad, tipo o distancia)','search');
  const select=field(runComparison,'runCompare'+suffix+'V12',label==='primera carrera'?'Primera carrera':'Segunda carrera','select');
  const count=n('p');count.id='runCompareCount'+suffix+'V12';count.tabIndex=-1;count.setAttribute('role','status');runComparison.append(count);
- const p={select,search,count,page:0};
+ const p={select,search,count,page:0,match:null};
  p.prev=button(runComparison,'runComparePrev'+suffix+'V12','Más recientes · '+label,()=>{if(runComparison.open&&!p.prev.disabled){p.page--;renderComparePicker(p);}});
  p.next=button(runComparison,'runCompareNext'+suffix+'V12','Más antiguas · '+label,()=>{if(runComparison.open&&!p.next.disabled){p.page++;renderComparePicker(p);}});
+ for(const x of [search,select])x.setAttribute('aria-describedby',count.id);
+ for(const x of [search,p.prev,p.next])x.setAttribute('aria-controls',select.id);
  search.oninput=()=>{if(runComparison.open){p.page=0;renderComparePicker(p);}};
  select.onchange=()=>{clearRunComparison();if(runComparison.open)renderComparePicker(p);};
  return p;
@@ -193,7 +196,7 @@ button(runComparison,'runCompareGoV12','Comparar',()=>{
   compareResult.append(n('p','Las condiciones de terreno, clima y fatiga pueden variar. No se modificó ningún registro.'));
  }catch(e){compareStatus.textContent=e.message;}
 });
-runComparison.ontoggle=()=>{if(!runComparison.open){compareBasis='';compareRows=[];compareById.clear();for(const p of comparePickers){p.select.replaceChildren();p.select.value=p.search.value=p.count.textContent='';p.page=0;p.prev.disabled=p.next.disabled=true;}clearRunComparison();}else syncRunComparison(running());};
+runComparison.ontoggle=()=>{if(!runComparison.open){compareBasis='';compareRows=[];compareById.clear();for(const p of comparePickers){p.select.replaceChildren();p.select.value=p.search.value=p.count.textContent='';p.page=0;p.match=null;p.prev.disabled=p.next.disabled=true;}clearRunComparison();}else syncRunComparison(running());};
 runComparison.append(compareResult,compareStatus);
 const history=n('div');history.id='runHistory1174';root.append(history);
 const historyTitle=n('h3','Historial de carreras'),historyList=n('div'),historyCount=n('p'),historyNav=n('div');historyCount.id='runHistoryCountV12';historyCount.tabIndex=-1;historyCount.setAttribute('role','status');historyList.id='runHistoryRowsV12';historyNav.setAttribute('role','group');historyNav.setAttribute('aria-label','Páginas del historial de carreras');
