@@ -95,12 +95,40 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
     if(draft.omittedDays.length)result.append(n('p','Días sin menú, no incluidos: '+draft.omittedDays.join(', ')));
     result.append(n('p','Revisá las cantidades y bases originales. Los ingredientes de recetas distintas se conservan separados. No se guarda ninguna compra ni ingesta.'));
     const quantity=f=>f.denominator===1?String(f.numerator):f.numerator+'/'+f.denominator;
+    const shareLines=['Metele · Lista de compras',draft.start+' a '+draft.end+' · '+draft.coveredDays+'/'+draft.days+' días con menú.'];
+    if(draft.omittedDays.length)shareLines.push('Días sin menú: '+draft.omittedDays.join(', '));
+    shareLines.push('Revisar cantidades y bases originales. No se agrupan ingredientes de recetas distintas.');
     const section=(title,rows,describe)=>{
+     shareLines.push('',title,...(rows.length?rows.map(item=>'- '+describe(item)):['Sin elementos']));
      result.append(n('h5',title));if(!rows.length){result.append(n('p','Sin elementos'));return}
      for(const item of rows){const label=n('label'),check=n('input'),description=n('span',describe(item));check.type='checkbox';check.style.width='auto';check.style.minWidth='20px';check.style.minHeight='20px';check.style.flexShrink='0';label.style.display='flex';label.style.alignItems='center';label.style.gap='8px';label.style.minHeight='44px';description.style.minWidth='0';description.style.overflowWrap='anywhere';label.append(check,description);const line=n('p');line.append(label);result.append(line);}
     };
     section('Ingredientes de recetas',draft.ingredients,x=>x.name+' · '+quantity(x.factor)+' × ('+x.basis+') · '+x.recipe);
     section('Alimentos o platos a revisar',draft.favoritesToReview,x=>x.day+' · '+x.name+' · '+quantity(x.factor)+' × ('+x.basis+')');
+    const shareBox=n('div'),shareButton=button(result,'nutritionShoppingShare-'+j,'Preparar texto para compartir',()=>{
+     if(!shareCurrent())return;
+     current();if(!shareSelection())throw Error('Cambió la selección. Generá la lista nuevamente.');
+     shareBox.replaceChildren(n('p','Copiá esta lista para pegarla en WhatsApp, Notas u otra aplicación. Se incluyen todos los productos, independientemente de las marcas de compra.'));
+     const area=n('textarea');area.id='nutritionShoppingText-'+j;area.readOnly=true;area.rows=8;area.value=shareLines.join('\n');area.setAttribute('aria-label','Texto de lista de compras');shareBox.append(area);
+     const copy=button(shareBox,'nutritionShoppingCopy-'+j,'Copiar lista',()=>{
+      if(!shareCurrent()||!shareBox.contains(copy))return;
+      current();if(!shareSelection())throw Error('Cambió la selección. Generá la lista nuevamente.');
+      if(copy.disabled)return;
+      const clipboard=typeof navigator==='undefined'?null:navigator.clipboard;
+      if(!clipboard||typeof clipboard.writeText!=='function'){status.textContent='Seleccioná el texto y copialo manualmente.';area.focus();area.select();return;}
+      copy.disabled=true;
+      const stillCurrent=()=>shareCurrent()&&shareBox.contains(copy)&&shareSelection()&&sessionAtBuild===(typeof asiaCandidateSession==='undefined'?null:asiaCandidateSession);
+      const finish=message=>{if(stillCurrent()){try{current();status.textContent=message;}catch{}finally{copy.disabled=false;}}};
+      try{Promise.resolve(clipboard.writeText(shareLines.join('\n'))).then(()=>finish('Lista copiada. Pegala donde quieras.'),()=>finish('No se pudo copiar. Seleccioná el texto y copialo manualmente.'));}
+      catch{finish('No se pudo copiar. Seleccioná el texto y copialo manualmente.');}
+     });
+     area.focus();
+    });
+    const sessionAtBuild=typeof asiaCandidateSession==='undefined'?null:asiaCandidateSession;
+    const selectionAtBuild=JSON.stringify([period.value,start.value,end.value,days,fields.map(f=>f.value)]);
+    const shareSelection=()=>selectionAtBuild===JSON.stringify([period.value,start.value,end.value,days,fields.map(f=>f.value)]);
+    const shareCurrent=()=>active()&&result.contains(shareButton)&&sessionAtBuild===(typeof asiaCandidateSession==='undefined'?null:asiaCandidateSession);
+    result.append(shareBox);
     status.textContent='Lista de revisión generada para el período elegido.';
    });
    list.append(result);button(list,'nutritionShoppingClose-'+j,'Cerrar lista de compras',()=>close(token));rebuildDays();
