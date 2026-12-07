@@ -233,6 +233,28 @@ function testRunComparisonV12(source,R,assert){
  x.runComparison.open=false;x.runComparison.ontoggle();assert.equal(nodes.runCompareFirstV12.value,'');assert.equal(x.compareResult.children.length,0);assert.equal(nodes.runCompareFirstV12.children.length,0);assert.equal(nodes.runCompareSecondV12.children.length,0);
  b.sessions[z]={...row,id:z,day:'2026-12-03'};x.syncRunComparison(b);assert.equal(nodes.runCompareFirstV12.children.length,0);
  x.runComparison.open=true;x.runComparison.ontoggle();assert.equal(nodes.runCompareFirstV12.children.length,3);assert.equal(nodes.runCompareSecondV12.children.length,3);assert.equal(nodes.runCompareFirstV12.value,'');
+ // Maximum domain history: independent pages, pinned selection, accent-insensitive search and no omissions.
+ for(let i=0;i<9998;i++){const id='run-'+(i+16).toString(16).padStart(32,'0'),d=new Date(Date.UTC(2026,0,1,0,i)).toISOString();b.sessions[id]={...row,id,day:d.slice(0,10),time:d.slice(11,16),type:i===9997?'Recuperación':'Rodaje suave'};}
+ const snapshot=JSON.stringify(b);x.syncRunComparison(b);
+ const first=nodes.runCompareFirstV12,second=nodes.runCompareSecondV12,search=nodes.runCompareSearchFirstV12,next=nodes.runCompareNextFirstV12,prev=nodes.runComparePrevFirstV12;
+ assert.equal(first.children.length,49);assert.equal(second.children.length,49);assert.equal(prev.disabled,true);
+ first.value=a;first.onchange();assert.equal(first.value,a);
+ const seen=new Set();let pages=0;
+ while(true){
+  assert.ok(first.children.length<=50);assert.equal(first.value,a);
+  for(const option of first.children)if(option.value&&!option.text.startsWith('Seleccionada · '))seen.add(option.value);
+  pages++;if(next.disabled)break;assert.ok(pages<210);next.onclick();
+ }
+ assert.equal(seen.size,10000);assert.equal(pages,209);assert.equal(second.children.length,49);assert.equal(second.value,'');
+ search.value='recuperacion';search.oninput();assert.equal(first.children.length,3);assert.equal(first.value,a);assert.equal(next.disabled,true);
+ const match=first.children.find(o=>o.value&&o.value!==a);assert.ok(match);first.value=match.value;first.onchange();
+ assert.equal(first.value,match.value);assert.equal(first.children.length,2);
+ search.value='sin coincidencias';search.oninput();assert.equal(first.children.length,2);assert.equal(first.value,match.value);
+ second.value=z;second.onchange();nodes.runCompareGoV12.onclick();assert.ok(x.compareResult.children.length>0);
+ assert.equal(JSON.stringify(b),snapshot);
+ delete b.sessions[match.value];x.syncRunComparison(b);assert.equal(first.value,'');assert.equal(second.value,z);assert.equal(x.compareResult.children.length,0);
+ x.runComparison.open=false;x.runComparison.ontoggle();assert.equal(first.children.length,0);assert.equal(search.value,'');assert.equal(second.children.length,0);
+
 }
 testRunComparisonV12(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),R,assert);
 console.log('MET-015 Running comparison: native pace, missing metrics, comparison guards, invalidation, no writes PASS');
