@@ -102,3 +102,28 @@ function testOnboardRunningQuantitiesV12(source,assert){
 }
 testOnboardRunningQuantitiesV12(readFileSync(new URL('../src/onboard1176-ui.js',import.meta.url),'utf8'),assert);
 console.log('Onboarding Running: raw bounds before conversion, malformed optional input and legitimate zero PASS');
+
+
+// UX-017: real presentation and input functions, preserving drafts and native review contract.
+function testOnboardSections(source,assert){
+ const from=source.indexOf('function syncOnboardSections('),to=source.indexOf("const preview=n('div');",from);
+ const a=source.indexOf('function readOnboardRunningV12('),z=source.indexOf('function busy()',a);
+ assert.ok(from>=0&&to>from&&a>=0&&z>a);
+ const f=(value='',checked=false)=>({value,checked,hidden:false,open:false,textContent:'',validity:{badInput:false}});
+ const controls={mode:f('Solo meta'),kind:f('Hábitos'),strength:f(),run:f(),blockDates:f(),nutritionFields:f(),action:f('Sin estrategia'),modeHelp:f(),title:f('Meta propia'),target:f(''),motivation:f(''),start:f('2026-12-07'),deadline:f(''),end:f('2027-01-03'),primary:f('',false),personal:f('',false),name:f('Mi plan'),objective:f('Bienestar general'),equipment:f('Mancuernas y banco'),strengthMinutes:f('45'),distance:f('10'),time:f('50'),weekly:f('90'),longest:f('40'),available:f('45'),level:f('Habitual'),surface:f('Exterior'),progress:f('',false),symptoms:f('Sin síntomas preocupantes'),kcal:f('2200'),protein:f('120'),fat:f('70'),nutKind:f('Rendimiento deportivo'),shares:[f('20'),f('30'),f('20'),f('30')]};
+ const api=new Function(...Object.keys(controls),'value','num','strengthDays','runningDays',source.slice(from,to)+source.slice(a,z)+'return {syncOnboardSections,input};')(...Object.values(controls),x=>x.value.trim(),x=>x.value===''?NaN:Number(x.value),()=>[1,4],()=>[3,6]);
+ const c=controls,update=()=>api.syncOnboardSections(true);
+ assert.equal(c.strength.hidden,true);assert.equal(c.run.hidden,true);assert.equal(c.blockDates.hidden,true);assert.equal(c.nutritionFields.hidden,true);
+ let raw=api.input();assert.equal(raw.strength,null);assert.equal(raw.running,null);assert.equal(raw.nutrition,null);assert.equal(raw.goal.title,'Meta propia');
+ c.mode.value='Fuerza';update();assert.equal(c.strength.hidden,false);assert.equal(c.strength.open,true);assert.equal(c.run.hidden,true);assert.equal(c.blockDates.hidden,false);assert.equal(api.input().strength.config.minutes,45);assert.equal(api.input().running,null);
+ c.mode.value='Running';update();assert.equal(c.strength.hidden,true);assert.equal(c.run.hidden,false);assert.equal(c.run.open,true);assert.match(c.modeHelp.textContent,/meta de tipo Running/);assert.equal(api.input().running.distanceM,10000);assert.equal(api.input().strength,null);
+ c.kind.value='Running';update();assert.ok(!c.modeHelp.textContent.includes('meta de tipo Running'));
+ c.mode.value='Híbrido';update();assert.equal(c.strength.hidden,false);assert.equal(c.run.hidden,false);assert.match(c.modeHelp.textContent,/días diferentes/);assert.equal(api.input().strength.config.minutes,45);assert.equal(api.input().running.targetSeconds,3000);
+ c.strength.open=false;update();assert.equal(c.strength.open,false);
+ c.action.value='Guardar';update();assert.equal(c.nutritionFields.hidden,false);assert.equal(api.input().nutrition.apply,false);assert.equal(api.input().nutrition.plan.calories,2200);
+ c.action.value='Sin estrategia';c.mode.value='Solo meta';update();raw=api.input();assert.equal(raw.nutrition,null);assert.equal(raw.strength,null);assert.equal(raw.running,null);assert.equal(c.nutritionFields.hidden,true);assert.equal(c.blockDates.hidden,true);
+ c.mode.value='Híbrido';c.action.value='Guardar y aplicar';update();assert.equal(api.input().nutrition.apply,true);assert.equal(api.input().strength.config.minutes,45);assert.equal(api.input().running.distanceM,10000);assert.equal(c.kcal.value,'2200');
+ assert.ok(source.includes("syncOnboardSections(true);if(action.value!=='Sin estrategia')nutrition.open=true;panel.open=true;"));
+ assert.ok(source.includes("if(e.target===mode||e.target===action||e.target===kind)syncOnboardSections(e.target===mode)"));
+}
+testOnboardSections(readFileSync(new URL('../src/onboard1176-ui.js',import.meta.url),'utf8'),assert);

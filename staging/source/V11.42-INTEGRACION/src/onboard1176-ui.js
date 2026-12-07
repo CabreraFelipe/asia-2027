@@ -8,17 +8,33 @@ const field=(parent,id,label,type,value='',values=[])=>{const l=n('label',label)
 let flight=false;
 const btn=(id,t,fn)=>{const b=n('button',t);b.id=id;b.type='button';b.onclick=async()=>{if(flight)return;flight=true;panel.setAttribute('aria-busy','true');try{const result=fn();if(result&&typeof result.then==='function')await result}catch(e){message.textContent=e.message}finally{flight=false;panel.setAttribute('aria-busy','false')}};panel.append(b);return b};
 const value=x=>x.value.trim(),num=x=>x.value===''?NaN:Number(x.value),optional=x=>x.value===''?null:Number(x.value);
-const title=field(panel,'title','Nombre de la meta','text'),kind=field(panel,'kind','Tipo de meta','select','',['',...window.asiaExtras830.goalKinds101.filter(k=>k!=='Otro'),'Otro']),target=field(panel,'target','Objetivo concreto (opcional)','text'),motivation=field(panel,'why','Motivación (opcional)','text'),start=field(panel,'start','Inicio','date',date()),deadline=field(panel,'deadline','Fecha objetivo (opcional)','date'),end=field(panel,'end','Último día previsto del bloque','date',O.add(date(),27));
-const primary=field(panel,'primary','Elegir como meta principal','checkbox'),personal=field(panel,'personal','Activar calendario propio desde el inicio (solo si todavía no existe)','checkbox'),mode=field(panel,'mode','Entrenamiento','select','Solo meta',['Solo meta','Fuerza','Running','Híbrido']);
-const strength=n('details');strength.append(n('summary','Fuerza · configuración'));panel.append(strength);
+const goalSection=n('div');goalSection.append(n('h3','1. Elegí tu meta'),n('p','Podés guardar solo una meta, sin crear rutinas ni configurar nutrición.'));panel.append(goalSection);
+const title=field(goalSection,'title','Nombre de la meta','text'),kind=field(goalSection,'kind','Tipo de meta','select','',['',...window.asiaExtras830.goalKinds101.filter(k=>k!=='Otro'),'Otro']),target=field(goalSection,'target','Objetivo concreto (opcional)','text'),motivation=field(goalSection,'why','Motivación (opcional)','text'),start=field(goalSection,'start','Inicio','date',date()),deadline=field(goalSection,'deadline','Fecha objetivo (opcional)','date');
+const primary=field(goalSection,'primary','Elegir como meta principal','checkbox');
+const trainingSection=n('div');trainingSection.append(n('h3','2. Elegí cómo entrenar'));panel.append(trainingSection);
+const personal=field(trainingSection,'personal','Activar calendario propio desde el inicio (solo si todavía no existe)','checkbox'),mode=field(trainingSection,'mode','Entrenamiento','select','Solo meta',['Solo meta','Fuerza','Running','Híbrido']);
+const modeHelp=n('p');modeHelp.id='onboardModeHelpV12';modeHelp.setAttribute('role','status');mode.setAttribute('aria-describedby',modeHelp.id);trainingSection.append(modeHelp);
+const blockDates=n('div');trainingSection.append(blockDates);const end=field(blockDates,'end','Último día previsto del bloque','date',O.add(date(),27));
+const strength=n('details');strength.append(n('summary','Fuerza · configuración'));trainingSection.append(strength);
 const name=field(strength,'strengthName','Nombre del programa','text','Mi plan personal'),objective=field(strength,'objective','Objetivo','select','',['',...api.S.objectives]),equipment=field(strength,'equipment','Equipo','select','',['',...api.S.equipment]),strengthMinutes=field(strength,'strengthMinutes','Tiempo disponible (min)','number');
 const choose=(parent,prefix)=>{const inputs=[];for(const [i,t] of ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'].entries()){const x=field(parent,prefix+i,t,'checkbox');inputs.push(x)}return ()=>inputs.flatMap((x,i)=>x.checked?[i]:[])};
 const strengthDays=choose(strength,'sd');
-const run=n('details');run.append(n('summary','Running · punto de partida'));panel.append(run);
+const run=n('details');run.append(n('summary','Running · punto de partida'));trainingSection.append(run);
 const distance=field(run,'distance','Distancia objetivo (km; 0 = tiempo o bienestar)','number'),time=field(run,'time','Tiempo objetivo (min, opcional)','number'),weekly=field(run,'weekly','Minutos de carrera por semana recientes','number'),longest=field(run,'longest','Rodaje reciente más largo (min)','number'),level=field(run,'level','Experiencia','select','',['',...api.R.levels]),surface=field(run,'surface','Modalidad','select','',['',...api.R.modes]),available=field(run,'available','Máximo de minutos por sesión','number'),symptoms=field(run,'symptoms','¿Síntomas preocupantes?','select','',['','Sin síntomas preocupantes','Sí / no estoy seguro']),progress=field(run,'progress','Progresión suave opcional','checkbox');
 const runningDays=choose(run,'rd');
+panel.append(n('h3','3. Nutrición (opcional)'));
 const nutrition=n('details');nutrition.append(n('summary','Nutrición · opcional'),n('p','No calculamos un déficit ni asumimos tus macros. Ingresá valores propios revisados; si necesitás estimar el gasto, usá Dieta.'));panel.append(nutrition);
-const action=field(nutrition,'nutritionAction','Acción','select','Sin estrategia',['Sin estrategia','Guardar','Guardar y aplicar']),kcal=field(nutrition,'kcal','Energía diaria (kcal)','number'),protein=field(nutrition,'protein','Proteína (g)','number'),fat=field(nutrition,'fat','Grasas orientativas (g)','number'),nutKind=field(nutrition,'nutKind','Objetivo nutricional','select','',['',...window.asiaExtras830.nutritionKinds103]),shares=['Desayuno','Almuerzo','Merienda','Cena'].map((t,i)=>field(nutrition,'share'+i,t+' (%)','number'));
+const action=field(nutrition,'nutritionAction','Acción','select','Sin estrategia',['Sin estrategia','Guardar','Guardar y aplicar']);
+const nutritionFields=n('div');nutrition.append(nutritionFields);const kcal=field(nutritionFields,'kcal','Energía diaria (kcal)','number'),protein=field(nutritionFields,'protein','Proteína (g)','number'),fat=field(nutritionFields,'fat','Grasas orientativas (g)','number'),nutKind=field(nutritionFields,'nutKind','Objetivo nutricional','select','',['',...window.asiaExtras830.nutritionKinds103]),shares=['Desayuno','Almuerzo','Merienda','Cena'].map((t,i)=>field(nutritionFields,'share'+i,t+' (%)','number'));
+// UX-017: presentation only; hidden choices retain local drafts and input() still selects active disciplines.
+function syncOnboardSections(openNew=false){
+ const f=mode.value==='Fuerza'||mode.value==='Híbrido',r=mode.value==='Running'||mode.value==='Híbrido';
+ if(openNew&&f&&strength.hidden)strength.open=true;if(openNew&&r&&run.hidden)run.open=true;
+ strength.hidden=!f;run.hidden=!r;blockDates.hidden=!(f||r);nutritionFields.hidden=action.value==='Sin estrategia';
+ const context=mode.value==='Híbrido'?'Configurá fuerza y Running, con días diferentes para evitar coincidencias.':f?'Configurá el programa de fuerza.':r?'Configurá tu objetivo de carrera y experiencia reciente.':'No hace falta configurar sesiones de entrenamiento.';
+ modeHelp.textContent=context+(r&&kind.value!=='Running'?' Para incluir Running, elegí una meta de tipo Running.':'');
+}
+syncOnboardSections();
 const preview=n('div');preview.id='onboardPreview1176';let proposal=null,rawAtReview='',reviewBasis=null,reviewDate='',generation=0,reviewing=false;
 // Validate raw quantities before converting to integer metres/seconds.
 function readOnboardRunningV12(distance,time){
@@ -98,7 +114,7 @@ const applyButton=btn('onboardApply1176','Aceptar y aplicar plan',async()=>{
 });applyButton.disabled=true;
 btn('onboardReject1176','Descartar propuesta',()=>{window.asiaCoachPersist1184.discard();invalidate('Propuesta descartada. Sin cambios guardados.');});
 panel.append(preview,message);
-function edited(e){if(!e.target.matches('input,select,textarea'))return;if(proposal||reviewing)invalidate('Cambiaste el formulario. Revisá nuevamente antes de aplicar.');}
+function edited(e){if(!e.target.matches('input,select,textarea'))return;if(e.target===mode||e.target===action||e.target===kind)syncOnboardSections(e.target===mode);if(proposal||reviewing)invalidate('Cambiaste el formulario. Revisá nuevamente antes de aplicar.');}
 panel.addEventListener('input',edited);panel.addEventListener('change',edited);
 // Explicit form-only handoff from the initial conversation. Never saves or generates a plan.
 window.asiaOnboardDraft11991=Object.freeze({loadGoal(g,parameters=null){
@@ -120,7 +136,7 @@ window.asiaOnboardDraft11991=Object.freeze({loadGoal(g,parameters=null){
   mode.value=s&&r?'Híbrido':s?'Fuerza':r?'Running':'Solo meta';
   if(nut){nutKind.value=nut.kind;kcal.value=String(nut.calories);protein.value=String(nut.protein);fat.value=String(nut.fat);shares.forEach((x,i)=>x.value=String(nut.shares[i]));action.value='Guardar';}
  }
- panel.open=true;message.textContent='Meta copiada al formulario. Revisá y completá los datos; no se guardó.';
+ syncOnboardSections(true);if(action.value!=='Sin estrategia')nutrition.open=true;panel.open=true;message.textContent='Meta copiada al formulario. Revisá y completá los datos; no se guardó.';
 }});
 function visible(){panel.hidden=data.settings?.goals101?.version!==2;}
 const prior=refresh;refresh=function(){const v=prior.apply(this,arguments);visible();if(proposal&&(panel.hidden||reviewBasis!==disk600||reviewDate!==date()))invalidate('Cambió el diario. Revisá nuevamente antes de aplicar.');return v};visible();
