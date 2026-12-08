@@ -23,3 +23,23 @@ export function validateFeedbackAnalysisV12(report){
  for(const k of ['evidence','acceptance','risks'])check(Array.isArray(report[k])&&report[k].length>=1&&report[k].length<=12&&report[k].every(v=>text(v,1,600)),'Detalles del informe inválidos.');
  return {...copy(report),reproduction:'unverified',decision:'pending'};
 }
+
+// Local form flow only. Preview describes metadata, never captures or transmits a file.
+export function createFeedbackDraftFlowV12(section){
+ check(feedbackSectionsV12.includes(section),'Apartado no reconocido.');
+ let draft={version:1,kind:'error',description:'',section,attachment:null},phase='editing';
+ function open(){check(phase!=='closed','Reporte cerrado.');}
+ function change(patch){open();draft={...draft,...patch};phase='editing';return view();}
+ function view(){let valid=false;if(phase!=='closed'){try{validateFeedbackDraftV12(draft);valid=true;}catch{}}
+  return {phase,draft:phase==='closed'?null:copy(draft),canReview:phase==='editing'&&valid,preview:phase==='review'?copy(draft):null};
+ }
+ return Object.freeze({
+  view,
+  setKind(kind){open();check(['error','suggestion'].includes(kind),'Elegí el tipo de reporte.');return change({kind});},
+  setDescription(description){open();check(typeof description==='string'&&description.length<=2000,'Usá hasta 2000 caracteres.');return change({description});},
+  setAttachment(attachment){open();const validated=validateFeedbackDraftV12({...draft,description:'x',attachment});return change({attachment:validated.attachment});},
+  review(){open();check(phase==='editing','Revisá la edición vigente.');draft=validateFeedbackDraftV12(draft);phase='review';return view();},
+  edit(){open();check(phase==='review','No hay vista previa.');phase='editing';return view();},
+  cancel(){phase='closed';draft=null;return view();}
+ });
+}

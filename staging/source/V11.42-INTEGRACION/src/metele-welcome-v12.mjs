@@ -20,3 +20,20 @@ export function welcomeChoiceV12(status){
  if(!['completed','skipped'].includes(status))throw Error('Elegí completar o saltear el tutorial.');
  return Object.freeze({version:welcomeTutorialVersionV12,status});
 }
+
+// Presentation flow, independent of account persistence and navigation.
+export function createWelcomeFlowV12(options={}){
+ const steps=welcomeStepsV12(options);let phase='intro',index=0,choice=null;
+ const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+ function view(){return {phase,index:phase==='tour'?index:null,total:steps.length,step:phase==='tour'?steps[index]:null,choice,canBack:phase==='tour',canNext:phase==='tour'};}
+ function finish(status){choice=welcomeChoiceV12(status);phase='finished';return view();}
+ return Object.freeze({
+  view,
+  start(){check(phase==='intro','Tutorial no disponible.');phase='tour';index=0;return view();},
+  next(){check(phase==='tour','Abrí el tutorial.');if(index===steps.length-1)return finish('completed');index++;return view();},
+  back(){check(phase==='tour','Abrí el tutorial.');if(index===0)phase='intro';else index--;return view();},
+  skip(){check(phase==='intro'||phase==='tour','Tutorial no disponible.');return finish('skipped');},
+  reopen(){check(phase==='finished','Finalizá el recorrido actual.');phase='intro';index=0;choice=null;return view();},
+  close(){phase='closed';index=0;choice=null;return view();}
+ });
+}

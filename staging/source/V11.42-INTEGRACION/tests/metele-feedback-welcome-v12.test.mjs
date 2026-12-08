@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {validateFeedbackDraftV12,validateFeedbackAnalysisV12} from '../src/metele-feedback-contract-v12.mjs';
-import {welcomeStepsV12,welcomeShouldOfferV12,welcomeChoiceV12} from '../src/metele-welcome-v12.mjs';
+import {validateFeedbackDraftV12,validateFeedbackAnalysisV12,createFeedbackDraftFlowV12} from '../src/metele-feedback-contract-v12.mjs';
+import {welcomeStepsV12,welcomeShouldOfferV12,welcomeChoiceV12,createWelcomeFlowV12} from '../src/metele-welcome-v12.mjs';
 const d={version:1,kind:'error',description:'El botón no responde.\nProbé otra vez.',section:'Gym',attachment:null};
 assert.deepEqual(validateFeedbackDraftV12(d),d);assert.notEqual(validateFeedbackDraftV12(d),d);
 const photo={...d,attachment:{type:'image/png',size:5*1024*1024}};
@@ -15,3 +15,29 @@ assert.ok(welcomeShouldOfferV12(null,{firstUse:true}));assert.equal(welcomeShoul
 for(const status of ['completed','skipped']){const saved=welcomeChoiceV12(status);assert.deepEqual(saved,{version:1,status});assert.equal(welcomeShouldOfferV12(saved,{firstUse:true}),false);}
 assert.equal(welcomeShouldOfferV12({version:0,status:'completed'},{firstUse:true}),false);assert.throws(()=>welcomeChoiceV12('other'));
 console.log('MET-030/031 independent contracts PASS');
+
+const flow=createFeedbackDraftFlowV12('Gym');
+assert.equal(flow.view().phase,'editing');assert.equal(flow.view().canReview,false);assert.throws(()=>flow.review());
+flow.setDescription('La pantalla no responde.');assert.equal(flow.view().canReview,true);
+const attachment={type:'image/png',size:200};flow.setAttachment(attachment);attachment.size=3;
+assert.equal(flow.view().draft.attachment.size,200);assert.equal(flow.view().draft.section,'Gym');
+assert.throws(()=>flow.setAttachment({type:'image/svg+xml',size:200}));assert.equal(flow.view().draft.attachment.size,200);
+const reviewed=flow.review();assert.equal(reviewed.phase,'review');assert.equal(reviewed.preview.description,'La pantalla no responde.');assert.equal(reviewed.canReview,false);
+reviewed.preview.description='Manipulado';assert.equal(flow.view().preview.description,'La pantalla no responde.');
+flow.edit();assert.equal(flow.view().preview,null);assert.equal(flow.view().draft.description,'La pantalla no responde.');
+flow.review();flow.setKind('suggestion');assert.equal(flow.view().phase,'editing');assert.equal(flow.view().preview,null);
+flow.setAttachment(null);assert.equal(flow.view().draft.attachment,null);assert.throws(()=>flow.setDescription('x'.repeat(2001)));
+flow.setDescription('   ');assert.equal(flow.view().canReview,false);assert.throws(()=>flow.review());
+flow.setDescription('Propuesta de mejora');assert.equal(flow.review().preview.kind,'suggestion');
+assert.equal(flow.cancel().draft,null);assert.equal(flow.view().preview,null);assert.throws(()=>flow.setDescription('No'));assert.throws(()=>flow.review());assert.throws(()=>createFeedbackDraftFlowV12('private/path'));
+assert.equal(createFeedbackDraftFlowV12('Nutrición').view().draft.description,'');
+const tour=createWelcomeFlowV12({feedbackAvailable:true});
+assert.equal(tour.view().phase,'intro');assert.equal(tour.view().total,6);assert.throws(()=>tour.next());assert.equal(tour.start().step.id,'home');assert.equal(tour.back().phase,'intro');
+tour.start();assert.equal(tour.next().step.id,'training');assert.equal(tour.back().step.id,'home');
+for(let i=0;i<5;i++)tour.next();
+assert.equal(tour.view().step.id,'feedback');assert.deepEqual(tour.next().choice,{version:1,status:'completed'});assert.throws(()=>tour.next());
+assert.equal(tour.reopen().choice,null);assert.equal(tour.start().index,0);assert.deepEqual(tour.skip().choice,{version:1,status:'skipped'});assert.throws(()=>tour.skip());
+tour.reopen();assert.deepEqual(tour.skip().choice,{version:1,status:'skipped'});assert.equal(tour.close().choice,null);assert.throws(()=>tour.reopen());
+const plain=createWelcomeFlowV12();assert.equal(plain.view().total,5);plain.start();for(let i=0;i<4;i++)plain.next();assert.equal(plain.view().step.id,'profile');assert.equal(plain.next().choice.status,'completed');
+const independent=createWelcomeFlowV12();assert.equal(independent.view().choice,null);assert.equal(independent.view().phase,'intro');
+console.log('MET-030/031 local flows PASS');
