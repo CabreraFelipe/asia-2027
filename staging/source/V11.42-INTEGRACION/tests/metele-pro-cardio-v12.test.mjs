@@ -130,12 +130,12 @@ function testPlateInventoryV12(plates,old,patchedLab,assert,availableWarmupsV12)
  const nodes={},input=(name,value)=>nodes[name]={value:String(value),validity:{badInput:false}},sel=(name,options,value)=>nodes[name]={value},elem=(tag,text='')=>({tag,textContent:text,children:[],append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v}}),field=(label,control)=>({label,control}),button=(label,click)=>({label,click}),card=(title,...parts)=>({title,parts}),grid=(...parts)=>({parts});
  const panel=new Function('input','sel','elem','field','button','card','grid','plates','availableWarmupsV12',patchedLab.slice(start,end)+'\nreturn toolPanel();')(input,sel,elem,field,button,card,grid,plates,availableWarmupsV12);
  const mode=nodes.Disponibilidad,stock=nodes['Cantidad de discos por peso'],unlimited=nodes['Discos disponibles'],out=panel.parts.at(-2),go=panel.parts.find(x=>x.label==='Calcular');
- go.click();assert.match(out.textContent,/total 60 kg/);assert.equal(panel.parts[3].hidden,true);
- mode.value='limited';mode.onchange();assert.equal(out.textContent,'');assert.equal(panel.parts[2].hidden,true);assert.equal(panel.parts[3].hidden,false);
- stock.value='20:1,10:2';go.click();assert.match(out.textContent,/total 40 kg.*faltan 20 kg/);
+ go.click();assert.match(out.textContent,/total 60 kg/);assert.equal(panel.parts[3].hidden,true);assert.match(panel.parts.at(-1).textContent,/Ingresá los pesos de los discos que tenés/);
+ mode.value='limited';mode.onchange();assert.equal(out.textContent,'');assert.equal(panel.parts[2].hidden,true);assert.equal(panel.parts[3].hidden,false);assert.match(panel.parts.at(-1).textContent,/contando ambos lados/);
+ stock.value='20:1,10:2';go.click();assert.match(out.textContent,/total 40 kg.*faltan 20 kg/);stock.value='20:1';go.click();assert.match(out.textContent,/^Solo la barra, sin discos · total 20 kg/);assert.ok(!out.textContent.includes('Sin discos kg'));
  stock.value='20:2.5';stock.oninput();assert.equal(out.textContent,'');assert.throws(()=>go.click());
  nodes['Carga total'].value='';assert.throws(()=>go.click());
- nodes['Carga total'].value='60';mode.value='unlimited';mode.onchange();unlimited.value='20,10';go.click();assert.match(out.textContent,/total 60 kg/);
+ nodes['Carga total'].value='60';mode.value='unlimited';mode.onchange();unlimited.value='20,10';go.click();assert.match(out.textContent,/total 60 kg/);assert.match(panel.parts.at(-1).textContent,/pares ilimitados/);assert.equal(stock.value,'20:2.5');
 }
 
 testPlateInventoryV12(plates,originalPlates,patchedLab,assert,availableWarmupsV12);
@@ -165,7 +165,7 @@ function testAvailableWarmupsV12(availableWarmupsV12,plates,patchedLab,assert){
  const panel=new Function('input','sel','elem','field','button','card','grid','plates','availableWarmupsV12',patchedLab.slice(start,end)+'\nreturn toolPanel();')(input,sel,elem,field,button,card,grid,(...args)=>{plateCalls++;return plates(...args)},(...args)=>{warmupCalls++;return availableWarmupsV12(...args)});
  const query=panel.parts.find(x=>x.label==='Consultar aproximaciones'),result=panel.parts.at(-3);
  nodes['Carga total'].value='80';nodes.Disponibilidad.value='limited';nodes.Disponibilidad.onchange();nodes['Cantidad de discos por peso'].value='20:2,10:2,5:4,2.5:4';
- query.click();assert.equal(plateCalls,0);assert.equal(warmupCalls,1);assert.match(panel.parts.at(-2).textContent,/total 80 kg/);assert.ok(result.children.some(x=>x.textContent.includes('45 kg × 5')));assert.ok(result.children.some(x=>x.textContent.includes('no agrega series')));
+ query.click();assert.equal(plateCalls,0);assert.equal(warmupCalls,1);assert.match(panel.parts.at(-2).textContent,/total 80 kg/);assert.ok(result.children.some(x=>x.textContent.includes('45 kg × 5')&&x.textContent.includes('kg por lado')));assert.ok(result.children.some(x=>x.textContent.includes('no agrega series')));
  nodes['Cantidad de discos por peso'].value='20:1';nodes['Cantidad de discos por peso'].oninput();assert.equal(result.children.length,0);query.click();assert.equal(plateCalls,0);assert.equal(warmupCalls,2);assert.match(panel.parts.at(-2).textContent,/total 20 kg.*faltan 60 kg/);assert.ok(result.children.some(x=>x.textContent.includes('no es alcanzable')));
  panel.parts.find(x=>x.label==='Calcular').click();assert.equal(plateCalls,1);assert.equal(warmupCalls,2);assert.equal(result.children.length,0);
 }
