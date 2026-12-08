@@ -313,3 +313,37 @@ function testSportLogContextV12(source,A,assert){
  logDay.value='2026-12-01';logPlan.value='p1';api.logDrills();completed.children[0].children[0].checked=true;logPlan.value='p2';api.logDrills();assert.equal(completed.children[0].children[0].value,other);assert.equal(completed.children[0].children[0].checked,false);assert.equal(prompts,3);
 }
 testSportLogContextV12(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,assert);
+
+
+function testSportMetricStressV12(A,g,prof,assert){
+ const plain=x=>JSON.parse(JSON.stringify(x)),second='sportprofile-'+'2'.repeat(32),ids=[prof.id,second];
+ const shift=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+ const kinds=Object.keys(A.metricKinds),anchor='2028-03-03';
+ const make=(dense)=>{
+  const b=A.empty();b.profiles={[prof.id]:prof,[second]:{...prof,id:second}};
+  b.metrics=Object.fromEntries(Array.from({length:2000},(_,i)=>{
+   const id='sportmetric-'+i.toString(16).padStart(32,'0'),kind=kinds[i%kinds.length],unit=A.metricKinds[kind];
+   return [id,{id,profileId:ids[Math.floor(i/8)%2],day:shift(anchor,-(dense?Math.floor(i/240):Math.floor(i/3))),kind,unit,value:1+(Math.floor(i/16)%7),protocol:'Método '+Math.floor(i/32)%2,surface:i%3===0?'Sintético':'Césped',side:kind==='Cambio de dirección 505'||kind==='Equilibrio unilateral'?(Math.floor(i/16)%2?'Izquierda':'Derecha'):'No aplica'}];
+  }).reverse());return b;
+ };
+ const reference=(b,id,asOf,includeDaily)=>{
+  const groups=new Map();
+  for(const m of Object.values(b.metrics)){if(m.profileId!==id||m.day>asOf)continue;const key=JSON.stringify([m.kind,m.unit,m.protocol,m.surface,m.side]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(m);}
+  return [...groups.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,rows])=>{
+   const {kind,unit,protocol,surface,side}=rows[0],lower=['Sprint 10 m','Sprint 20 m','Sprint 30 m','Cambio de dirección 505'].includes(kind),bestOf=values=>lower?Math.min(...values):Math.max(...values),daily=new Map();
+   for(const m of rows){if(!daily.has(m.day))daily.set(m.day,[]);daily.get(m.day).push(m.value);}
+   const days=[...daily.keys()].sort(),firstDay=days[0],lastDay=days.at(-1),first=bestOf(daily.get(firstDay)),latest=bestOf(daily.get(lastDay)),best=bestOf(rows.map(m=>m.value)),bestDays=days.filter(d=>bestOf(daily.get(d))===best),improvement=days.length>1?(lower?first-latest:latest-first):null;
+   return {kind,unit,protocol,surface,side,lower,count:rows.length,days:days.length,firstDay,lastDay,first,latest,best,bestDay:bestDays[0],bestDays:bestDays.length,improvement,...(includeDaily===true?{daily:days.map(day=>({day,best:bestOf(daily.get(day)),attempts:daily.get(day).length}))}:{})};
+  });
+ };
+ for(const dense of [true,false]){
+  const b=make(dense),before=JSON.stringify(b);assert.equal(A.validate(b,g),b);
+  for(const id of ids)for(const date of [anchor,'2028-02-29','2027-12-31','2025-01-01'])for(const daily of [false,true]){
+   assert.deepEqual(plain(A.metricComparisons(b,g,id,date,{includeDaily:daily})),reference(b,id,date,daily));
+  }
+  assert.deepEqual(plain(A.metricComparisons(b,g,'missing',anchor)),[]);
+  assert.equal(JSON.stringify(b),before);
+ }
+ assert.throws(()=>A.metricComparisons(make(true),g,prof.id,'2027-02-29'),/Fecha de comparación inválida/);
+}
+testSportMetricStressV12(A,g,prof,assert);

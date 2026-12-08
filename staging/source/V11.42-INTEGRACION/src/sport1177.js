@@ -103,18 +103,20 @@ function metricComparisons(raw,g,profileId,asOf,{includeDaily=false}={}){
  for(const m of Object.values(b.metrics)){
   if(m.profileId!==profileId||m.day>asOf)continue;
   const key=JSON.stringify([m.kind,m.unit,m.protocol,m.surface,m.side]);
-  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(m);
+  let group=groups.get(key);
+  if(!group){const {kind,unit,protocol,surface,side}=m;group={kind,unit,protocol,surface,side,lower:['Sprint 10 m','Sprint 20 m','Sprint 30 m','Cambio de dirección 505'].includes(kind),count:0,daily:new Map()};groups.set(key,group);}
+  group.count++;
+  const previous=group.daily.get(m.day);
+  if(previous){previous.attempts++;previous.best=group.lower?Math.min(previous.best,m.value):Math.max(previous.best,m.value);}
+  else group.daily.set(m.day,{best:m.value,attempts:1});
  }
- return [...groups.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,rows])=>{
-  const {kind,unit,protocol,surface,side}=rows[0];
-  const lower=['Sprint 10 m','Sprint 20 m','Sprint 30 m','Cambio de dirección 505'].includes(kind);
-  const bestOf=values=>lower?Math.min(...values):Math.max(...values);
-  const daily=new Map();
-  for(const m of rows){if(!daily.has(m.day))daily.set(m.day,[]);daily.get(m.day).push(m.value);}
-  const days=[...daily.keys()].sort(),firstDay=days[0],lastDay=days.at(-1),first=bestOf(daily.get(firstDay)),latest=bestOf(daily.get(lastDay));
+ return [...groups.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,group])=>{
+  const {kind,unit,protocol,surface,side,lower,count,daily}=group;
+  const days=[...daily.keys()].sort(),firstDay=days[0],lastDay=days.at(-1),first=daily.get(firstDay).best,latest=daily.get(lastDay).best;
   const improvement=days.length>1?(lower?first-latest:latest-first):null;
-  const best=bestOf(rows.map(m=>m.value)),bestDays=days.filter(d=>bestOf(daily.get(d))===best);
-  return {kind,unit,protocol,surface,side,lower,count:rows.length,days:days.length,firstDay,lastDay,first,latest,best,bestDay:bestDays[0],bestDays:bestDays.length,improvement,...(includeDaily===true?{daily:days.map(day=>({day,best:bestOf(daily.get(day)),attempts:daily.get(day).length}))}:{})};
+  let best=first,bestDay=firstDay,bestDays=0;
+  for(const d of days){const value=daily.get(d).best;if(lower?value<best:value>best){best=value;bestDay=d;bestDays=1;}else if(value===best)bestDays++;}
+  return {kind,unit,protocol,surface,side,lower,count,days:days.length,firstDay,lastDay,first,latest,best,bestDay,bestDays,improvement,...(includeDaily===true?{daily:days.map(day=>({day,...daily.get(day)}))}:{})};
  });
 }
 root.asiaSport1177=Object.freeze({sports,capacities,equipment,locations,levels,surfaces,eventTypes,symptoms,catalog,metricKinds,metricComparisons,proCalendarGuard,empty,validate,put,eligible,draft,activate,draftReduction,activateReduction,effective,planned,eventsOn,assertCalendar,add,find});
