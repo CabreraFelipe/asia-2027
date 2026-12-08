@@ -130,7 +130,7 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
  box.ontoggle=()=>{try{buildMeal()}catch(e){showError(e)}};
  if(box.open)box.ontoggle();
  });}
- panel.append(substitute,pantry,batch,sl,strategy);button(panel,'nutritionMenuRefresh','Actualizar biblioteca y estrategias',()=>{if((options.some(a=>a.length)||hasDraft())&&!confirm('¿Descartar alternativas sin guardar?'))return;rebuild()});panel.append(input);
+ panel.append(substitute,pantry,batch,sl,strategy);button(panel,'nutritionMenuRefresh','Actualizar biblioteca y estrategias',()=>{const count=options.reduce((total,a)=>total+a.length,0),draft=hasDraft();if(count||draft){const losses=[count?count===1?'1 alternativa armada':count+' alternativas armadas':'',draft?'los campos que todavía estás completando':''].filter(Boolean).join(' y ');if(!confirm('¿Actualizar la biblioteca y las estrategias? Vas a perder '+losses+'. Tus alimentos, recetas y estrategias guardadas se conservan.'))return;}rebuild()});panel.append(input);
  button(panel,'nutritionMenuCompare','Comparar menús diarios',()=>{output.replaceChildren();current();if(hasDraft())throw Error('Agregá o limpiá las alternativas pendientes antes de comparar');const r=M.compare(data.settings,strategy.value,options,N);output.replaceChildren(n('h3','Comparación · '+r.strategy.name),n('p',r.combinations+' combinaciones revisadas. Se ordenan por cercanía a tus referencias de energía y proteína; no por calidad dietética.'),n('p','Referencia: '+r.strategy.calories+' kcal · '+r.strategy.protein+' g proteína · '+r.strategy.fat+' g grasas · '+r.strategy.carbs+' g carbohidratos orientativos'));
  const shoppingBasis=M.shoppingBasisV12(data.settings);
  function shoppingPanel(parent,menu,j){
