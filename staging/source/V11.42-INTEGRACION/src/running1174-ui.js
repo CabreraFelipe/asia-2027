@@ -164,7 +164,7 @@ function makeComparePicker(suffix,label){
  for(const x of [search,select])x.setAttribute('aria-describedby',count.id);
  for(const x of [search,p.prev,p.next])x.setAttribute('aria-controls',select.id);
  search.oninput=()=>{if(runComparison.open){p.page=0;renderComparePicker(p);}};
- select.onchange=()=>{clearRunComparison();if(runComparison.open)renderComparePicker(p);};
+ select.onchange=()=>{clearRunComparison();if(runComparison.open){renderComparePicker(p);syncCompareGuidance();}};
  return p;
 }
 const comparePickers=[makeComparePicker('First','primera carrera'),makeComparePicker('Second','segunda carrera')];
@@ -180,15 +180,21 @@ function syncRunComparison(b){
  });
  compareById=new Map(compareRows.map(r=>[r.id,r]));
  for(const p of comparePickers)renderComparePicker(p);
- compareStatus.textContent=compareRows.length<2?'Registrá al menos dos carreras para comparar.':'Elegí dos carreras diferentes.';
+ syncCompareGuidance();
+}
+function syncCompareGuidance(){
+ const a=compareFirst.value,z=compareSecond.value;
+ const ready=compareRows.length>=2&&compareById.has(a)&&compareById.has(z)&&a!==z;
+ compareGo.disabled=!ready;
+ compareStatus.textContent=compareRows.length===0?'Todavía no registraste carreras. Registrá al menos dos para comparar.':compareRows.length===1?'Ya registraste una carrera. Registrá al menos dos para comparar.':!a&&!z?'Elegí las dos carreras que querés comparar.':!a?'Elegí la primera carrera.':!z?'Elegí la segunda carrera.':a===z?'Elegiste la misma carrera dos veces. Elegí otra.':'Ya podés comparar las carreras elegidas.';
 }
 const compareTime=s=>Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
 const compareOptional=(v,unit)=>v===null?'Sin registro':v+' '+unit;
 const compareDelta=(v,unit)=>v===null?'No comparable':(v>0?'+':'')+v+' '+unit;
-button(runComparison,'runCompareGoV12','Comparar',()=>{
+const compareGo=button(runComparison,'runCompareGoV12','Comparar',()=>{
  clearRunComparison();if(!runComparison.open)return;
  try{
-  const b=running();syncRunComparison(b);
+  const b=running();syncRunComparison(b);syncCompareGuidance();if(compareGo.disabled)return;
   const {a,z,sameKind,sameDistance,delta}=compareRunRowsV12(b,compareFirst.value,compareSecond.value);
   const describe=(title,r)=>n('div'); 
   for(const [title,r] of [['Primera carrera',a],['Segunda carrera',z]]){
@@ -199,8 +205,8 @@ button(runComparison,'runCompareGoV12','Comparar',()=>{
   else if(!sameDistance)compareResult.append(n('p','Distancias diferentes: no se compara la duración total.'));
   compareResult.append(n('p','Las condiciones de terreno, clima y fatiga pueden variar. No se modificó ningún registro.'));
  }catch(e){compareStatus.textContent=e.message;}
-});
-runComparison.ontoggle=()=>{if(!runComparison.open){compareBasis='';compareRows=[];compareById.clear();for(const p of comparePickers){p.select.replaceChildren();p.select.value=p.search.value=p.count.textContent='';p.page=0;p.match=null;p.prev.disabled=p.next.disabled=true;}clearRunComparison();}else syncRunComparison(running());};
+});compareGo.disabled=true;
+runComparison.ontoggle=()=>{if(!runComparison.open){compareBasis='';compareRows=[];compareById.clear();for(const p of comparePickers){p.select.replaceChildren();p.select.value=p.search.value=p.count.textContent='';p.page=0;p.match=null;p.prev.disabled=p.next.disabled=true;}clearRunComparison();compareGo.disabled=true;}else syncRunComparison(running());};
 runComparison.append(compareResult,compareStatus);
 const history=n('div');history.id='runHistory1174';root.append(history);
 const historyTitle=n('h3','Historial de carreras'),historyList=n('div'),historyCount=n('p'),historyNav=n('div');historyCount.id='runHistoryCountV12';historyCount.tabIndex=-1;historyCount.setAttribute('role','status');historyList.id='runHistoryRowsV12';historyNav.setAttribute('role','group');historyNav.setAttribute('aria-label','Páginas del historial de carreras');
@@ -251,7 +257,7 @@ function renderHistory(b){
  }
  const rows=historyMatch.rows;
  const pageSize=20;historyPage=Math.min(historyPage,Math.max(0,Math.ceil(rows.length/pageSize)-1));const start=historyPage*pageSize;
- historyCount.textContent=rows.length?'Carreras '+(start+1)+'–'+Math.min(start+pageSize,rows.length)+' de '+rows.length+(filtered?' coincidencias · '+all.length+' registros totales':''):all.length&&filtered?'No hay carreras que coincidan con los filtros. Probá otros filtros o elegí Limpiar filtros.':'Todavía no registraste carreras.';
+ historyCount.textContent=rows.length?'Carreras '+(start+1)+'–'+Math.min(start+pageSize,rows.length)+' de '+rows.length+(filtered?' coincidencias · '+all.length+' registros totales':''):all.length&&filtered?'No hay carreras que coincidan con los filtros. Probá otros filtros o elegí Limpiar filtros.':'Todavía no registraste carreras. Cuando completes una, registrala en Running para verla acá.';
  // A refresh of an unrelated module must not collapse an already open card.
  if(historyView?.match!==historyMatch||historyView.page!==historyPage){
  historyList.replaceChildren(...rows.slice(start,start+pageSize).map(r=>{

@@ -122,7 +122,7 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
  assert.match(card('Sprint 10 m'),/2,0234 s/);assert.match(card('Sprint 10 m'),/Mejor marca: 2,0234 s · 2026-12-07/);assert.match(card('Resistencia intermitente'),/igualada en 2 fechas/);assert.ok(box.children.some(x=>x.tag==='p'&&x.text.includes('11 intentos registrados')));assert.ok(box.children.some(x=>x.tag==='p'&&x.text.includes('No son pruebas obligatorias')));assert.match(card('Sprint 10 m'),/Tiempo menor: 0,1 s/);
  assert.match(card('Sprint 20 m'),/diferencia inferior a 0,0001 s/);
  assert.match(card('Salto vertical'),/Marca mayor: 2 cm/);
- assert.match(card('Equilibrio unilateral'),/Sin comparación temporal/);
+ assert.match(card('Equilibrio unilateral'),/Sin comparación temporal.*registrá otra medición/);assert.match(card('Equilibrio unilateral'),/1 intento en 1 fecha/);
  assert.match(card('Cambio de dirección 505'),/Tiempo mayor: 0,2 s/);
  assert.match(card('Resistencia intermitente'),/Sin cambio/);
  assert.match(card('Sprint 10 m'),/no demuestra por sí sola una tendencia/);
@@ -139,7 +139,7 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
  const otherState=A.put(state,'profiles',{...state.profiles[pid],id:another,goalId:anotherGoal,created:asOf},otherBook,asOf);
  const unrelated=A.put(otherState,'metrics',{id:'sportmetric-'+'d'.repeat(32),profileId:another,day:asOf,kind:'Sprint 10 m',unit:'s',protocol:'Otro',surface:'Césped',side:'No aplica',value:2},otherBook,asOf);
  show(unrelated,otherBook);assert.equal(box.children,unchanged);assert.equal(comparisonCalls,0);
- controls.profile.value=another;show(unrelated,otherBook);assert.equal(comparisonCalls,1);assert.match(box.children.map(x=>x.text).join(' '),/1 intentos registrados/);repeat.onclick();assert.equal(controls.protocol.value,'Manual');
+ controls.profile.value=another;show(unrelated,otherBook);assert.equal(comparisonCalls,1);assert.match(box.children.map(x=>x.text).join(' '),/1 intento registrado/);repeat.onclick();assert.equal(controls.protocol.value,'Manual');
  controls.profile.value=pid;show(state,book);assert.equal(comparisonCalls,2);repeat.onclick();assert.equal(controls.protocol.value,'Manual');
  asOf='2026-12-01';show(state,book);assert.equal(comparisonCalls,3);assert.match(card('Sprint 10 m'),/Sin comparación temporal/);
  asOf='2026-12-07';show(state,book);assert.equal(comparisonCalls,4);
@@ -148,7 +148,7 @@ function testSportMeasurementUI(source,A,book,profileState,pid){
  const current=box.children.find(x=>x.tag==='div'&&x.children[0].text.startsWith('Sprint 10 m · ')).children.find(x=>x.tag==='button');const oldState=state;state=JSON.parse(JSON.stringify(state));for(const [id,m] of Object.entries(state.metrics))if(m.kind==='Sprint 10 m')delete state.metrics[id];assert.throws(()=>current.onclick());assert.equal(controls.protocol.value,'Manual');state=oldState;
  assert.equal(JSON.stringify(state),before);
  const old=state;state=JSON.parse(JSON.stringify(profileState));for(let i=0;i<25;i++){const day=new Date(Date.parse(asOf)-i*86400000).toISOString().slice(0,10);state=A.put(state,'metrics',{id:'sportmetric-'+(200+i).toString(16).padStart(32,'0'),profileId:pid,day,kind:'Sprint 10 m',unit:'s',protocol:'Cronómetro',surface:'Césped',side:'No aplica',value:2+i/100},book,asOf);}
- show(state,book);const big=box.children.find(x=>x.tag==='div').children.find(x=>x.tag==='details'),t=big.children[1];big.open=true;big.ontoggle();assert.equal(t.children[1].children[1].children.length,20);const stale=t.children.at(-1).children[1];stale.onclick();assert.equal(t.children[1].children[1].children.length,5);assert.equal(t.children.at(-1).children[1].disabled,true);stale.onclick();assert.equal(t.children[1].children[1].children.length,5);big.open=false;big.ontoggle();assert.equal(t.children.length,0);state=old;
+ show(state,book);const big=box.children.find(x=>x.tag==='div').children.find(x=>x.tag==='details'),t=big.children[1];big.open=true;big.ontoggle();assert.equal(t.children[1].children[1].children.length,20);const stale=t.children.at(-1).children[1];stale.onclick();assert.equal(t.children[1].children[1].children.length,5);assert.equal(t.children.at(-1).children[1].disabled,true);stale.onclick();assert.equal(t.children[1].children[1].children.length,5);big.open=false;big.ontoggle();assert.equal(t.children.length,0);state=old;show(profileState,book);assert.ok(box.children.some(x=>x.text.includes('Registrá una medición')));controls.profile.value='';show(profileState,book);assert.ok(box.children.some(x=>x.text.includes('Elegí un perfil deportivo')));
 }
 
 testSportMeasurementUI(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,g,base,pid);

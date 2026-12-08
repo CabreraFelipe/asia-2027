@@ -90,14 +90,14 @@ function renderComparisons(b,g){
  const rows=A.metricComparisons(b,g,selectedProfile,asOf,{includeDaily:true});
  comparisonBox.replaceChildren(n('h3','Ficha de rendimiento · Marcas comparables'),n('p','Solo mismo perfil, prueba, protocolo escrito, superficie y lado. Compará únicamente condiciones realmente equivalentes. Mejor intento por fecha; no aumenta la carga automáticamente.'));
  const keyOf=r=>JSON.stringify([r.kind,r.unit,r.protocol,r.surface,r.side]);
- if(!rows.length)comparisonBox.append(n('p','Sin mediciones comparables para este perfil.'));
- else comparisonBox.append(n('p',new Set(rows.map(r=>r.kind)).size+' tipos de prueba · '+rows.length+' grupos de condiciones · '+rows.reduce((sum,r)=>sum+r.count,0)+' intentos registrados.'));
+ if(!rows.length)comparisonBox.append(n('p',!b.profiles[selectedProfile]?'Elegí un perfil deportivo para consultar sus mediciones.':'Todavía no hay mediciones comparables para este perfil. Registrá una medición con su protocolo y condiciones.'));
+ else {const kinds=new Set(rows.map(r=>r.kind)).size,total=rows.reduce((sum,r)=>sum+r.count,0);comparisonBox.append(n('p',kinds+(kinds===1?' tipo de prueba':' tipos de prueba')+' · '+rows.length+(rows.length===1?' grupo de condiciones':' grupos de condiciones')+' · '+total+(total===1?' intento registrado.':' intentos registrados.')));}
  const missing=Object.keys(A.metricKinds).filter(k=>!rows.some(r=>r.kind===k));
  if(rows.length&&missing.length)comparisonBox.append(n('p','Sin registros en: '+missing.join(', ')+'. No son pruebas obligatorias.'));
  for(const [index,r] of rows.entries()){
   const card=n('div');card.className='history';const fmt=v=>Number(v.toFixed(4)).toLocaleString('es-UY',{maximumFractionDigits:4})+' '+r.unit;
-  card.append(n('strong',r.kind+' · '+r.side),n('p',r.protocol+' · '+r.surface+' · '+r.count+' intentos en '+r.days+' fechas'),n('p','Mejor marca: '+fmt(r.best)+' · '+r.bestDay+(r.bestDays>1?' (igualada en '+r.bestDays+' fechas)':'')+' · Última fecha '+r.lastDay+': '+fmt(r.latest)));
-  if(r.improvement===null)card.append(n('p','Sin comparación temporal: se necesitan dos fechas comparables.'));
+  card.append(n('strong',r.kind+' · '+r.side),n('p',r.protocol+' · '+r.surface+' · '+r.count+(r.count===1?' intento en ':' intentos en ')+r.days+(r.days===1?' fecha':' fechas')),n('p','Mejor marca: '+fmt(r.best)+' · '+r.bestDay+(r.bestDays>1?' (igualada en '+r.bestDays+' fechas)':'')+' · Última fecha '+r.lastDay+': '+fmt(r.latest)));
+  if(r.improvement===null)card.append(n('p','Sin comparación temporal: registrá otra medición en una fecha distinta y en las mismas condiciones.'));
   else {const delta=Math.abs(r.improvement),direction=r.improvement===0?'Sin cambio':r.lower?(r.improvement>0?'Tiempo menor':'Tiempo mayor'):(r.improvement>0?'Marca mayor':'Marca menor');const difference=r.improvement===0?'':delta<.0001?': diferencia inferior a 0,0001 '+r.unit:': '+fmt(delta);card.append(n('p','Primera fecha '+r.firstDay+': '+fmt(r.first)+' · '+direction+difference));card.append(n('p','Diferencia observada entre los mejores intentos de ambas fechas; no demuestra por sí sola una tendencia ni un cambio real del rendimiento.'));}
   // MET-027: show the same daily bests as the summary; render at most 20 dates on demand.
   const evolution=n('details'),timeline=n('div');evolution.append(n('summary','Ver evolución por fecha'),timeline);card.append(evolution);
