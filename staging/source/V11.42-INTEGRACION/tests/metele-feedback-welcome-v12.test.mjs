@@ -14,6 +14,10 @@ assert.equal(welcomeStepsV12().length,5);assert.equal(welcomeStepsV12({feedbackA
 assert.ok(welcomeShouldOfferV12(null,{firstUse:true}));assert.equal(welcomeShouldOfferV12(null),false);
 for(const status of ['completed','skipped']){const saved=welcomeChoiceV12(status);assert.deepEqual(saved,{version:1,status});assert.equal(welcomeShouldOfferV12(saved,{firstUse:true}),false);}
 assert.equal(welcomeShouldOfferV12({version:0,status:'completed'},{firstUse:true}),false);assert.throws(()=>welcomeChoiceV12('other'));
+for(const [kind,expected] of [['error','Contanos qué pasó (hasta 2000 caracteres).'],['suggestion','Contanos qué mejorarías (hasta 2000 caracteres).']]){
+ let message;try{validateFeedbackDraftV12({version:1,kind,description:'',section:'Gym',attachment:null});}catch(e){message=e.message;}
+ assert.equal(message,expected);
+}
 console.log('MET-030/031 independent contracts PASS');
 
 const flow=createFeedbackDraftFlowV12('Gym');

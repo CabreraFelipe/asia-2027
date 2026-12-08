@@ -8,7 +8,7 @@ export const feedbackSectionsV12=Object.freeze(['Inicio','Gym','Running','Deport
 export function validateFeedbackDraftV12(draft){
  check(exact(draft,['version','kind','description','section','attachment']),'Revisá los campos del reporte.');
  check(draft.version===1&&['error','suggestion'].includes(draft.kind),'Elegí el tipo de reporte.');
- check(text(draft.description,1,2000),'Contanos qué pasó o qué mejorarías (hasta 2000 caracteres).');
+ check(text(draft.description,1,2000),draft.kind==='error'?'Contanos qué pasó (hasta 2000 caracteres).':'Contanos qué mejorarías (hasta 2000 caracteres).');
  check(feedbackSectionsV12.includes(draft.section),'Apartado no reconocido.');
  if(draft.attachment!==null){const a=draft.attachment;
   check(exact(a,['type','size'])&&['image/jpeg','image/png'].includes(a.type)&&Number.isSafeInteger(a.size)&&a.size>=8&&a.size<=5*1024*1024,'Elegí una imagen JPG o PNG de hasta 5 MiB.');
