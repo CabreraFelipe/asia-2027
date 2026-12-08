@@ -20,3 +20,27 @@ assert.equal(C.project(data,{revision:1,payload:{planned:[{date:'bad'}],sessions
 assert.equal(C.project(data,{revision:0,payload:{}},today,today,api).proKnown,true);
 assert.throws(()=>C.project(data,gym,'bad',today,api));assert.throws(()=>C.project(data,gym,today,today,api,43));assert.equal(JSON.stringify(data),original);
 console.log('Integrated read-only calendar: sources, historical records, collisions, adjacent recovery, unknown PRO and immutability PASS');
+
+
+// UX-028: contextual read-only calendar copy; domain flags remain authoritative.
+function testCalendarCopyV12(source,C,data,gym,today,api,assert){
+ const a=source.indexOf('function render(model)'),z=source.indexOf('async function update()',a);assert.ok(a>=0&&z>a);
+ const n=(tag,text='')=>({tag,textContent:text,children:[],append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x}});
+ const body=n('div'),status=n('p'),render=new Function('n','body','status',source.slice(a,z)+'return render;')(n,body,status);
+ const before=JSON.stringify(data),model=C.project(data,gym,'2026-12-14',today,api),snapshot=JSON.stringify(model);
+ render(model);assert.equal(body.children.length,14);assert.match(status.textContent,/Agenda local de Gym PRO consultada/);
+ const rowText=box=>box.children.map(x=>x.textContent).join(' | ');
+ assert.match(rowText(body.children[0]),/Previsto · Gym clásico/);assert.match(rowText(body.children[0]),/Tenés actividades que coinciden/);
+ assert.match(rowText(body.children[1]),/Evento declarado · Partido/);
+ const emptyIndex=model.rows.findIndex(x=>x.empty);assert.ok(emptyIndex>=0);assert.match(rowText(body.children[emptyIndex]),/Todavía no hay actividades previstas ni registros/);assert.match(rowText(body.children[emptyIndex]),/No significa que tengas el día libre/);
+ assert.equal(JSON.stringify(model),snapshot);
+ const blank=d=>({day:d,planned:[],events:[],actual:[],warnings:[],empty:true});
+ render({...model,rows:[blank('2026-11-25'),blank(today),blank('2026-11-27')]});
+ assert.match(rowText(body.children[0]),/para ese día.*hayas descansado/);assert.match(rowText(body.children[1]),/para hoy.*estés descansando/);assert.match(rowText(body.children[2]),/Todavía.*día libre/);
+ render({...model,proActive:true});assert.match(status.textContent,/Tenés una sesión PRO activa/);
+ const unknown=C.project(data,null,'2026-12-14',today,api);render(unknown);assert.match(status.textContent,/No pudimos verificar Gym PRO/);
+ const u=unknown.rows.findIndex(x=>x.empty);assert.ok(u>=0);assert.match(rowText(body.children[u]),/Falta verificar Gym PRO/);assert.ok(!rowText(body.children[u]).includes('descansado'));
+ render(C.project(data,gym,today,today,api));assert.match(rowText(body.children[0]),/Registros · Running · 1/);
+ assert.equal(JSON.stringify(data),before);
+}
+testCalendarCopyV12(readFileSync(new URL('../src/calendar1198-ui.js',import.meta.url),'utf8'),C,data,gym,today,api,assert);
