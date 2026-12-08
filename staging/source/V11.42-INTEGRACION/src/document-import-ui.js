@@ -11,7 +11,7 @@ const statusLabels={followed:'Cumplida',partial:'Parcial',skipped:'No realizada'
 const current=()=>check(!blocked600&&localStorage.getItem(key)===disk600,'El diario cambió. Volvé a abrirlo.');
 let busy=false;
 async function save(kind,proposal,expected,stillCurrent=()=>true){current();await P.review(kind,proposal);current();check(stillCurrent(),'La revisión cambió. Revisá y confirmá nuevamente.');return P.apply(kind,proposal,expected)}
-function button(parent,text,fn){const b=n('button',text);b.type='button';b.onclick=fn;parent.append(b);return b}
+function button(parent,text,fn){const b=n('button',text);b.type='button';b.style.minHeight='44px';b.style.minWidth='44px';b.style.maxWidth='100%';b.style.whiteSpace='normal';b.style.overflowWrap='anywhere';b.onclick=fn;parent.append(b);return b}
 function field(parent,label,value,change,type='text'){const l=n('label',label),x=n('input');x.type=type;x.value=value??'';x.onchange=()=>change(x.value);l.append(x);parent.append(l);return x}
 function select(parent,label,options,value,change){const l=n('label',label),x=n('select');for(const [v,t] of options)x.add(new Option(t,v));x.value=value??'';x.onchange=()=>change(x.value);l.append(x);parent.append(l);return x}
 // UX-016: advisory navigation only; native review and save remain authoritative.
@@ -23,7 +23,7 @@ function createDocumentReviewGuide(editor,isCurrent,onRefresh=()=>{}){
  function pendingFields(){fields=fields.filter(x=>x.control.isConnected);return fields.filter(x=>x.pending());}
  function refresh(){
   if(!isCurrent()||!box.isConnected)return [];
-  const items=pendingFields(),text=items.length?items.length+' campos o confirmaciones pendientes detectados.':'No se detectan faltantes en esta guía. Revisá todos los datos antes de guardar.',description=items.slice(0,3).map(x=>typeof x.label==='function'?x.label():x.label).join(' · ')+(items.length>3?' · y '+(items.length-3)+' más':'');
+  const items=pendingFields(),text=items.length?items.length===1?'Hay 1 pendiente de revisión.':'Hay '+items.length+' campos o confirmaciones pendientes.':'No se detectan faltantes en esta guía. Revisá todos los datos antes de guardar.',description=items.slice(0,3).map(x=>typeof x.label==='function'?x.label():x.label).join(' · ')+(items.length>3?' · y '+(items.length-3)+' más':'');
   const signature=JSON.stringify([text,description]);
   if(signature!==last){summary.textContent=text;details.textContent=description;last=signature;}
   next.disabled=!items.length;onRefresh(items);return items;
@@ -34,7 +34,7 @@ function createDocumentReviewGuide(editor,isCurrent,onRefresh=()=>{}){
 // Read-only summary of the current draft, not a native save proposal.
 function documentDraftSummary(d,{scheduleRoutine=false,routineConfig=null,config=null,ambiguousDays=new Set()}={}){
  const routine=d.kind==='routine',lines=[];
- lines.push((d.name?.trim()||'Nombre pendiente')+' · '+d.days.length+' '+(routine?'días de rutina':'días tipo de dieta'));
+ lines.push((d.name?.trim()||'Nombre pendiente')+' · '+d.days.length+' '+(routine?(d.days.length===1?'día de rutina':'días de rutina'):(d.days.length===1?'día tipo de dieta':'días tipo de dieta')));
  let total=0,alternatives=0,unknown=0;
  for(const day of d.days){
   let count=0,choices=0,missing=0;
@@ -45,14 +45,14 @@ function documentDraftSummary(d,{scheduleRoutine=false,routineConfig=null,config
   }
   total+=count;alternatives+=choices;unknown+=missing;
   const weekday=day.weekday===null?'sin día específico':labels[day.weekday]??'día pendiente';
-  let detail=(day.label?.trim()||'Día sin nombre')+' · '+weekday+' · '+count+(routine?' ejercicios indicados':' alimentos indicados');
-  if(choices)detail+=' · '+choices+' alternativas (no se suman como una comida)';
-  if(missing)detail+=' · '+missing+' cantidades no indicadas';
+  let detail=(day.label?.trim()||'Día sin nombre')+' · '+weekday+' · '+count+(routine?(count===1?' ejercicio indicado':' ejercicios indicados'):(count===1?' alimento indicado':' alimentos indicados'));
+  if(choices)detail+=' · '+choices+(choices===1?' alternativa':' alternativas')+' (no se suman como una comida)';
+  if(missing)detail+=' · '+missing+(missing===1?' cantidad no indicada':' cantidades no indicadas');
   if(routine&&day.cardio){const c=day.cardio;if(c.state==='planned')detail+=' · Cardio previsto: '+(c.activity||'actividad no indicada')+' · '+(c.order==='before'?'antes de fuerza':c.order==='after'?'después de fuerza':'orden pendiente')+' · '+(c.minutes===null?'duración no indicada':Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=360?c.minutes+' min':'duración por corregir');else detail+=' · '+(c.state==='none'?'sin cardio':'cardio no especificado');}
   lines.push(detail);
  }
- if(routine){lines.push(total+' ejercicios indicados en total (incluye repeticiones entre días).');lines.push(scheduleRoutine?'Destino elegido: nuevas plantillas y programa de calendario. '+(routineConfig?.start||'Inicio pendiente')+' a '+(routineConfig?.end||'fin pendiente')+'. Fechas sujetas a validación.':'Destino elegido: nuevas plantillas Gym; no se programan sesiones.');}
- else{lines.push(total+' alimentos indicados'+(alternatives?' en secciones y alternativas':'')+(unknown?' · '+unknown+' cantidades no indicadas':'')+'. No representa una ingesta ni un total nutricional.');const mapped=config?.dayMap?.filter(x=>x!==null).length??0;lines.push('Destino elegido: menú y calendario de dieta · '+mapped+' de 7 días de semana asignados'+(ambiguousDays.size?' · '+ambiguousDays.size+' asignaciones por confirmar':'')+'. '+(config?.start||'Inicio pendiente')+' a '+(config?.end||'fin pendiente')+'. Fechas sujetas a validación.');}
+ if(routine){lines.push(total+(total===1?' ejercicio indicado':' ejercicios indicados')+' en total (incluye repeticiones entre días).');lines.push(scheduleRoutine?'Destino elegido: nuevas plantillas y programa de calendario. '+(routineConfig?.start||'Inicio pendiente')+' a '+(routineConfig?.end||'fin pendiente')+'. Fechas sujetas a validación.':'Destino elegido: nuevas plantillas Gym; no se programan sesiones.');}
+ else{lines.push(total+(total===1?' alimento indicado':' alimentos indicados')+(alternatives?' en secciones y alternativas':'')+(unknown?' · '+unknown+(unknown===1?' cantidad no indicada':' cantidades no indicadas'):'')+'. No representa una ingesta ni un total nutricional.');const mapped=config?.dayMap?.filter(x=>x!==null).length??0;lines.push('Destino elegido: menú y calendario de dieta · '+mapped+' de 7 días de semana asignados'+(ambiguousDays.size?' · '+ambiguousDays.size+(ambiguousDays.size===1?' asignación por confirmar':' asignaciones por confirmar'):'')+'. '+(config?.start||'Inicio pendiente')+' a '+(config?.end||'fin pendiente')+'. Fechas sujetas a validación.');}
  return lines;
 }
 function mount(kind,host){
