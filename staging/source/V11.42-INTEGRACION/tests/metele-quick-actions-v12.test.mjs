@@ -36,3 +36,13 @@ assert.equal(invoke(rendered,'food',{food:()=>undefined}).opened,false);
 assert.equal(invoke(rendered,'running',{food:()=>{throw Error('wrong route')}}).opened,false);
 assert.deepEqual(calls,['food']);
 console.log('MET-007 dispatch: verified scope, stale preference/session rejection, cancellation and no fallback PASS');
+
+ // An action must originate from a view that was already verified and unlocked.
+ // A later unlock cannot authorize a callback from an ineligible render.
+ for(const flags of [{unlocked:false},{verified:false},{unlocked:undefined},{verified:undefined}]){
+  let reads=0,opens=0;
+  const rejected=invokeQuickActionV12({actionId:'food',renderedContext:{...rendered,...flags},readContext:()=>{reads++;return rendered;},routes:{food:()=>{opens++;return true;}}});
+  assert.deepEqual(rejected,{opened:false,reason:'unverified'});
+  assert.equal(reads,0);
+  assert.equal(opens,0);
+ }

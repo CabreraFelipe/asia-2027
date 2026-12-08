@@ -29,7 +29,7 @@ export function quickTrainingStateV12({proReady,proActive,classicSession,classic
 // and explicit native opening callbacks. No dynamic lookups, fallbacks or saves.
 // A stale rendered action is rejected even if its route still exists elsewhere.
 export function invokeQuickActionV12({actionId,renderedContext,readContext,routes}={}){
- if(typeof readContext!=='function'||!renderedContext||typeof renderedContext.scope!=='string'||!renderedContext.scope)return {opened:false,reason:'unverified'};
+ if(typeof readContext!=='function'||!renderedContext||renderedContext.unlocked!==true||renderedContext.verified!==true||typeof renderedContext.scope!=='string'||!renderedContext.scope)return {opened:false,reason:'unverified'};
  const current=readContext();
  if(!current||current.scope!==renderedContext.scope||current.unlocked!==true||current.verified!==true)return {opened:false,reason:'stale'};
  const signature=x=>JSON.stringify([x.scope,x.enabled,x.preferred,x.available,x.active]);
