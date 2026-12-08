@@ -142,9 +142,18 @@ function activateRecovery(raw,proposal,key,goals,settings,today,schedule,work={}
  const actual=draftRecovery(proposal.input,raw,goals,settings,today,schedule,work);check(JSON.stringify(actual)===JSON.stringify(proposal),'Cambió la revisión de recuperación');
  const b=clone(validate(raw,goals));check(!Object.hasOwn(b.plans,key),'Plan ya existe');b.plans[key]={id:key,...actual.plan};validate(b,goals);validateHybrid(b,settings,schedule);return b;
 }
-function metrics(raw,today){check(day(today),'Fecha inválida');const from=add(today,-6),rows=Object.values(raw?.sessions??{}).filter(r=>r.day>=from&&r.day<=today);
- const byMode={};for(const mode of modes){const list=rows.filter(x=>x.mode===mode),distanceM=list.reduce((s,r)=>s+r.distanceM,0),seconds=list.reduce((s,r)=>s+r.seconds,0);byMode[mode]={sessions:list.length,distanceM,seconds,pace:distanceM?Math.round(seconds*1000/distanceM):null}}
- return {sessions:rows.length,distanceM:rows.reduce((s,r)=>s+r.distanceM,0),seconds:rows.reduce((s,r)=>s+r.seconds,0),longestM:Math.max(0,...rows.map(r=>r.distanceM)),byMode}
+function metrics(raw,today){
+ check(day(today),'Fecha inválida');const from=add(today,-6),byMode={};
+ for(const mode of modes)byMode[mode]={sessions:0,distanceM:0,seconds:0,pace:null};
+ let sessions=0,distanceM=0,seconds=0,longestM=0;
+ // Aggregate the seven-day window in one pass; keep the original summation order.
+ for(const r of Object.values(raw?.sessions??{})){
+  if(!(r.day>=from&&r.day<=today))continue;
+  sessions++;distanceM+=r.distanceM;seconds+=r.seconds;longestM=Math.max(longestM,r.distanceM);
+  if(modes.includes(r.mode)){const m=byMode[r.mode];m.sessions++;m.distanceM+=r.distanceM;m.seconds+=r.seconds;}
+ }
+ for(const m of Object.values(byMode))m.pace=m.distanceM?Math.round(m.seconds*1000/m.distanceM):null;
+ return {sessions,distanceM,seconds,longestM,byMode};
 }
 root.asiaRunning1174=Object.freeze({empty,validate,addTarget,addSession,pace,draft,activate,planned,effectiveRows,assertStrengthChange,validateHybrid,metrics,modes,types,levels,isQuality,qualityDetails,qualityTypes,coverage,coverageComparisonV12,draftRecovery,activateRecovery});
 })(globalThis);

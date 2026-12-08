@@ -361,3 +361,35 @@ function testRunningTouchTargets(source,assert){
  for(const k of ['minHeight','minWidth'])assert.equal(b.style[k],'44px');assert.equal(b.style.maxWidth,'100%');assert.equal(b.style.whiteSpace,'normal');assert.equal(b.style.overflowWrap,'anywhere');
 }
 testRunningTouchTargets(readFileSync(new URL('../src/running1174-ui.js',import.meta.url),'utf8'),assert);
+
+
+function testRunningMetricsStressV12(R,assert){
+ const shift=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+ const plain=x=>JSON.parse(JSON.stringify(x));
+ const make=(anchor,dense)=>({...R.empty(),sessions:Object.fromEntries(Array.from({length:10000},(_,i)=>{
+  const id='run-'+i.toString(16).padStart(32,'0'),minute=i%1440;
+  return [id,{id,day:shift(anchor,dense?-Math.floor(i/1440):-Math.floor(i/3)),time:String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0'),distanceM:1000+i%10000,seconds:600+i%5000,mode:R.modes[i%3],type:'Rodaje suave',rpe:null,heartRate:null,elevationM:null,notes:''}];
+ }))});
+ const reference=(raw,today)=>{
+  const rows=Object.values(raw?.sessions??{}).filter(r=>r.day>=shift(today,-6)&&r.day<=today);
+  const byMode=Object.fromEntries(R.modes.map(mode=>{
+   const list=rows.filter(r=>r.mode===mode),distanceM=list.reduce((s,r)=>s+r.distanceM,0),seconds=list.reduce((s,r)=>s+r.seconds,0);
+   return [mode,{sessions:list.length,distanceM,seconds,pace:distanceM?Math.round(seconds*1000/distanceM):null}];
+  }));
+  return {sessions:rows.length,distanceM:rows.reduce((s,r)=>s+r.distanceM,0),seconds:rows.reduce((s,r)=>s+r.seconds,0),longestM:Math.max(0,...rows.map(r=>r.distanceM)),byMode};
+ };
+ for(const anchor of ['2027-01-03','2028-03-03']){
+  for(const dense of [true,false]){
+   const raw=make(anchor,dense),before=JSON.stringify(raw);
+   assert.equal(R.validate(raw,{items:[]}),raw);
+   for(const date of [anchor,shift(anchor,-1),shift(anchor,-6),shift(anchor,1),shift(anchor,7)]){
+    assert.deepEqual(plain(R.metrics(raw,date)),reference(raw,date));
+   }
+   assert.equal(JSON.stringify(raw),before);
+   assert.equal(R.metrics(raw,anchor).sessions,dense?10000:21);
+  }
+ }
+ for(const raw of [undefined,R.empty()])assert.deepEqual(plain(R.metrics(raw,'2028-02-29')),reference(raw,'2028-02-29'));
+ for(const date of ['2027-02-29','2026-13-01',''])assert.throws(()=>R.metrics(R.empty(),date),/Fecha inválida/);
+}
+testRunningMetricsStressV12(R,assert);
