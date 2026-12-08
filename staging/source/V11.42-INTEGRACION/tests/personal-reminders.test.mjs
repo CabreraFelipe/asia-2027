@@ -75,3 +75,16 @@ assert.ok(dstPreview.skipped.some(e=>e.kind==='weight'&&e.day==='2027-03-14'&&e.
 assert.ok(!JSON.stringify(preview).includes('settings'));
 const before=JSON.stringify(madrid);previewPersonalNotificationAgenda(previewOptions);assert.equal(JSON.stringify(madrid),before);
 console.log('Future notification queue preview: matches personal calendar, explicit cloud opt-in, no diary records and no writes PASS');
+
+// UX-028: visible copy in the patched source; no UI mount, permission or send.
+const localCopy=personalReminders(consent),agendaCopy=personalAgenda(agenda);
+assert.ok(localCopy.includes('Elegí qué avisos querés ver en la app'));
+assert.ok(localCopy.includes('Guardaste tus preferencias en este dispositivo'));
+assert.ok(localCopy.includes('Eso no confirma que los avisos estén programados'));
+assert.ok(localCopy.includes('Ingresá una zona horaria válida'));
+assert.ok(localCopy.includes('No tenés recordatorios locales previstos o habilitados'));
+assert.ok(localCopy.includes("length===1?'aviso':'avisos'"));
+assert.ok(agendaCopy.includes('tocá Renovar agenda'));
+assert.ok(agendaCopy.includes('No hay avisos futuros en este borrador'));
+assert.ok(agendaCopy.includes('Eso no confirma que hayas recibido un aviso'));
+assert.ok(!agendaCopy.includes('pulsá Renovar agenda'));
