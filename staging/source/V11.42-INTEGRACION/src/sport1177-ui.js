@@ -54,15 +54,21 @@ btn(reduceBox,'sportApplyReduction1192','Aceptar reducción',async()=>{if(busy()
 btn(reduceBox,'sportRejectReduction1192','Descartar reducción',()=>{window.asiaCoachPersist1184.discard();clearReduction();status.textContent='Reducción descartada. Sin cambios.';});reduceBox.append(reducePreview);
 const log=n('details');log.append(n('summary','Registrar sesión realizada'));panel.append(log);
 const logDay=field(log,'logDay','Fecha','date',date()),logPlan=field(log,'logPlan','Plan asociado (opcional)','select','',['']),logMinutes=field(log,'logMinutes','Duración real (min)','number'),rpe=field(log,'rpe','Esfuerzo 1–10 (opcional)','number'),notes=field(log,'notes','Notas','text'),completed=n('div');log.append(completed);
-let drillBasis=null;
+let drillBasis=null,acceptedLogDay=logDay.value,acceptedLogPlan=logPlan.value;
 function logDrills(){
  const p=record().plans[logPlan.value],row=p?.profileId===profile.value?p.rows.find(r=>r.day===logDay.value):null;
  const nextBasis=JSON.stringify([profile.value,logPlan.value,logDay.value,row?.drills??null]);
+ acceptedLogDay=logDay.value;acceptedLogPlan=logPlan.value;
  if(nextBasis===drillBasis)return;
  drillBasis=nextBasis;completed.replaceChildren();
  if(row)for(const d of row.drills){const label=n('label'),x=n('input');x.type='checkbox';x.value=d.exerciseId;label.append(x,n('span',A.find(d.exerciseId).name));completed.append(label);}
 }
-logPlan.onchange=logDay.onchange=logDrills;
+function changeLogContext(){
+ if(logDay.value===acceptedLogDay&&logPlan.value===acceptedLogPlan)return;
+ if(completed.querySelector('input:checked')&&!confirm('¿Cambiar la fecha o el plan? Vas a perder la selección de ejercicios realizados. La duración, el esfuerzo y las notas se conservan.')){logDay.value=acceptedLogDay;logPlan.value=acceptedLogPlan;return;}
+ logDrills();
+}
+logPlan.onchange=logDay.onchange=changeLogContext;
 btn(log,'sportSaveSession1177','Guardar sesión',()=>{const row={id:uid('sportsession'),profileId:profile.value,planId:logPlan.value||null,day:logDay.value,minutes:readSportQuantity(logMinutes,1,360,'Registro deportivo inválido: ingresá entre 1 y 360 minutos enteros.'),rpe:optionalSportRpe(rpe),notes:notes.value.trim(),completed:[...completed.querySelectorAll('input:checked')].map(x=>x.value)};save(A.put(data.sport1177,'sessions',row,book(),date()));logMinutes.value=rpe.value=notes.value='';for(const x of completed.querySelectorAll('input'))x.checked=false;status.textContent='Sesión deportiva guardada.';});
 const metrics=n('details');metrics.append(n('summary','Mediciones de rendimiento'),n('p','Ingresá solo resultados reales, sin necesidad de hacer pruebas máximas. Usá el mismo protocolo para comparar.'));panel.append(metrics);
 // MET-013: optional contextual help, no reads or writes.

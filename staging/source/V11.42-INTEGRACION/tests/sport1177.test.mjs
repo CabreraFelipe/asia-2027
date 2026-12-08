@@ -261,7 +261,7 @@ testSportHistoryFilters(readFileSync(new URL('../src/sport1177-ui.js',import.met
 console.log('Sports history: profile, kind, date, accent-insensitive search, reset and no mutation PASS');
 
 function testSportStableOptionsV12(source,assert){
- const start=source.indexOf('function options('),end=source.indexOf('function render()',start);assert.ok(start>=0&&end>start);
+ const start=source.indexOf('function options('),end=source.indexOf('let selectedSportProfile=',start);assert.ok(start>=0&&end>start);
  const option=(label,value)=>({label,value}),select={value:'',options:[],writes:0,replaceChildren(...options){this.options=options;this.value=options[0]?.value??'';this.writes++;}};
  const update=new Function('Option',source.slice(start,end)+'return options;')(function(label,value){return option(label,value)});
  update(select,[['a','A'],['b','B']],'Elegí');assert.equal(select.writes,1);select.value='b';
@@ -294,3 +294,22 @@ function testSportTouchTargets(source,assert){
  for(const k of ['minHeight','minWidth'])assert.equal(b.style[k],'44px');assert.equal(b.style.maxWidth,'100%');assert.equal(b.style.whiteSpace,'normal');assert.equal(b.style.overflowWrap,'anywhere');
 }
 testSportTouchTargets(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),assert);
+
+function testSportLogContextV12(source,A,assert){
+ const a=source.indexOf('let drillBasis=null'),z=source.indexOf("btn(log,'sportSaveSession1177'",a);assert.ok(a>=0&&z>a);
+ const logDay={value:'2026-12-01'},logPlan={value:'p1'},profile={value:'profile1'},logMinutes={value:'35'},rpe={value:'6'},notes={value:'Técnica'};
+ const exerciseId=A.catalog[0].id,other=A.catalog[1].id,plan=(id,rows)=>({id,profileId:profile.value,rows});
+ const state={plans:{p1:plan('p1',[{day:logDay.value,drills:[{exerciseId}]},{day:'2026-12-02',drills:[{exerciseId:other}]}]),p2:plan('p2',[{day:logDay.value,drills:[{exerciseId:other}]}])}};
+ const n=(tag,text)=>({tag,text,children:[],checked:false,append(...x){this.children.push(...x)}});
+ const completed=n('div');completed.replaceChildren=function(){this.children=[]};completed.querySelector=function(){return this.children.map(x=>x.children[0]).find(x=>x.checked)??null};
+ let allow=false,prompts=0,last='';const confirm=msg=>{prompts++;last=msg;return allow};
+ const api=new Function('logDay','logPlan','profile','record','completed','n','A','confirm',source.slice(a,z)+'return {logDrills};')(logDay,logPlan,profile,()=>state,completed,n,A,confirm);
+ api.logDrills();const marked=completed.children[0].children[0];marked.checked=true;logDay.value='2026-12-02';logDay.onchange();assert.equal(logDay.value,'2026-12-01');assert.equal(completed.children[0].children[0],marked);assert.equal(marked.checked,true);assert.equal(prompts,1);assert.match(last,/Vas a perder la selección/);
+ logPlan.value='p2';logPlan.onchange();assert.equal(logPlan.value,'p1');assert.equal(marked.checked,true);assert.equal(prompts,2);
+ api.logDrills();assert.equal(completed.children[0].children[0],marked);assert.equal(prompts,2);
+ allow=true;logDay.value='2026-12-02';logDay.onchange();assert.equal(logDay.value,'2026-12-02');assert.equal(completed.children[0].children[0].value,other);assert.equal(completed.children[0].children[0].checked,false);assert.equal(prompts,3);
+ logPlan.value='';logPlan.onchange();assert.equal(completed.children.length,0);assert.equal(prompts,3);
+ assert.equal(logMinutes.value,'35');assert.equal(rpe.value,'6');assert.equal(notes.value,'Técnica');
+ logDay.value='2026-12-01';logPlan.value='p1';api.logDrills();completed.children[0].children[0].checked=true;logPlan.value='p2';api.logDrills();assert.equal(completed.children[0].children[0].value,other);assert.equal(completed.children[0].children[0].checked,false);assert.equal(prompts,3);
+}
+testSportLogContextV12(readFileSync(new URL('../src/sport1177-ui.js',import.meta.url),'utf8'),A,assert);
