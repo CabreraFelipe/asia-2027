@@ -41,8 +41,9 @@ function calculateRunPaceV12(distanceM,kind,seconds){
 const calculator=n('details');calculator.id='runPaceCalculatorV12';calculator.append(n('summary','Calculadora de ritmo y parciales'),n('p','Calculá un ritmo o tiempo objetivo. Los parciales suponen ritmo constante y son aproximaciones matemáticas, no predicciones ni sesiones guardadas.'));root.append(calculator);
 const calcMode=field(calculator,'runCalcModeV12','Qué calcular','select',{values:['Ritmo a partir del tiempo','Tiempo a partir del ritmo']});
 const calcKm=field(calculator,'runCalcKmV12','Distancia (km)','number',{min:.001,max:200,step:.001});
-const calcLabel=n('p','Tiempo total de carrera');calculator.append(calcLabel);
+const calcLabel=n('p','Tiempo total de carrera');calcLabel.id='runCalcInputContextV12';calculator.append(calcLabel);
 const calcH=field(calculator,'runCalcHoursV12','Horas','number',{min:0,max:168,step:1,value:'0'}),calcM=field(calculator,'runCalcMinutesV12','Minutos (0–59)','number',{min:0,max:59,step:1,value:'0'}),calcS=field(calculator,'runCalcSecondsV12','Segundos (0–59)','number',{min:0,max:59,step:1,value:'0'});
+for(const x of [calcH,calcM,calcS])x.setAttribute('aria-describedby',calcLabel.id);
 const calcResult=n('div'),calcStatus=n('p');calcResult.id='runCalcResultV12';calcStatus.id='runCalcStatusV12';calcStatus.setAttribute('role','status');
 const clearCalc=()=>{calcResult.replaceChildren();calcStatus.textContent='';calcLabel.textContent=calcMode.value==='Tiempo a partir del ritmo'?'Ritmo objetivo por kilómetro':'Tiempo total de carrera';};
 for(const x of [calcMode,calcKm,calcH,calcM,calcS]){x.onchange=clearCalc;x.oninput=clearCalc;}
@@ -89,11 +90,14 @@ function appendStrategyRow(){
  const i=segmentRows.length+1,box=n('div');box.append(n('h4','Tramo '+i));
  const distance=field(box,'runStrategyKmV12-'+i,'Tramo '+i+' · distancia (km)','number',{min:.001,max:200,step:.001});
  const kind=field(box,'runStrategyKindV12-'+i,'Tramo '+i+' · calcular desde','select',{values:['Ritmo por km','Tiempo del tramo']});
+ const context=n('p','Ritmo por kilómetro');context.id='runStrategyContextV12-'+i;box.append(context);
  const minutes=field(box,'runStrategyMinV12-'+i,'Tramo '+i+' · minutos','number',{min:0,max:10080,step:1}),seconds=field(box,'runStrategySecV12-'+i,'Tramo '+i+' · segundos (0–59)','number',{min:0,max:59,step:1,value:'0'});
- const row={box,distance,kind,minutes,seconds};segmentRows.push(row);
- for(const x of [distance,kind,minutes,seconds])x.onchange=x.oninput=()=>{if(segmentRows.includes(row))clearStrategy();};
+ const row={box,distance,kind,minutes,seconds,context};segmentRows.push(row);
+ for(const x of [minutes,seconds])x.setAttribute('aria-describedby',context.id);
+ const syncContext=()=>{const label=kind.value==='Tiempo del tramo'?'Tiempo total de este tramo':'Ritmo por kilómetro';if(context.textContent!==label)context.textContent=label;};syncContext();
+ for(const x of [distance,kind,minutes,seconds])x.onchange=x.oninput=()=>{if(segmentRows.includes(row)){syncContext();clearStrategy();}};
 }
-const addSegment=button(strategy,'runStrategyAddV12','Añadir tramo',()=>{if(!strategyActive()||segmentRows.length>=12)return;clearStrategy();appendStrategyRow();syncStrategyRows();});
+const addSegment=button(strategy,'runStrategyAddV12','Agregar tramo',()=>{if(!strategyActive()||segmentRows.length>=12)return;clearStrategy();appendStrategyRow();syncStrategyRows();});
 const removeSegment=button(strategy,'runStrategyRemoveV12','Quitar último tramo',()=>{if(!strategyActive()||segmentRows.length<=2)return;clearStrategy();segmentRows.pop();syncStrategyRows();});
 appendStrategyRow();appendStrategyRow();syncStrategyRows();
 for(const x of [strategyGoalKm,strategyGoalMin,strategyGoalSec])x.onchange=x.oninput=clearStrategy;

@@ -74,7 +74,9 @@ const metricDay=field(metrics,'metricDay','Fecha','date',date()),kind=field(metr
 // UX-018: changing the test must never silently discard an entered result.
 let selectedMetricKind=kind.value;
 const hasMetricResult=()=>val.value!==''||!!val.validity?.badInput;
-function acceptMetricKind(){selectedMetricKind=kind.value;unit.textContent=Object.hasOwn(A.metricKinds,kind.value)?'Unidad: '+A.metricKinds[kind.value]:'Elegí una prueba para ver su unidad.';val.value='';val.numericFeedback?.('');side.value='';protocol.value='';}
+function syncMetricPrompt(){const u=Object.hasOwn(A.metricKinds,kind.value)?A.metricKinds[kind.value]:null;unit.textContent=u?'Unidad: '+u:'Elegí una prueba para ver su unidad.';protocol.placeholder=kind.value==='Equilibrio unilateral'?'Ej.: ojos abiertos, apoyo en un pie':u==='cm'?'Ej.: método de medición, posición inicial':u==='m'?'Ej.: nombre del test y condiciones':u==='s'?'Ej.: método de cronometraje, tipo de salida':'Elegí una prueba para ver un ejemplo.';}
+syncMetricPrompt();
+function acceptMetricKind(){selectedMetricKind=kind.value;syncMetricPrompt();val.value='';val.numericFeedback?.('');side.value='';protocol.value='';}
 kind.onchange=()=>{if(kind.value===selectedMetricKind)return;if(hasMetricResult()&&!confirm('¿Descartar el resultado sin guardar y cambiar de prueba?')){kind.value=selectedMetricKind;return;}acceptMetricKind();};
 btn(metrics,'sportSaveMetric1177','Guardar medición',()=>{save(A.put(data.sport1177,'metrics',{id:uid('sportmetric'),profileId:profile.value,day:metricDay.value,kind:kind.value,unit:A.metricKinds[kind.value],value:metricSportValue(val,kind.value),protocol:protocol.value.trim(),surface:metricSurface.value,side:side.value},book(),date()));val.value='';status.textContent='Medición deportiva guardada.';});
 const comparisonBox=n('div');comparisonBox.id='sportComparisons1191';metrics.append(comparisonBox);

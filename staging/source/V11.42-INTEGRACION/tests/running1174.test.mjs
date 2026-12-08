@@ -212,9 +212,10 @@ function testRunningPaceCalculator(source,R,assert){
  r=calc(200000,'pace',300);assert.equal(r.splits.length,200);assert.equal(r.totalSeconds,60000);
  for(const args of [[0,'time',300],[1000,'time',0],[200001,'time',1000],[1000.5,'time',1000],[1000,'time',2.5],[1000,'invalid',60],[200000,'pace',604800],[1,'pace',1],[10000,'time',1]])assert.throws(()=>calc(...args));
  const get=id=>nodes['runCalc'+id+'V12'],set=(id,v)=>{get(id).value=v;get(id).oninput()};
+ assert.equal(c.calcLabel.textContent,'Tiempo total de carrera');for(const id of ['Hours','Minutes','Seconds'])assert.equal(get(id)['aria-describedby'],c.calcLabel.id);
  set('Km','10');set('Minutes','50');get('Calculate').onclick();assert.match(c.calcResult.children[1].textContent,/0:50:00.*5:00 min\/km/);
  assert.equal(c.calcResult.children[2].children.length,11);
- set('Mode','Tiempo a partir del ritmo');assert.equal(c.calcResult.children.length,0);assert.match(c.calcLabel.textContent,/por kilómetro/);
+ set('Mode','Tiempo a partir del ritmo');assert.equal(c.calcResult.children.length,0);assert.match(c.calcLabel.textContent,/por kilómetro/);assert.equal(get('Minutes').value,'50');
  set('Minutes','5');get('Calculate').onclick();assert.match(c.calcResult.children[1].textContent,/0:50:00/);
  set('Seconds','60');get('Calculate').onclick();assert.equal(c.calcResult.children.length,0);assert.match(c.calcStatus.textContent,/Revisá/);
  set('Seconds','0');set('Km','10.0001');get('Calculate').onclick();assert.match(c.calcStatus.textContent,/tres decimales/);
@@ -305,6 +306,8 @@ function testRunningStrategyV12(source,R,assert){
  for(const args of [[0,3000,rows],[10000,0,rows],[10000,3000,[]],[10000,3000,[rows[0]]],[10000,3000,Array(13).fill(rows[0])],[10000,3000,[rows[0],{distanceM:5000,kind:'bad',seconds:290}]],[10000,3000,[rows[0],{distanceM:200000,kind:'pace',seconds:300}]],[10000,3000,[{distanceM:1000,kind:'time',seconds:604800},rows[1]]],[10000,3000,[rows[0],{distanceM:5000,kind:'pace',seconds:2.5}]]])assert.throws(()=>calc(...args));
  const get=id=>nodes['runStrategy'+id],set=(id,v)=>{const e=get(id);e.value=v;e.oninput()};
  c.calculator.open=c.strategy.open=true;
+ assert.equal(c.segmentRows[0].context.textContent,'Ritmo por kilómetro');assert.equal(get('MinV12-1')['aria-describedby'],c.segmentRows[0].context.id);assert.equal(get('SecV12-1')['aria-describedby'],c.segmentRows[0].context.id);
+ set('MinV12-1','5');set('KindV12-1','Tiempo del tramo');assert.equal(c.segmentRows[0].context.textContent,'Tiempo total de este tramo');assert.equal(get('MinV12-1').value,'5');assert.equal(c.segmentRows[1].context.textContent,'Ritmo por kilómetro');set('KindV12-1','Ritmo por km');assert.equal(c.segmentRows[0].context.textContent,'Ritmo por kilómetro');
  set('GoalKmV12','10');set('GoalMinV12','50');set('KmV12-1','5');set('MinV12-1','5');set('SecV12-1','10');set('KmV12-2','5');set('MinV12-2','4');set('SecV12-2','50');
  get('CalculateV12').onclick();assert.match(c.strategyResult.children[1].textContent,/0:50:00.*5:00 min\/km/);assert.match(c.strategyResult.children.at(-1).textContent,/Coincide exactamente/);
  assert.equal(get('RemoveV12').disabled,true);get('AddV12').onclick();assert.equal(c.segmentRows.length,3);assert.equal(c.strategyResult.children.length,0);assert.equal(get('KmV12-1').value,'5');get('RemoveV12').onclick();assert.equal(c.segmentRows.length,2);

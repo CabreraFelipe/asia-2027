@@ -25,12 +25,14 @@ const runningDays=choose(run,'rd');
 panel.append(n('h3','3. Nutrición (opcional)'));
 const nutrition=n('details');nutrition.append(n('summary','Nutrición · opcional'),n('p','No calculamos un déficit ni asumimos tus macros. Ingresá valores propios revisados; si necesitás estimar el gasto, usá Dieta.'));panel.append(nutrition);
 const action=field(nutrition,'nutritionAction','Acción','select','Sin estrategia',['Sin estrategia','Guardar','Guardar y aplicar']);
+const nutritionActionHelp=n('p');nutritionActionHelp.id='onboardNutritionActionHelpV12';nutritionActionHelp.setAttribute('role','status');action.setAttribute('aria-describedby',nutritionActionHelp.id);nutrition.append(nutritionActionHelp);
 const nutritionFields=n('div');nutrition.append(nutritionFields);const kcal=field(nutritionFields,'kcal','Energía diaria (kcal)','number'),protein=field(nutritionFields,'protein','Proteína (g)','number'),fat=field(nutritionFields,'fat','Grasas orientativas (g)','number'),nutKind=field(nutritionFields,'nutKind','Objetivo nutricional','select','',['',...window.asiaExtras830.nutritionKinds103]),shares=['Desayuno','Almuerzo','Merienda','Cena'].map((t,i)=>field(nutritionFields,'share'+i,t+' (%)','number'));
 // UX-017: presentation only; hidden choices retain local drafts and input() still selects active disciplines.
 function syncOnboardSections(openNew=false){
  const f=mode.value==='Fuerza'||mode.value==='Híbrido',r=mode.value==='Running'||mode.value==='Híbrido';
  if(openNew&&f&&strength.hidden)strength.open=true;if(openNew&&r&&run.hidden)run.open=true;
  strength.hidden=!f;run.hidden=!r;blockDates.hidden=!(f||r);nutritionFields.hidden=action.value==='Sin estrategia';
+ const nutritionContext=action.value==='Guardar y aplicar'?'Guardá la estrategia y aplicala a tu alimentación al confirmar.':action.value==='Guardar'?'Guardá la estrategia para consultarla después, sin aplicarla ahora.':'No hace falta configurar una estrategia nutricional.';if(nutritionActionHelp.textContent!==nutritionContext)nutritionActionHelp.textContent=nutritionContext;
  const context=mode.value==='Híbrido'?'Configurá fuerza y Running, con días diferentes para evitar coincidencias.':f?'Configurá el programa de fuerza.':r?'Configurá tu objetivo de carrera y experiencia reciente.':'No hace falta configurar sesiones de entrenamiento.';
  modeHelp.textContent=context+(r&&kind.value!=='Running'?' Para incluir Running, elegí una meta de tipo Running.':'');
 }
