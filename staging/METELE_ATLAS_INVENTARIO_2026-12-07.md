@@ -7,7 +7,7 @@ D = fuente existente con revisión dirigida de algún flujo; P = parcial o pendi
 
 | ID | Área | Páginas, subpáginas o estados a representar | Fuente de referencia (nombres de archivo; ruta src/ bajo V11.42 salvo original raíz) | Evidencia/estado |
 |---|---|---|---|---|
-| A01 | Acceso | Bienvenida de acceso, Google, desbloqueo, frase de cifrado, recuperación de cuenta y errores | web/index.html, web/entry.js, managed-entry1153.mjs | R/P |
+| A01 | Acceso | Bienvenida, ingreso exclusivamente con Google, verificación automática, acceso confirmado, recuperación de cuenta Google y errores; sin frase ni contraseña adicional | web/index.html, web/entry.js, managed-entry1153.mjs | R/P |
 | A02 | Bienvenida inicial | Intro, tutorial pasos 1–5 y sexto condicional de feedback, anterior/siguiente, saltear, finalizar, reabrir | metele-welcome-v12.mjs, metele-welcome-ui-v12.mjs | I; sin montaje ni decisión persistida |
 | A03 | Inicio | Tu día, objetivos, progreso, balance, orientación, recordatorios, recuperación y accesos rápidos | index.html, v42.js, personal822.js, metele-quick-actions-v12.mjs | O/R; acciones rápidas motor aislado |
 | A04 | Perfil y apariencia | Nombre, avatar, preferencias de indicadores, accesos rápidos, densidad, personalización y cuenta | profile100.js, personal822.js, layout541.js, metele-portraits.mjs, build.mjs | O/P/R; cinco SVG preservados, PNG/retratos pendientes |
@@ -63,3 +63,6 @@ Los 34 IDs agrupan superficies y recorridos, NO son 34 rutas ni total definitivo
 
 ## Regla de continuidad
 Caso 21665424 y reglas GitHub son restricciones independientes. No consultar soporte de nuevo sin pertinencia, no pedir más Codex, no ZIP/ejecutor alternativo, no cambiar permisos/ramas/workflows/disparadores, no desplegar/migrar ni usar datos reales. Priorizar resolución autorizada y no acumular cambios de bajo impacto. Atlas preliminar de maquetas puede documentar el estado actual sin simular una ejecución; Atlas final requiere contrastar paquete navegable. Siguiente bloque: elaboración del Atlas documental con fuentes e inventario anteriores y estados explícitos. No declarar auditoría cerrada en sentido integral ni congelar.
+
+### Aclaración del propietario posterior al Atlas
+El ingreso y la reapertura habituales de Metele deben funcionar únicamente con la cuenta de Google, también en otro dispositivo, sin pedir creación, repetición o ingreso de una frase de cifrado ni contraseña adicional de Metele. A01.03 y A01.04 representan verificación automática y acceso confirmado, no pasos adicionales. La recuperación del acceso usa Google. El cifrado de datos y la protección de archivos históricos o respaldos independientes pertenecen a G05, no al flujo de inicio de sesión; no se promete recuperar archivos antiguos sin la protección necesaria. No borrar ni crear un perfil vacío automáticamente para resolver un fallo de acceso. El PDF corregido en el chat mantiene 80 páginas y sustituye textos de las páginas 5, 6 y 71. Son maquetas, no evidencia de funcionamiento. Acceso/encabezado continúan restringidos y la aceptación física pendiente; no se modifica el código ni se habilita ninguna operación bloqueada.
