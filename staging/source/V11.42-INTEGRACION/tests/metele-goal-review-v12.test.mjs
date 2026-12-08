@@ -271,3 +271,19 @@ function testGoalHistoryPages(source,validateHistory,assert){
  const {validateGoalHistoryV12}=await import('../src/metele-goal-history-v12.mjs');
  testGoalHistoryPages(readFileSync(new URL('../src/metele-goal-lifecycle-ui-v12.mjs',import.meta.url),'utf8'),validateGoalHistoryV12,assert);
 }
+
+// UX-028: contextual goal prompts, with the real form construction and a synthetic DOM.
+function testGoalActionCopy(source,assert){
+ const a=source.indexOf(' function open(goalId,kind)'),z=source.indexOf(' async function apply()',a);assert.ok(a>=0&&z>a);
+ const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',events:{},append(...xs){this.children.push(...xs)},prepend(x){this.children.unshift(x)},add(x){this.children.push(x)},addEventListener(k,f){this.events[k]=f},scrollIntoView(){}});
+ const form=n('div'),area=n('section'),outcomes={achieved:'Alcanzada',partial:'Parcialmente alcanzada','not-achieved':'No alcanzada','not-assessable':'No evaluable'},g={id:'g',title:'Meta sintética',kind:'Hábitos',start:'2026-12-01',deadline:'2026-12-31',status:'Activa'};
+ const walk=(x,id)=>x.id===id?x:(x.children??[]).map(c=>walk(c,id)).find(Boolean);
+ const btn=(p,id,text,fn)=>{const x=n('button',text);x.id=id;x.onclick=fn;p.append(x);return x};
+ const check=(ok,m)=>{if(!ok)throw Error(m)},reset=()=>{form.children=[];area.hidden=true};
+ const open=new Function('n','form','area','outcomes','btn','check','reset','active','apis','data','date','disk600','Option','invalidate','status','let busy=false,disposed=false,stamp=null,saving=false;'+source.slice(a,z)+'return open;')(n,form,area,outcomes,btn,check,reset,()=>true,{goals:{validate:()=>({items:[g]})}},{settings:{}},()=> '2026-12-07','synthetic',function(t,v){this.textContent=t;this.value=v},()=>{},n('p'));
+ open('g','close');const outcome=walk(form,'goalLifecycleOutcomeV12'),reflection=walk(form,'goalLifecycleReflectionV12');
+ assert.equal(reflection.placeholder,'Contanos cómo te fue con tu meta…');assert.equal(walk(form,'goalLifecycleReviewV12').textContent,'Revisar cierre');
+ reflection.value='Mi reflexión';for(const [v,t] of [['achieved','Contanos qué te ayudó a alcanzar tu meta…'],['partial','Contanos qué lograste y qué te quedó pendiente…'],['not-achieved','Contanos qué dificultades encontraste…'],['not-assessable','Contanos por qué no pudiste evaluar el resultado…'],['','Contanos cómo te fue con tu meta…']]){outcome.value=v;outcome.events.change();assert.equal(reflection.placeholder,t);assert.equal(reflection.value,'Mi reflexión');}
+ open('g','extend');assert.equal(walk(form,'goalLifecycleReviewV12').textContent,'Revisar extensión');assert.equal(walk(form,'goalLifecycleReflectionV12'),undefined);assert.equal(walk(form,'goalLifecycleDeadlineV12').min,'2027-01-01');
+}
+{const {readFileSync}=await import('node:fs');testGoalActionCopy(readFileSync(new URL('../src/metele-goal-lifecycle-ui-v12.mjs',import.meta.url),'utf8'),assert);}

@@ -73,11 +73,12 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
   let deadline,outcome,reflection,weight,include=[];
   if(kind==='extend'){deadline=field('goalLifecycleDeadlineV12','Nueva fecha objetivo','input','date');deadline.min=new Date(Date.parse([date(),g.deadline||date(),g.start].sort().at(-1))+86400000).toISOString().slice(0,10);deadline.value='';}
   else{outcome=field('goalLifecycleOutcomeV12','Resultado declarado','select');outcome.add(new Option('Elegí el resultado',''));for(const [id,label] of Object.entries(outcomes))outcome.add(new Option(label,id));reflection=field('goalLifecycleReflectionV12','Reflexión (opcional)','textarea');reflection.maxLength=500;
+   const syncReflection=()=>{const prompts={achieved:'Contanos qué te ayudó a alcanzar tu meta…',partial:'Contanos qué lograste y qué te quedó pendiente…','not-achieved':'Contanos qué dificultades encontraste…','not-assessable':'Contanos por qué no pudiste evaluar el resultado…'};reflection.placeholder=Object.hasOwn(prompts,outcome.value)?prompts[outcome.value]:'Contanos cómo te fue con tu meta…';};outcome.addEventListener('change',syncReflection);syncReflection();
    const choices=n('fieldset');choices.append(n('legend','Indicadores opcionales del informe'));
    for(const [id,label] of [['weight','Peso corporal'],['running','Running'],['strength','Fuerza'],['sport','Deporte'],['nutrition','Seguimiento de dieta importada']]){if(id==='weight'&&g.kind!=='Peso corporal')continue;const l=n('label',label),x=n('input');x.type='checkbox';x.id='goalLifecycleInclude-'+id;l.prepend(x);choices.append(l);if(id==='weight')weight=x;else include.push([id,x]);}form.append(choices);
   }
   form.addEventListener('input',invalidate);form.addEventListener('change',invalidate);
-  const review=btn(form,'goalLifecycleReviewV12','Revisar propuesta',async()=>{
+  const review=btn(form,'goalLifecycleReviewV12',kind==='extend'?'Revisar extensión':'Revisar cierre',async()=>{
    if(!active()||stamp?.raw!==disk600||stamp?.today!==date()){reset();return}
    invalidate();busy=true;const mark=++generation,context=stamp;
    const command={id:'goal-event-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join(''),goalId,action:kind==='extend'?{type:'extend',deadline:deadline.value}:{type:'close',outcome:outcome.value,reflection:reflection.value.trim()},include:include.filter(([,x])=>x.checked).map(([id])=>id),includeWeight:weight?.checked===true};
@@ -89,7 +90,7 @@ if(host&&persist&&!document.getElementById('goalLifecycleV12')){
     if(v.state==='blocked'){for(const b of v.blockers)preview.append(n('p',({'running':'Running','sport':'Deporte','sport-events':'Eventos deportivos'}[b.kind])+': '+b.dates.join(', ')));status.textContent='Resolvé los compromisos futuros vinculados antes del cierre. No se cambió tu planificación.';return}
     const expected=calculateGoalCommitV12(data,command,date(),apis,gym);await persist.review('goalLifecycle',command);
     if(mark!==generation||!active()||disk600!==context.raw||date()!==context.today){persist.discard();return}
-    pending={command,expected,context,mark};btn(preview,'goalLifecycleApplyV12','Confirmar y guardar',apply);status.textContent='Propuesta lista para confirmar.';
+    pending={command,expected,context,mark};btn(preview,'goalLifecycleApplyV12',kind==='extend'?'Confirmar extensión':'Confirmar cierre',apply);status.textContent=kind==='extend'?'Extensión lista para confirmar.':'Cierre listo para confirmar.';
    }catch(e){if(mark===generation&&!disposed){invalidate();status.textContent=e.message||'No se pudo verificar la propuesta';}}
    finally{busy=false;review.disabled=false;}
   });
