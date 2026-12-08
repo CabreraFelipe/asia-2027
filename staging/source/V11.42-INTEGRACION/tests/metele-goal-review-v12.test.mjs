@@ -234,16 +234,16 @@ console.log('Goal recovery: mixed activity v1/v2, frozen historical reader rejec
 // UX-024: exact history renderer, independent of the coordinated writer and PDF creation.
 function testGoalHistoryPages(source,validateHistory,assert){
  const start=source.indexOf(' const historyCount=n('),end=source.indexOf(' function open(goalId,kind)',start);assert.ok(start>=0&&end>start);
- const doc={activeElement:null};const n=(tag,text='')=>({tag,textContent:text,children:[],dataset:{},value:'',open:true,hidden:false,disabled:false,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v},add(o){this.children.push(o)},focus(){doc.activeElement=this}});
+ const doc={activeElement:null};const n=(tag,text='')=>({tag,textContent:text,children:[],dataset:{},value:'',open:true,hidden:false,disabled:false,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},contains(node){return this===node||this.children.some(x=>x===node||x.contains?.(node))},setAttribute(k,v){this[k]=v},add(o){this.children.push(o)},focus(){doc.activeElement=this}});
  const host=n('details'),history=n('details'),list=n('div'),nodes={},btn=(p,id,t,fn)=>{const x=n('button',t);x.id=id;x.onclick=fn;p.append(x);nodes[id]=x;return x},Option=function(text,value){this.textContent=text;this.value=value};
  const gid='goal-'+'a'.repeat(32),closedId='goal-'+'b'.repeat(32),g={id:gid,title:'Meta sintética de fútbol',status:'Activa'},closed={id:closedId,title:'Cierre sintético',kind:'Hábitos',target:'',motivation:'',start:'2026-01-01',deadline:'',status:'Cerrada',closedOn:'2026-12-07',result:''};
  const report={version:1,goal:{...closed,status:'Activa',closedOn:'',result:''},closedOn:'2026-12-07',outcome:'partial',reflection:'',coverage:{from:'2026-01-01',to:'2026-12-07',plannedDays:341},weight:null,activity:{version:1,scope:{from:'2026-01-01',to:'2026-12-07'},running:null,strength:null,sport:null}};
  const extension=i=>({id:'goal-event-'+i.toString(16).padStart(32,'0'),goalId:gid,kind:'extension',day:'2026-01-01',previousDeadline:'',newDeadline:'2027-01-01',report:null});
  const closure={id:'goal-event-'+'f'.repeat(32),goalId:closedId,kind:'closure',day:'2026-12-07',previousDeadline:null,newDeadline:null,report};
  const entries=[...Array.from({length:1999},(_,i)=>extension(i)),closure],data={goalHistoryV12:{version:1,entries},settings:{goals101:{version:2,primary:gid,items:[g,closed]}}};
- const before=JSON.stringify(data);let validated=0,reports=0,exports=0,goalValidations=0;
+ const before=JSON.stringify(data);let validated=0,reports=0,exports=0,goalValidations=0,downloads=0,allowExport=false,onConfirm=()=>{};
  const validateGoals=x=>{goalValidations++;return x},validate=(...args)=>{validated++;return validateHistory(...args)},showReport=(p,r)=>{reports++;p.append(n('p',r.goal.title))};
- const api=new Function('n','host','history','list','btn','Option','document','data','apis','validateGoalHistoryV12','showReport','active','check','createGoalReportPdfV12','confirm','dl','notify','let disposed=false,historyBasis=null;'+source.slice(start,end)+'return {renderHistory,releaseHistory,historyCount,historyKind,historyNav,historySearch};')(n,host,history,list,btn,Option,doc,data,{goals:{validate:validateGoals}},validate,showReport,()=>true,(ok,m)=>{if(!ok)throw Error(m)},()=>{exports++;return {filename:'synthetic.pdf',bytes:new Uint8Array(),encodingNotice:false}},()=>false,()=>{throw Error('No export without confirmation')},()=>{});
+ const api=new Function('n','host','history','list','btn','Option','document','data','apis','validateGoalHistoryV12','showReport','active','check','createGoalReportPdfV12','confirm','dl','notify','let disposed=false,historyBasis=null;'+source.slice(start,end)+'return {renderHistory,releaseHistory,historyCount,historyKind,historyNav,historySearch};')(n,host,history,list,btn,Option,doc,data,{goals:{validate:validateGoals}},validate,showReport,()=>true,(ok,m)=>{if(!ok)throw Error(m)},()=>{exports++;return {filename:'synthetic.pdf',bytes:new Uint8Array(),encodingNotice:false}},()=>{onConfirm();return allowExport},()=>{downloads++},()=>{});
  history.open=false;api.renderHistory();assert.equal(validated,0);assert.equal(list.children.length,0);
  history.open=true;api.renderHistory();assert.equal(validated,1);assert.equal(list.children.length,20);assert.equal(reports,1);assert.equal(exports,0);
  const prev=nodes.goalReportsPrevV12,next=nodes.goalReportsNextV12,visible=()=>list.children.map(x=>x.dataset.goalEvent);
@@ -265,6 +265,11 @@ function testGoalHistoryPages(source,validateHistory,assert){
  history.open=false;api.renderHistory();assert.equal(list.children.length,0);history.open=true;api.historyKind.value='';api.renderHistory();assert.deepEqual(visible(),[closure.id]);assert.equal(validated,4);
  search.value='sintetico';search.oninput();history.open=false;api.renderHistory();nodes.goalReportsClearV12.onclick();assert.equal(search.value,'sintetico');assert.equal(list.children.length,0);history.open=true;api.renderHistory();assert.deepEqual(visible(),[closure.id]);
  host.open=false;api.renderHistory();assert.equal(list.children.length,0);assert.equal(exports,0);
+ const detached=nodes['goalPdf-'+closure.id];detached.onclick();assert.equal(exports,0);assert.equal(downloads,0);
+ host.open=true;api.renderHistory();const exportButton=nodes['goalPdf-'+closure.id];exportButton.onclick();assert.equal(exports,1);assert.equal(downloads,0);
+ allowExport=true;onConfirm=()=>{history.open=false;api.renderHistory()};exportButton.onclick();assert.equal(exports,2);assert.equal(downloads,0);
+ history.open=true;api.renderHistory();onConfirm=()=>{data.settings.goals101.items[0].title='Cambio durante confirmación'};nodes['goalPdf-'+closure.id].onclick();assert.equal(exports,3);assert.equal(downloads,0);
+ api.renderHistory();onConfirm=()=>{};nodes['goalPdf-'+closure.id].onclick();assert.equal(exports,4);assert.equal(downloads,1);
 }
 {
  const {readFileSync}=await import('node:fs');
