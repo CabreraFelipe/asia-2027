@@ -39,7 +39,7 @@ export function recoveryComparisonRowsV12(report,format){
  const show=(m,unit)=>m.mean===null?'Sin registros (0/7 días)':format(m.mean,1)+' '+unit+' ('+m.days+'/7 días)';
  return [['Sueño','sleep','h'],['Recuperación percibida','recovery','/5'],['Fatiga percibida','fatigue','/5']].map(([label,k,unit])=>{
   const d=report.comparison[k].delta;
-  const change=d===null?'No comparable: cobertura incompleta':d===0?'Sin cambio registrado':Math.abs(d)<.05?(d>0?'Aumento':'Descenso')+' inferior a '+format(.05,2)+' '+unit:'Cambio: '+(d>0?'+':'')+format(d,1)+' '+unit;
+  const change=d===null?'No comparable: cobertura incompleta':Math.abs(d)<=Number.EPSILON*24*4?'Sin cambio registrado':Math.abs(d)<.05?(d>0?'Aumento':'Descenso')+' inferior a '+format(.05,2)+' '+unit:'Cambio: '+(d>0?'+':'')+format(d,1)+' '+unit;
   return [label,'Anterior: '+show(report.previous.metrics[k],unit)+' · Actual: '+show(report.current.metrics[k],unit)+' · '+change];
  });
 }

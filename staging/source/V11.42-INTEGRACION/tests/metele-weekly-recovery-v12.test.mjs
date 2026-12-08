@@ -72,4 +72,17 @@ function checkRecoveryPrecision(weeklyRecoveryV12,recoveryComparisonRowsV12,reco
 }
 
 checkRecoveryPrecision(weeklyRecoveryV12,recoveryComparisonRowsV12,recoveryApi,assert);
+ // Identical weekly sleep measurements in a different order must not show a change
+ // caused solely by floating-point rounding.
+ {
+ const hours=[6.1,8.2,7.3,9.4,5.5,7.6,8.7],diet={};
+ for(let i=0;i<14;i++){const date=new Date(Date.parse(end)-i*86400000).toISOString().slice(0,10);diet[date]={sleep:String(i<7?hours[i]:hours[13-i])};}
+ const report=weeklyRecoveryV12({diary:{diet},end,today,recoveryApi});
+ assert.ok(Math.abs(report.comparison.sleep.delta)<=Number.EPSILON*24*4);
+ assert.match(recoveryComparisonRowsV12(report,(v,n)=>v.toFixed(n))[0][1],/Sin cambio registrado/);
+ const date=end;diet[date].sleep='6.100001';
+ const changed=weeklyRecoveryV12({diary:{diet},end,today,recoveryApi});
+ assert.match(recoveryComparisonRowsV12(changed,(v,n)=>v.toFixed(n))[0][1],/Aumento inferior/);
+ }
+
 console.log('Weekly recovery display: small differences, exact equality, valid zero and missing coverage PASS');
