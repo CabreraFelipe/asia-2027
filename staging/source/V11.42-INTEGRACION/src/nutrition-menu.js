@@ -55,16 +55,19 @@ function substitutionsV12(settings,reference){
 function compare(settings,strategy,choices,N){
  check(N&&typeof N.validate==='function'&&typeof N.preview==='function','Estrategias no disponibles');const st=N.validate(settings?.nutrition103),p=st.plans.find(x=>x.id===strategy);check(p,'Elegí una estrategia guardada y revisada');const target=N.preview(p),lib=library(settings);
  check(Array.isArray(choices)&&choices.length===4,'Completá las cuatro comidas');const options=choices.map(a=>{check(Array.isArray(a)&&num(a.length,1,maxAlternatives),'Elegí entre una y seis alternativas por comida');const seen=new Set();return a.map(x=>{const y=evaluate(x,lib),sig=JSON.stringify(y.rows.map(r=>[r.id,r.factor]).sort());check(!seen.has(sig),'Alternativa repetida');seen.add(sig);return y})});
- const relative=(actual,ref)=>Math.abs(actual-ref)/Math.max(1,ref),rank=[];
+ const relative=(actual,ref)=>Math.abs(actual-ref)/Math.max(1,ref),rank=[];let combinations=0;
  for(const a of options[0])for(const b of options[1])for(const c of options[2])for(const d of options[3]){
   const selections=[a,b,c,d],totals=sum(selections.map(x=>x.totals));
   if(totals.kcal>caps[0]||totals.protein>caps[1]||(totals.carbs!==null&&totals.carbs>caps[2])||(totals.fat!==null&&totals.fat>caps[3]))continue;
   // Rank by comparison to user-chosen daily and per-meal references; no food quantity is changed.
   const score=relative(totals.kcal,p.calories)+relative(totals.protein,p.protein)+selections.reduce((n,m,i)=>n+(relative(m.totals.kcal,target.meals[i].calories)+relative(m.totals.protein,target.meals[i].protein))/8,0);
-  rank.push({selections,totals,score,delta:{kcal:round(totals.kcal-p.calories),protein:round(totals.protein-p.protein)}});
+  combinations++;
+  // Keep only the three best scores; strict comparison preserves original enumeration order on ties.
+  const position=rank.findIndex(x=>score<x.score),index=position<0?rank.length:position;
+  if(index<3){if(rank.length===3)rank.pop();rank.splice(index,0,{selections,totals,score,delta:{kcal:round(totals.kcal-p.calories),protein:round(totals.protein-p.protein)}});}
  }
- check(rank.length>0,'No hay combinaciones representables');rank.sort((a,b)=>a.score-b.score);
- return JSON.parse(JSON.stringify({strategy:{id:p.id,name:p.name,calories:p.calories,protein:p.protein,fat:p.fat,carbs:target.carbs,shares:p.shares},combinations:rank.length,menus:rank.slice(0,3)}));
+ check(combinations>0,'No hay combinaciones representables');
+ return JSON.parse(JSON.stringify({strategy:{id:p.id,name:p.name,calories:p.calories,protein:p.protein,fat:p.fat,carbs:target.carbs,shares:p.shares},combinations,menus:rank}));
 }
 const shoppingV12=(()=>{
 // MET-005: local review-only draft from a selected native menu.

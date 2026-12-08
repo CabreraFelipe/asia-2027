@@ -49,6 +49,13 @@ function testMaximumMenuComparison(M,assert){
  const mixedChoices=Array.from({length:4},()=>Array.from({length:5},(_,i)=>pick(i)));
  assert.equal(check(mixed,mixedChoices).combinations,1);
  assert.throws(()=>M.compare(mixed,p.id,Array.from({length:4},()=>[pick(1)]),N));
+ // Exercise stable ties, late winners, missing macros and uneven alternative counts.
+ for(let seed=0;seed<24;seed++){
+  const varied={favorites52:Array.from({length:24},(_,i)=>f('Ficha '+i,100+(i*37+seed*53)%850,10+(i*13+seed*7)%65,i%5===0?null:20+i, i%7===0?null:5+i%9))};
+  const variedChoices=Array.from({length:4},(_,i)=>Array.from({length:1+(i+seed)%6},(_,j)=>pick(i*6+j,1+(seed+j)%4*.25)));
+  check(varied,variedChoices);
+ }
+
 }
 testMaximumMenuComparison(M,assert);
 
