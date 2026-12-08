@@ -4,12 +4,12 @@ const doc={activeElement:null,createElement(tag){return {tag,textContent:'',chil
 const choices=[],v=createWelcomeViewV12({document:doc,feedbackAvailable:true,onChoice:x=>choices.push(x)}),root=v.root;
 const find=(x,tag,label)=>x.tag===tag&&(label===undefined||x.textContent===label)?x:x.children.map(c=>find(c,tag,label)).find(Boolean);
 const click=label=>{const x=find(root,'button',label);assert.ok(x);x.onclick();};
-assert.equal(find(root,'h2').textContent,'¡Qué bueno tenerte acá!');assert.equal(root.attrs['aria-label'],'Bienvenida y tutorial de Metele');
+assert.equal(find(root,'h2').textContent,'¡Qué bueno tenerte acá!');assert.equal(root.attrs['aria-label'],'Bienvenida y tutorial de Metele');assert.ok(find(root,'p','El tutorial es opcional. Podés saltearlo y empezar cuando quieras.'));
 const stale=find(root,'button','Conocer Metele');assert.equal(stale.type,'button');assert.equal(stale.style.minHeight,'44px');
 click('Conocer Metele');assert.equal(v.view().index,0);assert.equal(doc.activeElement,find(root,'h2'));assert.equal(find(root,'progress').max,6);assert.equal(find(root,'progress').value,1);
 stale.onclick();assert.equal(v.view().index,0);click('Volver a bienvenida');assert.equal(v.view().phase,'intro');
 click('Conocer Metele');click('Siguiente');assert.equal(v.view().step.id,'training');click('Anterior');assert.equal(v.view().step.id,'home');
-for(let i=0;i<5;i++)click('Siguiente');assert.equal(find(root,'h2').textContent,'Ayudanos a mejorar');assert.equal(find(root,'progress').value,6);
+for(let i=0;i<5;i++)click('Siguiente');assert.equal(find(root,'h2').textContent,'Ayudanos a mejorar');assert.equal(find(root,'progress').value,6);assert.ok(v.view().step.description.includes('Reportar un error'));assert.ok(v.view().step.description.includes('Sugerir una mejora'));
 click('Finalizar tutorial');assert.deepEqual(choices,[{version:1,status:'completed'}]);assert.equal(v.view().phase,'finished');
 click('Volver a ver el tutorial');assert.equal(choices.length,1);click('Saltear tutorial');assert.deepEqual(choices[1],{version:1,status:'skipped'});assert.equal(choices.length,2);
 const staleReopen=find(root,'button','Volver a ver el tutorial');v.close();assert.equal(root.hidden,true);assert.equal(root.children.length,0);staleReopen.onclick();assert.equal(choices.length,2);assert.equal(v.view().phase,'closed');

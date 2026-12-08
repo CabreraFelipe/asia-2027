@@ -12,7 +12,7 @@ export function createWelcomeViewV12({document,feedbackAvailable=false,onChoice=
   const actions=n('div');actions.className='metele-welcome-actions';
   function button(label,action,secondary=false){const x=n('button',label);x.type='button';if(secondary)x.className='secondary';x.style.minHeight='44px';x.style.minWidth='44px';x.style.maxWidth='100%';x.style.whiteSpace='normal';x.onclick=()=>{if(closed||mark!==generation)return;const next=action();render(true);if(next.phase==='finished'&&next.choice)onChoice(next.choice);};actions.append(x);return x;}
   if(v.phase==='intro'){
-   title.textContent='¡Qué bueno tenerte acá!';root.append(title,n('p','Entrená, organizá tu alimentación y cuidá tu bienestar.'),n('p','A tu ritmo. A tu manera.'));
+   title.textContent='¡Qué bueno tenerte acá!';root.append(title,n('p','Entrená, organizá tu alimentación y cuidá tu bienestar.'),n('p','A tu ritmo. A tu manera.'),n('p','El tutorial es opcional. Podés saltearlo y empezar cuando quieras.'));
    button('Conocer Metele',flow.start);button('Saltear tutorial',flow.skip,true);
   }else if(v.phase==='tour'){
    title.textContent=v.step.title;const progress=n('progress');progress.max=v.total;progress.value=v.index+1;progress.setAttribute('aria-label','Progreso del tutorial');

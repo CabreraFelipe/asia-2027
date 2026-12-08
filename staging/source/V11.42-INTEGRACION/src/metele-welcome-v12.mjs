@@ -8,7 +8,7 @@ const base=Object.freeze([
  Object.freeze({id:'profile',title:'Hacé que Metele sea tuyo',description:'Personalizá tu espacio y revisá las herramientas de planificación disponibles.'})
 ]);
 export function welcomeStepsV12({feedbackAvailable=false}={}){
- return Object.freeze([...base,...(feedbackAvailable===true?[Object.freeze({id:'feedback',title:'Ayudanos a mejorar',description:'¿Encontraste un error o tenés una idea? Abrí Ayudanos a mejorar para contar lo que pasó. Podés adjuntar una captura y revisar lo que enviás.'})]:[])]);
+ return Object.freeze([...base,...(feedbackAvailable===true?[Object.freeze({id:'feedback',title:'Ayudanos a mejorar',description:'¿Encontraste un error? Abrí Ayudanos a mejorar y elegí Reportar un error. Si tenés una idea, elegí Sugerir una mejora. Podés adjuntar una captura y revisar tu reporte antes de enviarlo.'})]:[])]);
 }
 // Caller must provide verified account-specific state; never infer from a device or diary.
 export function welcomeShouldOfferV12(saved,{firstUse=false}={}){
