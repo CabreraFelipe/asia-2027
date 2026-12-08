@@ -57,15 +57,16 @@ function documentDraftSummary(d,{scheduleRoutine=false,routineConfig=null,config
 }
 function mount(kind,host){
  if(!host)return;
- const panel=n('details'),status=n('p'),editor=n('div'),file=n('input'),consent=n('input'),cl=n('label','Autorizo enviar este archivo al proveedor de IA para analizarlo.');
+ const subject=kind==='diet'?'dieta':'rutina';
+ const panel=n('details'),status=n('p'),editor=n('div'),file=n('input'),consent=n('input'),cl=n('label','Autorizo enviar el archivo de mi '+subject+' al proveedor de IA para analizarlo.');
  panel.className='card sectionfold';panel.id=kind==='diet'?'documentDietImportV12':'documentRoutineImportV12';status.setAttribute('role','status');
- file.type='file';file.accept='application/pdf,image/jpeg,image/png';file.setAttribute('aria-label','Archivo PDF, JPG o PNG');consent.type='checkbox';cl.prepend(consent);status.id=panel.id+'-status';file.setAttribute('aria-describedby',status.id);consent.setAttribute('aria-describedby',status.id);
+ file.type='file';file.accept='application/pdf,image/jpeg,image/png';file.setAttribute('aria-label','Archivo de '+subject+' (PDF, JPG o PNG)');consent.type='checkbox';cl.prepend(consent);status.id=panel.id+'-status';file.setAttribute('aria-describedby',status.id);consent.setAttribute('aria-describedby',status.id);
  panel.append(n('summary',kind==='diet'?'Importar mi dieta (PDF o foto)':'Importar mi rutina (PDF o foto)'),n('p','Revisá el resultado antes de guardarlo. No se modifican metas ni registros anteriores. El archivo puede contener datos privados: quitá los identificadores innecesarios antes de enviarlo.'),file,cl);
  let draft=null,generation=0,originDiary=null,activeMark=null,editRevision=0,reviewGuide=null;
  // UX-015: metadata-only preflight. No file bytes are read until the existing consent gate.
  const validFile=f=>f&&['application/pdf','image/jpeg','image/png'].includes(f.type)&&f.size>=8&&f.size<=10*1024*1024;
  const unavailable='La importación por IA todavía no está habilitada para esta cuenta.';
- function fileFeedback(f){if(!f)return 'Seleccioná un archivo PDF, JPG o PNG.';if(!['application/pdf','image/jpeg','image/png'].includes(f.type))return 'Formato no admitido. Elegí PDF, JPG o PNG.';if(f.size>10*1024*1024)return 'El archivo supera 10 MB. Elegí uno más pequeño.';if(f.size<8)return 'El archivo está vacío o es demasiado pequeño. Elegí otro archivo.';return '';}
+ function fileFeedback(f){if(!f)return 'Seleccioná un archivo de tu '+subject+' (PDF, JPG o PNG).';if(!['application/pdf','image/jpeg','image/png'].includes(f.type))return 'Formato no admitido. Elegí PDF, JPG o PNG.';if(f.size>10*1024*1024)return 'El archivo supera 10 MB. Elegí uno más pequeño.';if(f.size<8)return 'El archivo está vacío o es demasiado pequeño. Elegí otro archivo.';return '';}
  function syncAnalyze(){const enabled=allowed();analyze.disabled=!enabled||activeMark!==null||!panel.open||!validFile(file.files?.[0])||!consent.checked;file.disabled=!enabled;consent.disabled=!enabled;}
  function readyFeedback(){return !allowed()?unavailable:fileFeedback(file.files?.[0])||(!consent.checked?'Autorizá el análisis del archivo seleccionado.':'Archivo seleccionado y autorizado. Podés analizarlo.');}
  for(const event of ['input','change'])editor.addEventListener(event,()=>editRevision++,true);
@@ -73,7 +74,7 @@ function mount(kind,host){
  editor.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.textContent!=='Revisar y guardar')editRevision++},true);
  function invalidateAnalysis(){const wasActive=activeMark!==null&&activeMark===generation;generation++;if(wasActive)grant?.discard?.();}
  function reset(){invalidateAnalysis();reviewGuide=null;draft=null;originDiary=null;file.value='';consent.checked=false;editor.replaceChildren();syncAnalyze();}
- const analyze=button(panel,'Analizar archivo',async()=>{
+ const analyze=button(panel,'Analizar '+subject,async()=>{
   if(busy||!panel.open)return;
   const selected=file.files?.[0];
   if(!allowed()||!validFile(selected)||!consent.checked){status.textContent=readyFeedback();syncAnalyze();return;}
@@ -81,9 +82,9 @@ function mount(kind,host){
   busy=true;const mark=++generation;activeMark=mark;syncAnalyze();reviewGuide=null;draft=null;editor.replaceChildren();status.textContent='Leyendo archivo…';let phase='read';
   try{current();check(allowed()&&consent.checked&&validFile(selected),'Seleccioná un PDF, JPG o PNG válido (hasta 10 MB) y autorizá su análisis.');
    const original=disk600,bytes=new Uint8Array(await selected.arrayBuffer());let result;
-   try{check(mark===generation&&panel.open&&consent.checked&&file.files?.[0]===selected,'El archivo o consentimiento cambió');phase='provider';status.textContent='Analizando documento…';result=await grant.analyze({mime:selected.type,bytes},true)}finally{bytes.fill(0)}
-   if(mark!==generation||!panel.open||!consent.checked||file.files?.[0]!==selected)return;phase='diary';current();check(original===disk600,'El diario cambió durante el análisis.');phase='result';if(result?.kind!==kind){phase='kind';throw Error('Sección incorrecta');}draft=G.validateExtractedPlan(result);originDiary=original;render();status.textContent='Revisá cada dato antes de guardar.';
-  }catch(e){if(mark===generation){reviewGuide=null;draft=null;originDiary=null;editor.replaceChildren();const messages={read:'No se pudo leer el archivo.',provider:'No se pudo completar el análisis. Revisá el archivo y la conexión.',diary:'El diario cambió durante el análisis. Volvé a abrirlo.',kind:'El documento corresponde a otra sección. Elegí la importación de dieta o rutina que corresponda.',result:'No se pudo preparar una revisión válida del documento.'};status.textContent=messages[phase]+' Para intentar nuevamente, seleccioná el archivo y autorizá su análisis.';}}
+   try{check(mark===generation&&panel.open&&consent.checked&&file.files?.[0]===selected,'El archivo o consentimiento cambió');phase='provider';status.textContent='Analizando '+subject+'…';result=await grant.analyze({mime:selected.type,bytes},true)}finally{bytes.fill(0)}
+   if(mark!==generation||!panel.open||!consent.checked||file.files?.[0]!==selected)return;phase='diary';current();check(original===disk600,'El diario cambió durante el análisis.');phase='result';if(result?.kind!==kind){phase='kind';throw Error('Sección incorrecta');}draft=G.validateExtractedPlan(result);originDiary=original;render();status.textContent='Revisá cada dato de tu '+subject+' antes de guardar.';
+  }catch(e){if(mark===generation){reviewGuide=null;draft=null;originDiary=null;editor.replaceChildren();const messages={read:'No se pudo leer el archivo.',provider:'No se pudo completar el análisis. Revisá el archivo y la conexión.',diary:'El diario cambió durante el análisis. Volvé a abrirlo.',kind:'El documento corresponde a otra sección. Si querés importar '+(kind==='diet'?'una rutina, abrí «Importar mi rutina (PDF o foto)».':'una dieta, abrí «Importar mi dieta (PDF o foto)».') ,result:'No se pudo preparar una revisión válida del documento.'};status.textContent=messages[phase]+' Para intentar nuevamente, seleccioná el archivo y autorizá su análisis.';}}
   finally{activeMark=null;busy=false;if(mark===generation){file.value='';consent.checked=false}syncAnalyze()}
  });
  button(panel,'Descartar borrador',()=>{reset();status.textContent='Borrador descartado.'});
