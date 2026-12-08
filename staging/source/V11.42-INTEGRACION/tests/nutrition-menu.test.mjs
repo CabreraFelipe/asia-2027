@@ -205,7 +205,7 @@ async function runMenuFixture(source){
  assert.equal(get('nutritionMenuStatus').textContent,beforeShoppingStatus);
  assert.ok(secondResult.children.length>0);
  const dayOld=get('nutritionShoppingDay-0-2026-12-05'),period=get('nutritionShoppingPeriod-0');
- period.value='next7';period.onchange();get('nutritionShoppingRepeat-0').onclick();secondBuild.onclick();
+ dayOld.value='skip';dayOld.onchange();period.value='next7';period.onchange();assert.equal(get('nutritionShoppingDay-0-2026-12-05').value,'skip');const keep=get('nutritionShoppingDay-0-2026-12-06');keep.value='0';keep.onchange();period.value='week';period.onchange();assert.equal(get('nutritionShoppingDay-0-2026-12-05').value,'skip');assert.equal(get('nutritionShoppingDay-0-2026-12-06').value,'0');const same=get('nutritionShoppingDay-0-2026-12-06');period.onchange();assert.equal(get('nutritionShoppingDay-0-2026-12-06'),same);period.value='next7';period.onchange();get('nutritionShoppingRepeat-0').onclick();secondBuild.onclick();
  assert.equal(secondResult.children.filter(x=>x.tag==='p'&&x.children.some(c=>c.tag==='label')).length,28);assert.equal(get('nutritionMenuStatus').textContent,'Lista de revisión generada para el período elegido.');const periodStatus=get('nutritionMenuStatus').textContent;
  dayOld.onchange();assert.ok(secondResult.children.length>0);assert.equal(get('nutritionMenuStatus').textContent,periodStatus);
  get('nutritionShoppingClose-0').onclick();assert.equal(get('nutritionShoppingList-0').hidden,true);

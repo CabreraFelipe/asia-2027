@@ -155,13 +155,17 @@ function rebuild(){const nextLibrary=M.library(data.settings),nextStrategies=N.v
    const clear=()=>{if(!active())return;result.replaceChildren();status.textContent='Elegí o revisá los menús y generá la lista de compras.';};
    function rebuildDays(){
     if(!active())return;
-    clear();daysBox.replaceChildren();days=[];fields=[];custom.hidden=period.value!=='custom';
-    days=M.shoppingPeriodV12(date(),period.value,start.value,end.value);
+    clear();custom.hidden=period.value!=='custom';
+    const previous=new Map(days.map((day,i)=>[day,fields[i]?.value??'']));
+    const selected=M.shoppingPeriodV12(date(),period.value,start.value,end.value);
+    if(JSON.stringify(selected)===JSON.stringify(days))return;
+    daysBox.replaceChildren();days=selected;fields=[];
     daysBox.append(n('p','Elegí qué menú corresponde a cada día. No se repite automáticamente.'));
     for(const d of days){
      const sel=n('select');sel.id='nutritionShoppingDay-'+j+'-'+d;
      sel.append(new Option('Elegí menú',''),...r.menus.map((_,i)=>new Option('Opción '+(i+1),String(i))),new Option('Sin menú / omitir día','skip'));
-     if(d===date())sel.value=String(j);
+     if(previous.has(d))sel.value=previous.get(d);
+     else if(d===date())sel.value=String(j);
      const label=n('label',d);label.htmlFor=sel.id;sel.onchange=()=>{if(active()&&fields.includes(sel)&&daysBox.contains(sel))clear()};daysBox.append(label,sel);fields.push(sel);
     }
    }
