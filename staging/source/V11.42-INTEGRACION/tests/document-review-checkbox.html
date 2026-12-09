@@ -40,7 +40,7 @@ async function run(kind){
     files.items.add(new File(['ejemplo!'],'prueba.pdf',{type:'application/pdf'}));
     file.files=files.files;file.dispatchEvent(new Event('change'));
     panel.querySelector('input[type=checkbox]').checked=true;
-    await button('Analizar archivo').onclick();
+    await button('Analizar '+(kind==='diet'?'dieta':'rutina')).onclick();
     const label=Array.from(panel.querySelectorAll('label')).find(l=>l.textContent.includes('Revisé las incertidumbres'));
     check(label,'Casilla de revisión ausente');
     return label.querySelector('input');
@@ -95,7 +95,7 @@ async function reviewDietWeekdays(){
  extracted={version:1,kind:'diet',name:'Dieta sintética',notes:null,uncertainties:[],days:[{label:'A',weekday:1,sections:[section]},{label:'B',weekday:1,sections:[section]}]};
  panel.open=true;await new Promise(r=>setTimeout(r,0));
  const files=new DataTransfer();files.items.add(new File(['%PDF-1.7'],'prueba.pdf',{type:'application/pdf'}));file.files=files.files;file.dispatchEvent(new Event('change'));consent.checked=true;
- await button('Analizar archivo').onclick();
+ await button('Analizar dieta').onclick();
  const map=w=>Array.from(panel.querySelectorAll('label')).find(l=>l.firstChild?.textContent===w&&l.querySelector('select')).querySelector('select');
  const dayFields=Array.from(panel.querySelectorAll('label')).filter(l=>l.firstChild?.textContent==='Día de semana').map(l=>l.querySelector('select'));
  const change=(el,v)=>{el.value=v;el.dispatchEvent(new Event('change'))};
@@ -117,7 +117,7 @@ async function reviewDietWeekdays(){
  button('Descartar borrador').click();
  extracted={...extracted,days:[{label:'Día único',weekday:null,sections:[section]}]};
  const singleFiles=new DataTransfer();singleFiles.items.add(new File(['%PDF-1.7'],'unico.pdf',{type:'application/pdf'}));file.files=singleFiles.files;file.dispatchEvent(new Event('change'));consent.checked=true;
- await button('Analizar archivo').onclick();
+ await button('Analizar dieta').onclick();
  const singleDay=Array.from(panel.querySelectorAll('label')).find(l=>l.firstChild?.textContent==='Día de semana').querySelector('select'),allDays=button('Usar este día tipo los siete días');
  allDays.click();check(map('Lunes').value==='0'&&map('Martes').value==='0','No se asignó el día tipo a toda la semana');
  change(singleDay,'1');check(allDays.hidden&&map('Martes').value==='?'&&map('Martes').querySelector('option[value="?"]').disabled,'No se invalidó la asignación incompatible');
@@ -140,23 +140,23 @@ async function reviewCancellation(){
   extracted={version:1,kind:'diet',name:'Dieta sintética',notes:null,uncertainties:[],days:[{label:'Día',weekday:null,sections:[{label:'Comida',items:[{name:'Alimento',quantity:null,source:'Ejemplo'}]}]}]};
   diet.open=true;routine.open=true;await new Promise(r=>setTimeout(r,0));
   holdAnalysis=true;choose('primero.pdf');authorize();
-  let work=button(diet,'Analizar archivo').onclick();await until(()=>pendingAnalysis);
+  let work=button(diet,'Analizar dieta').onclick();await until(()=>pendingAnalysis);
   let before=discardCalls;
   button(routine,'Descartar borrador').click();check(discardCalls===before,'Descartar otra sección canceló análisis ajeno');
   choose('segundo.pdf');check(discardCalls===before+1&&!consent.checked,'Cambio de archivo no invalidó consentimiento');
   authorize();pendingAnalysis();await work;
   check(file.files[0]?.name==='segundo.pdf'&&consent.checked&&!button(diet,'Revisar y guardar'),'Respuesta anterior borró archivo nuevo o mostró resultado viejo');
-  work=button(diet,'Analizar archivo').onclick();await until(()=>pendingAnalysis);
+  work=button(diet,'Analizar dieta').onclick();await until(()=>pendingAnalysis);
   before=discardCalls;consent.checked=false;consent.dispatchEvent(new Event('change'));
   check(discardCalls===before+1&&status.textContent.includes('cancelado'),'Revocación no canceló análisis');
   pendingAnalysis();await work;
   check(file.files[0]?.name==='segundo.pdf'&&!consent.checked&&!button(diet,'Revisar y guardar'),'Resultado tardío tras revocación');
-  authorize();work=button(diet,'Analizar archivo').onclick();await until(()=>pendingAnalysis);
+  authorize();work=button(diet,'Analizar dieta').onclick();await until(()=>pendingAnalysis);
   before=discardCalls;diet.open=false;diet.dispatchEvent(new Event('toggle'));
   check(discardCalls===before+1&&!file.files.length&&!consent.checked,'Cerrar no limpió análisis activo');
   pendingAnalysis();await work;check(!button(diet,'Revisar y guardar'),'Cerrar dejó resultado tardío');
   holdAnalysis=false;diet.open=true;await new Promise(r=>setTimeout(r,0));choose('tercero.pdf');authorize();
-  await button(diet,'Analizar archivo').onclick();check(!!button(diet,'Revisar y guardar')&&!file.files.length&&!consent.checked,'Reintento válido tras cancelar');
+  await button(diet,'Analizar dieta').onclick();check(!!button(diet,'Revisar y guardar')&&!file.files.length&&!consent.checked,'Reintento válido tras cancelar');
   button(diet,'Descartar borrador').click();
 }
 async function reviewSaveCancellation(){
@@ -166,10 +166,10 @@ async function reviewSaveCancellation(){
  extracted={version:1,kind:'routine',name:'Plan sintético',notes:null,uncertainties:[],days:[{label:'Día',weekday:null,sections:[{label:'Grupo',items:[{name:'Ejercicio de prueba',sets:2,min:8,max:10,rest:60,source:'Ejemplo'}]}]}]};
  panel.open=true;await new Promise(r=>setTimeout(r,0));holdAnalysis=true;
  for(const [type,content] of [['text/plain','contenido inválido'],['application/pdf','']]){
-  choose(type,content);await button('Analizar archivo').onclick();check(!pendingAnalysis&&!button('Revisar y guardar'),'Archivo inválido enviado');
+  choose(type,content);await button('Analizar rutina').onclick();check(!pendingAnalysis&&!button('Revisar y guardar'),'Archivo inválido enviado');
  }
  holdAnalysis=false;
- const load=async()=>{choose('application/pdf','%PDF-1.7');await button('Analizar archivo').onclick();check(!!button('Revisar y guardar'),'Borrador no disponible')};
+ const load=async()=>{choose('application/pdf','%PDF-1.7');await button('Analizar rutina').onclick();check(!!button('Revisar y guardar'),'Borrador no disponible')};
  let reviewDone=null,applies=0;
  window.asiaDocumentPlan.reviewNativeRoutines=()=>({view:{kind:'synthetic'}});
  window.asiaDocumentPlan.applyNativeRoutines=()=>data;
@@ -240,6 +240,6 @@ async function reviewMealCancellation(){
     if(dateField.value!=='2026-12-02'||feedback.textContent||localStorage.getItem(key)!==before)throw Error('Navegación alteró diario o dejó error');
     await reviewMealCancellation();
     result.textContent='PASS'
-   }catch(e){result.textContent=e.message}
+   }catch(e){result.textContent=e.stack||e.message}
 })();
 </script>

@@ -1,3 +1,4 @@
+import {fileURLToPath as meteleLocalFileURLToPath} from 'node:url';
 // Real local workerd D1 and R2 bindings, disposable, no cloud account.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -18,10 +19,10 @@ const {Miniflare}=require('miniflare');
 const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('synthetic')}}",d1Databases:{STAGING_DB:'asia-ci-local-d1'},r2Buckets:{STAGING_SYNC_OBJECTS:'asia-ci-local-r2'}});
 try{
  const db=await mf.getD1Database('STAGING_DB'),bucket=await mf.getR2Bucket('STAGING_SYNC_OBJECTS');
- const files=['0001_staging.sql','0006_identity_oidc.sql','0007_synthetic_journal_v115.sql','0009_large_sync.sql'].map(n=>new URL('../dist/migrations/'+n,import.meta.url).pathname).concat(['0010_managed_keys.proposed.sql','0011_remote_rekey.proposed.sql','0012_coach_quota.proposed.sql','0017_coach_grants.proposed.sql'].map(n=>new URL('../migrations/'+n,import.meta.url).pathname));
+ const files=['0001_staging.sql','0006_identity_oidc.sql','0007_synthetic_journal_v115.sql','0009_large_sync.sql'].map(n=>meteleLocalFileURLToPath(new URL('../dist/migrations/'+n,import.meta.url))).concat(['0010_managed_keys.proposed.sql','0011_remote_rekey.proposed.sql','0012_coach_quota.proposed.sql','0017_coach_grants.proposed.sql'].map(n=>meteleLocalFileURLToPath(new URL('../migrations/'+n,import.meta.url))));
  // SQLite's own complete_statement handles triggers, quoted semicolons and comments.
  const split="import sqlite3,sys,json\na=[]\nfor path in sys.argv[1:]:\n s=''\n for line in open(path):\n  if not s.strip() and line.lstrip().startswith('--'): continue\n  s+=line\n  if sqlite3.complete_statement(s): a.append(s.strip());s=''\n if s.strip() and not all(x.strip().startswith('--') or not x.strip() for x in s.splitlines()): raise ValueError('Incomplete SQL')\nprint(json.dumps(a))";
- const statements=JSON.parse(execFileSync('python3',['-c',split,...files],{encoding:'utf8'}));
+ const statements=JSON.parse(execFileSync(process.env.ASIA_PYTHON_EXECUTABLE || 'python3',['-c',split,...files],{encoding:'utf8'}));
  for(const sql of statements)await db.prepare(sql).run();
  const origin='https://asia-v1142-candidate-staging.example.workers.dev',id='acct_'+'a'.repeat(32),other='acct_'+'b'.repeat(32);
  const sessions=[{id,token:'A'.repeat(43),csrf:'a'.repeat(43),email:'a@example.invalid'},{id,token:'B'.repeat(43),csrf:'b'.repeat(43),email:'a@example.invalid'},{id:other,token:'C'.repeat(43),csrf:'c'.repeat(43),email:'b@example.invalid'}];
@@ -80,8 +81,8 @@ try{
  assert.equal((await first('SELECT COUNT(*) AS n FROM sync_v1138_objects WHERE account_id=?',other)).n,0);
  // Actual D1 trigger transaction for a legacy pilot profile, using account B.
  for(const n of ['0015_new_account_enrollment.proposed.sql','0016_pilot_fresh_profiles.proposed.sql']){
-  const path=new URL('../migrations/'+n,import.meta.url).pathname;
-  for(const sql of JSON.parse(execFileSync('python3',['-c',split,path],{encoding:'utf8'})))await db.prepare(sql).run();
+  const path=meteleLocalFileURLToPath(new URL('../migrations/'+n,import.meta.url));
+  for(const sql of JSON.parse(execFileSync(process.env.ASIA_PYTHON_EXECUTABLE || 'python3',['-c',split,path],{encoding:'utf8'})))await db.prepare(sql).run();
  }
  Object.assign(env,{STAGING_ALLOW_PILOT_FRESH_PROFILE_V12:'true'});
  const reset=()=>worker.fetch(new Request(origin+'/v12/pilot/fresh-profile',{method:'POST',headers:{Cookie:'__Host-asia1111_session='+c.token,Origin:origin,'X-Asia-CSRF':c.csrf,'X-Asia-Fresh-Profile':'archive-legacy-v1'}}),env);

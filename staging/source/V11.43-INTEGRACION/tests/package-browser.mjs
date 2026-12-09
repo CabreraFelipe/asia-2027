@@ -1,3 +1,4 @@
+import {fileURLToPath} from 'node:url';
 // Real package Worker and browser over loopback HTTPS. No production network or credentials.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:https';
@@ -10,7 +11,7 @@ import {once} from 'node:events';
 import {DatabaseSync} from 'node:sqlite';
 import worker from '../../V11.42-INTEGRACION/dist/server/index.mjs';
 import {digest} from '../../V11.42-INTEGRACION/dist/server/staging/source/official/V11.24-STAGING/src/security1111.mjs';
-const host='asia-v1142-candidate-staging.example.workers.dev',origin='https://'+host,home=origin+'/v11.42/index.html',root=new URL('../../V11.42-INTEGRACION/dist/',import.meta.url).pathname;
+const host='asia-v1142-candidate-staging.example.workers.dev',origin='https://'+host,home=origin+'/v11.42/index.html',root=fileURLToPath(new URL('../../V11.42-INTEGRACION/dist/',import.meta.url));
 const A='acct_'+'a'.repeat(32),B='acct_'+'b'.repeat(32),C='acct_'+'c'.repeat(32),ta='A'.repeat(43),tb='B'.repeat(43),tc='C'.repeat(43),db=new DatabaseSync(':memory:');
 db.exec('PRAGMA foreign_keys=ON');
 for(const n of ['0001_staging.sql','0006_identity_oidc.sql','0007_synthetic_journal_v115.sql','0009_large_sync.sql'])db.exec(readFileSync(root+'migrations/'+n,'utf8'));
@@ -34,6 +35,7 @@ const env={STAGING_MODE:'asia-v1111-identity-private',STAGING_ORIGIN:origin,STAG
 };
 const dir=await mkdtemp(join(tmpdir(),'asia-pwa-ci-'));let chrome,ws,server,offline=false,slowRequested=false,failHead=false,slowMode=process.env.ASIA_SLOW_DIARY==='1';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let browserFailure;
 try{
  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',join(dir,'key.pem'),'-out',join(dir,'cert.pem'),'-days','1','-subj','/CN='+host,'-addext','subjectAltName=DNS:'+host],{stdio:'ignore'});
  server=createServer({key:readFileSync(join(dir,'key.pem')),cert:readFileSync(join(dir,'cert.pem'))},async(req,res)=>{
@@ -72,13 +74,13 @@ try{
   }catch(e){console.error('CI server',e.message);res.writeHead(500);res.end()}
  });
  server.listen(0,'127.0.0.1');await once(server,'listening');
- let port=0;
+ let port=0,lastProbe="Sin respuesta CDP";
  for(let attempt=0;attempt<3;attempt++){
   const profile=join(dir,'profile-'+attempt);
-  chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--no-proxy-server','--disable-background-networking','--ignore-certificate-errors','--host-resolver-rules=MAP '+host+' 127.0.0.1:'+server.address().port+', MAP * ~NOTFOUND, EXCLUDE localhost','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
+  chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new',...(process.platform==='win32'?['--enable-logging=stderr']:[]),'--no-sandbox','--disable-dev-shm-usage','--no-proxy-server','--disable-background-networking','--ignore-certificate-errors','--host-resolver-rules=MAP '+host+' 127.0.0.1:'+server.address().port+', MAP * ~NOTFOUND, EXCLUDE localhost','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
   let log='';chrome.stderr.on('data',b=>log=(log+b).slice(-3000));chrome.on('error',e=>log+=e.message);
-  for(let i=0;i<200;i++){if(chrome.exitCode!==null)break;try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);if(port&&(await fetch('http://127.0.0.1:'+port+'/json/version',{signal:AbortSignal.timeout(1000)})).ok)break;port=0}catch{port=0}await sleep(100)}
-  if(port)break;console.log('Chrome startup:',log);chrome.kill();await sleep(1000)
+  for(let i=0;i<200;i++){if(chrome.exitCode!==null&&!(process.platform==='win32'&&chrome.exitCode===0))break;try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);if(port&&(await fetch('http://127.0.0.1:'+port+'/json/version',{signal:AbortSignal.timeout(1000)})).ok)break;port=0}catch(e){lastProbe=e.message;port=0}await sleep(100)}
+  if(port)break;console.log('Chrome startup:',{attempt,pid:chrome.pid,exitCode:chrome.exitCode,signalCode:chrome.signalCode,profile,lastProbe,log});chrome.kill();await sleep(1000)
  }
  assert.ok(port,'Chrome CDP no disponible');
  const page=await (await fetch('http://127.0.0.1:'+port+'/json/new?'+encodeURIComponent(origin+'/__ci/tests/document-review-checkbox.html'),{method:'PUT'})).json();
@@ -135,7 +137,7 @@ try{
   next.click();check(stamp()==='Carreras 41–41 de 41','Límite de página');
   prev.click();prev.click();check(stamp()==='Carreras 1–20 de 41'&&prev.disabled,'Regreso a primera página');
   check(JSON.stringify(data)===before&&writes===0,'Consulta modificó datos');
-  next.click();data={...data,running1174:R.empty()};refresh();check(rows().length===0&&stamp()==='Todavía no registraste carreras.'&&prev.disabled&&next.disabled&&prev.parentElement.hidden,'Estado vacío');
+  next.click();data={...data,running1174:R.empty()};refresh();check(rows().length===0&&stamp()==='Todavía no registraste carreras. Cuando completes una, registrala en Running para verla acá.'&&prev.disabled&&next.disabled&&prev.parentElement.hidden,'Estado vacío');
   check(writes===0,'Render vacío escribió datos');
   return 'PASS';
  })()`);
@@ -212,7 +214,7 @@ try{
   set(food(0),'favorite-0','change');set(qty(0),'1','input');set(qty(0,1),'2','input');add(0);
   check(status.textContent.includes('Elegí un alimento')&&!el('nutritionMenuRemove-0-0')&&el(qty(0,1)).value==='2','No ignorar cantidad sin alimento');
   set(qty(0,1),'','input');add(0);check(!!el('nutritionMenuRemove-0-0'),'Alternativa válida conservada');
-  openMeal(1);set(food(1),'favorite-0','change');add(1);check(!el('nutritionMenuRemove-1-0')&&status.textContent.includes('cantidades'),'No aceptar alimento sin cantidad');
+  openMeal(1);set(food(1),'favorite-0','change');add(1);check(!el('nutritionMenuRemove-1-0')&&status.textContent==='Ingresá una cantidad entre 0,01 y 20, con hasta dos decimales.'&&el(qty(1)).getAttribute('aria-invalid')==='true'&&document.activeElement===el(qty(1))&&el(food(1)).value==='favorite-0'&&el(qty(1)).value===''&&JSON.stringify(data)===before,'No aceptar alimento sin cantidad');
   for(let i=1;i<4;i++){openMeal(i);set(food(i),'favorite-0','change');set(qty(i),'1','input');add(i);}
   el('nutritionMenuCompare').click();check(output.textContent.includes('2000 kcal')&&output.textContent.includes('120 g proteína'),'Comparación con dominio real');
   const generate=el('nutritionShoppingGenerate-0');check(!!generate,'Lista disponible desde el menú real');check(el('nutritionShoppingList-0').hidden&&el('nutritionShoppingList-0').childElementCount===0&&generate.getAttribute('aria-expanded')==='false','No generar ni mostrar lista sin petición explícita');generate.click();
@@ -650,8 +652,11 @@ try{
   const weekdays=Array.from({length:7},(_,day)=>diaryB.getElementById('runWeekday1174-'+day));
   const runMode=diaryB.getElementById('runMode1174'),runType=diaryB.getElementById('runType1174');
   if(distanceInput.value!==''||timeInput.value!==''||runMode.value||runType.value||weekdays.some(input=>input.checked))throw Error('El formulario de Running precargó decisiones personales');
-  diaryB.getElementById('runSaveGoal1174').click();
-  if(!diaryB.getElementById('runStatus1174').textContent.includes('Ingresá la distancia'))throw Error('Distancia ausente aceptada');
+  const beforeInvalidDistance=goalRead();
+   diaryB.getElementById('runSaveGoal1174').click();
+   const distanceError=diaryB.getElementById('runDistance1174-numericError');
+   const expectedDistanceError='Revisá la distancia objetivo: ingresá un número entre 0 y 200.';
+   if(diaryB.getElementById('runStatus1174').textContent!==expectedDistanceError||!distanceError||distanceError.hidden||distanceError.textContent!==expectedDistanceError||distanceInput.getAttribute('aria-invalid')!=='true'||distanceInput.value!==''||goalRead()!==beforeInvalidDistance)throw Error('Distancia ausente aceptada o validación incompleta');
   distanceInput.value='10';
   diaryB.getElementById('runRace1174').value=raceDate;diaryB.getElementById('runTargetTime1174').value='50';
   try{w.confirm=()=>true;diaryB.getElementById('runSaveGoal1174').click()}finally{w.confirm=originalConfirm}
@@ -765,7 +770,7 @@ try{
   try{w.confirm=()=>true;sp('metric').value='Salto horizontal';sp('metric').dispatchEvent(new w.Event('change'));}finally{w.confirm=originalConfirm}if(metricUnit.textContent!=='Unidad: cm'||sp('metricValue').value||sp('side').value||sp('protocol').value)throw Error('Cambio de prueba no limpia valores anteriores');sp('metricValue').value='180';sp('side').value='No aplica';sp('protocol').value='Protocolo de salto sintético';try{w.confirm=()=>false;sp('metric').value='Sprint 10 m';sp('metric').dispatchEvent(new w.Event('change'));if(sp('metric').value!=='Salto horizontal'||sp('metricValue').value!=='180'||sp('protocol').value!=='Protocolo de salto sintético')throw Error('Cancelar cambio perdió medición');w.confirm=()=>true;sp('metric').value='Sprint 10 m';sp('metric').dispatchEvent(new w.Event('change'));}finally{w.confirm=originalConfirm}if(metricUnit.textContent!=='Unidad: s'||sp('metricValue').value||sp('side').value||sp('protocol').value)throw Error('Cambio de unidad conserva valores anteriores');sp('metricValue').value='2.5';sp('protocol').value='Cronómetro sintético B';
   diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent.includes('Medición deportiva inválida')&&sport.getAttribute('aria-busy')==='false','Medición sin lado no rechazada');if(goalRead()!==metricBefore)throw Error('Medición sin lado modificó diario');sp('side').value='No aplica';
   diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent==='Medición deportiva guardada.'&&el('status1140').textContent.includes('saved'),'Medición B no guardada: '+spStatus.textContent);
-  if(goalRead()===metricBefore)throw Error('Medición aceptada no modificó diario aislado');if(!comparison.textContent.includes('Sin comparación temporal: se necesitan dos fechas comparables.')||!comparison.textContent.includes('Cronómetro sintético B'))throw Error('Comparación inicial inválida');
+  if(goalRead()===metricBefore)throw Error('Medición aceptada no modificó diario aislado');if(!comparison.textContent.includes('Sin comparación temporal: registrá otra medición en una fecha distinta y en las mismas condiciones.')||!comparison.textContent.includes('Cronómetro sintético B')||!comparison.textContent.includes('Mejor marca: 2,5 s')||!comparison.textContent.includes('1 intento registrado.')||comparison.textContent.includes('Tiempo menor:')||comparison.textContent.includes('Tiempo mayor:'))throw Error('Comparación inicial inválida: '+comparison.textContent);
   if(sp('metricValue').value||sp('protocol').value!=='Cronómetro sintético B'||sp('side').value!=='No aplica')throw Error('No se limpió solo el resultado guardado');
   const firstMetricSaved=goalRead();diaryB.getElementById('sportSaveMetric1177').click();await wait(()=>spStatus.textContent.includes('Medición deportiva inválida')&&sport.getAttribute('aria-busy')==='false','Repetición de medición no rechazada');if(goalRead()!==firstMetricSaved)throw Error('Doble registro de medición');
   sp('metricDay').value=metricToday;sp('metricValue').value='2';
@@ -776,11 +781,11 @@ try{
   if(plannedRows.some((x,i)=>i&&x.dataset.sportDay<plannedRows[i-1].dataset.sportDay)||goalRead()!==sportHistoryBefore)throw Error('Orden de agenda incorrecto o consulta escribió diario');
   const cat=diaryB.getElementById('catalog1178');cat.open=true;const catSearch=diaryB.getElementById('catalogSearch1178'),catCount=diaryB.getElementById('catalogCount1178'),catRows=diaryB.getElementById('catalogRows1178');
   if(!catCount.textContent.includes('391 ejercicios'))throw Error('Catálogo incompleto: '+catCount.textContent);
-  catSearch.value='Remo unilateral con mancuerna';catSearch.dispatchEvent(new w.Event('input'));await wait(()=>[...catRows.querySelectorAll('details')].some(x=>x.querySelector('summary')?.textContent==='Remo unilateral con mancuerna'),'Búsqueda de remo unilateral no actualizada');const unilateralCat=[...catRows.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent==='Remo unilateral con mancuerna');if(!unilateralCat||[...unilateralCat.querySelectorAll('button')].some(x=>x.textContent==='Añadir a biblioteca clásica'))throw Error('Unilateral superior indebidamente habilitado');
+  catSearch.value='Remo unilateral con mancuerna';catSearch.dispatchEvent(new w.Event('input'));await wait(()=>[...catRows.querySelectorAll('details')].some(x=>x.querySelector('summary')?.textContent==='Remo unilateral con mancuerna'),'Búsqueda de remo unilateral no actualizada');const unilateralCat=[...catRows.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent==='Remo unilateral con mancuerna');if(!unilateralCat||[...unilateralCat.querySelectorAll('button')].some(x=>x.textContent==='Agregar a biblioteca clásica'))throw Error('Unilateral superior indebidamente habilitado');
   catSearch.value='Remo inclinado con dos mancuernas';catSearch.dispatchEvent(new w.Event('input'));await wait(()=>[...catRows.querySelectorAll('details')].some(x=>x.querySelector('summary')?.textContent==='Remo inclinado con dos mancuernas'),'Búsqueda de remo inclinado no actualizada');
   const catRow=[...catRows.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent==='Remo inclinado con dos mancuernas');if(!catRow)throw Error('Ficha nueva no localizada');catRow.open=true;
-  try{w.confirm=()=>true;[...catRow.querySelectorAll('button')].find(x=>x.textContent==='Añadir a biblioteca clásica').click()}finally{w.confirm=originalConfirm}
-  await wait(()=>diaryB.getElementById('catalogStatus1178').textContent.includes('Ficha añadida')&&el('status1140').textContent.includes('saved'),'Alta catálogo clásico no guardada');
+  try{w.confirm=()=>true;[...catRow.querySelectorAll('button')].find(x=>x.textContent==='Agregar a biblioteca clásica').click()}finally{w.confirm=originalConfirm}
+  await wait(()=>diaryB.getElementById('catalogStatus1178').textContent.includes('Ficha agregada a la biblioteca clásica.')&&el('status1140').textContent.includes('saved'),'Alta catálogo clásico no guardada');
   const coach=diaryB.getElementById('coachActions1179');coach.open=true;const ca=k=>diaryB.getElementById('ca1179-'+k),caStatus=diaryB.getElementById('coachStatus1179');let changeDay=obStart;while(![1,4].includes(new Date(changeDay+'T00:00:00Z').getUTCDay()))changeDay=addDay(changeDay,1);
   if(['type','sets','min','max','rest'].some(k=>ca(k).value)||!diaryB.getElementById('coachApply1179').disabled)throw Error('Ajuste manual precarga decisiones o permite aplicar sin revisión');
   ca('day').value=changeDay;diaryB.getElementById('coachLoad1179').click();if(!diaryB.getElementById('coachCurrent1179').textContent.includes('Fuerza manual B'))throw Error('Coach no cargó rutina: '+caStatus.textContent);
@@ -892,8 +897,18 @@ try{
   if(document.querySelector('iframe')||!el('maintenance1141')||!el('import1141')||!el('restore1141')||!el('review1167')||el('review1167').disabled||!el('reviewFile1167').disabled||!el('recover1169')||el('recover1169').disabled||!el('reload1169').hidden)throw Error('Apertura avanzada no preservó recuperación');
   el('open1140').click();await wait(()=>document.querySelector('iframe')?.contentWindow?.asiaGym84Ready===true&&!el('close1140').disabled,'Apertura manual no disponible');
   const d=document.querySelector('iframe').contentDocument;d.getElementById('goals101').open=true;await wait(()=>d.getElementById('goalActive101').textContent.includes('Constancia'),'Motivación no persistió');
-  await wait(()=>d.getElementById('goalReportsV12')?.textContent.includes('Aprendizaje B'),'Informe de meta perdido al reabrir');
-   const reportHistory=d.getElementById('goalReportsV12');reportHistory.open=true;
+  const restoredDiaryRaw=globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1');
+   if(typeof restoredDiaryRaw!=='string')throw Error('Diario recuperado ausente');
+   const restoredGoalBook=JSON.parse(restoredDiaryRaw).goalHistoryV12;
+   if(!Array.isArray(restoredGoalBook?.entries)||restoredGoalBook.entries.length!==2)throw Error('Historial de metas no preservado');
+   const restoredClosure=restoredGoalBook.entries.find(e=>e.kind==='closure'&&e.report?.reflection==='Aprendizaje B');
+   if(!restoredClosure||restoredClosure.report.outcome!=='partial')throw Error('Informe de cierre no preservado en los datos');
+   if(!restoredGoalBook.entries.some(e=>e.kind==='extension'&&e.newDeadline===extendedDeadline))throw Error('Extension de meta no preservada');
+   const reportHistory=d.getElementById('goalReportsV12');
+   if(!reportHistory)throw Error('Apartado de informes ausente');
+   reportHistory.open=true;
+   await wait(()=>reportHistory.textContent.includes('Aprendizaje B'),'Informe persistido pero no visible al desplegar historial');
+   if(globalThis.__asiaCandidateFixture.storage.getItem('asia2027-v1')!==restoredDiaryRaw)throw Error('Consultar historial modifico diario');
    if(!reportHistory.textContent.includes('Sin comidas previstas')||!reportHistory.textContent.includes('Cumplimiento no evaluable sin registros'))throw Error('Indicadores nutricionales perdidos al reabrir');
    for(const label of ['Fecha objetivo: '+extendedDeadline,'Sin duración registrada','Sin ritmo evaluable','registros clásicos','Sin tiempo registrado','perfiles vinculados'])if(!reportHistory.textContent.includes(label))throw Error('Detalle guardado no visible al reabrir: '+label);
    const exportButton=reportHistory.querySelector('button[id^="goalPdf-"]'),dw=d.defaultView;
@@ -1111,4 +1126,30 @@ try{
  assert.equal(await evalJS("(()=>{return [ciRevokedFixture.storage,ciRevokedFixture.sessionStorage].every(store=>{try{store.getItem('asia2027-v1');return false}catch{return true}})})()"),true);
  await evalJS("fetch('/__ci/offline').then(r=>r.text())",true);await cmd('Page.navigate',{url:home});await ready("document.body?.textContent.includes('Volvé a conectarte para verificar tu cuenta')");
  console.log('Chrome paquete generado: autorización, diario, guardado, conciliación, Worker sync, logout, aislamiento, caché pública y fallback offline.');
-}finally{ws?.close();chrome?.kill();if(chrome&&chrome.exitCode===null)await Promise.race([once(chrome,'exit'),sleep(3000)]);server?.closeAllConnections();server?.close();db.close();await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
+}catch(error){
+ browserFailure=error;
+ console.error('ERROR ORIGINAL DE CHROMIUM:',error);
+ throw error;
+}finally{
+ if(ws?.readyState===WebSocket.OPEN){
+  try{
+   ws.send(JSON.stringify({id:2147483647,method:'Browser.close'}));
+   if(chrome&&chrome.exitCode===null)
+    await Promise.race([once(chrome,'exit'),sleep(3000)]);
+  }catch(e){console.error('CDP close:',e.message)}
+ }
+ ws?.close();
+ if(chrome&&chrome.exitCode===null){
+  chrome.kill();
+  await Promise.race([once(chrome,'exit'),sleep(5000)]);
+ }
+ server?.closeAllConnections();
+ server?.close();
+ db.close();
+ try{
+  await rm(dir,{recursive:true,force:true,maxRetries:20,retryDelay:250});
+ }catch(cleanupError){
+  console.error('LIMPIEZA PENDIENTE:',cleanupError);
+  if(!browserFailure)throw cleanupError;
+ }
+}

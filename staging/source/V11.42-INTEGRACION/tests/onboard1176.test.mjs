@@ -1,8 +1,9 @@
+import {fileURLToPath as meteleLocalFileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {makePortable88,readPortable88,inspectLegacy88} from '../dist/assets/v11.42/migration88.mjs';
-const dir=new URL('../dist/assets/v11.42/diary/',import.meta.url).pathname,ctx=createContext({module:{exports:{}}});
+const dir=meteleLocalFileURLToPath(new URL('../dist/assets/v11.42/diary/',import.meta.url)),ctx=createContext({module:{exports:{}}});
 for(const n of ['core105.js','extras830.js','gym826.js','schedule829.js','goals101.js','training102.js','nutrition103.js','onboard1176.js']){
  ctx.module.exports={};runInContext(readFileSync(dir+n,'utf8'),ctx,{filename:n});if(n==='goals101.js')ctx.goalApi=ctx.module.exports;
 }
@@ -43,7 +44,9 @@ console.log('Optional goal-only onboarding does not create unused modules or cha
 function testHybridPreview(source){
  const start=source.indexOf('function showHybridWeeks('),end=source.indexOf('\nfunction show(p)',start);
  assert.ok(start>=0&&end>start);
- const n=(tag,text='')=>({tag,text,children:[],append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x}});
+ function append(...x){this.children.push(...x)}
+ function replaceChildren(...x){this.children=x}
+ const n=(tag,text='')=>({tag,text,children:[],append,replaceChildren});
  const preview=n('div'),O={add:(d,k)=>new Date(Date.parse(d)+k*86400000).toISOString().slice(0,10)};
  const show=new Function('n','preview','O',source.slice(start,end)+';return showHybridWeeks;')(n,preview,O);
  const training={config:{start:'2026-12-29',end:'2027-01-05'},templates:[{weekday:2,routine:{name:'Torso'}},{weekday:4,routine:{name:'Piernas'}}]};

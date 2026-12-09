@@ -1,7 +1,8 @@
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
-const dir=new URL('../dist/assets/v11.42/diary/',import.meta.url).pathname;
+const dir=fileURLToPath(new URL('../dist/assets/v11.42/diary/',import.meta.url));
 assert.equal(readFileSync(dir+'schedule829.js','utf8'),readFileSync(dir+'../schedule829.js','utf8'));
 assert.equal(readFileSync(dir+'schedule829.js','utf8'),readFileSync(new URL('../dist/server/schedule829.js',import.meta.url),'utf8'));
 const ctx=createContext({module:{exports:{}}});
