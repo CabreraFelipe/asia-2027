@@ -246,10 +246,11 @@ function testRunComparisonV12(source,R,assert){
  const start=source.indexOf('// MET-015: comparison'),end=source.indexOf("const history=n('div');",start);assert.ok(start>=0&&end>start);
  const doc={activeElement:null};const n=(tag,text='')=>({tag,textContent:text,children:[],value:'',open:false,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},setAttribute(k,v){this[k]=v},focus(){doc.activeElement=this}});
  const root=n('div'),nodes={},field=(parent,id)=>{const x=n('select');x.id=id;nodes[id]=x;parent.append(x);return x},button=(parent,id,label,fn)=>{const x=n('button',label);nodes[id]=x;x.onclick=fn;parent.append(x);return x},Option=function(text,value){return {text,value}};
+ root.open=true;
  const b=R.empty(),a='run-'+'a'.repeat(32),z='run-'+'b'.repeat(32);
  const row={day:'2026-12-01',time:'08:00',mode:'Exterior',type:'Rodaje suave',distanceM:5000,seconds:1800,heartRate:140,rpe:4,elevationM:0,notes:''};
  b.sessions[a]={...row,id:a};b.sessions[z]={...row,id:z,day:'2026-12-02',seconds:1500,heartRate:null,rpe:5};
- const before=JSON.stringify(b),x=new Function('document','n','root','field','button','Option','R','running','km','fmtPace',source.slice(start,end)+'return {compareRunRowsV12,syncRunComparison,runComparison,compareResult,compareStatus,comparePickers};')(doc,n,root,field,button,Option,R,()=>b,m=>m/1000+' km',v=>v+' s/km');
+ const before=JSON.stringify(b),x=new Function('document','n','root','field','button','Option','R','running','km','fmtPace',source.slice(start,end)+'return {compareRunRowsV12,syncRunComparison,runComparison,compareResult,compareStatus,comparePickers,releaseRunComparison:typeof releaseRunComparison==="function"?releaseRunComparison:null};')(doc,n,root,field,button,Option,R,()=>b,m=>m/1000+' km',v=>v+' s/km');
  const result=x.compareRunRowsV12(b,a,z);assert.equal(result.delta.seconds,-300);assert.equal(result.delta.pace,-60);assert.equal(result.delta.heartRate,null);assert.equal(result.delta.rpe,1);assert.equal(result.delta.elevationM,0);assert.equal(result.sameKind,true);
  assert.throws(()=>x.compareRunRowsV12(b,a,a));assert.throws(()=>x.compareRunRowsV12(b,a,'missing'));
  x.syncRunComparison(b);assert.equal(nodes.runCompareFirstV12.children.length,0);assert.equal(nodes.runCompareSecondV12.children.length,0);
@@ -262,6 +263,16 @@ function testRunComparisonV12(source,R,assert){
  x.runComparison.open=false;x.runComparison.ontoggle();assert.equal(nodes.runCompareFirstV12.value,'');assert.equal(x.compareResult.children.length,0);assert.equal(nodes.runCompareFirstV12.children.length,0);assert.equal(nodes.runCompareSecondV12.children.length,0);
  b.sessions[z]={...row,id:z,day:'2026-12-03'};x.syncRunComparison(b);assert.equal(nodes.runCompareFirstV12.children.length,0);
  x.runComparison.open=true;x.runComparison.ontoggle();assert.equal(nodes.runCompareFirstV12.children.length,3);assert.equal(nodes.runCompareSecondV12.children.length,3);assert.equal(nodes.runCompareFirstV12.value,'');
+ // A nested details may stay open after its parent closes.
+ nodes.runCompareFirstV12.value=a;nodes.runCompareFirstV12.onchange();nodes.runCompareSecondV12.value=z;nodes.runCompareSecondV12.onchange();nodes.runCompareGoV12.onclick();assert.ok(x.compareResult.children.length>0);
+ root.open=false;
+ const savedResult=x.compareResult.children,savedOptions=nodes.runCompareFirstV12.children,savedPage=x.comparePickers[0].page;
+ nodes.runCompareSearchFirstV12.value='no existe';nodes.runCompareSearchFirstV12.oninput();nodes.runCompareNextFirstV12.disabled=false;nodes.runCompareNextFirstV12.onclick();nodes.runComparePrevFirstV12.onclick();nodes.runCompareFirstV12.onchange();nodes.runCompareGoV12.onclick();
+ assert.equal(x.compareResult.children,savedResult);assert.equal(nodes.runCompareFirstV12.children,savedOptions);assert.equal(x.comparePickers[0].page,savedPage);
+ assert.ok(typeof x.releaseRunComparison==='function');assert.ok(source.includes('else{releaseRunHistory();releaseRunComparison();'));x.releaseRunComparison();
+ assert.equal(nodes.runCompareFirstV12.children.length,0);assert.equal(nodes.runCompareSecondV12.children.length,0);assert.equal(x.compareResult.children.length,0);assert.equal(x.comparePickers[0].match,null);assert.equal(nodes.runCompareGoV12.disabled,true);
+ x.syncRunComparison(b);assert.equal(nodes.runCompareFirstV12.children.length,0);x.runComparison.ontoggle();assert.equal(nodes.runCompareFirstV12.children.length,0);
+ root.open=true;x.syncRunComparison(b);assert.equal(nodes.runCompareFirstV12.children.length,3);assert.equal(nodes.runCompareFirstV12.value,'');assert.equal(nodes.runCompareSearchFirstV12.value,'');assert.equal(nodes.runCompareGoV12.disabled,true);
  // Maximum domain history: independent pages, pinned selection, accent-insensitive search and no omissions.
  for(let i=0;i<9998;i++){const id='run-'+(i+16).toString(16).padStart(32,'0'),d=new Date(Date.UTC(2026,0,1,0,i)).toISOString();b.sessions[id]={...row,id,day:d.slice(0,10),time:d.slice(11,16),type:i===9997?'Recuperación':'Rodaje suave'};}
  const snapshot=JSON.stringify(b);x.syncRunComparison(b);

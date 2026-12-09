@@ -137,6 +137,7 @@ const runComparison=n('details');runComparison.id='runComparisonV12';runComparis
 const compareResult=n('div'),compareStatus=n('p');compareResult.id='runCompareResultV12';compareStatus.setAttribute('role','status');
 // UX-001: bounded independent pickers, preserving selection outside the current page.
 let compareBasis='',compareRows=[],compareById=new Map();
+ const comparisonActive=()=>root.open&&runComparison.open;
 const clearRunComparison=()=>{compareResult.replaceChildren();compareStatus.textContent='';};
 const compareSearchText=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 function renderComparePicker(p){
@@ -159,18 +160,18 @@ function makeComparePicker(suffix,label){
  const select=field(runComparison,'runCompare'+suffix+'V12',label==='primera carrera'?'Primera carrera':'Segunda carrera','select');
  const count=n('p');count.id='runCompareCount'+suffix+'V12';count.tabIndex=-1;count.setAttribute('role','status');runComparison.append(count);
  const p={select,search,count,page:0,match:null};
- p.prev=button(runComparison,'runComparePrev'+suffix+'V12','Más recientes · '+label,()=>{if(runComparison.open&&!p.prev.disabled){p.page--;renderComparePicker(p);}});
- p.next=button(runComparison,'runCompareNext'+suffix+'V12','Más antiguas · '+label,()=>{if(runComparison.open&&!p.next.disabled){p.page++;renderComparePicker(p);}});
+ p.prev=button(runComparison,'runComparePrev'+suffix+'V12','Más recientes · '+label,()=>{if(comparisonActive()&&!p.prev.disabled){p.page--;renderComparePicker(p);}});
+ p.next=button(runComparison,'runCompareNext'+suffix+'V12','Más antiguas · '+label,()=>{if(comparisonActive()&&!p.next.disabled){p.page++;renderComparePicker(p);}});
  for(const x of [search,select])x.setAttribute('aria-describedby',count.id);
  for(const x of [search,p.prev,p.next])x.setAttribute('aria-controls',select.id);
- search.oninput=()=>{if(runComparison.open){p.page=0;renderComparePicker(p);}};
- select.onchange=()=>{clearRunComparison();if(runComparison.open){renderComparePicker(p);syncCompareGuidance();}};
+ search.oninput=()=>{if(comparisonActive()){p.page=0;renderComparePicker(p);}};
+ select.onchange=()=>{if(!comparisonActive())return;clearRunComparison();renderComparePicker(p);syncCompareGuidance();};
  return p;
 }
 const comparePickers=[makeComparePicker('First','primera carrera'),makeComparePicker('Second','segunda carrera')];
 const [compareFirst,compareSecond]=comparePickers.map(p=>p.select);
 function syncRunComparison(b){
- if(!runComparison.open)return;
+ if(!comparisonActive())return;
  const basis=JSON.stringify(b.sessions);
  if(basis===compareBasis)return;
  compareBasis=basis;clearRunComparison();
@@ -192,7 +193,7 @@ const compareTime=s=>Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padSta
 const compareOptional=(v,unit)=>v===null?'Sin registro':v+' '+unit;
 const compareDelta=(v,unit)=>v===null?'No comparable':(v>0?'+':'')+v+' '+unit;
 const compareGo=button(runComparison,'runCompareGoV12','Comparar',()=>{
- clearRunComparison();if(!runComparison.open)return;
+ if(!comparisonActive())return;clearRunComparison();
  try{
   const b=running();syncRunComparison(b);syncCompareGuidance();if(compareGo.disabled)return;
   const {a,z,sameKind,sameDistance,delta}=compareRunRowsV12(b,compareFirst.value,compareSecond.value);
@@ -206,7 +207,8 @@ const compareGo=button(runComparison,'runCompareGoV12','Comparar',()=>{
   compareResult.append(n('p','Las condiciones de terreno, clima y fatiga pueden variar. No se modificó ningún registro.'));
  }catch(e){compareStatus.textContent=e.message;}
 });compareGo.disabled=true;
-runComparison.ontoggle=()=>{if(!runComparison.open){compareBasis='';compareRows=[];compareById.clear();for(const p of comparePickers){p.select.replaceChildren();p.select.value=p.search.value=p.count.textContent='';p.page=0;p.match=null;p.prev.disabled=p.next.disabled=true;}clearRunComparison();compareGo.disabled=true;}else syncRunComparison(running());};
+function releaseRunComparison(){compareBasis='';compareRows=[];compareById.clear();for(const p of comparePickers){p.select.replaceChildren();p.select.value=p.search.value=p.count.textContent='';p.page=0;p.match=null;p.prev.disabled=p.next.disabled=true;}clearRunComparison();compareGo.disabled=true;}
+ runComparison.ontoggle=()=>{if(!comparisonActive())releaseRunComparison();else syncRunComparison(running());};
 runComparison.append(compareResult,compareStatus);
 const history=n('div');history.id='runHistory1174';root.append(history);
 const historyTitle=n('h3','Historial de carreras'),historyList=n('div'),historyCount=n('p'),historyNav=n('div');historyCount.id='runHistoryCountV12';historyCount.tabIndex=-1;historyCount.setAttribute('role','status');historyList.id='runHistoryRowsV12';historyNav.setAttribute('role','group');historyNav.setAttribute('aria-label','Páginas del historial de carreras');
@@ -338,5 +340,5 @@ function render(){const b=running(),g=book(),m=R.metrics(b,date()),active=g.item
  renderCoverageV12(b,g,date());
  const previousRecovery=recoveryPlan.value;recoveryPlan.replaceChildren(new Option('Elegí bloque',''));for(const p of Object.values(b.plans))if(p.end>date()&&!Object.values(b.plans).some(x=>x.replaces===p.id))recoveryPlan.add(new Option(p.start+' – '+p.end+' · '+(g.items.find(x=>x.id===p.goalId)?.title??'Running'),p.id));if([...recoveryPlan.options].some(o=>o.value===previousRecovery))recoveryPlan.value=previousRecovery;
  const oldSelection=replace.value;replace.replaceChildren(new Option('No reemplazar',''));for(const p of Object.values(b.plans))if(p.end>date()&&!Object.values(b.plans).some(x=>x.replaces===p.id))replace.add(new Option(p.start+' – '+p.end+' · '+(g.items.find(x=>x.id===p.goalId)?.title??'Running'),p.id));if([...replace.options].some(o=>o.value===oldSelection))replace.value=oldSelection;const rows=R.effectiveRows(b).filter(r=>r.day>=date()).slice(0,14);agenda.replaceChildren(n('h3','Próximas sesiones running'),...rows.map(r=>n('p',r.day+' · '+r.type+' · '+r.minutes+' min'+(S.planned(r.day,data.settings)!==null?' · Revisá coincidencia con fuerza':'')+(R.isQuality(r)?' · '+R.qualityDetails(r).effort:''))));}
-root.addEventListener('toggle',()=>{if(root.open)render();else{releaseRunHistory();if(proposal||planReviewing)clearPlan('Borrador descartado. Sin cambios guardados.');if(recoveryRequest||recoveryReviewing)clearRecovery('Revisión descartada. Sin cambios guardados.')}});const previous=refresh;refresh=function(){const v=previous.apply(this,arguments);if(root.open)render();if(proposal&&snapshot!==planBasis())clearPlan('Cambió el diario. Generá nuevamente el borrador.');if(recoveryRequest&&recoveryBasis!==planBasis())clearRecovery('Cambió el diario. Revisá nuevamente el ajuste.');return v};render();
+root.addEventListener('toggle',()=>{if(root.open)render();else{releaseRunHistory();releaseRunComparison();if(proposal||planReviewing)clearPlan('Borrador descartado. Sin cambios guardados.');if(recoveryRequest||recoveryReviewing)clearRecovery('Revisión descartada. Sin cambios guardados.')}});const previous=refresh;refresh=function(){const v=previous.apply(this,arguments);if(root.open)render();if(proposal&&snapshot!==planBasis())clearPlan('Cambió el diario. Generá nuevamente el borrador.');if(recoveryRequest&&recoveryBasis!==planBasis())clearRecovery('Cambió el diario. Revisá nuevamente el ajuste.');return v};render();
 })();
