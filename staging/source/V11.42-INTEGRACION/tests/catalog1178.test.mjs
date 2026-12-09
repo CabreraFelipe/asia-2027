@@ -1,9 +1,10 @@
+import {fileURLToPath as meteleLocalFileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {seedGym,applyGym} from '../dist/assets/v11.42/gym84.mjs';
 import {inspectLegacy88,makePortable88,readPortable88} from '../dist/assets/v11.42/migration88.mjs';
-const dir=new URL('../dist/assets/v11.42/diary/',import.meta.url).pathname,ctx=createContext({});
+const dir=meteleLocalFileURLToPath(new URL('../dist/assets/v11.42/diary/',import.meta.url)),ctx=createContext({});
 for(const n of ['gym826.js','catalog1178.js'])runInContext(readFileSync(dir+n,'utf8'),ctx);
 const C=ctx.asiaCatalog1178,G=ctx.asiaGym826,plain=x=>JSON.parse(JSON.stringify(x));
 assert.equal(C.entries.length,391);assert.equal(C.entries.filter(e=>e.source==='V10.6').length,44);assert.equal(C.entries.filter(e=>e.source==='Asia').length,24);assert.equal(C.entries.filter(e=>e.source==='Free Exercise DB · metadatos').length,323);

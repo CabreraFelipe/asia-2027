@@ -1,8 +1,9 @@
+import {fileURLToPath as meteleLocalFileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {validateInput,validateReply} from '../src/coach-inference1181.mjs';
-const dir=new URL('../dist/assets/v11.42/diary/',import.meta.url).pathname,ctx=createContext({module:{exports:{}}});
+const dir=meteleLocalFileURLToPath(new URL('../dist/assets/v11.42/diary/',import.meta.url)),ctx=createContext({module:{exports:{}}});
 for(const n of ['core105.js','extras830.js','gym826.js','schedule829.js','training102.js','coach-context1181.js']){ctx.module.exports={};runInContext(readFileSync(dir+n,'utf8'),ctx,{filename:n});}
 const C=ctx.asiaCoachContext1181,api={A:ctx.asiaCoachActions1179,Gym:ctx.asiaGym826,S:ctx.asiaSchedule829,T:ctx.asiaTraining102,R:ctx.asiaRunning1174,Sport:ctx.asiaSport1177},plain=x=>JSON.parse(JSON.stringify(x)),today='2026-11-26',date='2026-12-01',pid='prog-'+'a'.repeat(32),id='coachchange-'+'b'.repeat(32);
 const original={body:{'2026-11-20':{weight:80}},diet:{},work:{'2026-11-24_4':{ex:{}}},photos:{},journal96:{'2026-11-20':'No enviar nota privada'},settings:{goals101:{version:2,primary:'',items:[]},personalCalendar1173:today,customUnknown:{keep:true},routines826:[{name:'Rutina previa',entries:[{exercise:'Press banca con barra',sets:3,min:8,max:10,rest:90}]},{name:'Otra rutina',entries:[{exercise:'Sentadilla con barra',sets:3,min:8,max:10,rest:90}]}],programmes102:[{id:pid,name:'Mi programa',start:today,end:'2026-12-15',objective:'Fuerza',equipment:'Gimnasio completo',minutes:60,days:[{weekday:2,slot:4},{weekday:4,slot:5}],cancelled:false}]}};

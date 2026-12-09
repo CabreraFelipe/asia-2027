@@ -1,8 +1,9 @@
+import {fileURLToPath as meteleLocalFileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {generateCalendar1189} from '../src/coach-calendar1189.mjs';
-const dir=new URL('../dist/assets/v11.42/diary/',import.meta.url).pathname,ctx=createContext({module:{exports:{}}});
+const dir=meteleLocalFileURLToPath(new URL('../dist/assets/v11.42/diary/',import.meta.url)),ctx=createContext({module:{exports:{}}});
 for(const n of ['core105.js','extras830.js','gym826.js','schedule829.js','goals101.js','training102.js','nutrition103.js','onboard1176.js','coach-bundle1180.js']){ctx.module.exports={};runInContext(readFileSync(dir+n,'utf8'),ctx,{filename:n});}
 const plain=x=>JSON.parse(JSON.stringify(x)),today='2026-11-26',goal='goal-'+'a'.repeat(32),sportGoal='goal-'+'b'.repeat(32),pid='sportprofile-'+'c'.repeat(32),program='prog-'+'d'.repeat(32),runId='runplan-'+'e'.repeat(32),sportId='sportplan-'+'f'.repeat(32),changeId='coachchange-'+'1'.repeat(32),nutId='nut-'+'2'.repeat(32);
 const A=ctx.asiaCoachBundle1180,api={A:ctx.asiaCoachActions1179,Gym:ctx.asiaGym826,S:ctx.asiaSchedule829,T:ctx.asiaTraining102,R:ctx.asiaRunning1174,Sport:ctx.asiaSport1177,N:ctx.asiaNutrition103,G:ctx.asiaExtras830.goals101};
