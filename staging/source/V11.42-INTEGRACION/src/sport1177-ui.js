@@ -150,16 +150,16 @@ const sportHistoryPageSize=20,sportHistoryPages={future:0,past:0};
 let historyIndex=null,historyFiltered=null,historyFrame=null,historyView=null;
 const resetHistoryPages=()=>{sportHistoryPages.future=sportHistoryPages.past=0;};
 function cancelHistoryFrame(){if(historyFrame!==null){cancelAnimationFrame(historyFrame);historyFrame=null;}}
-function releaseSportHistory(){cancelHistoryFrame();historyIndex=historyFiltered=historyView=null;}
-const historyChanged=()=>{cancelHistoryFrame();resetHistoryPages();renderSportHistory(record(),book(),date());};
+function releaseSportHistory(){cancelHistoryFrame();historyIndex=historyFiltered=historyView=null;while(history.children.length>3)history.lastElementChild.remove();historyCount.textContent='';}
+const historyChanged=()=>{if(!panel.open)return;cancelHistoryFrame();resetHistoryPages();renderSportHistory(record(),book(),date());};
 for(const x of historyInputs){x.onchange=historyChanged;x.setAttribute('aria-describedby',historyCount.id);x.setAttribute('aria-controls',history.id);}
 historySearch.oninput=()=>{
- resetHistoryPages();
+ if(!panel.open)return;resetHistoryPages();
  if(historyFrame===null)historyFrame=requestAnimationFrame(()=>{historyFrame=null;if(panel.open)renderSportHistory(record(),book(),date());});
 };
 const historyClear=btn(historyFilters,'sportHistoryClearV12','Limpiar filtros',()=>{if(!panel.open)return;for(const x of historyInputs)x.value='';historySearch.focus();historyChanged()});historyClear.setAttribute('aria-controls',history.id);
 function renderSportHistory(b,g,today){
- cancelHistoryFrame();
+ if(!panel.open)return;cancelHistoryFrame();
  const goalTitles=new Map(g.items.map(x=>[x.id,x.title]));
  const profileChoices=Object.keys(b.profiles).map(id=>{const p=b.profiles[id];return [id,(p.sport==='Otro'?p.other:p.sport)+' · '+(goalTitles.get(p.goalId)||'Meta deportiva')];});
  const profileBasis=JSON.stringify(profileChoices),selectedProfile=historyProfile.value;
@@ -219,7 +219,7 @@ function renderSportHistory(b,g,today){
   if(pages>1){
    const nav=n('div');nav.setAttribute('role','group');nav.setAttribute('aria-label','Páginas de '+title.toLocaleLowerCase('es-UY'));
    const summary=n('p',(offset+1)+'–'+Math.min(offset+sportHistoryPageSize,items.length)+' de '+items.length+' · página '+(page+1)+' de '+pages);summary.setAttribute('role','status');nav.append(summary);
-   const move=(delta)=>{if(historyFrame!==null||!history.contains(nav)||sportHistoryPages[key]!==page)return;const nextPage=page+delta;if(nextPage<0||nextPage>=pages)return;const hadFocus=nav.contains(document.activeElement);sportHistoryPages[key]=nextPage;renderSportHistory(record(),book(),date());if(hadFocus){const preferred=document.getElementById('sportHistory-'+key+'-'+(delta<0?'prev':'next')),alternate=document.getElementById('sportHistory-'+key+'-'+(delta<0?'next':'prev'));const target=preferred&&!preferred.disabled?preferred:alternate&&!alternate.disabled?alternate:historyCount;target.focus();}};
+   const move=(delta)=>{if(!panel.open||historyFrame!==null||!history.contains(nav)||sportHistoryPages[key]!==page)return;const nextPage=page+delta;if(nextPage<0||nextPage>=pages)return;const hadFocus=nav.contains(document.activeElement);sportHistoryPages[key]=nextPage;renderSportHistory(record(),book(),date());if(hadFocus){const preferred=document.getElementById('sportHistory-'+key+'-'+(delta<0?'prev':'next')),alternate=document.getElementById('sportHistory-'+key+'-'+(delta<0?'next':'prev'));const target=preferred&&!preferred.disabled?preferred:alternate&&!alternate.disabled?alternate:historyCount;target.focus();}};
    const prev=btn(nav,'sportHistory-'+key+'-prev','Anterior',()=>move(-1)),next=btn(nav,'sportHistory-'+key+'-next','Siguiente',()=>move(1));prev.disabled=page===0;next.disabled=page===pages-1;
    history.append(nav);
   }

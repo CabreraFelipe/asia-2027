@@ -253,7 +253,12 @@ function testSportHistoryFilters(source,A,book,profileState,pid,assert){
  const focused=nodes['sportHistory-past-next'];focused.focus();focused.onclick();assert.equal(doc.activeElement,nodes['sportHistory-past-next']);assert.ok(doc.activeElement!==focused);
  nodes['sportHistory-past-prev'].focus();nodes['sportHistory-past-prev'].onclick();assert.equal(doc.activeElement,nodes['sportHistory-past-next']);
  h.renderSportHistory(state,book,'2026-12-08');assert.equal(builds,5);assert.equal(rows().filter(x=>x.dataset.sportDay>'2026-12-08').length,20);
- search.value='nuevo';search.oninput();panel.open=false;h.releaseSportHistory();assert.equal(frames.size,0);flush();panel.open=true;h.renderSportHistory(state,book,today);assert.equal(builds,6);assert.equal(rows().length,1);
+ const pendingPage=nodes['sportHistory-past-next'],beforeClose=rows()[0],beforeCount=h.historyCount.textContent;
+ panel.open=false;pendingPage.onclick();assert.equal(rows()[0],beforeClose);assert.equal(h.historyCount.textContent,beforeCount);
+ search.oninput();assert.equal(frames.size,0);nodes.historyKind.onchange();assert.equal(rows()[0],beforeClose);assert.equal(builds,5);
+ panel.open=true;search.value='nuevo';search.oninput();panel.open=false;h.releaseSportHistory();assert.equal(frames.size,0);assert.equal(rows().length,0);assert.equal(h.historyCount.textContent,'');assert.equal(search.value,'nuevo');
+ flush();pendingPage.onclick();nodes.historyKind.onchange();search.oninput();h.renderSportHistory(state,book,today);assert.equal(frames.size,0);assert.equal(rows().length,0);assert.equal(builds,5);
+ panel.open=true;h.renderSportHistory(state,book,today);assert.equal(builds,6);assert.equal(rows().length,1);assert.equal(search.value,'nuevo');
  api.effective=()=>[];state.events={};state.sessions={};state.metrics={};nodes.sportHistoryClearV12.onclick();assert.equal(rows().length,0);assert.match(h.historyCount.textContent,/Todavía no registraste/);assert.ok(h.history.children.some(x=>x.textContent==='No hay actividades futuras previstas.'));
 }
 
