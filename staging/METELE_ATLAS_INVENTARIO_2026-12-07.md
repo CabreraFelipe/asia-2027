@@ -69,3 +69,52 @@ El ingreso y la reapertura habituales de Metele deben funcionar únicamente con 
 
 
 Aclaración posterior del propietario: el login ilustrado en A01 corresponde al primer acceso o reautenticación necesaria, no a cada apertura. Reapertura habitual con sesión válida/renovable: acceso automático a cuenta correcta, sin volver a elegir Google. Logout explícito y revocación se respetan; no se guardan contraseñas. F19 verifica este requisito. No implica montaje aprobado.
+
+
+## Cotejo de integración posterior al piloto local — 9/12/2026
+
+Corte documental posterior a la aceptación visual del propietario y diagnóstico local fix3. Base remota de fuente d1dc6c6b70f19a4b0928ea2615c3790cbef0682b; paquete local corregido no disponible directamente en Git (huella comunicada en maestro, checkpoint local). Este cotejo no sustituye G04/G05 ni declara cierre de la auditoría. Evidencia: inventarios locales comunicados por propietario (121 fuentes, 334 archivos de paquete; 57 ausencias por nombre, 43 sin indicios por símbolo, 5 coincidencias por símbolo, 9 revisión manual); lectura del constructor remoto tests/build.mjs (en particular líneas 59–68, 112–123, 156–195, 196–212, 238–242, 275–286) y de los puntos de montaje de las UIs seleccionadas. Ver [maestro actualizado](METELE_CONTINUIDAD_2026-12-07.md) para resultados y restricciones exactas. El constructor y las UIs indican montaje previsto, no ejecución verificada de todos los controles de fix3.
+
+| ID | Evidencia de integración / discrepancia | Criterio siguiente de aceptación sintética |
+|---|---|---|
+| A01 | Shell existente; sesión Google y legado requieren aceptación; acceso restringido | Alta, reapertura, cierre/cambio de cuenta; nunca frase habitual, sin datos ajenos |
+| A02 | MET-031: dos fuentes sin archivo ni símbolos en fix3; ausencia visual reportada; no confundir con A06 | Primera bienvenida, saltear/finalizar/reabrir, persistir decisión por cuenta |
+| A03 | Home original con parches; MET-007 sin archivo/símbolos y ausencia visual reportada | Accesos reales, estado activo, preferencias por cuenta, no acciones obsoletas |
+| A04 | Parches de perfil y avatar en build; metele-portraits.mjs ausente por nombre/símbolos, no prueba ausencia total de avatar | Perfil, nombre, avatar, preferencias; activos aprobados y persistencia por cuenta |
+| A05 | Contrato de historial generado; build copia módulos e incluye script lifecycle; UI depende de host y persist | Alta, cierre, extensión, revisión e informe; conservar eventos y vigencia |
+| A06 | onboard1176.js/UI copiados y script incluido; UI agrega Configurar un plan personal a home42 | Borrador, descartar, previsualizar, aplicación autorizada; no sustituye A02 |
+| A07 | Original y parches nutricionales; política de metas propias en constructor | Cuenta sin objetivos no recibe prescripción ajena; registro y paridad |
+| A08 | Original/PRO; food-lookup.mjs sin indicios en paquete local | Biblioteca y búsqueda, origen de datos, receta y guardado autorizado |
+| A09 | Motor/UI de menús copiados y scripts incluidos; UI monta en nutrition103 si dependencias presentes | Comparar, cantidades, biblioteca vigente, cancelar y no registrar consumo |
+| A10 | UI nutricional montable; nutrition-shopping-v12.mjs localizado por símbolos 2/2, no archivo | Porciones, sustituciones, Meal Prep, compras y copia, sin duplicar datos |
+| A11 | UI importación copiada e incluida; contratos dieta/importación integrados en extras830; transporte/inspector/proveedor sin indicios | Fuente sintética, consentimiento, errores, revisión semanal; sin proveedor real hasta autorización |
+| A12 | Mismo contrato y UI; 11/11 símbolos dieta, sin prueba de persistencia | Día previsto, seguimiento, alternativas, compras, recarga por cuenta |
+| A13 | Agua original; accesos rápidos no integrados; meta/avisos dependen del alcance restringido | Fuente única, objetivo personal, accesos coherentes y sin metas ajenas |
+| A14 | Original en paquete; MET-ISO-001 confirmado en catálogo compartido y slotOK | Cuenta nueva vacía, propietario histórico operativo, preservar IDs y registros |
+| A15 | Original PRO y parches; contratos paridad/inventario/escritor sin indicios; no implica ausencia de Gym PRO | Sesión activa, finalización y edición sin duplicación; escritor autorizado |
+| A16 | metele-pro-progression-v12.mjs sin indicios; constructor aplica parches PRO, no equivale a ausencia de toda calculadora | Discos reales, aproximaciones y progresión; confirmar consumidor y datos utilizados |
+| A17 | Build aplica patchCardioOrderV12 y patchProCardioV12; no implica aceptación | No cardio si no previsto, orden por rutina y override por día, preservar sesión |
+| A18 | Constructor genera catalog1178.js con metadata y bibliotecas, copia/incluye UI; ausencias de plantilla/JSON esperables | Filtros, alternativas, ficha revisada/no revisada y catálogo general sin rutinas privadas |
+| A19 | Contrato de rutina 7/7 símbolos; UI copiada/incluida; transporte sin indicios | Foto/PDF sintético o fixture permitido, revisión, cancelación, asignación propia; proveedor pendiente |
+| A20 | Dominio concatenado en extras830 y UI incluida; UI monta details running1174 | Historial, filtros, comparador, calculadora, objetivos y retorno; guardado autorizado |
+| A21 | Dominio concatenado en extras830 y UI incluida; panel sport1177 | Perfil, historial, eventos, medición, filtros, marcas y cambio de perfil |
+| A22 | Motor/UI calendario copiados e incluidos; UI añade panel en calendario o training | 14 días, coincidencias, cambiar fecha y retorno, invalidación y fuente PRO desconocida |
+| A23 | health-source-ui incluido y requiere grant; tres módulos avanzados sin indicios | Fuentes solo con permiso; estados ausente/no disponible, sin usar Salud remota real |
+| A24 | Recuperación original y weekly-recovery incorporado por transformación (2/2 símbolos) | Cobertura y ausencias, no confundir falta de datos con cero, verificar semanal |
+| A25 | Original y parches de tendencia; sin evidencia visual completa de gráfica/Xiaomi | 18 indicadores, fechas, gráficas, informes; G05 autorizado |
+| A26 | Original; sin prueba de restauración de imágenes | Privacidad, comparador, fechas y paridad de archivos; G05 autorizado |
+| A27 | Original e hitos documentados; integración local detallada no acreditada en inventario de ausencias | Hitos nativos, no duplicar registros, ausencia de datos personales ajenos |
+| A28 | Build parchea v44 para limitar vacaciones históricas de referencia; sustitución nueva no acreditada | Período flexible propio, rutina opcional y ausencia de fechas ajenas; integración restringida |
+| A29 | Build incorpora informe semanal JS/CSS y recuperación en v4; lifecycle/PDF de meta incluidos | Vista previa, impresión real, datos de cuenta, fechas, ausencia de datos, maquetación |
+| A30 | Varios UI/contratos Coach copiados/incluidos; review aislado sin indicios, proveedor/presupuesto/escritor pendientes | Revisión y descarte, estado proveedor no disponible, sin ejecución/gasto no autorizado |
+| A31 | Build parchea recordatorios locales y agenda; 15 módulos de notificación avanzada sin nombre/símbolos | Opt-in por cuenta, zona Uruguay, cancelación, no prometer push/entrega real |
+| A32 | Shell, migración, recuperación y contratos originales; reconciliación/proyección/escritor sin indicios | G05: historia única, 12 módulos y 18 indicadores, sin datos reales hasta autorización |
+| A33 | Ayuda original y ayudas contextuales en fuentes UI incluidas, no aceptación dinámica | Abrir/cerrar y volver, voseo consistente, teclado, accesibilidad |
+| A34 | MET-030: tres fuentes sin archivo ni símbolos; ausencia visual reportada | Botón contextual, textos error/mejora, cancelar/captura; envío, roles, IA y decisión humana autorizados |
+
+Prioridades y límites:
+- P0: MET-ISO-001 bloquea aceptación multiusuario; no modificar de forma global slotOK ni ocultar rutinas como falsa solución de privacidad. No ejecutar sobre datos reales.
+- P1: MET-030/031/007 y notificaciones/Vacaciones tienen evidencia de integración ausente o no acreditada; montaje y dependencias restringidos solo por vía autorizada. No copiar indiscriminadamente módulos al dist, ni habilitar servicios.
+- P2: A09/A10/A18/A20/A21/A22/A33 son candidatos para aceptación sintética localizada de lo que ya se incluye, sin modificar navegación, escritura ni permisos; detectar defectos independientes y reproducibles antes de proponer cambios. A05/A06/A11/A12/A17/A19/A24/A29: evaluar lecturas y borradores permitidos, no aplicar operaciones restringidas. No repetir gate integral de fix3 ni pruebas ya superadas sin motivo.
+- P3: G04 física (incluye doble scroll, controles técnicos, idioma rioplatense, foco, teclado, tamaños y render PDF) y G05 de recuperación autorizada. No acreditar aceptación por el mero montaje de un script.
+- No se ejecutaron nuevas pruebas ni se modificó el código funcional en este cotejo. Las 34 filas están clasificadas a nivel de evidencia disponible, no verificadas de punta a punta. Siguiente trabajo: aceptación visual/funcional sintética de recorridos ya montables y permitidos, o una corrección independiente reproducible. Si una acción está bloqueada, registrar y continuar por vía autorizada, no recurrir a Kimi u otro ejecutor para sortearla.
