@@ -1,10 +1,11 @@
+import {fileURLToPath as meteleLocalFileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {reconcileDiary1164 as merge} from '../dist/assets/v11.42/staging/source/V11.42-INTEGRACION/src/recovery-apply1162.mjs';
 import {inspectLegacy88,makePortable88,readPortable88} from '../dist/assets/v11.42/migration88.mjs';
 import {encrypt84,decrypt84} from '../dist/assets/v11.42/model84.mjs';
-const dir=new URL('../dist/assets/v11.42/diary/',import.meta.url).pathname,ctx=createContext({module:{exports:{}}});
+const dir=meteleLocalFileURLToPath(new URL('../dist/assets/v11.42/diary/',import.meta.url)),ctx=createContext({module:{exports:{}}});
 for(const n of ['core105.js','extras830.js','gym826.js','schedule829.js'])runInContext(readFileSync(dir+n,'utf8'),ctx);
 assert.equal(readFileSync(dir+'extras830.js','utf8'),readFileSync(dir+'../extras830.js','utf8'));
 assert.equal(readFileSync(dir+'extras830.js','utf8'),readFileSync(new URL('../dist/server/extras830.js',import.meta.url),'utf8'));
@@ -344,14 +345,14 @@ function testCoverageComparisonV12(source,R,assert){
   const s={...row,id:'run-'+i.toString(16).padStart(32,'0'),day:date,time,seconds};state=R.addSession(state,s,goals,'2027-01-06');
  }
  const snapshot=JSON.stringify(state),rows=R.coverageComparisonV12(state,goals,today);
- assert.deepEqual(rows.map(r=>r.day),['2026-12-24','2026-12-29','2026-12-30','2026-12-31']);
+ assert.deepEqual(structuredClone(rows.map(r=>r.day)),['2026-12-24','2026-12-29','2026-12-30','2026-12-31']);
  assert.equal(rows[0].minutes,40);assert.equal(rows[0].recordedSeconds,null);assert.equal(rows[0].records,0);
  assert.equal(rows[1].records,2);assert.equal(rows[1].recordedSeconds,1671);
  assert.equal(rows[2].minutes,null);assert.equal(rows[2].planId,null);assert.equal(rows[2].type,null);assert.equal(rows[2].recordedSeconds,900);
  assert.equal(rows[3].planId,replacementId);assert.equal(rows[3].minutes,30);assert.equal(rows[3].recordedSeconds,null);
- assert.deepEqual(R.coverage(state,goals,today),rows.filter(r=>r.planId!==null).map(({day,planId,type,minutes,records})=>({day,planId,type,minutes,records})));
+ assert.deepEqual(structuredClone(R.coverage(state,goals,today)),structuredClone(rows.filter(r=>r.planId!==null).map(({day,planId,type,minutes,records})=>({day,planId,type,minutes,records}))));
  assert.equal(R.coverageComparisonV12(state,goals,today,4).length,1);
- assert.deepEqual(R.coverageComparisonV12(undefined,goals,today),[]);
+ assert.deepEqual(structuredClone(R.coverageComparisonV12(undefined,goals,today)),[]);
  for(const lookback of [0,91,1.5])assert.throws(()=>R.coverageComparisonV12(state,goals,today,lookback));
  assert.throws(()=>R.coverageComparisonV12(state,goals,'invalid'));assert.equal(JSON.stringify(state),snapshot);
  const a=source.indexOf('function renderCoverageV12('),z=source.indexOf('const recoveryPlan=',a);assert.ok(a>=0&&z>a);

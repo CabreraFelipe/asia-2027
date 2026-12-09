@@ -1,9 +1,10 @@
+import {fileURLToPath as meteleLocalFileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {inspectLegacy88,makePortable88,readPortable88} from '../dist/assets/v11.42/migration88.mjs';
 import {reconcileDiary1164 as merge} from '../dist/assets/v11.42/staging/source/V11.42-INTEGRACION/src/recovery-apply1162.mjs';
-const dir=new URL('../dist/assets/v11.42/diary/',import.meta.url).pathname,ctx=createContext({module:{exports:{}}});
+const dir=meteleLocalFileURLToPath(new URL('../dist/assets/v11.42/diary/',import.meta.url)),ctx=createContext({module:{exports:{}}});
 for(const n of ['core105.js','extras830.js','gym826.js','schedule829.js'])runInContext(readFileSync(dir+n,'utf8'),ctx);
 const A=ctx.asiaSport1177,R=ctx.asiaRunning1174,S=ctx.asiaSchedule829,plain=x=>JSON.parse(JSON.stringify(x)),today='2026-11-26',goal='goal-'+'a'.repeat(32),pid='sportprofile-'+'b'.repeat(32),plan='sportplan-'+'c'.repeat(32),eid='sportevent-'+'d'.repeat(32),sid='sportsession-'+'e'.repeat(32),mid='sportmetric-'+'f'.repeat(32);
 const g={version:2,primary:goal,items:[{id:goal,title:'Fútbol',kind:'Rendimiento deportivo',target:'Mejorar',motivation:'',start:today,deadline:'',status:'Activa',closedOn:'',result:''}]},settings={goals101:g,personalCalendar1173:today};
