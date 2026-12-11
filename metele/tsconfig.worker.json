@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "node_modules/.tmp/worker.tsbuildinfo",
+    "lib": [
+      "ES2024"
+    ],
+    "types": [
+      "./worker/env.d.ts",
+      "@cloudflare/vitest-plugin/types"
+    ]
+  },
+  "include": [
+    "worker",
+    "shared",
+    "test"
+  ],
+  "exclude": [
+    "shared/**/*.test.ts"
+  ]
+}

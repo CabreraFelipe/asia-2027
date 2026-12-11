@@ -1,0 +1,47 @@
+import { Hono } from "hono";
+import { importRequest } from "../shared/import-schema";
+import { forUser } from "./data";
+import { googleCallback, googleStart } from "./google";
+import { type AppEnv, emailAllowed, endSession, requireUser, sameOrigin, startSession, upsertUser } from "./session";
+
+export const app = new Hono<AppEnv>().basePath("/api");
+
+app.use(sameOrigin);
+app.onError((err, c) => {
+  console.error(err);
+  return c.json({ error: "Algo falló de nuestro lado. Tus datos no se cambiaron." }, 500);
+});
+
+app.get("/health", (c) => c.json({ ok: true }));
+app.get("/auth/config", (c) => c.json({ google: Boolean(c.env.GOOGLE_CLIENT_ID), devLogin: c.env.DEV_LOGIN === "true" }));
+app.get("/auth/google", googleStart);
+app.get("/auth/google/callback", googleCallback);
+
+// Local development and tests only: never enabled in wrangler.jsonc vars.
+app.post("/auth/dev", async (c) => {
+  const host = new URL(c.req.url).hostname;
+  if (c.env.DEV_LOGIN !== "true" || !["localhost", "127.0.0.1", "example.com"].includes(host)) return c.notFound();
+  const { email } = await c.req.json<{ email?: string }>();
+  if (!email || !/^[^@\s]+@[^@\s]+$/.test(email) || !emailAllowed(c.env, email)) return c.json({ error: "Email inválido." }, 400);
+  await startSession(c, await upsertUser(c.env, email, null, null));
+  return c.json({ ok: true });
+});
+
+app.post("/auth/logout", async (c) => {
+  await endSession(c);
+  return c.json({ ok: true });
+});
+
+app.get("/me", requireUser, (c) => c.json({ userId: c.get("userId") }));
+
+app.get("/history", requireUser, async (c) => c.json(await forUser(c.env, c.get("userId")).history()));
+
+app.post("/import", requireUser, async (c) => {
+  const parsed = importRequest.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "El contenido del respaldo no es válido.", issues: parsed.error.issues.slice(0, 5) }, 400);
+  return c.json(await forUser(c.env, c.get("userId")).importBackup(parsed.data));
+});
+
+app.notFound((c) => c.json({ error: "No existe." }, 404));
+
+export default app;

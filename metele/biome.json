@@ -1,0 +1,7 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": { "includes": ["**", "!node_modules", "!dist", "!drizzle", "!.wrangler", "!worker/env.d.ts", "!tools/backup-fixtures/out", "!test-results", "!playwright-report"] },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "formatter": { "enabled": false },
+  "linter": { "rules": { "style": { "noNonNullAssertion": "off" }, "complexity": { "noImportantStyles": "off" } } }
+}
