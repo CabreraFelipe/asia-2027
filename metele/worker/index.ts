@@ -1,7 +1,13 @@
 import { Hono } from "hono";
-import { importRequest } from "../shared/import-schema";
+import { fullImportRequest } from "../shared/import-schema";
 import { forUser } from "./data";
 import { googleCallback, googleStart } from "./google";
+import { dieta } from "./modules/dieta";
+import { gym } from "./modules/gym";
+import { inicio } from "./modules/inicio";
+import { progreso } from "./modules/progreso";
+import { salud, saludIngest } from "./modules/salud";
+import { getPhoto, listPhotos, uploadPhoto } from "./photos";
 import { type AppEnv, emailAllowed, endSession, requireUser, sameOrigin, startSession, upsertUser } from "./session";
 
 export const app = new Hono<AppEnv>().basePath("/api");
@@ -37,10 +43,21 @@ app.get("/me", requireUser, (c) => c.json({ userId: c.get("userId") }));
 app.get("/history", requireUser, async (c) => c.json(await forUser(c.env, c.get("userId")).history()));
 
 app.post("/import", requireUser, async (c) => {
-  const parsed = importRequest.safeParse(await c.req.json().catch(() => null));
+  const parsed = fullImportRequest.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "El contenido del respaldo no es válido.", issues: parsed.error.issues.slice(0, 5) }, 400);
   return c.json(await forUser(c.env, c.get("userId")).importBackup(parsed.data));
 });
+
+app.post("/photos", requireUser, uploadPhoto);
+app.get("/photos", requireUser, listPhotos);
+app.get("/photos/:id", requireUser, getPhoto);
+
+for (const [path, mod] of Object.entries({ inicio, dieta, gym, salud, progreso })) {
+  app.use(`/${path}/*`, requireUser);
+  app.route(`/${path}`, mod);
+}
+
+app.route("/ingest/health", saludIngest);
 
 app.notFound((c) => c.json({ error: "No existe." }, 404));
 

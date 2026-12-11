@@ -1,15 +1,33 @@
 // The only way routes touch personal tables: every query is bound to one userId.
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import type { ImportRequest } from "../shared/import-schema";
-import { auditLog, bodyMeasurements, imports, workoutSessions, workoutSets } from "./db/schema";
+import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import type { FullImportRequest } from "../shared/import-schema";
+import {
+  auditLog, bodyMeasurements, dailyLogs, exercises, foodEntries, goals, imports, journalEntries, legacyBlobs,
+  nutritionPlans, routineItems, routines, savedFoods, userSettings, workoutSessions, workoutSets,
+} from "./db/schema";
 import { db } from "./session";
 
+type Db = ReturnType<typeof db>;
+
 // D1 caps bound parameters per statement at 100.
-const chunk = <T>(rows: T[], cols: number) => {
+export const chunk = <T>(rows: T[], cols: number) => {
   const size = Math.max(1, Math.floor(100 / cols));
   return Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, i * size + size));
 };
+
+async function existing(d: Db, table: SQLiteTable & { userId: SQLiteColumn }, col: SQLiteColumn, userId: string, values: string[]) {
+  const have = new Set<string>();
+  for (const part of chunk([...new Set(values)], 2))
+    for (const r of (await d.select({ v: col }).from(table).where(and(eq(table.userId, userId), inArray(col, part)))) as { v: string | null }[])
+      if (r.v) have.add(r.v);
+  return have;
+}
+
+const cols = (row: object | undefined) => (row ? Object.keys(row).length : 1);
+const inserts = <T extends object>(d: Db, table: SQLiteTable, rows: T[]) =>
+  rows.length ? chunk(rows, cols(rows[0])).map((p) => d.insert(table).values(p as never)) : [];
 
 export function forUser(env: Env, userId: string) {
   const d = db(env);
@@ -20,17 +38,9 @@ export function forUser(env: Env, userId: string) {
         .from(bodyMeasurements)
         .where(eq(bodyMeasurements.userId, userId))
         .orderBy(desc(bodyMeasurements.date));
-      const sessions = await d
-        .select()
-        .from(workoutSessions)
-        .where(eq(workoutSessions.userId, userId))
-        .orderBy(desc(workoutSessions.date));
+      const sessions = await d.select().from(workoutSessions).where(eq(workoutSessions.userId, userId)).orderBy(desc(workoutSessions.date));
       const sets = sessions.length
-        ? await d
-            .select()
-            .from(workoutSets)
-            .where(eq(workoutSets.userId, userId))
-            .orderBy(asc(workoutSets.exerciseOrder), asc(workoutSets.setOrder))
+        ? await d.select().from(workoutSets).where(eq(workoutSets.userId, userId)).orderBy(asc(workoutSets.exerciseOrder), asc(workoutSets.setOrder))
         : [];
       const bySession = Map.groupBy(sets, (s) => s.sessionId);
       return {
@@ -42,46 +52,77 @@ export function forUser(env: Env, userId: string) {
       };
     },
 
-    async importBackup(req: ImportRequest) {
+    async importBackup(req: FullImportRequest) {
       const prior = await d
-        .select({ id: imports.id, counts: imports.counts })
+        .select({ counts: imports.counts })
         .from(imports)
         .where(and(eq(imports.userId, userId), eq(imports.fileSha256, req.fileSha256)))
         .get();
       if (prior) return { already: true, counts: prior.counts };
 
-      const haveDates = new Set(
-        (await d.select({ date: bodyMeasurements.date }).from(bodyMeasurements).where(eq(bodyMeasurements.userId, userId))).map((r) => r.date),
-      );
-      const keys = req.workouts.map((w) => w.legacyKey);
-      const haveKeys = new Set<string>();
-      for (const part of chunk(keys, 2))
-        for (const r of await d
-          .select({ k: workoutSessions.legacyKey })
-          .from(workoutSessions)
-          .where(and(eq(workoutSessions.userId, userId), inArray(workoutSessions.legacyKey, part))))
-          if (r.k) haveKeys.add(r.k);
-
       const importId = crypto.randomUUID();
-      // ponytail: existing rows win (no overwrite). A per-field merge comes when manual entry exists.
-      const bodies = req.bodies.filter((b) => !haveDates.has(b.date)).map((b) => ({ ...b, id: crypto.randomUUID(), userId, importId }));
-      const sessions = req.workouts.filter((w) => !haveKeys.has(w.legacyKey));
-      const sessionRows = sessions.map(({ sets: _, ...w }) => ({ ...w, id: crypto.randomUUID(), userId, importId }));
-      const setRows = sessions.flatMap((w, i) => w.sets.map((s) => ({ ...s, id: crypto.randomUUID(), userId, sessionId: sessionRows[i]!.id })));
+      const mine = { userId, importId };
+      const uid = () => crypto.randomUUID();
+      // ponytail: existing rows always win (no overwrite, no merge). Per-field merge when manual entry exists.
+      const haveBody = await existing(d, bodyMeasurements, bodyMeasurements.date, userId, req.bodies.map((b) => b.date));
+      const haveWork = await existing(d, workoutSessions, workoutSessions.legacyKey, userId, req.workouts.map((w) => w.legacyKey));
+      const haveDaily = await existing(d, dailyLogs, dailyLogs.date, userId, req.dailyLogs.map((x) => x.date));
+      const haveJournal = await existing(d, journalEntries, journalEntries.date, userId, req.journal.map((x) => x.date));
+      const haveRoutine = await existing(d, routines, routines.legacyRef, userId, req.routines.map((x) => x.legacyRef));
+      const haveEx = await existing(d, exercises, exercises.legacyRef, userId, req.exercises.map((x) => x.legacyRef));
+      const haveSaved = await existing(d, savedFoods, savedFoods.legacyRef, userId, req.savedFoods.map((x) => x.legacyRef));
+      const haveGoal = await existing(d, goals, goals.legacyRef, userId, req.goals.map((x) => x.legacyRef));
+      const havePlan = await existing(d, nutritionPlans, nutritionPlans.legacyRef, userId, req.nutritionPlans.map((x) => x.legacyRef));
+      const hasSettings = await d.select({ u: userSettings.userId }).from(userSettings).where(eq(userSettings.userId, userId)).get();
+
+      const bodies = req.bodies.filter((b) => !haveBody.has(b.date)).map((b) => ({ ...b, id: uid(), ...mine }));
+      const sessions = req.workouts.filter((w) => !haveWork.has(w.legacyKey)).map(({ sets, extra, ...w }) => ({ row: { ...w, extra: extra ?? null, id: uid(), ...mine }, sets }));
+      const setRows = sessions.flatMap(({ row, sets }) => sets.map((s) => ({ ...s, id: uid(), userId, sessionId: row.id })));
+      const days = req.dailyLogs.filter((x) => !haveDaily.has(x.date)).map(({ foods, ...x }) => ({ row: { ...x, id: uid(), ...mine }, foods }));
+      const foodRows = days.flatMap(({ row, foods }) => foods.map((f) => ({ ...f, id: uid(), userId, date: row.date })));
+      const routineRows = req.routines.filter((r) => !haveRoutine.has(r.legacyRef)).map(({ items, ...r }) => ({ row: { ...r, id: uid(), ...mine }, items }));
+      const itemRows = routineRows.flatMap(({ row, items }) => items.map((it) => ({ ...it, id: uid(), userId, routineId: row.id })));
+      const simple = <T extends { legacyRef: string }>(rows: T[], have: Set<string>) => rows.filter((r) => !have.has(r.legacyRef)).map((r) => ({ ...r, id: uid(), ...mine }));
+      const exerciseRows = simple(req.exercises, haveEx);
+      const savedRows = simple(req.savedFoods, haveSaved);
+      const goalRows = simple(req.goals, haveGoal);
+      const planRows = simple(req.nutritionPlans, havePlan);
+      const journalRows = req.journal.filter((j) => !haveJournal.has(j.date)).map((j) => ({ ...j, id: uid(), ...mine }));
+
       const counts = {
         bodyDays: bodies.length,
-        workoutSessions: sessions.filter((w) => w.source === "classic").length,
-        gymSessions: sessions.filter((w) => w.source === "pro").length,
+        workoutSessions: sessions.filter((s) => s.row.source === "classic").length,
+        gymSessions: sessions.filter((s) => s.row.source === "pro").length,
         workoutSets: setRows.length,
+        dietDays: days.length,
+        foodEntries: foodRows.length,
+        routines: routineRows.length,
+        exercises: exerciseRows.length,
+        savedFoods: savedRows.length,
+        goals: goalRows.length,
+        nutritionPlans: planRows.length,
+        journalEntries: journalRows.length,
         skippedBodyDays: req.bodies.length - bodies.length,
         skippedWorkouts: req.workouts.length - sessions.length,
+        skippedDietDays: req.dailyLogs.length - days.length,
       };
 
       const ops: BatchItem<"sqlite">[] = [
         d.insert(imports).values({ id: importId, userId, format: req.format, fileSha256: req.fileSha256, counts }),
-        ...chunk(bodies, 23).map((p) => d.insert(bodyMeasurements).values(p)),
-        ...chunk(sessionRows, 10).map((p) => d.insert(workoutSessions).values(p)),
-        ...chunk(setRows, 11).map((p) => d.insert(workoutSets).values(p)),
+        ...(hasSettings ? [] : [d.insert(userSettings).values({ ...req.settings, userId })]),
+        ...inserts(d, bodyMeasurements, bodies),
+        ...inserts(d, workoutSessions, sessions.map((s) => s.row)),
+        ...inserts(d, workoutSets, setRows),
+        ...inserts(d, dailyLogs, days.map((x) => x.row)),
+        ...inserts(d, foodEntries, foodRows),
+        ...inserts(d, routines, routineRows.map((r) => r.row)),
+        ...inserts(d, routineItems, itemRows),
+        ...inserts(d, exercises, exerciseRows),
+        ...inserts(d, savedFoods, savedRows),
+        ...inserts(d, goals, goalRows),
+        ...inserts(d, nutritionPlans, planRows),
+        ...inserts(d, journalEntries, journalRows),
+        ...req.blobs.map((b) => d.insert(legacyBlobs).values({ ...b, id: uid(), ...mine })),
         d.insert(auditLog).values({ userId, action: "import.backup", detail: { importId, counts } }),
       ];
       await d.batch(ops as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]); // one transaction: all or nothing

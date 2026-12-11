@@ -1,12 +1,16 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { BackupError, decryptBackup, sha256Hex } from "../../shared/backup-crypto";
-import { mapPayload } from "../../shared/legacy-map";
+import { mapFullPayload } from "../../shared/legacy-map";
 import { api } from "../api";
 import { Button, Card, Field, Status } from "../ui";
 
-type Preview = ReturnType<typeof mapPayload> & { fileSha256: string };
-const LABELS: Record<string, string> = { bodyDays: "Pesajes", workoutSessions: "Entrenamientos", gymSessions: "Sesiones PRO", workoutSets: "Series" };
+type Preview = ReturnType<typeof mapFullPayload> & { fileSha256: string };
+const LABELS: Record<string, string> = {
+  bodyDays: "Pesajes", dietDays: "Días de dieta", foodEntries: "Alimentos registrados", workoutSessions: "Entrenamientos",
+  gymSessions: "Sesiones PRO", workoutSets: "Series", routines: "Rutinas propias", photos: "Fotos",
+  recipes: "Recetas", favorites: "Favoritos", journalEntries: "Notas del diario", goals: "Metas",
+};
 
 export function Import() {
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -34,7 +38,7 @@ export function Import() {
             try {
               const text = await file.text();
               const payload = await decryptBackup(text, pass);
-              setPreview({ ...mapPayload(payload), fileSha256: await sha256Hex(text) });
+              setPreview({ ...mapFullPayload(payload), fileSha256: await sha256Hex(text) });
               setState({});
             } catch (err) {
               setState({ error: err instanceof BackupError ? err.message : "No pudimos leer el respaldo." });
@@ -50,7 +54,7 @@ export function Import() {
       {preview && !state.done && (
         <Card title="Esto es lo que se va a importar">
           <dl data-testid="preview" className="mb-4 grid grid-cols-2 gap-3">
-            {Object.entries(preview.counts).map(([k, v]) => (
+            {Object.entries(preview.counts).filter(([k]) => LABELS[k]).map(([k, v]) => (
               <div key={k} className="rounded-xl bg-night p-3">
                 <dt className="text-sm text-soft">{LABELS[k] ?? k}</dt>
                 <dd className="text-2xl font-extrabold tabular-nums" data-count={k}>{v}</dd>
@@ -61,11 +65,16 @@ export function Import() {
           <Button
             disabled={Boolean(state.busy)}
             onClick={async () => {
-              setState({ busy: "Guardando…" });
               try {
+                // Photos first: each upload is idempotent, so a retry after a failure never duplicates them.
+                for (const [i, photo] of preview.photos.entries()) {
+                  setState({ busy: `Subiendo fotos ${i + 1} de ${preview.photos.length}…` });
+                  await api("/photos", { method: "POST", body: JSON.stringify(photo) });
+                }
+                setState({ busy: "Guardando tus registros…" });
                 const r = await api<{ already: boolean; counts: Record<string, number> }>("/import", {
                   method: "POST",
-                  body: JSON.stringify({ format: "asia84-portable-v1", fileSha256: preview.fileSha256, bodies: preview.bodies, workouts: preview.workouts }),
+                  body: JSON.stringify({ format: "asia84-portable-v1", fileSha256: preview.fileSha256, ...preview.request }),
                 });
                 setState({ done: r.counts, already: r.already });
               } catch (err) {
@@ -83,7 +92,7 @@ export function Import() {
           <p className="mb-4 text-soft">
             {state.already ? "No se cambió nada." : `${state.done.bodyDays} pesajes y ${(state.done.workoutSessions ?? 0) + (state.done.gymSessions ?? 0)} entrenamientos nuevos.`}
           </p>
-          <Button onClick={() => navigate("/")}>Ver mi historial</Button>
+          <Button onClick={() => navigate("/historial")}>Ver mi historial</Button>
         </Card>
       )}
       {state.busy && <Status>{state.busy}</Status>}

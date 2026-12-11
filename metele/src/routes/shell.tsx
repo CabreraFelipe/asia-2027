@@ -12,8 +12,11 @@ export async function shellLoader() {
 }
 
 const tabs = [
-  { to: "/", label: "Historial", end: true },
-  { to: "/importar", label: "Importar" },
+  { to: "/", label: "Inicio", end: true },
+  { to: "/dieta", label: "Dieta" },
+  { to: "/gym", label: "Gym" },
+  { to: "/salud", label: "Salud" },
+  { to: "/progreso", label: "Progreso" },
 ];
 
 export function Shell() {
@@ -21,6 +24,9 @@ export function Shell() {
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 pb-24 pt-[max(1rem,env(safe-area-inset-top))]">
       <header className="flex items-center justify-between py-3">
         <Wordmark />
+        <div className="flex items-center gap-1">
+        <NavLink to="/historial" className={({ isActive }) => `min-h-11 px-2 py-3 text-sm ${isActive ? "text-accent" : "text-soft hover:text-ink"}`}>Historial</NavLink>
+        <NavLink to="/importar" className={({ isActive }) => `min-h-11 px-2 py-3 text-sm ${isActive ? "text-accent" : "text-soft hover:text-ink"}`}>Importar</NavLink>
         <button
           type="button"
           className="min-h-11 px-2 text-sm text-soft hover:text-ink"
@@ -28,6 +34,7 @@ export function Shell() {
         >
           Salir
         </button>
+        </div>
       </header>
       <main className="grid min-w-0 gap-4">
         <Outlet />
@@ -36,7 +43,7 @@ export function Shell() {
         <ul className="mx-auto flex max-w-3xl justify-around">
           {tabs.map((t) => (
             <li key={t.to}>
-              <NavLink to={t.to} end={t.end} className={({ isActive }) => `block min-h-11 px-4 py-3 text-sm font-bold ${isActive ? "text-accent" : "text-soft"}`}>
+              <NavLink to={t.to} end={t.end} className={({ isActive }) => `block min-h-11 px-2 py-3 text-sm font-bold sm:px-4 ${isActive ? "text-accent" : "text-soft"}`}>
                 {t.label}
               </NavLink>
             </li>

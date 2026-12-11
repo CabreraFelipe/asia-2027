@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import type { ImportRequest } from "../shared/import-schema";
+import type { FullImportRequest } from "../shared/import-schema";
 import { app } from "../worker/index";
 
 const ORIGIN = "http://localhost";
@@ -16,7 +16,7 @@ async function login(name: string) {
 }
 
 const sha = (c: string) => c.repeat(64);
-const sample = (fileSha256: string): ImportRequest => ({
+const sample = (fileSha256: string): FullImportRequest => ({
   format: "asia84-portable-v1",
   fileSha256,
   bodies: [
@@ -32,6 +32,8 @@ const sample = (fileSha256: string): ImportRequest => ({
       ],
     },
   ],
+  dailyLogs: [], routines: [], exercises: [], savedFoods: [], goals: [], nutritionPlans: [], journal: [], blobs: [],
+  settings: { displayName: null, personalContext: null, motivation: null, heightM: null, baselineKg: null, stepsGoal: null },
 });
 
 describe("auth", () => {

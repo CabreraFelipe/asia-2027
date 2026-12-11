@@ -60,9 +60,10 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   await next();
 });
 
-// Cookie is SameSite=Lax; on top of that every write must come from our own origin.
+// Cookie is SameSite=Lax; on top of that every cookie-authenticated write must come from our own origin.
+// /api/ingest/* is called by devices (Health Auto Export) with a bearer token and no cookie.
 export const sameOrigin = createMiddleware<AppEnv>(async (c, next) => {
-  if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+  if (c.req.method !== "GET" && c.req.method !== "HEAD" && !new URL(c.req.url).pathname.startsWith("/api/ingest/")) {
     const origin = c.req.header("Origin");
     if (!origin || origin !== new URL(c.req.url).origin) return c.json({ error: "Origen no permitido." }, 403);
   }

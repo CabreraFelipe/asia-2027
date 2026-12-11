@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BackupError, decryptBackup } from "./backup-crypto";
-import { importRequest } from "./import-schema";
-import { mapPayload } from "./legacy-map";
+import { fullImportRequest, importRequest } from "./import-schema";
+import { mapFullPayload, mapPayload } from "./legacy-map";
 
 const dir = new URL("../tools/backup-fixtures/out/", import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL("manifest.json", dir), "utf8"));
@@ -42,4 +42,18 @@ describe("PRO session copied into classic work (pro826)", () => {
     expect(m.workouts.map((w) => w.legacyKey).sort()).toEqual(["2026-12-01_0", "pro:p2"]);
     expect(m.workouts.find((w) => w.legacyKey === "pro:p2")!.durationSec).toBe(60);
   });
+});
+
+describe.each(Object.entries(fixtures))("full mapping of fixture %s", (name, f) => {
+  it("counts every area like V10.6 and validates", async () => {
+    const c = (manifest.fixtures as Record<string, { counts: Record<string, number> }>)[name]!.counts;
+    const m = mapFullPayload(await decryptBackup(load(name), f.passphrase));
+    expect(m.counts).toMatchObject({ dietDays: c.dietDays, foodEntries: c.foodEntries, journalEntries: c.journalEntries, recipes: c.recipes, favorites: c.favorites });
+    expect(m.photos.filter((p) => p.kind !== "exercise")).toHaveLength(c.photosLegacy! + c.photosBody!);
+    const parsed = fullImportRequest.safeParse({ format: "asia84-portable-v1", fileSha256: "0".repeat(64), ...m.request });
+    expect(parsed.success, JSON.stringify(parsed.error?.issues.slice(0, 3))).toBe(true);
+    // Nothing silently dropped: classic workout extras survive validation.
+    const withExtra = m.request.workouts.filter((w) => "extra" in w).length;
+    expect(parsed.data!.workouts.filter((w) => w.extra).length).toBe(withExtra);
+  }, 30_000);
 });

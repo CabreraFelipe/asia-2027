@@ -1,0 +1,49 @@
+import { and, desc, eq } from "drizzle-orm";
+import type { Context } from "hono";
+import { photoUpload } from "../shared/import-schema";
+import { photos } from "./db/schema";
+import { type AppEnv, db } from "./session";
+
+const MAX_BYTES = 4 * 1024 * 1024;
+
+// Idempotent per (user, upload key): re-uploading the same photo for the same day/view returns the existing row.
+export async function uploadPhoto(c: Context<AppEnv>) {
+  const parsed = photoUpload.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "La foto no es válida." }, 400);
+  const { dataUrl, ...meta } = parsed.data;
+  const [, type, b64] = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl)!;
+  const bytes = Uint8Array.from(atob(b64!), (ch) => ch.charCodeAt(0));
+  if (bytes.length > MAX_BYTES) return c.json({ error: "La foto pesa más de 4 MB." }, 413);
+  const sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const userId = c.get("userId");
+  const d = db(c.env);
+  const uploadKey = [meta.kind, meta.date ?? "", meta.view ?? "", meta.exerciseName ?? "", sha256].join("|");
+  const found = await d.select({ id: photos.id }).from(photos).where(and(eq(photos.userId, userId), eq(photos.uploadKey, uploadKey))).get();
+  if (found) return c.json({ id: found.id, already: true });
+  const r2Key = `u/${userId}/${sha256}.${type!.split("/")[1]}`;
+  await c.env.PHOTOS.put(r2Key, bytes, { httpMetadata: { contentType: type! } });
+  const id = crypto.randomUUID();
+  await d.insert(photos).values({ id, userId, ...meta, r2Key, contentType: type!, bytes: bytes.length, sha256, uploadKey });
+  return c.json({ id, already: false });
+}
+
+export async function listPhotos(c: Context<AppEnv>) {
+  const rows = await db(c.env)
+    .select({ id: photos.id, date: photos.date, view: photos.view, kind: photos.kind, exerciseName: photos.exerciseName })
+    .from(photos)
+    .where(eq(photos.userId, c.get("userId")))
+    .orderBy(desc(photos.date));
+  return c.json({ photos: rows });
+}
+
+export async function getPhoto(c: Context<AppEnv>) {
+  const row = await db(c.env)
+    .select({ r2Key: photos.r2Key, contentType: photos.contentType })
+    .from(photos)
+    .where(and(eq(photos.id, c.req.param("id")!), eq(photos.userId, c.get("userId"))))
+    .get();
+  if (!row) return c.json({ error: "No existe." }, 404);
+  const obj = await c.env.PHOTOS.get(row.r2Key);
+  if (!obj) return c.json({ error: "No existe." }, 404);
+  return new Response(obj.body, { headers: { "content-type": row.contentType, "cache-control": "private, max-age=86400" } });
+}

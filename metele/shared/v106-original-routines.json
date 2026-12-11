@@ -1,0 +1,226 @@
+[
+ {
+  "slot": 0,
+  "name": "Upper A · Fuerza",
+  "cardio": "25–30 min · 4–5,5 km/h · pendiente 3–6%",
+  "items": [
+   {
+    "exercise": "Press banca con barra",
+    "sets": 4,
+    "reps": "5–8",
+    "rest": "2–3 min",
+    "note": "Pies firmes, escápulas estables; bajá sin rebote."
+   },
+   {
+    "exercise": "Dominadas",
+    "sets": 3,
+    "reps": "6–10",
+    "rest": "2–3 min",
+    "note": "Subí con control, sin balanceo."
+   },
+   {
+    "exercise": "Press inclinado con mancuernas",
+    "sets": 3,
+    "reps": "8–10",
+    "rest": "2 min",
+    "note": "Banco 20–35°, controlá el descenso."
+   },
+   {
+    "exercise": "Remo con pecho apoyado",
+    "sets": 3,
+    "reps": "8–10",
+    "rest": "2 min",
+    "note": "Mantené el pecho apoyado."
+   },
+   {
+    "exercise": "Elevaciones laterales",
+    "sets": 3,
+    "reps": "12–15",
+    "rest": "60–90 s",
+    "note": "Elevá hasta altura de hombros sin impulso."
+   },
+   {
+    "exercise": "Extensión de tríceps en polea",
+    "sets": 2,
+    "reps": "10–15",
+    "rest": "60–90 s",
+    "note": "Codos fijos cerca del cuerpo."
+   },
+   {
+    "exercise": "Curl de bíceps con mancuernas",
+    "sets": 2,
+    "reps": "10–15",
+    "rest": "60–90 s",
+    "note": "Sin balanceo."
+   }
+  ]
+ },
+ {
+  "slot": 1,
+  "name": "Lower A · Fuerza",
+  "cardio": "15–20 min · 4–5 km/h · pendiente 0–3%",
+  "items": [
+   {
+    "exercise": "Sentadilla con barra",
+    "sets": 3,
+    "reps": "5–8",
+    "rest": "2–3 min",
+    "note": "Brace abdominal, rodillas en línea con pies."
+   },
+   {
+    "exercise": "Peso muerto rumano",
+    "sets": 3,
+    "reps": "6–10",
+    "rest": "2–3 min",
+    "note": "Cadera atrás, barra cerca del cuerpo."
+   },
+   {
+    "exercise": "Prensa de piernas",
+    "sets": 2,
+    "reps": "10–12",
+    "rest": "2 min",
+    "note": "No despegues la pelvis."
+   },
+   {
+    "exercise": "Curl femoral sentado",
+    "sets": 3,
+    "reps": "10–12",
+    "rest": "90 s",
+    "note": "Alineá la rodilla con el eje."
+   },
+   {
+    "exercise": "Elevación de gemelos de pie",
+    "sets": 3,
+    "reps": "10–15",
+    "rest": "60–90 s",
+    "note": "Recorrido controlado."
+   },
+   {
+    "exercise": "Crunch con disco",
+    "sets": 3,
+    "reps": "12–15",
+    "rest": "60–90 s",
+    "note": "Disco contra el pecho, rodillas flexionadas. Acercá costillas a pelvis sin tirar del cuello."
+   }
+  ]
+ },
+ {
+  "slot": 2,
+  "name": "Upper B · Hipertrofia",
+  "cardio": "25–30 min · 4–5,5 km/h · pendiente 3–6%",
+  "items": [
+   {
+    "exercise": "Press inclinado con barra",
+    "sets": 3,
+    "reps": "8–12",
+    "rest": "2 min",
+    "note": "Bajá hacia el pecho alto, sin perder estabilidad."
+   },
+   {
+    "exercise": "Remo sentado en polea",
+    "sets": 3,
+    "reps": "8–12",
+    "rest": "2 min",
+    "note": "Tirá hacia el abdomen con torso estable."
+   },
+   {
+    "exercise": "Press de pecho en máquina",
+    "sets": 2,
+    "reps": "10–15",
+    "rest": "90 s",
+    "note": "Ajustá asiento a altura del pecho."
+   },
+   {
+    "exercise": "Jalón al pecho (agarre neutro)",
+    "sets": 3,
+    "reps": "10–12",
+    "rest": "90–120 s",
+    "note": "Agarre hacia el pecho alto sin balanceo."
+   },
+   {
+    "exercise": "Pájaros en máquina",
+    "sets": 3,
+    "reps": "12–20",
+    "rest": "60–90 s",
+    "note": "Abrí hacia atrás con pecho apoyado."
+   },
+   {
+    "exercise": "Elevaciones laterales",
+    "sets": 2,
+    "reps": "12–20",
+    "rest": "60–90 s",
+    "note": "Controlá el descenso."
+   },
+   {
+    "exercise": "Curl inclinado con mancuernas",
+    "sets": 2,
+    "reps": "10–15",
+    "rest": "60–90 s",
+    "note": "Espalda en banco, codos estables."
+   },
+   {
+    "exercise": "Tríceps sobre cabeza en polea",
+    "sets": 2,
+    "reps": "10–15",
+    "rest": "60–90 s",
+    "note": "Codos estables; extendé sin arquear el torso."
+   }
+  ]
+ },
+ {
+  "slot": 3,
+  "name": "Lower B · Hipertrofia",
+  "cardio": "15–20 min · 4–5 km/h · pendiente 0–3%",
+  "items": [
+   {
+    "exercise": "Prensa de piernas",
+    "sets": 3,
+    "reps": "10–15",
+    "rest": "2 min",
+    "note": "Pelvis apoyada, pies firmes."
+   },
+   {
+    "exercise": "Patada de glúteo en polea",
+    "sets": 3,
+    "reps": "12–15 por pierna",
+    "rest": "60–90 s",
+    "note": "Con tobillera, extendé la cadera sin arquear la zona lumbar ni girar la pelvis. Controlá el regreso; registrá carga y repeticiones por pierna."
+   },
+   {
+    "exercise": "Sentadilla búlgara",
+    "sets": 2,
+    "reps": "8–10 por pierna",
+    "rest": "90–120 s",
+    "note": "Pie posterior en banco, bajá con control."
+   },
+   {
+    "exercise": "Curl femoral sentado",
+    "sets": 3,
+    "reps": "10–15",
+    "rest": "90 s",
+    "note": "No levantes la cadera."
+   },
+   {
+    "exercise": "Extensión de cuádriceps",
+    "sets": 2,
+    "reps": "12–15",
+    "rest": "60–90 s",
+    "note": "Controlá el recorrido sin rebotes."
+   },
+   {
+    "exercise": "Elevación de gemelos de pie",
+    "sets": 3,
+    "reps": "12–20",
+    "rest": "60–90 s",
+    "note": "Subí y bajá lentamente."
+   },
+   {
+    "exercise": "Crunch con disco",
+    "sets": 3,
+    "reps": "12–15",
+    "rest": "60–90 s",
+    "note": "Disco contra el pecho, rodillas flexionadas. Acercá costillas a pelvis sin tirar del cuello."
+   }
+  ]
+ }
+]

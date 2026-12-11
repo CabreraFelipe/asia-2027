@@ -1,0 +1,62 @@
+import { env } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
+import { mapFullPayload } from "../shared/legacy-map";
+import edge from "../tools/backup-fixtures/out/edge.json";
+import full from "../tools/backup-fixtures/out/full.json";
+import manifest from "../tools/backup-fixtures/out/manifest.json";
+import { app } from "../worker/index";
+
+const ORIGIN = "http://localhost";
+let n = 0;
+async function login() {
+  const res = await app.request(`${ORIGIN}/api/auth/dev`, { method: "POST", headers: { Origin: ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ email: `full-${++n}@test.example` }) }, env);
+  const cookie = res.headers.get("set-cookie")!.split(";")[0]!;
+  return (path: string, init: RequestInit = {}) =>
+    app.request(`${ORIGIN}${path}`, { ...init, headers: { cookie, Origin: ORIGIN, "content-type": "application/json", ...init.headers } }, env);
+}
+
+const count = async (sql: string, userEmail: string) =>
+  (await env.DB.prepare(`SELECT count(*) AS n FROM ${sql} WHERE user_id = (SELECT id FROM users WHERE email = ?)`).bind(userEmail).first<{ n: number }>())!.n;
+
+describe.each([["full", full], ["edge", edge]] as const)("V10.6 fixture %s end to end", (name, envelope) => {
+  it("decrypts, imports everything and keeps it after a re-import", async () => {
+    const f = manifest.fixtures[name];
+    const text = JSON.stringify(envelope);
+    const mapped = mapFullPayload(await decryptBackup(text, f.passphrase));
+    const api = await login();
+    const email = `full-${n}@test.example`;
+    for (const p of mapped.photos) expect((await api("/api/photos", { method: "POST", body: JSON.stringify(p) })).status).toBe(200);
+    const res = await api("/api/import", { method: "POST", body: JSON.stringify({ format: "asia84-portable-v1", fileSha256: await sha256Hex(text), ...mapped.request }) });
+    expect(res.status).toBe(200);
+
+    expect(await count("body_measurements", email)).toBe(f.counts.weights);
+    expect(await count("daily_logs", email)).toBe(f.counts.dietDays);
+    expect(await count("food_entries", email)).toBe(f.counts.foodEntries);
+    expect(await count("workout_sessions", email)).toBe(f.counts.workoutSessions + f.counts.gymSessions);
+    expect(await count("journal_entries", email)).toBe(f.counts.journalEntries);
+    expect(await count("routines", email)).toBe(4 + f.counts.customRoutines + (f.counts.gymRoutines - 4));
+    expect(await count("saved_foods", email)).toBe(f.counts.recipes + f.counts.favorites);
+    expect(await count("photos", email)).toBe(mapped.photos.length);
+    expect(mapped.photos.filter((p) => p.kind !== "exercise")).toHaveLength(f.counts.photosLegacy + f.counts.photosBody);
+    expect(await count("legacy_blobs", email)).toBeGreaterThan(0);
+
+    // Uploading the same photos again and re-importing the same file changes nothing.
+    for (const p of mapped.photos) expect(await (await api("/api/photos", { method: "POST", body: JSON.stringify(p) })).json()).toMatchObject({ already: true });
+    const again = await api("/api/import", { method: "POST", body: JSON.stringify({ format: "asia84-portable-v1", fileSha256: await sha256Hex(text), ...mapped.request }) });
+    expect(await again.json()).toMatchObject({ already: true });
+    expect(await count("food_entries", email)).toBe(f.counts.foodEntries);
+  }, 60_000);
+});
+
+describe("photos are private", () => {
+  it("another account cannot list or fetch them", async () => {
+    const a = await login();
+    const b = await login();
+    const px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    const { id } = await (await a("/api/photos", { method: "POST", body: JSON.stringify({ kind: "progress", date: "2026-12-01", view: "Frente", exerciseName: null, dataUrl: px }) })).json<{ id: string }>();
+    expect((await a(`/api/photos/${id}`)).status).toBe(200);
+    expect((await b(`/api/photos/${id}`)).status).toBe(404);
+    expect(await (await b("/api/photos")).json()).toEqual({ photos: [] });
+  });
+});

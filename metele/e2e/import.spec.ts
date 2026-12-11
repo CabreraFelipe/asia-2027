@@ -10,6 +10,7 @@ test("first slice: sign in, import a V10.6 backup, see the same history", async 
   await expect(page).toHaveURL(/\/entrar$/);
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("link", { name: "Historial" }).click();
   await expect(page.getByText("Todavía no hay registros")).toBeVisible();
 
   await page.getByRole("link", { name: "importá tu respaldo" }).click();
@@ -21,6 +22,8 @@ test("first slice: sign in, import a V10.6 backup, see the same history", async 
   await expect(preview.locator('[data-count="bodyDays"]')).toHaveText(String(f.counts.weights));
   await expect(preview.locator('[data-count="workoutSessions"]')).toHaveText(String(f.counts.workoutSessions));
   await expect(preview.locator('[data-count="gymSessions"]')).toHaveText(String(f.counts.gymSessions));
+  await expect(preview.locator('[data-count="dietDays"]')).toHaveText(String(f.counts.dietDays));
+  await expect(preview.locator('[data-count="foodEntries"]')).toHaveText(String(f.counts.foodEntries));
 
   await page.getByRole("button", { name: "Confirmar e importar" }).click();
   await expect(page.getByText("Listo, importado")).toBeVisible();

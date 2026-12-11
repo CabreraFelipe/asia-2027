@@ -2,6 +2,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import "./styles.css";
+import { routes as dieta } from "./modules/dieta/routes";
+import { routes as gym } from "./modules/gym/routes";
+import { routes as inicio } from "./modules/inicio/routes";
+import { routes as progreso } from "./modules/progreso/routes";
+import { routes as salud } from "./modules/salud/routes";
 import { History } from "./routes/history";
 import { Import } from "./routes/import";
 import { Login } from "./routes/login";
@@ -15,7 +20,12 @@ const router = createBrowserRouter([
     loader: shellLoader,
     hydrateFallbackElement: <p className="p-6 text-soft">Cargando…</p>,
     children: [
-      { index: true, element: <History /> },
+      ...inicio,
+      { path: "dieta", children: dieta },
+      { path: "gym", children: gym },
+      { path: "salud", children: salud },
+      { path: "progreso", children: progreso },
+      { path: "historial", element: <History /> },
       { path: "importar", element: <Import /> },
     ],
   },

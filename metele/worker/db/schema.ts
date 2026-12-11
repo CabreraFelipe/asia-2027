@@ -84,6 +84,8 @@ export const workoutSessions = sqliteTable(
     // Original key in the V10.6 backup ("YYYY-MM-DD_slot" or PRO session id); makes re-import idempotent.
     legacyKey: text("legacy_key"),
     durationSec: integer("duration_sec"),
+    // V10.6 extras kept verbatim (cardio fields, sub53, effort43, watchId43).
+    extra: text("extra", { mode: "json" }).$type<Record<string, unknown>>(),
     importId: text("import_id").references(() => imports.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
@@ -117,3 +119,239 @@ export const auditLog = sqliteTable("audit_log", {
   detail: text("detail", { mode: "json" }),
   createdAt: createdAt(),
 });
+
+const importRef = () => text("import_id").references(() => imports.id, { onDelete: "set null" });
+const json = <T>(name: string) => text(name, { mode: "json" }).$type<T>();
+
+export const userSettings = sqliteTable("user_settings", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  displayName: text("display_name"),
+  personalContext: text("personal_context"),
+  motivation: text("motivation"),
+  heightM: real("height_m"),
+  baselineKg: real("baseline_kg"),
+  stepsGoal: integer("steps_goal"),
+  kcalTarget: integer("kcal_target"),
+  proteinTarget: integer("protein_target"),
+  prefs: json<Record<string, unknown>>("prefs"),
+});
+
+export const goals = sqliteTable(
+  "goals",
+  {
+    id: id(),
+    userId: owner(),
+    legacyRef: text("legacy_ref"),
+    title: text("title").notNull(),
+    kind: text("kind"),
+    target: text("target"),
+    motivation: text("motivation"),
+    startDate: text("start_date"),
+    deadline: text("deadline"),
+    status: text("status").notNull(),
+    closedOn: text("closed_on"),
+    result: text("result"),
+    isPrimary: integer("is_primary", { mode: "boolean" }).notNull().default(false),
+    importId: importRef(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("goals_user_legacy").on(t.userId, t.legacyRef)],
+);
+
+export const nutritionPlans = sqliteTable(
+  "nutrition_plans",
+  {
+    id: id(),
+    userId: owner(),
+    legacyRef: text("legacy_ref"),
+    name: text("name").notNull(),
+    kind: text("kind"),
+    created: text("created"),
+    review: text("review"),
+    calories: integer("calories"),
+    protein: integer("protein"),
+    fat: integer("fat"),
+    shares: json<number[]>("shares"),
+    importId: importRef(),
+  },
+  (t) => [uniqueIndex("plans_user_legacy").on(t.userId, t.legacyRef)],
+);
+
+export const dailyLogs = sqliteTable(
+  "daily_logs",
+  {
+    id: id(),
+    userId: owner(),
+    date: text("date").notNull(),
+    adherence: text("adherence", { enum: ["yes", "partial", "no", "vacation"] }),
+    steps: integer("steps"),
+    energy: integer("energy"),
+    sleep: real("sleep"),
+    recovery: integer("recovery"),
+    notes: text("notes"),
+    intakeKcal: integer("intake_kcal"),
+    proteinG: integer("protein_g"),
+    checkin: json<Record<string, number>>("checkin"),
+    // Every other V10.6 diet-day field, verbatim, until a screen uses it.
+    extra: json<Record<string, unknown>>("extra"),
+    importId: importRef(),
+  },
+  (t) => [uniqueIndex("daily_user_date").on(t.userId, t.date)],
+);
+
+export const foodEntries = sqliteTable(
+  "food_entries",
+  {
+    id: id(),
+    userId: owner(),
+    date: text("date").notNull(),
+    position: integer("position").notNull(),
+    meal: text("meal"),
+    name: text("name").notNull(),
+    basis: text("basis"),
+    kcal: real("kcal"),
+    protein: real("protein"),
+    carbs: real("carbs"),
+    fat: real("fat"),
+    fiber: real("fiber"),
+    barcode: text("barcode"),
+    source: text("source"),
+    origin: text("origin"),
+  },
+  (t) => [index("food_user_date").on(t.userId, t.date)],
+);
+
+export const savedFoods = sqliteTable(
+  "saved_foods",
+  {
+    id: id(),
+    userId: owner(),
+    legacyRef: text("legacy_ref"),
+    kind: text("kind", { enum: ["favorite", "recipe"] }).notNull(),
+    name: text("name").notNull(),
+    servings: real("servings"),
+    // favorite: one food row; recipe: { ingredients: food rows[] }
+    data: json<Record<string, unknown>>("data").notNull(),
+    importId: importRef(),
+  },
+  (t) => [uniqueIndex("saved_user_legacy").on(t.userId, t.legacyRef)],
+);
+
+export const exercises = sqliteTable(
+  "exercises",
+  {
+    id: id(),
+    userId: owner(),
+    legacyRef: text("legacy_ref"),
+    name: text("name").notNull(),
+    technique: text("technique"),
+    video: text("video"),
+    imageRef: text("image_ref"),
+    muscles: json<string[]>("muscles"),
+    importId: importRef(),
+  },
+  (t) => [uniqueIndex("exercises_user_legacy").on(t.userId, t.legacyRef), index("exercises_user_name").on(t.userId, t.name)],
+);
+
+export const routines = sqliteTable(
+  "routines",
+  {
+    id: id(),
+    userId: owner(),
+    legacyRef: text("legacy_ref"),
+    name: text("name").notNull(),
+    cardio: text("cardio"),
+    source: text("source", { enum: ["original", "custom", "pro", "app"] }).notNull(),
+    position: integer("position").notNull(),
+    archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+    importId: importRef(),
+  },
+  (t) => [uniqueIndex("routines_user_legacy").on(t.userId, t.legacyRef)],
+);
+
+export const routineItems = sqliteTable(
+  "routine_items",
+  {
+    id: id(),
+    userId: owner(),
+    routineId: text("routine_id")
+      .notNull()
+      .references(() => routines.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    exerciseName: text("exercise_name").notNull(),
+    sets: integer("sets").notNull(),
+    reps: text("reps"),
+    restSec: integer("rest_sec"),
+    group: text("group"),
+    note: text("note"),
+  },
+  (t) => [index("items_routine").on(t.routineId)],
+);
+
+export const photos = sqliteTable(
+  "photos",
+  {
+    id: id(),
+    userId: owner(),
+    date: text("date"),
+    view: text("view"),
+    kind: text("kind", { enum: ["progress", "scale", "exercise"] }).notNull(),
+    exerciseName: text("exercise_name"),
+    r2Key: text("r2_key").notNull(),
+    contentType: text("content_type").notNull(),
+    bytes: integer("bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    // kind|date|view|exercise|sha256: the same image used on two days is two photos, one R2 object.
+    uploadKey: text("upload_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("photos_user_upload").on(t.userId, t.uploadKey), index("photos_user_date").on(t.userId, t.date)],
+);
+
+export const journalEntries = sqliteTable(
+  "journal_entries",
+  {
+    id: id(),
+    userId: owner(),
+    date: text("date").notNull(),
+    text: text("text").notNull(),
+    importId: importRef(),
+  },
+  (t) => [uniqueIndex("journal_user_date").on(t.userId, t.date)],
+);
+
+export const healthDaily = sqliteTable(
+  "health_daily",
+  {
+    id: id(),
+    userId: owner(),
+    date: text("date").notNull(),
+    metric: text("metric").notNull(),
+    value: real("value").notNull(),
+    unit: text("unit"),
+    source: text("source").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("health_user_date_metric").on(t.userId, t.date, t.metric)],
+);
+
+export const healthTokens = sqliteTable("health_tokens", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  createdAt: createdAt(),
+});
+
+// Anything from the V10.6 backup with no table yet (coach history, layout prefs, PRO plan...), kept verbatim.
+export const legacyBlobs = sqliteTable(
+  "legacy_blobs",
+  {
+    id: id(),
+    userId: owner(),
+    importId: text("import_id")
+      .notNull()
+      .references(() => imports.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    value: text("value").notNull(),
+  },
+  (t) => [uniqueIndex("blobs_import_key").on(t.importId, t.key)],
+);
