@@ -1,0 +1,200 @@
+import { describe, expect, it } from "vitest";
+import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
+import type { RoutineInput, SessionInput } from "../shared/gym";
+import { mapFullPayload } from "../shared/legacy-map";
+import full from "../tools/backup-fixtures/out/full.json";
+import manifest from "../tools/backup-fixtures/out/manifest.json";
+import { login } from "./helpers";
+
+type Api = Awaited<ReturnType<typeof login>>["api"];
+type Routine = { id: string; name: string; source: string; archived: boolean; items: RoutineInput["items"] };
+const json = (b: unknown) => ({ body: JSON.stringify(b) });
+const post = (api: Api, path: string, b?: unknown) => api(path, { method: "POST", ...(b === undefined ? {} : json(b)) });
+const put = (api: Api, path: string, b: unknown) => api(path, { method: "PUT", ...json(b) });
+
+const routine: RoutineInput = {
+  name: "Empuje casero",
+  cardio: "20 min caminata",
+  items: [
+    { exerciseName: "Press banca con barra", sets: 3, reps: "6–8", restSec: 150, group: null, note: "Controlá la bajada." },
+    { exerciseName: "Fondos", sets: 2, reps: "8–12", restSec: 90, group: "A", note: null },
+  ],
+};
+
+const session: SessionInput = {
+  date: "2026-12-10",
+  name: "Empuje casero",
+  durationSec: 3120,
+  cardio: "15 min bici",
+  sets: [
+    { exerciseName: "Press banca con barra", exerciseOrder: 0, setOrder: 0, kg: 40, reps: 8, rir: null, done: true, kind: "warmup" },
+    { exerciseName: "Press banca con barra", exerciseOrder: 0, setOrder: 1, kg: 70, reps: 8, rir: 2, done: true, kind: "effective" },
+    { exerciseName: "Press banca con barra", exerciseOrder: 0, setOrder: 2, kg: 70, reps: 7, rir: 1, done: true, kind: "effective" },
+    { exerciseName: "Fondos", exerciseOrder: 1, setOrder: 0, kg: 0, reps: 12, rir: 3, done: true, kind: "effective" },
+    { exerciseName: "Fondos", exerciseOrder: 1, setOrder: 1, kg: null, reps: null, rir: null, done: false, kind: "effective" },
+  ],
+};
+
+describe("gym routines", () => {
+  it("seeds the four originals, which are read-only but can be duplicated", async () => {
+    const { api } = await login("gym");
+    const { routines } = await (await api("/api/gym/routines")).json<{ routines: Routine[] }>();
+    const originals = routines.filter((r) => r.source === "original");
+    expect(originals.map((r) => r.name)).toHaveLength(4);
+    expect(originals[0]!.items[0]).toMatchObject({ exerciseName: "Press banca con barra", sets: 4, reps: "5–8" });
+    const o = originals[0]!;
+
+    // Seeding is idempotent.
+    expect((await (await api("/api/gym/routines")).json<{ routines: Routine[] }>()).routines).toHaveLength(4);
+
+    const edit = await put(api, `/api/gym/routines/${o.id}`, routine);
+    expect(edit.status).toBe(403);
+    expect((await edit.json<{ error: string }>()).error).toMatch(/originales/);
+    expect((await post(api, `/api/gym/routines/${o.id}/archive`)).status).toBe(403);
+
+    const dup = await post(api, `/api/gym/routines/${o.id}/duplicate`);
+    expect(dup.status).toBe(201);
+    const copy = await (await api(`/api/gym/routines/${(await dup.json<{ id: string }>()).id}`)).json<Routine>();
+    expect(copy).toMatchObject({ name: `${o.name} (copia)`, source: "app" });
+    expect(copy.items).toEqual(o.items);
+  });
+
+  it("creates, edits and archives a custom routine", async () => {
+    const { api } = await login("gym");
+    const res = await post(api, "/api/gym/routines", routine);
+    expect(res.status).toBe(201);
+    const { id } = await res.json<{ id: string }>();
+    expect(await (await api(`/api/gym/routines/${id}`)).json()).toMatchObject({ ...routine, source: "app", archived: false });
+
+    const edited = { ...routine, name: "Empuje v2", items: [routine.items[1]!] };
+    expect((await put(api, `/api/gym/routines/${id}`, edited)).status).toBe(200);
+    expect(await (await api(`/api/gym/routines/${id}`)).json()).toMatchObject(edited);
+
+    expect((await post(api, `/api/gym/routines/${id}/archive`)).status).toBe(200);
+    const { routines } = await (await api("/api/gym/routines")).json<{ routines: Routine[] }>();
+    expect(routines.some((r) => r.id === id)).toBe(false);
+    expect(routines).toHaveLength(4);
+  });
+
+  it("rejects invalid routines with a Spanish message", async () => {
+    const { api } = await login("gym");
+    const res = await post(api, "/api/gym/routines", { ...routine, items: [] });
+    expect(res.status).toBe(400);
+    expect((await res.json<{ error: string }>()).error).toMatch(/Agregá al menos un ejercicio/);
+    const big = await post(api, "/api/gym/routines", { ...routine, items: [{ ...routine.items[0]!, sets: 99 }] });
+    expect((await big.json<{ error: string }>()).error).toMatch(/^Revisá los datos: .*(grande|mayor)/i);
+  });
+
+  it("stores a 60-item routine (more than 100 bound params) in one go", async () => {
+    const { api } = await login("gym");
+    const items = Array.from({ length: 60 }, (_, i) => ({ ...routine.items[0]!, exerciseName: `Ejercicio ${i}` }));
+    const { id } = await (await post(api, "/api/gym/routines", { ...routine, items })).json<{ id: string }>();
+    expect((await (await api(`/api/gym/routines/${id}`)).json<Routine>()).items.map((i) => i.exerciseName)).toEqual(items.map((i) => i.exerciseName));
+  });
+});
+
+describe("gym sessions", () => {
+  it("finishes a session and reads it back with the exact sets", async () => {
+    const { api } = await login("gym");
+    const res = await post(api, "/api/gym/sessions", session);
+    expect(res.status).toBe(201);
+    const { id } = await res.json<{ id: string }>();
+    const { sets, cardio, ...rest } = session;
+    expect(await (await api(`/api/gym/sessions/${id}`)).json()).toEqual({ id, source: "app", cardio, sets, ...rest });
+    const list = await (await api("/api/gym/sessions")).json<{ sessions: { id: string; sets: unknown[] }[]; more: boolean }>();
+    expect(list.more).toBe(false);
+    expect(list.sessions[0]).toMatchObject({ id, sets });
+  });
+
+  it("edits and deletes an app session", async () => {
+    const { api } = await login("gym");
+    const { id } = await (await post(api, "/api/gym/sessions", session)).json<{ id: string }>();
+    const edited = { ...session, name: "Otra", cardio: null, sets: session.sets.slice(1, 2) };
+    expect((await put(api, `/api/gym/sessions/${id}`, edited)).status).toBe(200);
+    expect(await (await api(`/api/gym/sessions/${id}`)).json()).toMatchObject({ name: "Otra", cardio: null, sets: edited.sets });
+    expect((await api(`/api/gym/sessions/${id}`, { method: "DELETE" })).status).toBe(200);
+    expect((await api(`/api/gym/sessions/${id}`)).status).toBe(404);
+  });
+
+  it("'la vez pasada' returns the latest session's sets for each exercise", async () => {
+    const { api } = await login("gym");
+    await post(api, "/api/gym/sessions", { ...session, date: "2026-12-01", sets: session.sets.map((s) => ({ ...s, kg: s.kg === null ? null : s.kg - 5 })) });
+    await post(api, "/api/gym/sessions", session);
+    // A later session where the exercise was skipped does not count.
+    await post(api, "/api/gym/sessions", { ...session, date: "2026-12-11", sets: [{ ...session.sets[3]!, done: false }] });
+    const q = new URLSearchParams([["exercise", "Press banca con barra"], ["exercise", "Fondos"], ["exercise", "Nunca hecho"]]);
+    const { last } = await (await api(`/api/gym/last?${q}`)).json<{ last: Record<string, { date: string; sets: { kg: number | null }[] } | null> }>();
+    expect(last["Press banca con barra"]).toMatchObject({ date: "2026-12-10", sessionName: "Empuje casero" });
+    expect(last["Press banca con barra"]!.sets.map((s) => s.kg)).toEqual([40, 70, 70]);
+    expect(last.Fondos!.date).toBe("2026-12-10");
+    expect(last["Nunca hecho"]).toBeNull();
+    expect((await api("/api/gym/last")).status).toBe(400);
+  });
+
+  it("imported sessions are read-only and feed 'la vez pasada'", async () => {
+    const { api } = await login("gym");
+    const f = manifest.fixtures.full;
+    const text = JSON.stringify(full);
+    const mapped = mapFullPayload(await decryptBackup(text, f.passphrase));
+    const imp = await post(api, "/api/import", { format: "asia84-portable-v1", fileSha256: await sha256Hex(text), ...mapped.request });
+    expect(imp.status).toBe(200);
+
+    // Expected: newest imported session (by date) with a done set of the exercise.
+    const withDone = mapped.request.workouts.filter((w) => w.sets.some((s) => s.done));
+    const name = withDone[0]!.sets.find((s) => s.done)!.exerciseName;
+    const latest = withDone.filter((w) => w.sets.some((s) => s.done && s.exerciseName === name)).toSorted((a, b) => b.date.localeCompare(a.date))[0]!;
+    // The fixture has a single session on that day, so the pick is unambiguous.
+    expect(withDone.filter((w) => w.date === latest.date && w.sets.some((s) => s.done && s.exerciseName === name))).toHaveLength(1);
+
+    const { last } = await (await api(`/api/gym/last?exercise=${encodeURIComponent(name)}`)).json<{ last: Record<string, { date: string; sets: unknown[] }> }>();
+    expect(last[name]!.date).toBe(latest.date);
+    expect(last[name]!.sets).toEqual(latest.sets.filter((s) => s.exerciseName === name).toSorted((a, b) => a.setOrder - b.setOrder)
+      .map(({ kg, reps, rir, done, kind }) => ({ kg, reps, rir, done, kind })));
+
+    const { sessions } = await (await api("/api/gym/sessions")).json<{ sessions: { id: string; source: string }[] }>();
+    const imported = sessions.find((s) => s.source !== "app")!;
+    const edit = await put(api, `/api/gym/sessions/${imported.id}`, session);
+    expect(edit.status).toBe(403);
+    expect((await edit.json<{ error: string }>()).error).toMatch(/importadas/);
+    expect((await api(`/api/gym/sessions/${imported.id}`, { method: "DELETE" })).status).toBe(403);
+
+    // The import brought the exercise library.
+    const { exercises } = await (await api("/api/gym/exercises")).json<{ exercises: { name: string; own: boolean }[] }>();
+    expect(exercises.length).toBe(mapped.request.exercises.length);
+    expect(exercises.every((e) => !e.own)).toBe(true);
+  }, 60_000);
+});
+
+describe("gym privacy", () => {
+  it("user B cannot see or change user A's routines or sessions", async () => {
+    const a = await login("gymA");
+    const b = await login("gymB");
+    const { id: routineId } = await (await post(a.api, "/api/gym/routines", routine)).json<{ id: string }>();
+    const { id: sessionId } = await (await post(a.api, "/api/gym/sessions", session)).json<{ id: string }>();
+    await post(a.api, "/api/gym/exercises", { name: "Secreto de A", technique: null, video: null, muscles: null });
+
+    expect((await b.api(`/api/gym/routines/${routineId}`)).status).toBe(404);
+    expect((await put(b.api, `/api/gym/routines/${routineId}`, routine)).status).toBe(404);
+    expect((await post(b.api, `/api/gym/routines/${routineId}/archive`)).status).toBe(404);
+    expect((await post(b.api, `/api/gym/routines/${routineId}/duplicate`)).status).toBe(404);
+    expect((await b.api(`/api/gym/sessions/${sessionId}`)).status).toBe(404);
+    expect((await put(b.api, `/api/gym/sessions/${sessionId}`, session)).status).toBe(404);
+    expect((await b.api(`/api/gym/sessions/${sessionId}`, { method: "DELETE" })).status).toBe(404);
+
+    const routines = (await (await b.api("/api/gym/routines")).json<{ routines: Routine[] }>()).routines;
+    expect(routines.some((r) => r.id === routineId)).toBe(false);
+    expect((await (await b.api("/api/gym/sessions")).json<{ sessions: unknown[] }>()).sessions).toEqual([]);
+    expect((await (await b.api("/api/gym/exercises")).json<{ exercises: unknown[] }>()).exercises).toEqual([]);
+    expect((await (await b.api("/api/gym/last?exercise=Fondos")).json<{ last: Record<string, unknown> }>()).last.Fondos).toBeNull();
+
+    // A's data is untouched.
+    expect((await a.api(`/api/gym/sessions/${sessionId}`)).status).toBe(200);
+    expect((await (await a.api(`/api/gym/routines/${routineId}`)).json<Routine>()).name).toBe(routine.name);
+  });
+
+  it("requires a session", async () => {
+    const { app } = await import("../worker/index");
+    const { env } = await import("cloudflare:test");
+    expect((await app.request("http://localhost/api/gym/routines", {}, env)).status).toBe(401);
+  });
+});

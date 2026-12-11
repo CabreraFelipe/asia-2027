@@ -107,6 +107,8 @@ export const settingsRow = z.object({
   displayName: txt(60), personalContext: txt(500), motivation: txt(500),
   heightM: z.number().min(0.8).max(2.5).nullable(), baselineKg: z.number().min(20).max(300).nullable(),
   stepsGoal: z.number().int().min(0).max(200_000).nullable(),
+  kcalTarget: z.number().int().min(800).max(6000).nullable(),
+  proteinTarget: z.number().int().min(20).max(400).nullable(),
 });
 
 export const fullImportRequest = importRequest.extend({

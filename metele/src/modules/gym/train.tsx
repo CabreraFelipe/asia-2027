@@ -1,0 +1,259 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { clock, DEFAULT_BAR, plates, restOrDefault, warmups } from "../../../shared/gym";
+import { api } from "../../api";
+import { Button, Card, Field, Status } from "../../ui";
+import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, loadDraft, saveDraft, setText, toSets } from "./model";
+
+export const inputCls = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-night px-2 text-base text-ink";
+
+function SetRow({ label, set, onChange, rir = true }: { label: string; set: DraftSet; onChange: (s: DraftSet) => void; rir?: boolean }) {
+  const put = (k: "kg" | "reps" | "rir") => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...set, [k]: e.target.value });
+  return (
+    <div className={`grid grid-cols-[2rem_1fr_1fr_1fr_2.75rem] items-center gap-1.5 ${set.done ? "opacity-70" : ""}`}>
+      <span className="text-sm font-bold text-soft">{label}</span>
+      <input aria-label={`${label} · kg`} inputMode="decimal" className={`${inputCls} text-center`} value={set.kg} onChange={put("kg")} />
+      <input aria-label={`${label} · repeticiones`} inputMode="numeric" className={`${inputCls} text-center`} value={set.reps} onChange={put("reps")} />
+      {rir ? <input aria-label={`${label} · RIR (opcional)`} inputMode="numeric" placeholder="—" className={`${inputCls} text-center`} value={set.rir} onChange={put("rir")} /> : <span />}
+      <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+        <input type="checkbox" aria-label={`${label} · hecha`} className="size-6 accent-accent" checked={set.done} onChange={(e) => onChange({ ...set, done: e.target.checked })} />
+      </label>
+    </div>
+  );
+}
+
+// V10.6 "Repetir serie anterior": only the first unfinished, empty row can copy the set right before it.
+function nextCopy(sets: DraftSet[]) {
+  const k = sets.findIndex((s) => !s.done);
+  const from = sets[k - 1], to = sets[k];
+  if (k <= 0 || !from || !to || !from.kg.trim() || !from.reps.trim() || to.kg || to.reps) return null;
+  return { index: k, kg: from.kg, reps: from.reps };
+}
+
+const BAR_NAME = /barra/i;
+
+export function ExerciseEditor({ ex, index, onChange, last, onDone }: {
+  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; onDone?: (restSec: number) => void;
+}) {
+  const setAt = (key: "sets" | "warmups", i: number) => (s: DraftSet) => {
+    if (key === "sets" && s.done && !ex.sets[i]!.done) onDone?.(restOrDefault(ex.restSec));
+    onChange({ ...ex, [key]: ex[key].map((x, j) => (j === i ? s : x)) });
+  };
+  const copy = nextCopy(ex.sets);
+  const done = ex.sets.filter((s) => s.done).length;
+  return (
+    <Card>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+        <h2 className="text-lg font-bold">{index + 1}. {ex.name}</h2>
+        <span className="text-sm text-soft tabular-nums">{done}/{ex.sets.length} series</span>
+      </div>
+      <p className="text-sm text-soft">
+        {[ex.reps && `${ex.reps} reps`, ex.restSec !== null && `descanso ${fmtRest(ex.restSec)}`, ex.group && `superserie ${ex.group}`].filter(Boolean).join(" · ")}
+      </p>
+      {ex.note && <p className="mt-1 text-sm text-soft">{ex.note}</p>}
+      {last !== undefined && (
+        <p className="mt-2 rounded-xl bg-night px-3 py-2 text-sm">
+          <span className="font-bold">La vez pasada</span>{" "}
+          {last ? <span className="text-soft">({new Date(`${last.date}T12:00:00`).toLocaleDateString("es-UY", { day: "numeric", month: "short" })}): {last.sets.filter((s) => s.kind === "effective").map(setText).join(" · ") || "solo aproximaciones"}</span>
+            : <span className="text-soft">: sin registros de este ejercicio.</span>}
+        </p>
+      )}
+
+      <div className="mt-3 grid gap-1.5">
+        <div aria-hidden className="grid grid-cols-[2rem_1fr_1fr_1fr_2.75rem] gap-1.5 text-center text-xs text-soft">
+          <span /><span>kg</span><span>Reps</span><span>RIR</span><span>Hecha</span>
+        </div>
+        {ex.warmups.map((s, i) => <SetRow key={`w${i}`} label={`A${i + 1}`} set={s} rir={false} onChange={setAt("warmups", i)} />)}
+        {ex.sets.map((s, i) => <SetRow key={`s${i}`} label={`S${i + 1}`} set={s} onChange={setAt("sets", i)} />)}
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {copy && (
+          <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, sets: ex.sets.map((s, j) => (j === copy.index ? { ...s, kg: copy.kg, reps: copy.reps } : s)) })}>
+            Repetir serie {copy.index} ({copy.kg} kg × {copy.reps})
+          </Button>
+        )}
+        {ex.warmups.length < 3 && <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, warmups: [...ex.warmups, emptySet()] })}>+ Aproximación</Button>}
+        {ex.warmups.length > 0 && <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, warmups: ex.warmups.slice(0, -1) })}>Quitar aproximación</Button>}
+        <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, sets: [...ex.sets, emptySet()] })}>+ Serie</Button>
+        {ex.sets.length > 1 && !ex.sets.at(-1)!.done && <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, sets: ex.sets.slice(0, -1) })}>Quitar serie</Button>}
+      </div>
+      {BAR_NAME.test(ex.name) && (
+        <details className="mt-3">
+          <summary className="min-h-11 cursor-pointer py-3 font-bold">Discos y aproximación</summary>
+          <PlateCalc id={`plates-${index}`} />
+        </details>
+      )}
+    </Card>
+  );
+}
+
+export function PlateCalc({ id }: { id: string }) {
+  const [target, setTarget] = useState("");
+  const [bar, setBar] = useState(String(DEFAULT_BAR));
+  const t = Number(target.replace(",", ".")), b = Number(bar.replace(",", "."));
+  const p = target && bar ? plates(t, b) : null;
+  const w = p ? warmups(p.actual, b) : [];
+  return (
+    <div className="grid gap-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Field id={`${id}-target`} label="Carga total (kg)" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} />
+        <Field id={`${id}-bar`} label="Barra (kg)" inputMode="decimal" value={bar} onChange={(e) => setBar(e.target.value)} />
+      </div>
+      <div role="status" className="text-sm">
+        {!target || !bar ? <p className="text-soft">Poné la carga total y el peso de la barra.</p>
+          : !p ? <p className="text-danger">Usá cargas en pasos de 0,25 kg; el total no puede ser menor que la barra.</p>
+          : (
+            <>
+              <p><span className="font-bold">{p.exact ? "Carga total" : "Carga más cercana por debajo"}: {fmtKg(p.actual)} kg.</span></p>
+              <p>Por lado: {p.perSide.length ? `${p.perSide.map(fmtKg).join(" + ")} kg` : "sin discos"}.</p>
+              <p className="text-soft">Aproximaciones: {w.length ? w.map((x) => `${fmtKg(x.kg)} kg × ${x.reps}`).join(" / ") : "no hay cargas menores calculables"}.</p>
+            </>
+          )}
+      </div>
+      <p className="text-xs text-soft">Solo barra libre. Asume pares de 25, 20, 15, 10, 5, 2,5 y 1,25 kg; verificá tu equipo y ajustá el calentamiento a cómo te sentís.</p>
+    </div>
+  );
+}
+
+function useNow() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+const PRESETS = [30, 60, 90, 120, 180];
+
+export function Train() {
+  const navigate = useNavigate();
+  const [draft, setDraft] = useState(loadDraft);
+  const [last, setLast] = useState<Record<string, Last | null> | null>(null);
+  const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const now = useNow();
+
+  useEffect(() => saveDraft(draft), [draft]);
+
+  const names = draft?.exercises.map((e) => e.name).join("\n") ?? "";
+  useEffect(() => {
+    if (!names) return;
+    const q = new URLSearchParams(names.split("\n").map((n) => ["exercise", n]));
+    api<{ last: Record<string, Last | null> }>(`/gym/last?${q}`).then((r) => setLast(r.last), () => setLast({}));
+  }, [names]);
+
+  const rest = draft?.rest ?? null;
+  const left = rest ? (rest.paused ?? Math.max(0, Math.ceil((rest.end - now) / 1000))) : 0;
+  useEffect(() => {
+    if (rest && rest.paused === null && rest.end <= now) {
+      setDraft((d) => d && { ...d, rest: null });
+      setMsg({ tone: "info", text: "Descanso terminado." });
+      try { navigator.vibrate?.(150); } catch { /* not supported */ }
+    }
+  }, [rest, now]);
+
+  if (!draft)
+    return (
+      <Card title="No hay entrenamiento en curso">
+        <p className="text-soft">Elegí una <Link className="font-bold text-accent underline" to="/gym">rutina</Link> y tocá «Empezar entrenamiento».</p>
+      </Card>
+    );
+
+  const update = (f: (d: Draft) => Draft) => setDraft((d) => d && f(d));
+  const setRest = (r: Draft["rest"]) => update((d) => ({ ...d, rest: r }));
+  const startRest = (sec: number) => { setMsg(null); setRest({ end: Date.now() + sec * 1000, paused: null }); };
+  const shift = (sec: number) => {
+    if (!rest) return;
+    if (rest.paused !== null) setRest({ ...rest, paused: Math.max(0, rest.paused + sec) || null });
+    else if (rest.end + sec * 1000 <= Date.now()) setRest(null);
+    else setRest({ ...rest, end: rest.end + sec * 1000 });
+  };
+  const togglePause = () => {
+    if (!rest) return;
+    setRest(rest.paused !== null ? { end: Date.now() + rest.paused * 1000, paused: null } : { ...rest, paused: left });
+  };
+
+  const total = draft.exercises.reduce((t, e) => t + e.sets.length, 0);
+  const done = draft.exercises.reduce((t, e) => t + e.sets.filter((s) => s.done).length, 0);
+
+  async function finish() {
+    if (!draft) return;
+    const bad = invalid(draft.exercises);
+    if (bad) return setMsg({ tone: "error", text: bad });
+    if (!confirm("¿Finalizar y guardar esta sesión?")) return;
+    setSaving(true);
+    try {
+      await api("/gym/sessions", {
+        method: "POST",
+        body: JSON.stringify({ date: draft.date, name: draft.name, durationSec: Math.min(86_400, Math.round((Date.now() - draft.start) / 1000)), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises) }),
+      });
+      setDraft(null);
+      navigate("/gym/historial");
+    } catch (e) {
+      setMsg({ tone: "error", text: (e as Error).message });
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="sticky top-0 z-10 -mx-4 grid gap-2 border-b border-line bg-night/95 px-4 py-3 backdrop-blur">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-bold tracking-wide text-soft">ENTRENAMIENTO</p>
+            <h1 className="truncate text-xl font-extrabold">{draft.name}</h1>
+          </div>
+          <p className="text-right tabular-nums"><span className="block text-xs text-soft">Sesión</span><span className="font-bold">{clock((now - draft.start) / 1000)}</span></p>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Series hechas" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+          <div className="h-full bg-accent" style={{ width: `${total ? (100 * done) / total : 0}%` }} />
+        </div>
+        <section aria-label="Descanso" className="grid gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-soft">Descanso {rest?.paused != null && "(en pausa)"}</span>
+            <span className={`text-3xl font-extrabold tabular-nums ${rest ? "text-accent" : "text-soft"}`} aria-live="off">{clock(left)}</span>
+          </div>
+          {rest ? (
+            <div className="grid grid-cols-4 gap-1.5">
+              <Button variant="ghost" type="button" className="px-1" onClick={togglePause}>{rest.paused !== null ? "Seguir" : "Pausar"}</Button>
+              <Button variant="ghost" type="button" className="px-1" onClick={() => shift(-15)}>−15 s</Button>
+              <Button variant="ghost" type="button" className="px-1" onClick={() => shift(30)}>+30 s</Button>
+              <Button variant="ghost" type="button" className="px-1" onClick={() => setRest(null)}>Omitir</Button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-5 gap-1.5">
+              {PRESETS.map((s) => <Button key={s} variant="ghost" type="button" className="px-1" aria-label={`Descanso de ${fmtRest(s)}`} onClick={() => startRest(s)}>{s < 60 ? `${s}s` : clock(s).replace(/^0/, "")}</Button>)}
+            </div>
+          )}
+        </section>
+      </div>
+      {msg && <Status tone={msg.tone}>{msg.text}</Status>}
+
+      {draft.exercises.map((ex, i) => (
+        <ExerciseEditor
+          key={i}
+          ex={ex}
+          index={i}
+          last={last ? (last[ex.name] ?? null) : undefined}
+          onDone={startRest}
+          onChange={(e) => update((d) => ({ ...d, exercises: d.exercises.map((x, j) => (j === i ? e : x)) }))}
+        />
+      ))}
+
+      <Card title="Cardio y cierre">
+        <p className="mb-3 text-sm text-soft">Pautado: {draft.cardioPlan ?? "sin cardio para esta rutina."}</p>
+        <label htmlFor="gym-cardio" className="grid gap-1.5 text-sm text-soft">
+          Cardio realizado (opcional)
+          <textarea id="gym-cardio" rows={2} className={`${inputCls} px-3 py-2`} placeholder="Ej.: 25 min cinta, 5 km/h, pendiente 4 %" value={draft.cardio} onChange={(e) => update((d) => ({ ...d, cardio: e.target.value }))} />
+        </label>
+        <p className="mt-3 text-sm text-soft tabular-nums">{done}/{total} series hechas.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button type="button" disabled={saving} onClick={finish}>{saving ? "Guardando…" : "Finalizar y guardar"}</Button>
+          <Button variant="ghost" type="button" disabled={saving} onClick={() => { if (confirm("¿Descartar esta sesión? Se pierden las series anotadas.")) { setDraft(null); navigate("/gym"); } }}>Descartar</Button>
+        </div>
+      </Card>
+    </>
+  );
+}

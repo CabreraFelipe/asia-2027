@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { clock, plates, restOrDefault, routineInput, sessionInput, warmups } from "./gym";
+
+describe("plates", () => {
+  it("loads an exact target with the fewest plates", () => {
+    expect(plates(100, 20)).toEqual({ actual: 100, perSide: [25, 15], exact: true });
+    expect(plates(60)).toEqual({ actual: 60, perSide: [20], exact: true });
+    expect(plates(142.5, 20)).toEqual({ actual: 142.5, perSide: [25, 25, 10, 1.25], exact: true });
+  });
+
+  it("returns the bar alone when the target equals the bar", () => {
+    expect(plates(20, 20)).toEqual({ actual: 20, perSide: [], exact: true });
+  });
+
+  it("falls back to the closest lower load", () => {
+    expect(plates(21, 20)).toEqual({ actual: 20, perSide: [], exact: false });
+    expect(plates(23.75, 20)).toEqual({ actual: 22.5, perSide: [1.25], exact: false });
+  });
+
+  it("supports other bars", () => {
+    expect(plates(45, 15)).toEqual({ actual: 45, perSide: [15], exact: true });
+  });
+
+  it("rejects invalid input", () => {
+    expect(plates(10, 20)).toBeNull();
+    expect(plates(60.1, 20)).toBeNull();
+    expect(plates(Number.NaN, 20)).toBeNull();
+    expect(plates(1001, 20)).toBeNull();
+    expect(plates(60, 0)).toBeNull();
+  });
+});
+
+describe("warmups", () => {
+  it("matches V10.6: 40/60/80 % rounded down to a loadable weight", () => {
+    expect(warmups(100, 20)).toEqual([{ kg: 40, reps: 8 }, { kg: 60, reps: 5 }, { kg: 80, reps: 3 }]);
+  });
+  it("drops duplicates and loads at or above the target", () => {
+    expect(warmups(25, 20)).toEqual([{ kg: 20, reps: 8 }]);
+    expect(warmups(20, 20)).toEqual([]);
+  });
+});
+
+describe("helpers and schemas", () => {
+  it("defaults rest to 90 s and formats clocks", () => {
+    expect(restOrDefault(null)).toBe(90);
+    expect(restOrDefault(150)).toBe(150);
+    expect(clock(125)).toBe("02:05");
+    expect(clock(-3)).toBe("00:00");
+  });
+
+  it("validates routines and sessions", () => {
+    expect(routineInput.safeParse({ name: "X", cardio: null, items: [] }).success).toBe(false);
+    expect(sessionInput.safeParse({ date: "2026-12-11", name: "X", durationSec: 60, cardio: null, sets: [
+      { exerciseName: "A", exerciseOrder: 0, setOrder: 0, kg: 50, reps: 8, rir: 11, done: true, kind: "effective" },
+    ] }).success).toBe(false);
+  });
+});

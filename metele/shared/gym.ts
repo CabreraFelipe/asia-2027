@@ -1,0 +1,92 @@
+// Gym module: request schemas and pure helpers shared by the worker and the app.
+import { z } from "zod";
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida.");
+const text = (max: number) => z.string().trim().max(max).nullable();
+
+export const routineItemInput = z.object({
+  exerciseName: z.string().trim().min(1, "Cada ejercicio necesita un nombre.").max(200),
+  sets: z.number().int().min(1).max(30),
+  reps: text(40),
+  restSec: z.number().int().min(0).max(3600).nullable(),
+  group: text(40),
+  note: text(1000),
+});
+
+export const routineInput = z.object({
+  name: z.string().trim().min(1, "Poné un nombre a la rutina.").max(200),
+  cardio: text(300),
+  items: z.array(routineItemInput).min(1, "Agregá al menos un ejercicio.").max(60),
+});
+
+export const setInput = z.object({
+  exerciseName: z.string().trim().min(1).max(200),
+  exerciseOrder: z.number().int().min(0).max(100),
+  setOrder: z.number().int().min(0).max(100),
+  kg: z.number().min(0).max(1000).nullable(),
+  reps: z.number().int().min(0).max(1000).nullable(),
+  rir: z.number().int().min(0).max(10).nullable(),
+  done: z.boolean(),
+  kind: z.enum(["effective", "warmup"]),
+});
+
+export const sessionInput = z.object({
+  date: day,
+  name: z.string().trim().min(1).max(200),
+  durationSec: z.number().int().min(0).max(86_400).nullable(),
+  cardio: text(1000),
+  sets: z.array(setInput).max(600),
+});
+
+export const exerciseInput = z.object({
+  name: z.string().trim().min(1, "Poné un nombre al ejercicio.").max(200),
+  technique: text(2000),
+  video: z.string().trim().url("El video tiene que ser un enlace.").max(500).nullable(),
+  muscles: z.array(z.string().trim().min(1).max(60)).max(20).nullable(),
+});
+
+export type RoutineInput = z.infer<typeof routineInput>;
+export type RoutineItemInput = z.infer<typeof routineItemInput>;
+export type SetInput = z.infer<typeof setInput>;
+export type SessionInput = z.infer<typeof sessionInput>;
+
+// V10.6 (gym816.js): free bar only, unlimited pairs of these plates, 0.25 kg steps, closest lower load.
+export const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25] as const;
+export const DEFAULT_BAR = 20;
+
+export function plates(target: number, bar = DEFAULT_BAR) {
+  const ok = (x: number) => Number.isFinite(x) && Number.isInteger(x * 4);
+  if (!(ok(target) && ok(bar) && target <= 1000 && bar >= 0.25 && bar <= 100 && target >= bar)) return null;
+  // Index = total plate load in 0.5 kg units; one plate of p kg per side adds 4p units.
+  const units = Math.floor((target - bar) * 2);
+  const best: (number[] | null)[] = Array(units + 1).fill(null);
+  best[0] = [];
+  for (let i = 1; i <= units; i++)
+    for (const p of PLATES) {
+      const prev = best[i - p * 4];
+      if (i - p * 4 >= 0 && prev && (!best[i] || prev.length + 1 < best[i]!.length)) best[i] = [...prev, p];
+    }
+  let n = units;
+  while (!best[n]) n--;
+  const actual = bar + n / 2;
+  return { actual, perSide: best[n]!.toSorted((a, b) => b - a), exact: actual === target };
+}
+
+// V10.6 approach sets: 40% × 8, 60% × 5, 80% × 3, rounded down to a loadable weight, below the target.
+export function warmups(target: number, bar = DEFAULT_BAR) {
+  if (!plates(target, bar)) return [];
+  const out: { kg: number; reps: number }[] = [];
+  for (const [fraction, reps] of [[0.4, 8], [0.6, 5], [0.8, 3]] as const) {
+    const kg = plates(Math.max(bar, Math.floor(target * fraction * 4) / 4), bar)!.actual;
+    if (kg < target && !out.some((x) => x.kg === kg)) out.push({ kg, reps });
+  }
+  return out;
+}
+
+// V10.6 falls back to 90 s when a routine has no rest.
+export const restOrDefault = (restSec: number | null | undefined) => (restSec && restSec > 0 ? restSec : 90);
+
+export const clock = (sec: number) => {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+};

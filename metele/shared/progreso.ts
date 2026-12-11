@@ -1,0 +1,189 @@
+// Progreso maths. Pure: no worker, no DOM. Parity reference: V10.6 progress818.js (rollingWeight90, trajectory887).
+import { z } from "zod";
+
+const DAY_MS = 86_400_000;
+export const shift = (d: string, n: number) => new Date(Date.parse(d) + DAY_MS * n).toISOString().slice(0, 10);
+export const diffDays = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY_MS);
+export const monday = (d: string) => shift(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
+const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+export type WeightPoint = { date: string; weight: number };
+
+// V10.6 rollingWeight90: mean of the weigh-ins in the 7 calendar days up to each weigh-in. Missing days are not filled.
+export function movingAverage(points: WeightPoint[]) {
+  const out: { date: string; avg: number }[] = [];
+  let left = 0;
+  let sum = 0;
+  for (let right = 0; right < points.length; right++) {
+    const p = points[right]!;
+    sum += p.weight;
+    while (points[left]!.date < shift(p.date, -6)) sum -= points[left++]!.weight;
+    out.push({ date: p.date, avg: sum / (right - left + 1) });
+  }
+  return out;
+}
+
+// V10.6 Asia 2027 vacation window: those remaining days are modelled at zero rate (trajectory887 "scenario").
+export const ASIA_VACATION = { start: "2026-12-26", end: "2027-01-07" } as const;
+
+export type Projection = {
+  status: "past" | "insufficient" | "atGoal" | "unsteady" | "wrongWay" | "reached" | "notReached";
+  message: string;
+  mean7: number | null;
+  count7: number;
+  previousCount: number;
+  n: number;
+  slope?: number; // kg per day
+  base?: number; // regression value at asOf
+  projected?: number; // at deadline, no pause
+  scenario?: number; // at deadline, vacation days at zero rate
+  vacDays?: number;
+  reachDate?: string | null;
+};
+
+const kg = (v: number) => `${v.toLocaleString("es-UY", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} kg`;
+
+// V10.6 trajectory887: least squares over the weigh-ins of the 42 closed days before asOf; needs ≥3 weigh-ins in each
+// of the last two closed 7-day blocks and ≥14 days between first and last. |slope·7| > 1 kg is not extrapolated.
+export function project(points: WeightPoint[], asOf: string, deadline: string, targetKg: number, vacation?: { start: string; end: string }): Projection {
+  const end = shift(asOf, -1);
+  const pts = points.filter((p) => p.date <= end && p.date >= shift(end, -41) && p.weight >= 20 && p.weight <= 300);
+  const recent = pts.filter((p) => p.date >= shift(end, -6));
+  const previous = pts.filter((p) => p.date >= shift(end, -13) && p.date < shift(end, -6));
+  const mean7 = avg(recent.map((p) => p.weight));
+  const info = { mean7, count7: recent.length, previousCount: previous.length, n: pts.length };
+  if (asOf >= deadline) return { ...info, status: "past", message: "La fecha de la meta ya llegó." };
+  if (recent.length < 3 || previous.length < 3 || diffDays(pts[0]!.date, pts.at(-1)!.date) < 14)
+    return {
+      ...info,
+      status: "insufficient",
+      message: `Todavía no hay datos suficientes: necesitás al menos 3 pesajes en cada una de las dos últimas semanas cerradas (hoy tenés ${recent.length}/3 y ${previous.length}/3) y 14 días entre el primero y el último.`,
+    };
+  const x = pts.map((p) => diffDays(asOf, p.date));
+  const y = pts.map((p) => p.weight);
+  const xm = avg(x)!;
+  const ym = avg(y)!;
+  const slope = x.reduce((a, v, i) => a + (v - xm) * (y[i]! - ym), 0) / x.reduce((a, v) => a + (v - xm) ** 2, 0);
+  const base = ym - slope * xm;
+  const remaining = diffDays(asOf, deadline);
+  const isVac = (d: string) => !!vacation && d >= vacation.start && d <= vacation.end;
+  const vacDays = Array.from({ length: remaining }, (_, i) => shift(asOf, i + 1)).filter(isVac).length;
+  const projected = base + slope * remaining;
+  const scenario = base + slope * (remaining - vacDays);
+  const model = { ...info, slope, base, projected, scenario, vacDays };
+  const down = targetKg < pts[0]!.weight; // direction of the goal, from where this window started
+  if (mean7 !== null && (down ? mean7 <= targetKg : mean7 >= targetKg))
+    return { ...model, status: "atGoal", message: `Tu media de 7 días (${kg(mean7)}) ya está en la meta de ${kg(targetKg)}.` };
+  if (Math.abs(slope * 7) > 1 || projected < 20 || projected > 300 || scenario < 20 || scenario > 300)
+    return { ...model, status: "unsteady", message: "La tendencia es inestable o demasiado pronunciada: no se extrapola. Revisá los registros y la recuperación." };
+  if (down ? slope >= 0 : slope <= 0)
+    return {
+      ...model,
+      status: "wrongWay",
+      reachDate: null,
+      message: `A este ritmo no llegás: el peso va ${slope === 0 ? "estable" : down ? "subiendo" : "bajando"} y la meta está ${down ? "abajo" : "arriba"}.`,
+    };
+  // Walk forward with the same model as the scenario (vacation days at zero rate) until the line crosses the target.
+  let active = 0;
+  let reachDate: string | null = null;
+  for (let i = 1; i <= 3660 && reachDate === null; i++) {
+    const d = shift(asOf, i);
+    if (!isVac(d)) active++;
+    const w = base + slope * active;
+    if (down ? w <= targetKg + 1e-9 : w >= targetKg - 1e-9) reachDate = d;
+  }
+  const reached = reachDate !== null && reachDate <= deadline;
+  return {
+    ...model,
+    reachDate,
+    status: reached ? "reached" : "notReached",
+    message: reached
+      ? `A este ritmo llegás a ${kg(targetKg)} antes de la fecha.`
+      : `A este ritmo no llegás a ${kg(targetKg)} para la fecha: te quedarías en ${kg(scenario)}.`,
+  };
+}
+
+// Target in kg from a goal's free-text target ("72 kg", "72,5"). Only weight goals.
+export function targetKg(goal: { kind: string | null; target: string | null }) {
+  if (goal.kind !== "Peso corporal" || !goal.target) return null;
+  const m = /(\d{2,3}(?:[.,]\d+)?)/.exec(goal.target);
+  const v = m ? Number(m[1]!.replace(",", ".")) : Number.NaN;
+  return v >= 20 && v <= 300 ? v : null;
+}
+
+// Monday weeks: share of days rated "yes" among the days rated yes/partial/no. "vacation" and unrated days do not count.
+export function weeklyAdherence(logs: { date: string; adherence: string | null }[]) {
+  const weeks = new Map<string, { week: string; yes: number; rated: number }>();
+  for (const l of logs) {
+    if (l.adherence !== "yes" && l.adherence !== "partial" && l.adherence !== "no") continue;
+    const k = monday(l.date);
+    const w = weeks.get(k) ?? { week: k, yes: 0, rated: 0 };
+    w.rated++;
+    if (l.adherence === "yes") w.yes++;
+    weeks.set(k, w);
+  }
+  return [...weeks.values()].sort((a, b) => a.week.localeCompare(b.week)).map((w) => ({ ...w, pct: Math.round((w.yes / w.rated) * 100) }));
+}
+
+// Epley. One rep is the load itself.
+export const e1rm = (kg: number, reps: number) => (reps <= 1 ? kg : kg * (1 + reps / 30));
+
+export type SetLike = { sessionId: string; date: string; exerciseName: string; kg: number | null; reps: number | null; done: boolean; kind: string };
+// V10.6 counts a set when it is done with a load ≥ 0 and reps > 0; warm-ups never count.
+const counts = (s: SetLike): s is SetLike & { kg: number; reps: number } => s.done && s.kind === "effective" && s.kg !== null && s.kg >= 0 && s.reps !== null && s.reps > 0;
+
+// Per Monday week: sessions with at least one counted set, and volume (Σ kg × reps).
+export function weeklyTraining(sets: SetLike[]) {
+  const weeks = new Map<string, { week: string; sessions: Set<string>; volume: number }>();
+  for (const s of sets.filter(counts)) {
+    const k = monday(s.date);
+    const w = weeks.get(k) ?? { week: k, sessions: new Set(), volume: 0 };
+    w.sessions.add(s.sessionId);
+    w.volume += s.kg * s.reps;
+    weeks.set(k, w);
+  }
+  return [...weeks.values()].sort((a, b) => a.week.localeCompare(b.week)).map((w) => ({ week: w.week, sessions: w.sessions.size, volume: Math.round(w.volume) }));
+}
+
+// Best e1RM per exercise (earliest date wins a tie), strongest first.
+export function topPRs(sets: SetLike[], limit = 10) {
+  const best = new Map<string, { exercise: string; kg: number; reps: number; e1rm: number; date: string }>();
+  for (const s of sets.filter(counts).sort((a, b) => a.date.localeCompare(b.date))) {
+    const v = e1rm(s.kg, s.reps);
+    const old = best.get(s.exerciseName);
+    if (!old || v > old.e1rm) best.set(s.exerciseName, { exercise: s.exerciseName, kg: s.kg, reps: s.reps, e1rm: Math.round(v * 10) / 10, date: s.date });
+  }
+  return [...best.values()].sort((a, b) => b.e1rm - a.e1rm).slice(0, limit);
+}
+
+// V10.1 goals101 kinds and states. Alcanzada/Cerrada are terminal.
+export const GOAL_KINDS = ["Peso corporal", "Fuerza", "Hábitos", "Bienestar", "Otro"] as const;
+export const GOAL_STATES = ["Activa", "Pausada", "Alcanzada", "Cerrada"] as const;
+export const isClosed = (status: string) => status === "Alcanzada" || status === "Cerrada";
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (AAAA-MM-DD).");
+const text = (label: string, max: number) =>
+  z.string().trim().max(max, `${label}: máximo ${max} caracteres.`).nullish().transform((v) => v || null);
+
+export const goalInput = z
+  .object({
+    title: z.string("Poné un nombre.").trim().min(1, "Poné un nombre.").max(200, "Nombre: máximo 200 caracteres."),
+    kind: z.enum(GOAL_KINDS, "Elegí un tipo de meta."),
+    target: text("Objetivo", 200),
+    motivation: text("Motivación", 1000),
+    startDate: day,
+    deadline: day.nullish().transform((v) => v ?? null),
+    status: z.enum(GOAL_STATES, "Estado inválido.").default("Activa"),
+    closedOn: day.nullish().transform((v) => v ?? null),
+    result: text("Resultado", 2000),
+    isPrimary: z.boolean().default(false),
+  })
+  .superRefine((g, ctx) => {
+    if (g.deadline && g.deadline < g.startDate) ctx.addIssue({ code: "custom", message: "La fecha objetivo no puede ser anterior al inicio.", path: ["deadline"] });
+    if (isClosed(g.status) && !g.closedOn) ctx.addIssue({ code: "custom", message: "Para cerrar la meta poné la fecha de cierre.", path: ["closedOn"] });
+    if (isClosed(g.status) && g.closedOn && g.closedOn < g.startDate)
+      ctx.addIssue({ code: "custom", message: "La fecha de cierre no puede ser anterior al inicio.", path: ["closedOn"] });
+  })
+  .transform((g) => (isClosed(g.status) ? { ...g, isPrimary: false } : { ...g, closedOn: null, result: null }));
+
+export type GoalInput = z.input<typeof goalInput>;

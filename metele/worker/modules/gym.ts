@@ -1,5 +1,253 @@
+import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
-import type { AppEnv } from "../session";
+import type { Context } from "hono";
+import { z } from "zod";
+import { exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput } from "../../shared/gym";
+import { mapRoutines } from "../../shared/legacy-map";
+import { chunk } from "../data";
+import { exercises, routineItems, routines, workoutSessions, workoutSets } from "../db/schema";
+import { type AppEnv, db } from "../session";
 
 // Mounted at /api/gym behind requireUser: c.get("userId") is always set. Every query must filter by it.
 export const gym = new Hono<AppEnv>();
+
+type Db = ReturnType<typeof db>;
+type C = Context<AppEnv>;
+const es = z.locales.es().localeError;
+const batch = (d: Db, ops: BatchItem<"sqlite">[]) => d.batch(ops as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+const inserts = <T extends object>(d: Db, table: Parameters<Db["insert"]>[0], rows: T[]) =>
+  rows.length ? chunk(rows, Object.keys(rows[0]!).length).map((p) => d.insert(table).values(p as never)) : [];
+
+async function body<T>(c: C, schema: z.ZodType<T>) {
+  const parsed = schema.safeParse(await c.req.json().catch(() => null), { error: es });
+  if (parsed.success) return { data: parsed.data };
+  const i = parsed.error.issues[0];
+  const where = i?.path.length ? ` (${i.path.join(".")})` : "";
+  return { error: c.json({ error: `Revisá los datos: ${i?.message ?? "no son válidos"}${where}` }, 400) };
+}
+const notFound = (c: C, what: string) => c.json({ error: `No encontramos ${what}.` }, 404);
+
+// ---------------- Routines ----------------
+
+const itemRows = (userId: string, routineId: string, items: RoutineInput["items"]) =>
+  items.map((it, position) => ({ id: crypto.randomUUID(), userId, routineId, position, ...it }));
+
+async function loadRoutine(d: Db, userId: string, id: string) {
+  const r = await d.select().from(routines).where(and(eq(routines.userId, userId), eq(routines.id, id))).get();
+  if (!r) return null;
+  const items = await d.select().from(routineItems)
+    .where(and(eq(routineItems.userId, userId), eq(routineItems.routineId, id))).orderBy(asc(routineItems.position));
+  return { ...publicRoutine(r), items: items.map(publicItem) };
+}
+const publicRoutine = ({ id, name, cardio, source, position, archived }: typeof routines.$inferSelect) => ({ id, name, cardio, source, position, archived });
+const publicItem = ({ exerciseName, sets, reps, restSec, group, note }: typeof routineItems.$inferSelect) => ({ exerciseName, sets, reps, restSec, group, note });
+
+// V10.6 always shows its four original routines; a user who never imported gets them on first visit.
+// Same legacyRef as the importer, so a later import skips them.
+async function seedOriginals(d: Db, userId: string) {
+  const have = await d.select({ id: routines.id }).from(routines).where(and(eq(routines.userId, userId), eq(routines.source, "original"))).get();
+  if (have) return;
+  const rows = mapRoutines({}, null).map(({ items, ...r }) => ({ row: { ...r, id: crypto.randomUUID(), userId }, items }));
+  try {
+    await batch(d, [
+      ...rows.map((r) => d.insert(routines).values(r.row)),
+      ...inserts(d, routineItems, rows.flatMap((r) => r.items.map((it) => ({ ...it, id: crypto.randomUUID(), userId, routineId: r.row.id })))),
+    ]);
+  } catch (e) {
+    // Two first visits at once: the other request already seeded (unique user+legacyRef), nothing to do.
+    if (!(await d.select({ id: routines.id }).from(routines).where(and(eq(routines.userId, userId), eq(routines.source, "original"))).get())) throw e;
+  }
+}
+
+gym.get("/routines", async (c) => {
+  const d = db(c.env), userId = c.get("userId");
+  await seedOriginals(d, userId);
+  const list = await d.select().from(routines)
+    .where(and(eq(routines.userId, userId), eq(routines.archived, false))).orderBy(asc(routines.position), asc(routines.name));
+  const items = await d.select().from(routineItems).where(eq(routineItems.userId, userId)).orderBy(asc(routineItems.position));
+  const byRoutine = Map.groupBy(items, (i) => i.routineId);
+  return c.json({ routines: list.map((r) => ({ ...publicRoutine(r), items: (byRoutine.get(r.id) ?? []).map(publicItem) })) });
+});
+
+gym.get("/routines/:id", async (c) => {
+  const r = await loadRoutine(db(c.env), c.get("userId"), c.req.param("id"));
+  return r ? c.json(r) : notFound(c, "esa rutina");
+});
+
+async function createRoutine(d: Db, userId: string, input: RoutineInput) {
+  const top = await d.select({ p: max(routines.position) }).from(routines).where(eq(routines.userId, userId)).get();
+  const id = crypto.randomUUID();
+  await batch(d, [
+    d.insert(routines).values({ id, userId, name: input.name, cardio: input.cardio, source: "app", position: (top?.p ?? 3) + 1 }),
+    ...inserts(d, routineItems, itemRows(userId, id, input.items)),
+  ]);
+  return id;
+}
+
+gym.post("/routines", async (c) => {
+  const b = await body(c, routineInput);
+  if (b.error) return b.error;
+  const id = await createRoutine(db(c.env), c.get("userId"), b.data);
+  return c.json({ id }, 201);
+});
+
+// Originals are V10.6's fixed program: read-only. Everything else (imported custom/PRO, app) is the user's.
+async function editable(c: C, d: Db, userId: string, id: string) {
+  const r = await d.select({ source: routines.source }).from(routines).where(and(eq(routines.userId, userId), eq(routines.id, id))).get();
+  if (!r) return notFound(c, "esa rutina");
+  if (r.source === "original") return c.json({ error: "Las rutinas originales no se pueden cambiar. Duplicala y editá la copia." }, 403);
+  return null;
+}
+
+gym.put("/routines/:id", async (c) => {
+  const d = db(c.env), userId = c.get("userId"), id = c.req.param("id");
+  const b = await body(c, routineInput);
+  if (b.error) return b.error;
+  const denied = await editable(c, d, userId, id);
+  if (denied) return denied;
+  await batch(d, [
+    d.update(routines).set({ name: b.data.name, cardio: b.data.cardio }).where(and(eq(routines.userId, userId), eq(routines.id, id))),
+    d.delete(routineItems).where(and(eq(routineItems.userId, userId), eq(routineItems.routineId, id))),
+    ...inserts(d, routineItems, itemRows(userId, id, b.data.items)),
+  ]);
+  return c.json({ id });
+});
+
+gym.post("/routines/:id/archive", async (c) => {
+  const d = db(c.env), userId = c.get("userId"), id = c.req.param("id");
+  const denied = await editable(c, d, userId, id);
+  if (denied) return denied;
+  await d.update(routines).set({ archived: true }).where(and(eq(routines.userId, userId), eq(routines.id, id)));
+  return c.json({ ok: true });
+});
+
+gym.post("/routines/:id/duplicate", async (c) => {
+  const d = db(c.env), userId = c.get("userId");
+  const r = await loadRoutine(d, userId, c.req.param("id"));
+  if (!r) return notFound(c, "esa rutina");
+  const id = await createRoutine(d, userId, { name: `${r.name} (copia)`.slice(0, 200), cardio: r.cardio, items: r.items.map((it) => ({ ...it, sets: Math.max(1, it.sets) })) });
+  return c.json({ id }, 201);
+});
+
+// ---------------- Exercise catalog ----------------
+
+gym.get("/exercises", async (c) => {
+  const rows = await db(c.env).select().from(exercises).where(eq(exercises.userId, c.get("userId"))).orderBy(asc(exercises.name));
+  return c.json({ exercises: rows.map(({ id, name, technique, video, muscles, legacyRef }) => ({ id, name, technique, video, muscles, own: legacyRef === null })) });
+});
+
+gym.post("/exercises", async (c) => {
+  const b = await body(c, exerciseInput);
+  if (b.error) return b.error;
+  const id = crypto.randomUUID();
+  await db(c.env).insert(exercises).values({ id, userId: c.get("userId"), ...b.data });
+  return c.json({ id }, 201);
+});
+
+// ---------------- Sessions ----------------
+
+const setRows = (userId: string, sessionId: string, sets: SetInput[]) => sets.map((s) => ({ ...s, id: crypto.randomUUID(), userId, sessionId }));
+const publicSet = ({ exerciseName, exerciseOrder, setOrder, kg, reps, rir, done, kind }: typeof workoutSets.$inferSelect) =>
+  ({ exerciseName, exerciseOrder, setOrder, kg, reps, rir, done, kind });
+const cardioOf = (extra: Record<string, unknown> | null) =>
+  typeof extra?.cardio === "string" ? extra.cardio : extra?.cardioMin != null && extra.cardioMin !== "" ? `${extra.cardioMin} min` : null;
+
+async function setsFor(d: Db, userId: string, ids: string[]) {
+  const out: (typeof workoutSets.$inferSelect)[] = [];
+  for (const part of chunk(ids, 2))
+    out.push(...await d.select().from(workoutSets).where(and(eq(workoutSets.userId, userId), inArray(workoutSets.sessionId, part)))
+      .orderBy(asc(workoutSets.exerciseOrder), asc(workoutSets.setOrder)));
+  return Map.groupBy(out, (s) => s.sessionId);
+}
+
+const PAGE = 30;
+
+gym.get("/sessions", async (c) => {
+  const d = db(c.env), userId = c.get("userId");
+  const page = Math.max(0, Number.parseInt(c.req.query("page") ?? "0", 10) || 0);
+  const rows = await d.select().from(workoutSessions).where(eq(workoutSessions.userId, userId))
+    .orderBy(desc(workoutSessions.date), desc(workoutSessions.createdAt)).limit(PAGE + 1).offset(page * PAGE);
+  const list = rows.slice(0, PAGE);
+  const sets = await setsFor(d, userId, list.map((s) => s.id));
+  return c.json({
+    more: rows.length > PAGE,
+    sessions: list.map((s) => ({
+      id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra),
+      sets: (sets.get(s.id) ?? []).map(publicSet),
+    })),
+  });
+});
+
+gym.get("/sessions/:id", async (c) => {
+  const d = db(c.env), userId = c.get("userId");
+  const s = await d.select().from(workoutSessions).where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, c.req.param("id")))).get();
+  if (!s) return notFound(c, "esa sesión");
+  const sets = await setsFor(d, userId, [s.id]);
+  return c.json({ id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra), sets: (sets.get(s.id) ?? []).map(publicSet) });
+});
+
+gym.post("/sessions", async (c) => {
+  const b = await body(c, sessionInput);
+  if (b.error) return b.error;
+  const d = db(c.env), userId = c.get("userId"), id = crypto.randomUUID();
+  const { sets, cardio, ...s } = b.data;
+  await batch(d, [
+    d.insert(workoutSessions).values({ ...s, id, userId, source: "app", extra: cardio ? { cardio } : null }),
+    ...inserts(d, workoutSets, setRows(userId, id, sets)),
+  ]);
+  return c.json({ id }, 201);
+});
+
+async function ownApp(c: C, d: Db, userId: string, id: string) {
+  const s = await d.select({ source: workoutSessions.source }).from(workoutSessions).where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, id))).get();
+  if (!s) return notFound(c, "esa sesión");
+  if (s.source !== "app") return c.json({ error: "Las sesiones importadas de Asia 2027 no se pueden cambiar." }, 403);
+  return null;
+}
+
+gym.put("/sessions/:id", async (c) => {
+  const d = db(c.env), userId = c.get("userId"), id = c.req.param("id");
+  const b = await body(c, sessionInput);
+  if (b.error) return b.error;
+  const denied = await ownApp(c, d, userId, id);
+  if (denied) return denied;
+  const { sets, cardio, ...s } = b.data;
+  await batch(d, [
+    d.update(workoutSessions).set({ ...s, extra: cardio ? { cardio } : null }).where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, id))),
+    d.delete(workoutSets).where(and(eq(workoutSets.userId, userId), eq(workoutSets.sessionId, id))),
+    ...inserts(d, workoutSets, setRows(userId, id, sets)),
+  ]);
+  return c.json({ id });
+});
+
+gym.delete("/sessions/:id", async (c) => {
+  const d = db(c.env), userId = c.get("userId"), id = c.req.param("id");
+  const denied = await ownApp(c, d, userId, id);
+  if (denied) return denied;
+  await d.delete(workoutSessions).where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, id))); // sets cascade
+  return c.json({ ok: true });
+});
+
+// "La vez pasada": for each exercise, the sets of the latest session where at least one set of it was done.
+const lastQuery = z.array(z.string().trim().min(1).max(200)).min(1).max(60);
+
+gym.get("/last", async (c) => {
+  const parsed = lastQuery.safeParse(c.req.queries("exercise") ?? [], { error: es });
+  if (!parsed.success) return c.json({ error: "Indicá entre 1 y 60 ejercicios." }, 400);
+  const d = db(c.env), userId = c.get("userId");
+  // ponytail: scans the user's sets by name (no index on exercise_name); add one if history grows past ~100k sets.
+  const entries = await Promise.all([...new Set(parsed.data)].map(async (name) => {
+    const s = await d.select({ id: workoutSessions.id, date: workoutSessions.date, name: workoutSessions.name })
+      .from(workoutSets)
+      .innerJoin(workoutSessions, eq(workoutSessions.id, workoutSets.sessionId))
+      .where(and(eq(workoutSets.userId, userId), eq(workoutSessions.userId, userId), eq(workoutSets.exerciseName, name), eq(workoutSets.done, true)))
+      .orderBy(desc(workoutSessions.date), desc(workoutSessions.createdAt))
+      .limit(1).get();
+    if (!s) return [name, null] as const;
+    const sets = await d.select().from(workoutSets)
+      .where(and(eq(workoutSets.userId, userId), eq(workoutSets.sessionId, s.id), eq(workoutSets.exerciseName, name))).orderBy(asc(workoutSets.setOrder));
+    return [name, { sessionId: s.id, date: s.date, sessionName: s.name, sets: sets.map(({ kg, reps, rir, done, kind }) => ({ kg, reps, rir, done, kind })) }] as const;
+  }));
+  return c.json({ last: Object.fromEntries(entries) });
+});

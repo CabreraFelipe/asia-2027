@@ -133,10 +133,11 @@ const ADH: Record<string, DailyRow["adherence"]> = { yes: "yes", partial: "parti
 const DAILY_KNOWN = new Set(["ad", "steps", "energy", "sleep", "recovery", "notes", "intakeKcal", "proteinG", "checkin89", "foods52"]);
 const DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
 
-function restSec(v: unknown): number | null {
+export function restSec(v: unknown): number | null {
   if (typeof v === "number") return Math.round(v);
   const s = String(v ?? "");
-  const m = /(\d+(?:[.,]\d+)?)\s*(min|s)/.exec(s);
+  // "2–3 min" → 120 s: V10.6's timer takes the low end of a range.
+  const m = /(\d+(?:[.,]\d+)?)(?:\s*[–-]\s*\d+(?:[.,]\d+)?)?\s*(min|s)/.exec(s);
   if (!m) return null;
   const x = Number(m[1]!.replace(",", "."));
   return Math.round(m[2] === "min" ? x * 60 : x);
@@ -289,6 +290,9 @@ export function mapFullPayload(payload: unknown) {
       heightM: height !== null && height >= 0.8 && height <= 2.5 ? height : null,
       baselineKg: (() => { const b = n(settings.baseline); return b !== null && b >= 20 && b <= 300 ? b : null; })(),
       stepsGoal: int(settings.stepsGoal42),
+      // V10.6 coach targets (coach.js): the daily kcal/protein the diet screen compares against.
+      kcalTarget: (() => { const k = int(settings.coachKcal50); return k !== null && k >= 800 && k <= 6000 ? k : null; })(),
+      proteinTarget: (() => { const g = int(settings.coachProtein50); return g !== null && g >= 20 && g <= 400 ? g : null; })(),
     },
     blobs,
   };

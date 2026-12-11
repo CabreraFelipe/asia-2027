@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
+import type { InicioToday } from "../shared/inicio";
+import { mapFullPayload } from "../shared/legacy-map";
+import full from "../tools/backup-fixtures/out/full.json";
+import manifest from "../tools/backup-fixtures/out/manifest.json";
+import { login } from "./helpers";
+
+type Api = Awaited<ReturnType<typeof login>>["api"];
+type Obj = Record<string, unknown>;
+
+const today = async (api: Api, date: string) => {
+  const res = await api(`/api/inicio/today?date=${date}`);
+  expect(res.status).toBe(200);
+  return res.json<InicioToday>();
+};
+
+async function importFull(api: Api) {
+  const text = JSON.stringify(full);
+  const payload = await decryptBackup(text, manifest.fixtures.full.passphrase);
+  const mapped = mapFullPayload(payload);
+  const res = await api("/api/import", { method: "POST", body: JSON.stringify({ format: "asia84-portable-v1", fileSha256: await sha256Hex(text), ...mapped.request }) });
+  expect(res.status).toBe(200);
+  return (payload as { legacy: { diet: Record<string, Obj>; body: Record<string, Obj>; settings: Obj } }).legacy;
+}
+
+describe("GET /api/inicio/today", () => {
+  it("a brand-new user gets the empty state", async () => {
+    const { api } = await login("inicio-new");
+    expect(await today(api, "2026-12-11")).toEqual({
+      date: "2026-12-11",
+      displayName: null,
+      empty: true,
+      weight: null,
+      nutrition: { kcal: 0, protein: 0, foods: 0, target: { calories: 2000, protein: 150, source: "default", planName: null } },
+      steps: { value: null, source: null, goal: 8000 },
+      checkin: false,
+      lastWorkout: null,
+      goal: null,
+      loggedDays: { count: 0, from: null, to: "2026-12-11" },
+    });
+  });
+
+  it("needs the client's date", async () => {
+    const { api } = await login("inicio-nodate");
+    expect((await api("/api/inicio/today")).status).toBe(400);
+    expect((await api("/api/inicio/today?date=2026-02-30")).status).toBe(400);
+    expect((await api("/api/inicio/today?date=2026-13-45")).status).toBe(400);
+    expect((await api("/api/inicio/today?date=hoy")).status).toBe(400);
+  });
+
+  it("matches the decrypted V10.6 fixture and keeps it to its owner", async () => {
+    const { api } = await login("inicio-full");
+    const legacy = await importFull(api);
+
+    // A diet day with foods, inside the goal window and with weigh-ins a week back.
+    const date = Object.keys(legacy.diet).sort().find((d) => d >= "2027-02-01" && (legacy.diet[d]!.foods52 as unknown[] | undefined)?.length)!;
+    const foods = legacy.diet[date]!.foods52 as { kcal: number; protein: number }[];
+    const kcal = Math.round(foods.reduce((a, f) => a + f.kcal, 0) * 10) / 10;
+
+    const weighIns = Object.entries(legacy.body).filter(([d, b]) => d <= date && typeof b.weight === "number").sort(([a], [b]) => a.localeCompare(b));
+    const [lastDay, lastBody] = weighIns.at(-1)!;
+    const weekBefore = new Date(Date.parse(lastDay) - 7 * 86_400_000).toISOString().slice(0, 10);
+    const [, priorBody] = weighIns.filter(([d]) => d <= weekBefore).at(-1)!;
+
+    // v44.js milestones: logged days from the goal start to min(today, deadline); V12 also counts days with foods.
+    const goal = (legacy.settings.goals101 as { primary: string; items: { id: string; start: string; deadline: string; target: string; title: string }[] });
+    const primary = goal.items.find((g) => g.id === goal.primary)!;
+    const to = [primary.deadline, date].sort()[0]!;
+    const logged = Object.entries(legacy.diet).filter(([d, r]) =>
+      d >= primary.start && d <= to &&
+      (["yes", "partial", "no", "vac"].includes(String(r.ad)) || r.intakeComplete === true || r.vacActivity44 === true ||
+        (r.intakeKcal ?? "") !== "" || (r.proteinG ?? "") !== "" || String(r.sleep ?? "") !== "" || (r.foods52 as unknown[] | undefined)?.length),
+    ).length;
+
+    const t = await today(api, date);
+    expect(t.empty).toBe(false);
+    expect(t.displayName).toBe((legacy.settings.profile100 as { displayName: string }).displayName);
+    expect(t.nutrition.kcal).toBe(kcal);
+    expect(t.nutrition.foods).toBe(foods.length);
+    expect(t.nutrition.target).toMatchObject({ calories: 2100, protein: 160, source: "plan" });
+    expect(t.weight).toMatchObject({ date: lastDay, kg: lastBody.weight, deltaKg: Math.round(((lastBody.weight as number) - (priorBody.weight as number)) * 10) / 10 });
+    expect(t.loggedDays).toEqual({ count: logged, from: primary.start, to });
+    expect(logged).toBeGreaterThan(0);
+    expect(t.goal).toEqual({ title: primary.title, target: primary.target, deadline: primary.deadline, daysLeft: Math.round((Date.parse(primary.deadline) - Date.parse(date)) / 86_400_000) });
+    const last = t.lastWorkout!;
+    expect(last.date <= date).toBe(true);
+    expect(last.daysAgo).toBe(Math.round((Date.parse(date) - Date.parse(last.date)) / 86_400_000));
+
+    // Another account sees none of it, for the same date.
+    const other = await login("inicio-other");
+    const o = await today(other.api, date);
+    expect(o).toMatchObject({ empty: true, weight: null, lastWorkout: null, goal: null, checkin: false, displayName: null });
+    expect(o.nutrition).toMatchObject({ kcal: 0, foods: 0 });
+    expect(o.loggedDays.count).toBe(0);
+  }, 60_000);
+
+  it("uses the client's local date, not the server's", async () => {
+    const { api } = await login("inicio-date");
+    const date = "2020-02-29";
+    expect((await api(`/api/dieta/day/${date}/foods`, { method: "POST", body: JSON.stringify({ name: "Banana", basis: "1 unidad", kcal: 105, protein: 1.3 }) })).status).toBe(201);
+    expect((await api(`/api/dieta/day/${date}`, { method: "PUT", body: JSON.stringify({ adherence: null, steps: 6500, energy: 4, sleep: null, recovery: null, notes: null }) })).status).toBe(200);
+    expect((await api(`/api/salud/body/${date}`, { method: "PUT", body: JSON.stringify({ weight: 80.4 }) })).status).toBe(200);
+    expect((await api("/api/salud/body/2020-02-20", { method: "PUT", body: JSON.stringify({ weight: 81 }) })).status).toBe(200);
+
+    const t = await today(api, date);
+    expect(t.empty).toBe(false);
+    expect(t.nutrition).toMatchObject({ kcal: 105, protein: 1.3, foods: 1 });
+    expect(t.steps).toEqual({ value: 6500, source: "manual", goal: 8000 });
+    expect(t.checkin).toBe(true);
+    expect(t.weight).toEqual({ date, kg: 80.4, deltaKg: -0.6, vsDate: "2020-02-20" });
+    expect(t.loggedDays).toEqual({ count: 1, from: null, to: date });
+
+    // The day before knows nothing about the 29th.
+    const before = await today(api, "2020-02-28");
+    expect(before).toMatchObject({ checkin: false, steps: { value: null }, nutrition: { kcal: 0 }, weight: { date: "2020-02-20", kg: 81, deltaKg: null } });
+    expect(before.loggedDays.count).toBe(0);
+  });
+});

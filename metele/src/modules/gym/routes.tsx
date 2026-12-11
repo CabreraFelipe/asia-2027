@@ -1,13 +1,296 @@
-import type { RouteObject } from "react-router";
-import { Card } from "../../ui";
+import { useEffect, useState } from "react";
+import { Link, type RouteObject, useNavigate, useParams } from "react-router";
+import { api } from "../../api";
+import { Button, Card, Field, Status } from "../../ui";
+import { EditSession, GymHistory } from "./history";
+import { draftFromRoutine, fmtRest, type Item, loadDraft, type Routine, saveDraft } from "./model";
+import { inputCls, PlateCalc, Train } from "./train";
 
-function Placeholder() {
+const linkCls = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 font-bold hover:bg-line";
+const primaryCls = "inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4 font-bold text-night hover:bg-accent-hi";
+
+function useLoad<T>(path: string | null) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (path) api<T>(path).then(setData, (e) => setError(e.message));
+  }, [path]);
+  return { data, error, setData };
+}
+
+function RoutineList() {
+  const { data, error } = useLoad<{ routines: Routine[] }>("/gym/routines");
+  const draft = loadDraft();
   return (
-    <Card title="Gym">
-      <p className="text-soft">En construcción.</p>
-    </Card>
+    <>
+      <h1 className="text-3xl font-extrabold">Gym</h1>
+      {draft && (
+        <Card title="Entrenamiento en curso">
+          <p className="mb-3 text-soft">{draft.name} · empezado {new Date(draft.start).toLocaleTimeString("es-UY", { hour: "2-digit", minute: "2-digit" })}</p>
+          <Link to="/gym/entrenar" className={primaryCls}>Seguir entrenando</Link>
+        </Card>
+      )}
+      <nav aria-label="Herramientas de gym" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Link to="/gym/rutina/nueva" className={linkCls}>Nueva rutina</Link>
+        <Link to="/gym/historial" className={linkCls}>Sesiones</Link>
+        <Link to="/gym/ejercicios" className={linkCls}>Ejercicios</Link>
+        <Link to="/gym/discos" className={linkCls}>Discos</Link>
+      </nav>
+      {error && <Status tone="error">{error}</Status>}
+      {!data && !error && <Status>Cargando tus rutinas…</Status>}
+      {data && (
+        <ul className="grid gap-3">
+          {data.routines.map((r) => (
+            <li key={r.id}>
+              <Link to={`/gym/rutina/${r.id}`} className="block rounded-card border border-line bg-card p-5 hover:border-accent">
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="font-bold">{r.name}</span>
+                  <span className="shrink-0 text-sm text-soft tabular-nums">{r.items.length} ejercicios</span>
+                </span>
+                <span className="mt-1 block text-sm text-soft">{r.cardio ? `Cardio: ${r.cardio}` : "Sin cardio pautado"}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function RoutineDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { data: r, error } = useLoad<Routine>(`/gym/routines/${id}`);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  if (error) return <Status tone="error">{error}</Status>;
+  if (!r) return <Status>Cargando la rutina…</Status>;
+  const original = r.source === "original";
+
+  function start() {
+    if (!r) return;
+    const current = loadDraft();
+    if (current && !confirm(`Tenés «${current.name}» en curso. ¿Descartarlo y empezar «${r.name}»?`)) return;
+    saveDraft(draftFromRoutine(r));
+    navigate("/gym/entrenar");
+  }
+  const act = (path: string, then: (x: { id?: string }) => void) => async () => {
+    try { then(await api<{ id?: string }>(path, { method: "POST" })); } catch (e) { setMsg((e as Error).message); }
+  };
+
+  return (
+    <>
+      <h1 className="text-3xl font-extrabold">{r.name}</h1>
+      <p className="text-soft">{r.cardio ? `Cardio: ${r.cardio}` : "Sin cardio pautado"}</p>
+      <Button type="button" onClick={start} disabled={!r.items.length}>Empezar entrenamiento</Button>
+      <Card title={`Ejercicios · ${r.items.length}`}>
+        <ol className="divide-y divide-line">
+          {r.items.map((it, i) => (
+            <li key={i} className="py-2">
+              <p className="font-bold">{i + 1}. {it.exerciseName}{it.group && <span className="ml-2 rounded-full bg-line px-2 py-0.5 text-xs">Superserie {it.group}</span>}</p>
+              <p className="text-sm text-soft">{it.sets} × {it.reps ?? "—"} · descanso {fmtRest(it.restSec)}</p>
+              {it.note && <p className="text-sm text-soft">{it.note}</p>}
+            </li>
+          ))}
+        </ol>
+      </Card>
+      {msg && <Status tone="error">{msg}</Status>}
+      <div className="flex flex-wrap gap-2">
+        {!original && <Link to={`/gym/rutina/${r.id}/editar`} className={linkCls}>Editar</Link>}
+        <Button variant="ghost" type="button" onClick={act(`/gym/routines/${r.id}/duplicate`, (x) => navigate(`/gym/rutina/${x.id}/editar`))}>Duplicar</Button>
+        {!original && (
+          <Button variant="ghost" type="button" onClick={() => confirm(`¿Archivar «${r.name}»? Deja de aparecer en la lista; tus sesiones se mantienen.`) && act(`/gym/routines/${r.id}/archive`, () => navigate("/gym"))()}>
+            Archivar
+          </Button>
+        )}
+      </div>
+      {original && <p className="text-sm text-soft">Es una rutina original: no se puede cambiar. Duplicala para armar tu versión.</p>}
+    </>
+  );
+}
+
+type ItemForm = { exerciseName: string; sets: string; reps: string; restSec: string; group: string; note: string };
+const toForm = (it: Item): ItemForm => ({ exerciseName: it.exerciseName, sets: String(it.sets), reps: it.reps ?? "", restSec: it.restSec === null ? "" : String(it.restSec), group: it.group ?? "", note: it.note ?? "" });
+const blankItem = (): ItemForm => ({ exerciseName: "", sets: "3", reps: "8–12", restSec: "90", group: "", note: "" });
+const orNull = (s: string) => s.trim() || null;
+
+function RoutineForm() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const existing = useLoad<Routine>(id ? `/gym/routines/${id}` : null);
+  const catalog = useLoad<{ exercises: { name: string }[] }>("/gym/exercises");
+  const [form, setForm] = useState<{ name: string; cardio: string; items: ItemForm[] } | null>(id ? null : { name: "", cardio: "", items: [blankItem()] });
+  const [msg, setMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const r = existing.data;
+    if (r) setForm({ name: r.name, cardio: r.cardio ?? "", items: r.items.map(toForm) });
+  }, [existing.data]);
+
+  if (existing.error) return <Status tone="error">{existing.error}</Status>;
+  if (!form) return <Status>Cargando la rutina…</Status>;
+  if (existing.data?.source === "original") return <Status tone="error">Las rutinas originales no se pueden cambiar. Duplicala y editá la copia.</Status>;
+
+  const setItem = (i: number, patch: Partial<ItemForm>) => setForm({ ...form, items: form.items.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const move = (i: number, d: -1 | 1) => {
+    const items = [...form.items];
+    [items[i], items[i + d]] = [items[i + d]!, items[i]!];
+    setForm({ ...form, items });
+  };
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form) return;
+    const body = {
+      name: form.name, cardio: orNull(form.cardio),
+      items: form.items.map((it) => ({
+        exerciseName: it.exerciseName, sets: Number(it.sets), reps: orNull(it.reps),
+        restSec: it.restSec.trim() === "" ? null : Number(it.restSec), group: orNull(it.group), note: orNull(it.note),
+      })),
+    };
+    const bad = body.items.find((it) => !Number.isInteger(it.sets) || it.sets < 1 || it.sets > 30) ? "Las series van de 1 a 30."
+      : body.items.find((it) => it.restSec !== null && !(Number.isInteger(it.restSec) && it.restSec >= 0 && it.restSec <= 3600)) ? "El descanso va de 0 a 3600 segundos." : null;
+    if (bad) return setMsg(bad);
+    setSaving(true);
+    try {
+      const r = await api<{ id: string }>(id ? `/gym/routines/${id}` : "/gym/routines", { method: id ? "PUT" : "POST", body: JSON.stringify(body) });
+      navigate(`/gym/rutina/${r.id}`);
+    } catch (err) {
+      setMsg((err as Error).message);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="grid gap-4">
+      <h1 className="text-3xl font-extrabold">{id ? "Editar rutina" : "Nueva rutina"}</h1>
+      <Card>
+        <div className="grid gap-3">
+          <Field id="r-name" label="Nombre" required maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <Field id="r-cardio" label="Cardio pautado (opcional)" maxLength={300} placeholder="Ej.: 20 min · 5 km/h · pendiente 3 %" value={form.cardio} onChange={(e) => setForm({ ...form, cardio: e.target.value })} />
+        </div>
+      </Card>
+      <datalist id="gym-catalog">{catalog.data?.exercises.map((x) => <option key={x.name} value={x.name} />)}</datalist>
+      {form.items.map((it, i) => (
+        <Card key={i}>
+          <fieldset className="grid gap-3">
+            <legend className="mb-2 flex w-full items-center justify-between gap-2">
+              <span className="font-bold">Ejercicio {i + 1}</span>
+              <span className="flex gap-1">
+                <Button variant="ghost" type="button" className="px-3" aria-label={`Subir ejercicio ${i + 1}`} disabled={i === 0} onClick={() => move(i, -1)}>↑</Button>
+                <Button variant="ghost" type="button" className="px-3" aria-label={`Bajar ejercicio ${i + 1}`} disabled={i === form.items.length - 1} onClick={() => move(i, 1)}>↓</Button>
+                <Button variant="ghost" type="button" className="px-3 text-danger" aria-label={`Quitar ejercicio ${i + 1}`} disabled={form.items.length === 1} onClick={() => setForm({ ...form, items: form.items.filter((_, j) => j !== i) })}>✕</Button>
+              </span>
+            </legend>
+            <Field id={`it-${i}-name`} label="Ejercicio (del catálogo o escrito)" list="gym-catalog" required maxLength={200} value={it.exerciseName} onChange={(e) => setItem(i, { exerciseName: e.target.value })} />
+            <div className="grid grid-cols-3 gap-2">
+              <Field id={`it-${i}-sets`} label="Series" inputMode="numeric" required value={it.sets} onChange={(e) => setItem(i, { sets: e.target.value })} />
+              <Field id={`it-${i}-reps`} label="Reps" maxLength={40} value={it.reps} onChange={(e) => setItem(i, { reps: e.target.value })} />
+              <Field id={`it-${i}-rest`} label="Descanso (s)" inputMode="numeric" value={it.restSec} onChange={(e) => setItem(i, { restSec: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-[6rem_1fr] gap-2">
+              <Field id={`it-${i}-group`} label="Superserie" placeholder="A" maxLength={40} value={it.group} onChange={(e) => setItem(i, { group: e.target.value })} />
+              <Field id={`it-${i}-note`} label="Nota" maxLength={1000} value={it.note} onChange={(e) => setItem(i, { note: e.target.value })} />
+            </div>
+          </fieldset>
+        </Card>
+      ))}
+      <Button variant="ghost" type="button" disabled={form.items.length >= 60} onClick={() => setForm({ ...form, items: [...form.items, blankItem()] })}>+ Agregar ejercicio</Button>
+      {msg && <Status tone="error">{msg}</Status>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar rutina"}</Button>
+        <Link to={id ? `/gym/rutina/${id}` : "/gym"} className={linkCls}>Cancelar</Link>
+      </div>
+    </form>
+  );
+}
+
+type Exercise = { id: string; name: string; technique: string | null; video: string | null; muscles: string[] | null; own: boolean };
+const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+function Catalog() {
+  const { data, error, setData } = useLoad<{ exercises: Exercise[] }>("/gym/exercises");
+  const [q, setQ] = useState("");
+  const [add, setAdd] = useState({ name: "", technique: "", video: "", muscles: "" });
+  const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    const body = { name: add.name, technique: orNull(add.technique), video: orNull(add.video), muscles: add.muscles.trim() ? add.muscles.split(",").map((m) => m.trim()).filter(Boolean) : null };
+    try {
+      const { id } = await api<{ id: string }>("/gym/exercises", { method: "POST", body: JSON.stringify(body) });
+      setData((d) => ({ exercises: [...(d?.exercises ?? []), { id, ...body, own: true }].toSorted((a, b) => a.name.localeCompare(b.name, "es")) }));
+      setAdd({ name: "", technique: "", video: "", muscles: "" });
+      setMsg({ tone: "info", text: "Ejercicio agregado." });
+    } catch (err) {
+      setMsg({ tone: "error", text: (err as Error).message });
+    }
+  }
+
+  const list = (data?.exercises ?? []).filter((x) => fold(`${x.name} ${x.muscles?.join(" ") ?? ""}`).includes(fold(q.trim())));
+  return (
+    <>
+      <h1 className="text-3xl font-extrabold">Ejercicios</h1>
+      <Card>
+        <Field id="ex-q" label="Buscar por nombre o músculo" type="search" value={q} onChange={(e) => setQ(e.target.value)} />
+      </Card>
+      {error && <Status tone="error">{error}</Status>}
+      {!data && !error && <Status>Cargando el catálogo…</Status>}
+      {data && !data.exercises.length && <Card><p className="text-soft">Tu catálogo está vacío. Si venís de Asia 2027, <Link className="font-bold text-accent underline" to="/importar">importá tu respaldo</Link> o agregá ejercicios acá abajo.</p></Card>}
+      {data && data.exercises.length > 0 && (
+        <Card title={`${list.length} ejercicios`}>
+          <ul className="divide-y divide-line">
+            {list.map((x) => (
+              <li key={x.id}>
+                <details>
+                  <summary className="flex min-h-11 cursor-pointer items-center py-2 font-bold">{x.name}</summary>
+                  <div className="grid gap-1 pb-3 text-sm">
+                    {x.muscles?.length ? <p className="text-soft">Músculos: {x.muscles.join(", ")}</p> : null}
+                    <p className="whitespace-pre-line">{x.technique ?? "Sin técnica cargada."}</p>
+                    {x.video && /^https?:\/\//.test(x.video) && <a className="inline-flex min-h-11 items-center font-bold text-accent underline" href={x.video} target="_blank" rel="noopener noreferrer">Ver video</a>}
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      <Card title="Agregar ejercicio">
+        <form onSubmit={create} className="grid gap-3">
+          <Field id="ex-name" label="Nombre" required maxLength={200} value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} />
+          <Field id="ex-muscles" label="Músculos (separados por coma)" value={add.muscles} onChange={(e) => setAdd({ ...add, muscles: e.target.value })} />
+          <Field id="ex-video" label="Video (enlace, opcional)" type="url" value={add.video} onChange={(e) => setAdd({ ...add, video: e.target.value })} />
+          <label htmlFor="ex-tech" className="grid gap-1.5 text-sm text-soft">
+            Técnica (opcional)
+            <textarea id="ex-tech" rows={3} maxLength={2000} className={`${inputCls} px-3 py-2`} value={add.technique} onChange={(e) => setAdd({ ...add, technique: e.target.value })} />
+          </label>
+          {msg && <Status tone={msg.tone}>{msg.text}</Status>}
+          <Button type="submit">Agregar</Button>
+        </form>
+      </Card>
+    </>
+  );
+}
+
+function Plates() {
+  return (
+    <>
+      <h1 className="text-3xl font-extrabold">Discos</h1>
+      <Card title="Calculadora de discos"><PlateCalc id="plates" /></Card>
+    </>
   );
 }
 
 // Owned by the gym module. Paths are relative to "/gym".
-export const routes: RouteObject[] = [{ index: true, element: <Placeholder /> }];
+export const routes: RouteObject[] = [
+  { index: true, element: <RoutineList /> },
+  { path: "rutina/nueva", element: <RoutineForm /> },
+  { path: "rutina/:id", element: <RoutineDetail /> },
+  { path: "rutina/:id/editar", element: <RoutineForm /> },
+  { path: "entrenar", element: <Train /> },
+  { path: "historial", element: <GymHistory /> },
+  { path: "historial/:id", element: <EditSession /> },
+  { path: "ejercicios", element: <Catalog /> },
+  { path: "discos", element: <Plates /> },
+];

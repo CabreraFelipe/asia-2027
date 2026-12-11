@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BackupError, decryptBackup } from "./backup-crypto";
 import { fullImportRequest, importRequest } from "./import-schema";
-import { mapFullPayload, mapPayload } from "./legacy-map";
+import { mapFullPayload, mapPayload, restSec } from "./legacy-map";
 
 const dir = new URL("../tools/backup-fixtures/out/", import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL("manifest.json", dir), "utf8"));
@@ -56,4 +56,14 @@ describe.each(Object.entries(fixtures))("full mapping of fixture %s", (name, f) 
     const withExtra = m.request.workouts.filter((w) => "extra" in w).length;
     expect(parsed.data!.workouts.filter((w) => w.extra).length).toBe(withExtra);
   }, 30_000);
+});
+
+it("carries the V10.6 coach kcal/protein targets into settings", () => {
+  const payload = { legacy: { body: {}, diet: {}, work: {}, settings: { coachKcal50: "2100", coachProtein50: 160 } } };
+  expect(mapFullPayload(payload).request.settings).toMatchObject({ kcalTarget: 2100, proteinTarget: 160 });
+  expect(mapFullPayload({ legacy: { settings: { coachKcal50: 99999 } } }).request.settings.kcalTarget).toBeNull();
+});
+
+it("reads V10.6 rest ranges by their low end", () => {
+  expect([restSec("2–3 min"), restSec("60–90 s"), restSec("2 min"), restSec(150), restSec("")]).toEqual([120, 60, 120, 150, null]);
 });

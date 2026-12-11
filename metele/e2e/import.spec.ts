@@ -10,7 +10,7 @@ test("first slice: sign in, import a V10.6 backup, see the same history", async 
   await expect(page).toHaveURL(/\/entrar$/);
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("link", { name: "Historial" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Historial" }).click();
   await expect(page.getByText("Todavía no hay registros")).toBeVisible();
 
   await page.getByRole("link", { name: "importá tu respaldo" }).click();
@@ -33,7 +33,7 @@ test("first slice: sign in, import a V10.6 backup, see the same history", async 
   await expect(page.getByTestId("workouts").locator("li")).toHaveCount(f.counts.workoutSessions + f.counts.gymSessions);
 
   // Same file again: nothing changes.
-  await page.getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
   await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(new URL("full.json", dir).pathname);
   await page.getByLabel("Frase del respaldo").fill(f.passphrase);
   await page.getByRole("button", { name: "Revisar contenido" }).click();
@@ -45,11 +45,11 @@ test("wrong passphrase shows a clear error and writes nothing", async ({ page },
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-bad-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
   await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(new URL("small.json", dir).pathname);
   await page.getByLabel("Frase del respaldo").fill("una-frase-equivocada");
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await expect(page.getByRole("alert")).toHaveText("La frase no coincide o el archivo está dañado.");
-  await page.getByRole("link", { name: "Historial" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Historial" }).click();
   await expect(page.getByText("Todavía no hay registros")).toBeVisible();
 });

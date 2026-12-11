@@ -1,13 +1,145 @@
-import type { RouteObject } from "react-router";
-import { Card } from "../../ui";
+import { useEffect, useState } from "react";
+import { Link, type RouteObject } from "react-router";
+import type { InicioToday } from "../../../shared/inicio";
+import { api } from "../../api";
+import { Card, Status } from "../../ui";
+import { loadDraft, today } from "../gym/model";
 
-function Placeholder() {
+const primaryCls = "inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4 text-center font-bold text-night hover:bg-accent-hi";
+const linkCls = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 text-center font-bold hover:bg-line";
+
+const fmt = (v: number, digits = 0) => v.toLocaleString("es-UY", { maximumFractionDigits: digits });
+const shortDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-UY", { day: "numeric", month: "short" });
+const ago = (n: number) => (n === 0 ? "hoy" : n === 1 ? "ayer" : `hace ${n} días`);
+
+function Bar({ value, goal }: { value: number; goal: number }) {
   return (
-    <Card title="Inicio">
-      <p className="text-soft">En construcción.</p>
-    </Card>
+    <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
+      <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, Math.max(0, (value / goal) * 100))}%` }} />
+    </div>
+  );
+}
+
+// A summary card that opens its module: the whole card is the link.
+function Tile({ to, label, children }: { to: string; label: string; children: React.ReactNode }) {
+  return (
+    <Link to={to} className="block min-w-0 rounded-card border border-line bg-card p-5 hover:border-accent">
+      <h2 className="text-sm font-bold text-soft">{label}</h2>
+      {children}
+    </Link>
+  );
+}
+
+function Inicio() {
+  const [date] = useState(today);
+  const [data, setData] = useState<InicioToday | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<InicioToday>(`/inicio/today?date=${date}`).then(setData, (e) => setError(e.message));
+  }, [date]);
+
+  if (error) return <Card title="Inicio"><Status tone="error">{error}</Status></Card>;
+  if (!data) return <Card title="Inicio"><Status>Cargando tu día…</Status></Card>;
+
+  const { weight, nutrition: n, steps, lastWorkout, goal, loggedDays } = data;
+  const draft = loadDraft();
+  const weekday = new Date(`${date}T12:00:00`).toLocaleDateString("es-UY", { weekday: "long", day: "numeric", month: "long" });
+
+  return (
+    <>
+      <header className="min-w-0">
+        <h1 className="break-words text-3xl font-extrabold">{data.displayName ? `Hola, ${data.displayName}` : "Hola"}</h1>
+        <p className="text-soft first-letter:uppercase">{weekday}</p>
+      </header>
+
+      {data.empty && (
+        <Card title="Arrancá por acá">
+          <p className="mb-4 text-soft">
+            Todavía no tenés registros. Si venís de Asia 2027, importá tu respaldo de la V10.6 y vas a ver todo tu historial. Si no, empezá de cero con tu primer pesaje.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Link to="/importar" className={primaryCls}>Importar respaldo</Link>
+            <Link to="/salud" className={linkCls}>Empezar de cero</Link>
+          </div>
+        </Card>
+      )}
+
+      <nav aria-label="Acciones rápidas" className="grid gap-2 sm:grid-cols-3">
+        <Link to="/dieta" className={primaryCls}>Cargar comida</Link>
+        {draft ? (
+          <Link to="/gym/entrenar" className={linkCls}>Seguir entrenando</Link>
+        ) : (
+          <Link to="/gym" className={linkCls}>Empezar entrenamiento</Link>
+        )}
+        <Link to="/salud" className={linkCls}>Registrar peso</Link>
+      </nav>
+
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <Tile to="/dieta" label="Dieta de hoy">
+          <p className="mt-1 text-2xl font-extrabold">{fmt(n.kcal)} <span className="text-base font-bold text-soft">/ {fmt(n.target.calories)} kcal</span></p>
+          <Bar value={n.kcal} goal={n.target.calories} />
+          <p className="mt-3 font-bold">{fmt(n.protein, 1)} <span className="text-soft">/ {fmt(n.target.protein)} g de proteína</span></p>
+          <Bar value={n.protein} goal={n.target.protein} />
+          <p className="mt-3 text-sm text-soft">
+            {n.foods ? `${n.foods} ${n.foods === 1 ? "alimento" : "alimentos"}` : "Sin comidas cargadas"} · {data.checkin ? "check-in hecho" : "falta el check-in"}
+            {n.target.planName ? ` · plan ${n.target.planName}` : n.target.source === "default" ? " · meta por defecto" : ""}
+          </p>
+        </Tile>
+
+        <Tile to="/gym" label="Gym">
+          {lastWorkout ? (
+            <>
+              <p className="mt-1 break-words text-2xl font-extrabold">{lastWorkout.name ?? "Entrenamiento"}</p>
+              <p className="text-soft">Último: {ago(lastWorkout.daysAgo)} · {shortDate(lastWorkout.date)}</p>
+            </>
+          ) : (
+            <p className="mt-1 text-soft">Todavía no registraste entrenamientos.</p>
+          )}
+          {draft && <p className="mt-2 text-sm font-bold text-accent">Tenés un entrenamiento en curso: {draft.name}</p>}
+        </Tile>
+
+        <Tile to="/salud" label="Salud">
+          {weight ? (
+            <>
+              <p className="mt-1 text-2xl font-extrabold">{fmt(weight.kg, 1)} kg</p>
+              <p className="text-soft">
+                {shortDate(weight.date)}
+                {weight.deltaKg != null && ` · ${weight.deltaKg > 0 ? "+" : ""}${fmt(weight.deltaKg, 1)} kg vs ${shortDate(weight.vsDate!)}`}
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-soft">Sin pesajes todavía.</p>
+          )}
+          <p className="mt-3 font-bold">
+            {steps.value == null ? "Sin pasos hoy" : `${fmt(steps.value)} pasos`} <span className="text-soft">/ {fmt(steps.goal)}</span>
+          </p>
+          {steps.value != null && <Bar value={steps.value} goal={steps.goal} />}
+          {steps.source && <p className="mt-1 text-sm text-soft">{steps.source === "health" ? "Apple Salud" : "Registro manual"}</p>}
+        </Tile>
+
+        <Tile to="/progreso" label="Progreso">
+          {goal ? (
+            <>
+              <p className="mt-1 break-words text-2xl font-extrabold">{goal.title}</p>
+              {goal.target && <p className="text-soft">Objetivo: {goal.target}</p>}
+              {goal.daysLeft != null && (
+                <p className="mt-2 font-bold">
+                  {goal.daysLeft > 0 ? `Faltan ${fmt(goal.daysLeft)} ${goal.daysLeft === 1 ? "día" : "días"}` : goal.daysLeft === 0 ? "Es hoy" : "Fecha alcanzada"}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="mt-1 text-soft">Sin meta principal.</p>
+          )}
+          <p className="mt-2 text-sm text-soft">
+            {fmt(loggedDays.count)} {loggedDays.count === 1 ? "día registrado" : "días registrados"}
+            {loggedDays.from ? ` desde el ${shortDate(loggedDays.from)}` : ""} · no hay rachas que perder
+          </p>
+        </Tile>
+      </div>
+    </>
   );
 }
 
 // Owned by the inicio module. Paths are relative to "/".
-export const routes: RouteObject[] = [{ index: true, element: <Placeholder /> }];
+export const routes: RouteObject[] = [{ index: true, element: <Inicio /> }];

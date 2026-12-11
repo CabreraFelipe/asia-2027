@@ -1,0 +1,55 @@
+import { expect, type Page, test } from "@playwright/test";
+
+async function freshLogin(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto("/entrar");
+  await page.getByLabel("Email").fill(`e2e-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await expect(page.getByRole("navigation", { name: "Secciones" })).toBeVisible();
+  return errors;
+}
+
+const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+test("every tab renders for a new account without errors or sideways scroll", async ({ page }) => {
+  const errors = await freshLogin(page);
+  await expect(page.getByText("Arrancá por acá")).toBeVisible();
+  for (const tab of ["Dieta", "Gym", "Salud", "Progreso", "Inicio"]) {
+    await page.getByRole("navigation", { name: "Secciones" }).getByRole("link", { name: tab, exact: true }).click();
+    await expect(page.locator("main")).not.toContainText("Cargando…", { timeout: 10_000 });
+    await page.waitForLoadState("networkidle");
+    expect(await noOverflow(page), `${tab} scrolls sideways`).toBe(true);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("log a food, a weigh-in and a workout, then see them on Inicio", async ({ page }) => {
+  const errors = await freshLogin(page);
+
+  await page.goto("/dieta");
+  await page.getByLabel("Alimento o plato").first().fill("Pechuga de pollo");
+  await page.getByLabel("Base nutricional").first().fill("150 g");
+  await page.getByLabel("Calorías (kcal)").first().fill("248");
+  await page.getByLabel("Proteína (g)").first().fill("46");
+  await page.getByRole("button", { name: "Sumar al día" }).click();
+  await expect(page.getByText("Pechuga de pollo sumado al día.")).toBeVisible();
+
+  await page.goto("/salud");
+  await page.getByLabel("Peso (kg)").fill("80.4");
+  await page.getByRole("button", { name: "Guardar pesaje" }).click();
+  await expect(page.getByRole("button", { name: /Borrar pesaje del/ })).toBeVisible();
+
+  await page.goto("/gym");
+  await page.getByRole("link", { name: /Upper A/ }).first().click();
+  await page.getByRole("button", { name: "Empezar entrenamiento" }).click();
+  await page.getByRole("button", { name: "Finalizar y guardar" }).click();
+  await expect(page).not.toHaveURL(/entrenando|train/);
+
+  await page.goto("/");
+  await expect(page.locator("main")).toContainText("248");
+  await expect(page.locator("main")).toContainText("80,4");
+  expect(await noOverflow(page)).toBe(true);
+  expect(errors).toEqual([]);
+});

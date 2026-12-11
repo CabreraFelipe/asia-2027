@@ -33,7 +33,7 @@ const sample = (fileSha256: string): FullImportRequest => ({
     },
   ],
   dailyLogs: [], routines: [], exercises: [], savedFoods: [], goals: [], nutritionPlans: [], journal: [], blobs: [],
-  settings: { displayName: null, personalContext: null, motivation: null, heightM: null, baselineKg: null, stepsGoal: null },
+  settings: { displayName: null, personalContext: null, motivation: null, heightM: null, baselineKg: null, stepsGoal: null, kcalTarget: null, proteinTarget: null },
 });
 
 describe("auth", () => {
