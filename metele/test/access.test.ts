@@ -113,3 +113,27 @@ describe("persistent browser sessions", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 });
+
+
+describe("account guard across all private modules", () => {
+  it("rejects stale account reads and writes before any private route runs", async () => {
+    const a = await login("all-guard-a"), b = await login("all-guard-b");
+    const headers = { "x-metele-account": a.userId };
+    for (const path of ["/api/inicio/today?date=2026-12-14", "/api/dieta/day/2026-12-14", "/api/dieta/saved", "/api/coach", "/api/salud/body", "/api/salud/token", "/api/progreso/summary?today=2026-12-14", "/api/progreso/goals", "/api/history", "/api/photos"]) {
+      const res = await b.api(path, { headers });
+      expect(res.status, path).toBe(409);
+      expect(await res.json()).toMatchObject({ code: "account_changed" });
+    }
+    for (const [path, method] of [
+      ["/api/dieta/day/2026-12-14/foods", "POST"], ["/api/coach/profile", "PUT"],
+      ["/api/salud/body/2026-12-14", "PUT"], ["/api/salud/token", "POST"],
+      ["/api/progreso/goals", "POST"], ["/api/import", "POST"], ["/api/photos", "POST"],
+    ] as const) {
+      const res = await b.api(path, { method, headers, body: "{}" });
+      expect(res.status, path).toBe(409);
+      expect(await res.json()).toMatchObject({ code: "account_changed" });
+    }
+    expect((await b.api("/api/history")).status).toBe(200);
+    expect(await (await b.api("/api/history")).json()).toEqual({ bodies: [], workouts: [] });
+  });
+});

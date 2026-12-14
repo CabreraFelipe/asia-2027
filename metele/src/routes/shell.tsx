@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, redirect, useRevalidator } from "react-router";
-import { accountApi, useAccountId } from "../account";
+import { ACCOUNT_INVALIDATED, accountApi, useAccountId } from "../account";
 import { ApiError, api } from "../api";
 import { Status, Wordmark } from "../ui";
 
@@ -10,7 +10,7 @@ export async function shellLoader() {
   try {
     return await api<{ userId: string }>("/me");
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) throw redirect("/entrar");
+    if (e instanceof ApiError && e.status === 401) throw redirect(e.code === "session_revoked" ? "/entrar?error=invitacion" : "/entrar");
     throw e;
   }
 }
@@ -40,10 +40,15 @@ export function Shell() {
     const changed = (event: StorageEvent) => {
       if (event.key === ACCOUNT_MARKER && event.newValue !== userId) void revalidate();
     };
+    const invalidated = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === userId) void revalidate();
+    };
+    window.addEventListener(ACCOUNT_INVALIDATED, invalidated);
     window.addEventListener("storage", changed);
     window.addEventListener("focus", verify);
     document.addEventListener("visibilitychange", verify);
     return () => {
+      window.removeEventListener(ACCOUNT_INVALIDATED, invalidated);
       window.removeEventListener("storage", changed);
       window.removeEventListener("focus", verify);
       document.removeEventListener("visibilitychange", verify);

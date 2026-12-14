@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type { RouteObject } from "react-router";
 import { BODY_FIELDS, type BodyKey } from "../../../shared/salud";
-import { api } from "../../api";
+import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 
 type Daily = { rows: { date: string; metric: string; value: number }[]; stepsGoal: number };
@@ -18,10 +18,11 @@ const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-U
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 function Activity() {
+  const api = useAccountApi();
   const [data, setData] = useState<Daily | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<7 | 30>(7);
-  useEffect(() => { api<Daily>(`/salud/daily?from=${dayStr(-29)}&to=${dayStr()}`).then(setData, (e) => setError(e.message)); }, []);
+  useEffect(() => { api<Daily>(`/salud/daily?from=${dayStr(-29)}&to=${dayStr()}`).then(setData, (e) => setError(e.message)); }, [api]);
 
   if (error) return <Card title="Actividad"><Status tone="error">{error}</Status></Card>;
   if (!data) return <Card title="Actividad"><Status>Cargando tus datos de Salud…</Status></Card>;
@@ -81,12 +82,13 @@ const optional = BODY_FIELDS.filter(([k]) => k !== "weight");
 const empty = (): Record<string, string> => ({ date: dayStr() });
 
 function Weighins() {
+  const api = useAccountApi();
   const [bodies, setBodies] = useState<Body[] | null>(null);
   const [form, setForm] = useState(empty);
   const [editing, setEditing] = useState(false);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => api<{ bodies: Body[] }>("/salud/body").then((r) => setBodies(r.bodies), (e) => setMsg({ tone: "error", text: e.message })), []);
+  const load = useCallback(() => api<{ bodies: Body[] }>("/salud/body").then((r) => setBodies(r.bodies), (e) => setMsg({ tone: "error", text: e.message })), [api]);
   useEffect(() => { load(); }, [load]);
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
@@ -178,11 +180,12 @@ function Weighins() {
 }
 
 function Connect() {
+  const api = useAccountApi();
   const url = `${location.origin}/api/ingest/health`;
   const [status, setStatus] = useState<{ exists: boolean; createdAt: string | null } | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
-  useEffect(() => { api<{ exists: boolean; createdAt: string | null }>("/salud/token").then(setStatus, (e) => setMsg({ tone: "error", text: e.message })); }, []);
+  useEffect(() => { api<{ exists: boolean; createdAt: string | null }>("/salud/token").then(setStatus, (e) => setMsg({ tone: "error", text: e.message })); }, [api]);
 
   async function generate() {
     if (status?.exists && !confirm("La clave actual va a dejar de funcionar y vas a tener que pegar la nueva en Health Auto Export. ¿Seguimos?")) return;

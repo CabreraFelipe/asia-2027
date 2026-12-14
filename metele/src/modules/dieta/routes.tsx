@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { NavLink, type RouteObject, useSearchParams } from "react-router";
 import { ADHERENCE, type FoodInput, MEALS } from "../../../shared/dieta";
-import { api } from "../../api";
+import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { Meta } from "./meta";
 import { FoodForm, FoodLine, fmt, numOrNull, Select, TextArea } from "./parts";
@@ -25,6 +25,7 @@ const post = (body: unknown, method = "POST") => ({ method, body: JSON.stringify
 const partial = (p: Partial_, n: number) => (p.value == null ? "—" : `${fmt(p.value)} g${p.known < n ? ` (parcial ${p.known}/${n})` : ""}`);
 
 function DietaDay() {
+  const api = useAccountApi();
   const [params, setParams] = useSearchParams();
   const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get("dia") ?? "") ? params.get("dia")! : today();
   const go = (d: string) => setParams(d === today() ? {} : { dia: d }, { replace: true });
@@ -42,7 +43,7 @@ function DietaDay() {
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [date]);
+  }, [date, api]);
   useEffect(() => { load(); }, [load]);
 
   // Every mutation: run, reload, report.
@@ -104,6 +105,7 @@ function Totals({ day }: { day: Day }) {
 }
 
 function Meals({ day, act }: { day: Day; act: Act }) {
+  const api = useAccountApi();
   const [editing, setEditing] = useState<string | null>(null);
   const groups = [...MEALS, null].map((m) => ({ meal: m, rows: day.foods.filter((f) => (m === null ? !MEALS.includes(f.meal as never) : f.meal === m)) })).filter((g) => g.rows.length);
   return (
@@ -141,6 +143,7 @@ function Meals({ day, act }: { day: Day; act: Act }) {
 }
 
 function AddFood({ date, act }: { date: string; act: Act }) {
+  const api = useAccountApi();
   const [prefill, setPrefill] = useState<{ n: number; food?: Partial<FoodInput> }>({ n: 0 });
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<string | null>(null);
@@ -171,6 +174,7 @@ function AddFood({ date, act }: { date: string; act: Act }) {
 }
 
 function Library({ date, saved, act }: { date: string; saved: Saved[]; act: Act }) {
+  const api = useAccountApi();
   const [meal, setMeal] = useState("");
   const [editing, setEditing] = useState<Saved | "new" | null>(null);
   const use = (s: Saved, servings: number) =>
@@ -228,6 +232,7 @@ function RecipeLine({ s, onUse, onEdit, onDelete }: { s: Saved; onUse: (n: numbe
 }
 
 function RecipeEditor({ recipe, onDone, act }: { recipe: Saved | null; onDone: () => void; act: Act }) {
+  const api = useAccountApi();
   const [ingredients, setIngredients] = useState<FoodInput[]>(() => (Array.isArray(recipe?.data.ingredients) ? (recipe.data.ingredients as Record<string, unknown>[]).map((x) => ({ ...num(x), name: String(x.name ?? "Ingrediente") })) : []));
   const [k, setK] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -270,6 +275,7 @@ function RecipeEditor({ recipe, onDone, act }: { recipe: Saved | null; onDone: (
 }
 
 function CheckinForm({ date, log, act }: { date: string; log: Log | null; act: Act }) {
+  const api = useAccountApi();
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -301,9 +307,10 @@ function CheckinForm({ date, log, act }: { date: string; log: Log | null; act: A
 }
 
 function Plans() {
+  const api = useAccountApi();
   const [data, setData] = useState<{ plans: Plan[]; activeId: string | null } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const load = useCallback(() => api<{ plans: Plan[]; activeId: string | null }>("/dieta/plans").then(setData, (e) => setMsg(e.message)), []);
+  const load = useCallback(() => api<{ plans: Plan[]; activeId: string | null }>("/dieta/plans").then(setData, (e) => setMsg(e.message)), [api]);
   useEffect(() => { load(); }, [load]);
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
