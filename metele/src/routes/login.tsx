@@ -20,7 +20,7 @@ export function Login() {
 
   return (
     <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-6 px-4">
-      <div className="grid gap-1 text-center">
+      <div className="grid justify-items-center gap-1 text-center">
         <Wordmark />
         <p className="text-soft">Por vos.</p>
       </div>
