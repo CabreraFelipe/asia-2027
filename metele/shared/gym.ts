@@ -38,6 +38,8 @@ export const sessionInput = z.object({
   sets: z.array(setInput).max(600),
 });
 
+export const createSessionInput = sessionInput.extend({ operationId: z.uuid().optional() });
+
 export const exerciseInput = z.object({
   name: z.string().trim().min(1, "Poné un nombre al ejercicio.").max(200),
   technique: text(2000),

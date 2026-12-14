@@ -3,9 +3,9 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
-import { exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput } from "../../shared/gym";
+import { createSessionInput, exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput } from "../../shared/gym";
 import { chunk } from "../data";
-import { exercises, routineItems, routines, workoutSessions, workoutSets } from "../db/schema";
+import { exercises, routineItems, routines, workoutReceipts, workoutSessions, workoutSets } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
 // Mounted at /api/gym behind requireUser: c.get("userId") is always set. Every query must filter by it.
@@ -169,14 +169,38 @@ gym.get("/sessions/:id", async (c) => {
 });
 
 gym.post("/sessions", async (c) => {
-  const b = await body(c, sessionInput);
+  const b = await body(c, createSessionInput);
   if (b.error) return b.error;
   const d = db(c.env), userId = c.get("userId"), id = crypto.randomUUID();
-  const { sets, cardio, ...s } = b.data;
-  await batch(d, [
-    d.insert(workoutSessions).values({ ...s, id, userId, source: "app", extra: cardio ? { cardio } : null }),
-    ...inserts(d, workoutSets, setRows(userId, id, sets)),
-  ]);
+  const { operationId, sets, cardio, ...s } = b.data;
+  // Zod produces a stable field order and normalized values. The receipt records the original request, not later edits.
+  const payloadHash = operationId
+    ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ ...s, cardio, sets }))))].map((x) => x.toString(16).padStart(2, "0")).join("")
+    : "";
+  const replay = async () => {
+    if (!operationId) return null;
+    const receipt = await d.select().from(workoutReceipts)
+      .where(and(eq(workoutReceipts.userId, userId), eq(workoutReceipts.operationId, operationId))).get();
+    if (!receipt) return null;
+    if (receipt.payloadHash !== payloadHash) return c.json({ error: "Este guardado ya se usó con otros datos. Revisá tu historial." }, 409);
+    const saved = await d.select({ id: workoutSessions.id }).from(workoutSessions)
+      .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, receipt.sessionId))).get();
+    return saved ? c.json({ id: saved.id }, 200) : c.json({ error: "Este entrenamiento se guardó anteriormente y fue eliminado. No se volvió a crear." }, 410);
+  };
+  const previous = await replay();
+  if (previous) return previous;
+  try {
+    await batch(d, [
+      ...(operationId ? [d.insert(workoutReceipts).values({ id: crypto.randomUUID(), userId, operationId, sessionId: id, payloadHash })] : []),
+      d.insert(workoutSessions).values({ ...s, id, userId, source: "app", extra: cardio ? { cardio } : null }),
+      ...inserts(d, workoutSets, setRows(userId, id, sets)),
+    ]);
+  } catch (e) {
+    // Concurrent identical requests race on the unique receipt. The failed batch rolls back completely.
+    const committed = await replay();
+    if (committed) return committed;
+    throw e;
+  }
   return c.json({ id }, 201);
 });
 

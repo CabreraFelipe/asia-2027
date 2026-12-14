@@ -92,6 +92,20 @@ export const workoutSessions = sqliteTable(
   (t) => [index("workouts_user_date").on(t.userId, t.date), uniqueIndex("workouts_user_legacy").on(t.userId, t.legacyKey)],
 );
 
+// A receipt survives deletion of the workout, so a delayed retry cannot recreate it.
+export const workoutReceipts = sqliteTable(
+  "workout_receipts",
+  {
+    id: id(),
+    userId: owner(),
+    operationId: text("operation_id").notNull(),
+    sessionId: text("session_id").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("workout_receipts_user_operation").on(t.userId, t.operationId)],
+);
+
 export const workoutSets = sqliteTable(
   "workout_sets",
   {

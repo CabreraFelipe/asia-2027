@@ -68,3 +68,30 @@ test("an old draft without an owner stays untouched and hidden", async ({ page }
   await expect(page.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("metele-gym-draft"))).toContain("Borrador legado");
 });
+
+
+test("lost save response is recoverable after reload without a duplicate", async ({ page }, info) => {
+  await signIn(page, `retry-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Entrenamiento con conexión interrumpida");
+  page.on("dialog", (dialog) => dialog.accept());
+  let lost = false;
+  await page.route("**/api/gym/sessions", async (route) => {
+    if (route.request().method() !== "POST" || lost) return route.continue();
+    const response = await route.fetch();
+    expect(response.status()).toBe(201);
+    lost = true;
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Finalizar y guardar" }).click();
+  await expect(page.getByRole("button", { name: "Reintentar guardado" })).toBeEnabled();
+  expect(lost).toBe(true);
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Reintentar guardado" })).toBeEnabled();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await page.getByRole("button", { name: "Reintentar guardado" }).click();
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  const data = await (await page.request.get("/api/gym/sessions")).json();
+  expect(data.sessions).toHaveLength(1);
+  expect(data.sessions[0].sets[0]).toMatchObject({ kg: 42, reps: 8, done: true });
+});

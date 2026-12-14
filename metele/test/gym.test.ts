@@ -204,3 +204,35 @@ describe("gym privacy", () => {
     expect((await app.request("http://localhost/api/gym/routines", {}, env)).status).toBe(401);
   });
 });
+
+
+describe("workout save receipts", () => {
+  it("replays the same operation after a lost response without duplicating sets", async () => {
+    const { api } = await login("receipt");
+    const data = { ...session, operationId: crypto.randomUUID() };
+    const first = await post(api, "/api/gym/sessions", data);
+    expect(first.status).toBe(201);
+    const { id } = await first.json<{ id: string }>();
+    const retry = await post(api, "/api/gym/sessions", data);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual({ id });
+    const list = await (await api("/api/gym/sessions")).json<{ sessions: unknown[] }>();
+    expect(list.sessions).toHaveLength(1);
+    expect(list.sessions[0]).toMatchObject({ id, sets: session.sets });
+    expect((await post(api, "/api/gym/sessions", { ...data, name: "Distinto" })).status).toBe(409);
+    expect((await api(`/api/gym/sessions/${id}`, { method: "DELETE" })).status).toBe(200);
+    expect((await post(api, "/api/gym/sessions", data)).status).toBe(410);
+    expect(await (await api("/api/gym/sessions")).json()).toMatchObject({ sessions: [] });
+  });
+  it("serializes concurrent retries and scopes the same operation to each account", async () => {
+    const a = await login("receipt-a"), b = await login("receipt-b");
+    const data = { ...session, operationId: crypto.randomUUID() };
+    const results = await Promise.all([post(a.api, "/api/gym/sessions", data), post(a.api, "/api/gym/sessions", data)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 201]);
+    const ids = await Promise.all(results.map((r) => r.json<{ id: string }>()));
+    expect(ids[0]).toEqual(ids[1]);
+    const other = await post(b.api, "/api/gym/sessions", data);
+    expect(other.status).toBe(201);
+    expect((await other.json<{ id: string }>()).id).not.toBe(ids[0]!.id);
+  });
+});

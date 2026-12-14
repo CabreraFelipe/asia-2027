@@ -1,5 +1,5 @@
 // Gym client model: API shapes, the in-progress session kept in localStorage, and conversions.
-import type { RoutineInput, SetInput } from "../../../shared/gym";
+import type { RoutineInput, SessionInput, SetInput } from "../../../shared/gym";
 
 export type Item = RoutineInput["items"][number];
 export type Routine = { id: string; name: string; cardio: string | null; source: "original" | "custom" | "pro" | "app"; position: number; archived: boolean; items: Item[] };
@@ -14,6 +14,8 @@ export type Rest = { end: number; paused: number | null };
 export type Draft = {
   routineId: string; name: string; cardioPlan: string | null; date: string; start: number;
   exercises: DraftExercise[]; cardio: string; rest: Rest | null;
+  operationId?: string;
+  pending?: SessionInput;
 };
 
 // The unowned legacy key is left untouched and is never assigned to a user automatically.
@@ -32,11 +34,12 @@ export function loadDraft(userId: string): Draft | null {
 }
 export function saveDraft(userId: string, d: Draft | null) {
   try {
-    if (!userId) return;
+    if (!userId) return false;
     if (d) localStorage.setItem(keyFor(userId), JSON.stringify({ userId, draft: d }));
     else localStorage.removeItem(keyFor(userId));
+    return true;
   } catch {
-    // Private mode or full storage: the session keeps working in memory.
+    return false;
   }
 }
 
@@ -46,7 +49,7 @@ export const today = () => {
 };
 
 export const draftFromRoutine = (r: Routine): Draft => ({
-  routineId: r.id, name: r.name, cardioPlan: r.cardio, date: today(), start: Date.now(), cardio: "", rest: null,
+  routineId: r.id, name: r.name, cardioPlan: r.cardio, date: today(), start: Date.now(), cardio: "", rest: null, operationId: crypto.randomUUID(),
   exercises: r.items.map((it) => ({ name: it.exerciseName, reps: it.reps, restSec: it.restSec, group: it.group, note: it.note, sets: Array.from({ length: Math.max(1, it.sets) }, emptySet), warmups: [] })),
 });
 
