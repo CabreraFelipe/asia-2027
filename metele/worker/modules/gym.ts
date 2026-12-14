@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, max } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import type { Context } from "hono";
@@ -16,7 +16,7 @@ type C = Context<AppEnv>;
 const es = z.locales.es().localeError;
 const batch = (d: Db, ops: BatchItem<"sqlite">[]) => d.batch(ops as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
 const inserts = <T extends object>(d: Db, table: Parameters<Db["insert"]>[0], rows: T[]) =>
-  rows.length ? chunk(rows, Object.keys(rows[0]!).length).map((p) => d.insert(table).values(p as never)) : [];
+  rows.length ? chunk(rows, Object.keys(getTableColumns(table)).length).map((p) => d.insert(table).values(p as never)) : [];
 
 async function body<T>(c: C, schema: z.ZodType<T>) {
   const parsed = schema.safeParse(await c.req.json().catch(() => null), { error: es });
@@ -230,22 +230,22 @@ gym.put("/sessions/:id", async (c) => {
   const { sets, cardio, ...s } = b.data;
   const expected = c.req.header("If-Match")!.slice(1, -1);
   const revision = crypto.randomUUID();
-  const db = c.env.DB;
+  const database = c.env.DB;
   // Every child mutation is conditional on THIS transaction's new revision.
   // If another edit wins, the first UPDATE changes zero rows and all children remain untouched.
   const guard = "EXISTS (SELECT 1 FROM workout_sessions WHERE id = ? AND user_id = ? AND revision = ? AND source = 'app')";
   const guardArgs = [id, userId, revision];
   const queries = [
-    db.prepare("UPDATE workout_sessions SET date = ?, name = ?, duration_sec = ?, extra = ?, revision = ? WHERE id = ? AND user_id = ? AND revision = ? AND source = 'app'")
+    database.prepare("UPDATE workout_sessions SET date = ?, name = ?, duration_sec = ?, extra = ?, revision = ? WHERE id = ? AND user_id = ? AND revision = ? AND source = 'app'")
       .bind(s.date, s.name, s.durationSec, cardio ? JSON.stringify({ cardio }) : null, revision, id, userId, expected),
-    db.prepare(`DELETE FROM workout_sets WHERE session_id = ? AND user_id = ? AND ${guard}`).bind(id, userId, ...guardArgs),
+    database.prepare(`DELETE FROM workout_sets WHERE session_id = ? AND user_id = ? AND ${guard}`).bind(id, userId, ...guardArgs),
     ...chunk(setRows(userId, id, sets), 12).map((part) => {
       const values = part.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
-      return db.prepare(`WITH incoming(id, user_id, session_id, exercise_name, exercise_order, set_order, kg, reps, rir, done, kind) AS (VALUES ${values}) INSERT INTO workout_sets (id, user_id, session_id, exercise_name, exercise_order, set_order, kg, reps, rir, done, kind) SELECT * FROM incoming WHERE ${guard}`)
+      return database.prepare(`WITH incoming(id, user_id, session_id, exercise_name, exercise_order, set_order, kg, reps, rir, done, kind) AS (VALUES ${values}) INSERT INTO workout_sets (id, user_id, session_id, exercise_name, exercise_order, set_order, kg, reps, rir, done, kind) SELECT * FROM incoming WHERE ${guard}`)
         .bind(...part.flatMap((row) => [row.id, row.userId, row.sessionId, row.exerciseName, row.exerciseOrder, row.setOrder, row.kg, row.reps, row.rir, Number(row.done), row.kind]), ...guardArgs);
     }),
   ];
-  const result = await db.batch(queries);
+  const result = await database.batch(queries);
   if (result[0]?.meta.changes !== 1) return editConflict(c);
   return c.json({ id, revision });
 });
