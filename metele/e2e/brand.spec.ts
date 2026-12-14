@@ -19,5 +19,9 @@ test("the approved original wordmark is loaded on login and home", async ({ page
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
   await expect(page.getByRole("navigation", { name: "Secciones" })).toBeVisible();
   await expect(page.getByRole("banner").getByRole("img", { name: "metele.", exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  for (const width of [320, 375, 390, 412]) {
+    await page.setViewportSize({ width, height: 700 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page.getByRole("banner").getByRole("img", { name: "metele.", exact: true })).toBeVisible();
+  }
 });

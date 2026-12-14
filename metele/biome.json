@@ -1,7 +1,52 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "files": { "includes": ["**", "!node_modules", "!dist", "!drizzle", "!.wrangler", "!worker/env.d.ts", "!tools/backup-fixtures/out", "!test-results", "!playwright-report"] },
-  "css": { "parser": { "tailwindDirectives": true } },
-  "formatter": { "enabled": false },
-  "linter": { "rules": { "style": { "noNonNullAssertion": "off" }, "complexity": { "noImportantStyles": "off" } } }
+  "files": {
+    "includes": [
+      "**",
+      "!node_modules",
+      "!dist",
+      "!drizzle",
+      "!.wrangler",
+      "!worker/env.d.ts",
+      "!tools/backup-fixtures/out",
+      "!test-results",
+      "!playwright-report"
+    ]
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "formatter": {
+    "enabled": false
+  },
+  "linter": {
+    "rules": {
+      "style": {
+        "noNonNullAssertion": "off"
+      },
+      "complexity": {
+        "noImportantStyles": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "public/brand/metele_app_icon.svg",
+        "public/brand/metele_isotipo_claro.svg",
+        "public/brand/metele_isotipo_oscuro.svg",
+        "public/brand/metele_wordmark_claro.svg",
+        "public/brand/metele_wordmark_oscuro.svg"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noSvgWithoutTitle": "off"
+          }
+        }
+      }
+    }
+  ]
 }

@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 export function Wordmark() {
-  return <img src="/brand/metele_wordmark_claro.svg" alt="metele." width={602} height={125} className="inline-block h-7 w-auto max-w-full object-contain align-middle" />;
+  return <img src="/brand/metele_wordmark_claro.svg" alt="metele." width={602} height={125} className="inline-block h-auto w-[8.5rem] max-w-full object-contain align-middle" />;
 }
 
 export function Card({ title, children }: { title?: string; children: ReactNode }) {
