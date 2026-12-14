@@ -8,14 +8,18 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  // ponytail: database_id/bucket are placeholders until the ORBE account resources exist (needs approval).
   "d1_databases": [
-    { "binding": "DB", "database_name": "metele", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "drizzle" }
+    { "binding": "DB", "database_name": "metele", "database_id": "5020bab0-c33d-4b30-aaa7-2ae3792bdd81", "migrations_dir": "drizzle" }
   ],
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "metele-photos" }],
+  // Deploy creates the DNS record for this hostname (orbeliving.com must be a zone in the same account).
+  "routes": [{ "pattern": "metele.orbeliving.com", "custom_domain": true }],
+  "workers_dev": false,
+  "observability": { "enabled": true },
+  // Secrets, never committed (the repo is public): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ALLOWED_EMAILS.
+  // An empty ALLOWED_EMAILS lets nobody in outside DEV_LOGIN.
   "vars": {
     "APP_ORIGIN": "https://metele.orbeliving.com",
-    "ALLOWED_EMAILS": "",
     "DEV_LOGIN": "false"
   }
 }

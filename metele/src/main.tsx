@@ -1,3 +1,4 @@
+import "./zod-jitless"; // must stay first: runs before any module builds a schema
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
@@ -36,3 +37,6 @@ createRoot(document.getElementById("root")!).render(
     <RouterProvider router={router} />
   </StrictMode>,
 );
+
+// Dev skips it: a cached shell would hide Vite's hot reload.
+if (import.meta.env.PROD && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
