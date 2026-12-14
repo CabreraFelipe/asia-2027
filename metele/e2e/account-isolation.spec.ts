@@ -1,10 +1,18 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 async function signIn(page: Page, email: string) {
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(email);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
   await expect(page.getByRole("navigation", { name: "Secciones" })).toBeVisible();
+}
+
+// Scroll as a user would, then use the normal actionability checks. No forced click.
+async function visibleAction(target: Locator) {
+  await target.evaluate((element) => element.scrollIntoView({ block: "center", inline: "nearest" }));
+  await expect(target).toBeInViewport();
+  await expect(target).toBeEnabled();
+  await target.click();
 }
 
 async function startDraft(page: Page, name: string) {
@@ -92,7 +100,7 @@ test("lost save response is recoverable after reload without a duplicate", async
       await route.abort();
     }
   });
-  await page.getByRole("button", { name: "Finalizar y guardar" }).click();
+  await test.step("Send workout and lose response", () => visibleAction(page.getByRole("button", { name: "Finalizar y guardar" })));
   await expect(page.getByRole("button", { name: "Reintentar guardado" })).toBeEnabled();
   expect(lost).toBe(true);
   expect(interceptionError).toBeUndefined();
@@ -101,7 +109,7 @@ test("lost save response is recoverable after reload without a duplicate", async
   await page.reload({ waitUntil: "domcontentloaded", timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Reintentar guardado" })).toBeEnabled();
   await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
-  await page.getByRole("button", { name: "Reintentar guardado" }).click();
+  await test.step("Retry exact saved request", () => visibleAction(page.getByRole("button", { name: "Reintentar guardado" })));
   await expect(page).toHaveURL(/\/gym\/historial$/);
   const data = await (await page.request.get("/api/gym/sessions")).json();
   expect(data.sessions).toHaveLength(1);
@@ -157,4 +165,10 @@ test("the workout controls fit narrow screens and remain tappable without forced
   await page.setViewportSize({ width: 390, height: 480 });
   await page.getByLabel("S2 · hecha", { exact: true }).check();
   await expect(page.getByLabel("S2 · hecha", { exact: true })).toBeChecked();
+  const finish = page.getByRole("button", { name: "Finalizar y guardar" });
+  page.on("dialog", (dialog) => dialog.dismiss());
+  await visibleAction(finish);
+  // Dismissing the confirmation leaves the active workout intact.
+  await expect(page.getByLabel("S2 · hecha", { exact: true })).toBeChecked();
+  await expect(finish).toBeEnabled();
 });

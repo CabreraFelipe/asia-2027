@@ -285,9 +285,9 @@ export function Train() {
       </Card>
       </fieldset>
       <Card>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button type="button" disabled={saving} onClick={finish}>{saving ? "Guardando…" : draft.pending ? "Reintentar guardado" : "Finalizar y guardar"}</Button>
-          <Button variant="ghost" type="button" disabled={saving || Boolean(draft.pending)} onClick={() => { if (confirm("¿Descartar esta sesión? Se pierden las series anotadas.")) { saveDraft(userId, null); setDraft(null); navigate("/gym"); } }}>Descartar</Button>
+        <div className="grid min-w-0 grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+          <Button className="w-full sm:w-auto" type="button" disabled={saving} onClick={finish}>{saving ? "Guardando…" : draft.pending ? "Reintentar guardado" : "Finalizar y guardar"}</Button>
+          <Button className="w-full sm:w-auto" variant="ghost" type="button" disabled={saving || Boolean(draft.pending)} onClick={() => { if (confirm("¿Descartar esta sesión? Se pierden las series anotadas.")) { saveDraft(userId, null); setDraft(null); navigate("/gym"); } }}>Descartar</Button>
         </div>
       </Card>
     </>
