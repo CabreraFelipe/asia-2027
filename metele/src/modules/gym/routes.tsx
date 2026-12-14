@@ -38,7 +38,13 @@ function RoutineList() {
       </nav>
       {error && <Status tone="error">{error}</Status>}
       {!data && !error && <Status>Cargando tus rutinas…</Status>}
-      {data && (
+      {data && data.routines.length === 0 && (
+        <Card title="Todavía no tenés rutinas">
+          <p className="mb-4 text-soft">Armá tu primera rutina con tus ejercicios. Si venís de Asia 2027, importá tu respaldo y aparecen las tuyas.</p>
+          <Link to="/gym/rutina/nueva" className={linkCls}>Crear mi primera rutina</Link>
+        </Card>
+      )}
+      {data && data.routines.length > 0 && (
         <ul className="grid gap-3">
           {data.routines.map((r) => (
             <li key={r.id}>

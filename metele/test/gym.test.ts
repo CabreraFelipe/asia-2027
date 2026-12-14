@@ -36,16 +36,22 @@ const session: SessionInput = {
 };
 
 describe("gym routines", () => {
-  it("seeds the four originals, which are read-only but can be duplicated", async () => {
+  it("a new account starts with no routines: nobody gets someone else's plan", async () => {
     const { api } = await login("gym");
+    expect((await (await api("/api/gym/routines")).json<{ routines: Routine[] }>()).routines).toEqual([]);
+  });
+
+  it("imported V10.6 originals are read-only but can be duplicated", async () => {
+    const { api } = await login("gym");
+    const text = JSON.stringify(full);
+    const mapped = mapFullPayload(await decryptBackup(text, manifest.fixtures.full.passphrase));
+    expect((await post(api, "/api/import", { format: "asia84-portable-v1", fileSha256: await sha256Hex(text), ...mapped.request })).status).toBe(200);
     const { routines } = await (await api("/api/gym/routines")).json<{ routines: Routine[] }>();
     const originals = routines.filter((r) => r.source === "original");
     expect(originals.map((r) => r.name)).toHaveLength(4);
     expect(originals[0]!.items[0]).toMatchObject({ exerciseName: "Press banca con barra", sets: 4, reps: "5–8" });
     const o = originals[0]!;
 
-    // Seeding is idempotent.
-    expect((await (await api("/api/gym/routines")).json<{ routines: Routine[] }>()).routines).toHaveLength(4);
 
     const edit = await put(api, `/api/gym/routines/${o.id}`, routine);
     expect(edit.status).toBe(403);
@@ -73,7 +79,7 @@ describe("gym routines", () => {
     expect((await post(api, `/api/gym/routines/${id}/archive`)).status).toBe(200);
     const { routines } = await (await api("/api/gym/routines")).json<{ routines: Routine[] }>();
     expect(routines.some((r) => r.id === id)).toBe(false);
-    expect(routines).toHaveLength(4);
+    expect(routines).toHaveLength(0);
   });
 
   it("rejects invalid routines with a Spanish message", async () => {

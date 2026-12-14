@@ -4,7 +4,6 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
 import { exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput } from "../../shared/gym";
-import { mapRoutines } from "../../shared/legacy-map";
 import { chunk } from "../data";
 import { exercises, routineItems, routines, workoutSessions, workoutSets } from "../db/schema";
 import { type AppEnv, db } from "../session";
@@ -43,26 +42,8 @@ async function loadRoutine(d: Db, userId: string, id: string) {
 const publicRoutine = ({ id, name, cardio, source, position, archived }: typeof routines.$inferSelect) => ({ id, name, cardio, source, position, archived });
 const publicItem = ({ exerciseName, sets, reps, restSec, group, note }: typeof routineItems.$inferSelect) => ({ exerciseName, sets, reps, restSec, group, note });
 
-// V10.6 always shows its four original routines; a user who never imported gets them on first visit.
-// Same legacyRef as the importer, so a later import skips them.
-async function seedOriginals(d: Db, userId: string) {
-  const have = await d.select({ id: routines.id }).from(routines).where(and(eq(routines.userId, userId), eq(routines.source, "original"))).get();
-  if (have) return;
-  const rows = mapRoutines({}, null).map(({ items, ...r }) => ({ row: { ...r, id: crypto.randomUUID(), userId }, items }));
-  try {
-    await batch(d, [
-      ...rows.map((r) => d.insert(routines).values(r.row)),
-      ...inserts(d, routineItems, rows.flatMap((r) => r.items.map((it) => ({ ...it, id: crypto.randomUUID(), userId, routineId: r.row.id })))),
-    ]);
-  } catch (e) {
-    // Two first visits at once: the other request already seeded (unique user+legacyRef), nothing to do.
-    if (!(await d.select({ id: routines.id }).from(routines).where(and(eq(routines.userId, userId), eq(routines.source, "original"))).get())) throw e;
-  }
-}
-
 gym.get("/routines", async (c) => {
   const d = db(c.env), userId = c.get("userId");
-  await seedOriginals(d, userId);
   const list = await d.select().from(routines)
     .where(and(eq(routines.userId, userId), eq(routines.archived, false))).orderBy(asc(routines.position), asc(routines.name));
   const items = await d.select().from(routineItems).where(eq(routineItems.userId, userId)).orderBy(asc(routineItems.position));
