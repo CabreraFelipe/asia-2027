@@ -1,0 +1,58 @@
+import { expect, type Page, test } from "@playwright/test";
+
+async function signIn(page: Page, email: string) {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(email);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await expect(page.getByRole("navigation", { name: "Secciones" })).toBeVisible();
+}
+
+async function startDraft(page: Page, name: string) {
+  await page.goto("/gym");
+  await page.getByRole("link", { name: "Crear mi primera rutina" }).click();
+  await page.getByLabel("Nombre", { exact: true }).fill(name);
+  await page.getByLabel("Ejercicio (del catálogo o escrito)").fill("Sentadilla");
+  await page.getByLabel("Series", { exact: true }).fill("3");
+  await page.getByRole("button", { name: "Guardar rutina" }).click();
+  await page.getByRole("button", { name: "Empezar entrenamiento" }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  await page.getByLabel("S1 · kg", { exact: true }).fill("42");
+  await page.getByLabel("S1 · repeticiones", { exact: true }).fill("8");
+  await page.getByLabel("S1 · hecha", { exact: true }).check();
+  await page.reload();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+}
+
+test("a new account in the same browser never sees the previous account's active workout", async ({ page, context }, info) => {
+  const suffix = `${info.project.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const name = "Rutina sintética A";
+  await signIn(page, `isolation-a-${suffix}@test.example`);
+  await startDraft(page, name);
+  const other = await context.newPage();
+  await signIn(other, `isolation-b-${suffix}@test.example`);
+  await other.goto("/gym/entrenar");
+  await expect(other.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
+  await expect(other.getByText(name, { exact: true })).toHaveCount(0);
+});
+
+test("a stale tab cannot save an active workout into a different account", async ({ page, context }, info) => {
+  const suffix = `${info.project.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  await signIn(page, `stale-a-${suffix}@test.example`);
+  await startDraft(page, "Rutina sintética de pestaña anterior");
+  const other = await context.newPage();
+  await signIn(other, `stale-b-${suffix}@test.example`);
+  const before = await other.request.get("/api/gym/sessions");
+  expect(before.ok()).toBe(true);
+  expect((await before.json()).sessions).toEqual([]);
+  await page.bringToFront();
+  page.on("dialog", (dialog) => dialog.accept());
+  const finish = page.getByRole("button", { name: "Finalizar y guardar" });
+  if (await finish.isVisible() && await finish.isEnabled()) {
+    // Wait for the request or for the UI to reject/invalidate the stale session.
+    await finish.click();
+    await expect(page.getByRole("button", { name: "Guardando…" })).toHaveCount(0);
+  }
+  const after = await other.request.get("/api/gym/sessions");
+  expect(after.ok()).toBe(true);
+  expect((await after.json()).sessions).toEqual([]);
+});
