@@ -116,15 +116,20 @@ export function recipePortion(r: { name: string; servings: number; ingredients: 
 type PlanLike = { id: string; name: string; calories: number | null; protein: number | null; fat: number | null };
 type SettingsLike = { kcalTarget: number | null; proteinTarget: number | null; prefs: Record<string, unknown> | null } | null | undefined;
 
-// Daily target: the applied plan (or the newest), else the imported V10.6 coach targets, else none.
+// Daily target, in order: what the person applied last (a plan, or a coach proposal: prefs.targetSource),
+// else the newest plan, else the imported V10.6 coach targets, else the target from their profile, else none.
 // Never a made-up default: a number nobody set for this person reads as advice.
-export function pickTarget(plans: PlanLike[], settings: SettingsLike) {
+export function pickTarget(plans: PlanLike[], settings: SettingsLike, base: { calories: number; protein: number } | null = null) {
   const active = plans.find((p) => p.id === settings?.prefs?.dietaPlanId) ?? plans[0] ?? null;
-  const target =
+  const coach =
+    settings?.kcalTarget != null && settings.proteinTarget != null
+      ? { calories: settings.kcalTarget, protein: settings.proteinTarget, fat: null, carbs: null, source: "settings" as const, planName: null }
+      : null;
+  const plan =
     active?.calories != null && active.protein != null
       ? { calories: active.calories, protein: active.protein, fat: active.fat, carbs: planCarbs({ calories: active.calories, protein: active.protein, fat: active.fat }), source: "plan" as const, planName: active.name }
-      : settings?.kcalTarget != null && settings.proteinTarget != null
-        ? { calories: settings.kcalTarget, protein: settings.proteinTarget, fat: null, carbs: null, source: "settings" as const, planName: null }
-        : null;
+      : null;
+  const profile = base ? { calories: base.calories, protein: base.protein, fat: null, carbs: null, source: "profile" as const, planName: null } : null;
+  const target = (settings?.prefs?.targetSource === "coach" ? coach ?? plan : plan ?? coach) ?? profile;
   return { activeId: active?.id ?? null, target };
 }

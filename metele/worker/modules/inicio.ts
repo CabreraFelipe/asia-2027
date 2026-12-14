@@ -1,6 +1,7 @@
 import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { day, pickTarget, rnd, totals } from "../../shared/dieta";
+import { baseTarget } from "../../shared/meta";
 import { daysBetween, type InicioToday } from "../../shared/inicio";
 import { DEFAULT_STEPS_GOAL } from "../../shared/salud";
 import {
@@ -65,7 +66,7 @@ inicio.get("/today", async (c) => {
   const session = sessionRows[0];
   const goal = goalRows[0];
 
-  const t = pickTarget(plans, settings).target;
+  const t = pickTarget(plans, settings, baseTarget(settings, latest?.weight)).target;
   const target = t && { calories: t.calories, protein: t.protein, source: t.source, planName: t.planName };
   const sum = totals(foods);
 

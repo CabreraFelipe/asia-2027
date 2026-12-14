@@ -4,6 +4,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { fullImportRequest } from "../shared/import-schema";
 import { forUser } from "./data";
 import { googleCallback, googleStart } from "./google";
+import { coach } from "./modules/coach";
 import { dieta } from "./modules/dieta";
 import { gym } from "./modules/gym";
 import { inicio } from "./modules/inicio";
@@ -63,7 +64,7 @@ app.post("/photos", requireUser, uploadPhoto);
 app.get("/photos", requireUser, listPhotos);
 app.get("/photos/:id", requireUser, getPhoto);
 
-for (const [path, mod] of Object.entries({ inicio, dieta, gym, salud, progreso })) {
+for (const [path, mod] of Object.entries({ inicio, dieta, gym, salud, progreso, coach })) {
   app.use(`/${path}/*`, requireUser);
   app.route(`/${path}`, mod);
 }

@@ -10,6 +10,7 @@ export default defineConfig(async () => {
           plugins: [
             cloudflareTest({
               wrangler: { configPath: "./wrangler.jsonc" },
+              remoteBindings: false, // the AI binding is remote-only: tests pass a fake AI (test/coach.test.ts)
               miniflare: { bindings: { TEST_MIGRATIONS: migrations, DEV_LOGIN: "true", ALLOWED_EMAILS: "" } },
             }),
           ],

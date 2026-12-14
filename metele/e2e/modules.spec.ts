@@ -57,3 +57,31 @@ test("log a food, a weigh-in and a workout, then see them on Inicio", async ({ p
   expect(await noOverflow(page)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("a new account gets its target from its own profile, never a made-up one", async ({ page }) => {
+  const errors = await freshLogin(page);
+  await page.goto("/dieta/meta");
+  await expect(page.getByText("Todavía no tenés meta.")).toBeVisible();
+
+  await page.getByLabel("Sexo biológico").selectOption("f");
+  await page.getByLabel("Año de nacimiento").fill("1991");
+  await page.getByLabel("Altura (m)").fill("1.65");
+  await page.getByLabel("Objetivo").selectOption("lose");
+  await page.getByLabel("Actividad").selectOption("sedentary");
+  await page.getByRole("button", { name: "Guardar perfil" }).click();
+  await expect(page.getByText("Perfil guardado.")).toBeVisible();
+
+  await page.goto("/salud");
+  await page.getByLabel("Peso (kg)").fill("60");
+  await page.getByRole("button", { name: "Guardar pesaje" }).click();
+  await expect(page.getByRole("button", { name: /Borrar pesaje del/ })).toBeVisible();
+
+  await page.goto("/dieta/meta");
+  await expect(page.getByText(/kcal · \d+ g de proteína/).first()).toBeVisible();
+  await expect(page.getByText("Meta calculada con tu perfil.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pedir revisión al coach" })).toBeEnabled();
+  await page.goto("/");
+  await expect(page.locator("main")).not.toContainText("2.000");
+  expect(await noOverflow(page)).toBe(true);
+  expect(errors).toEqual([]);
+});

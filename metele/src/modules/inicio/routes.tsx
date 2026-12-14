@@ -82,7 +82,7 @@ function Inicio() {
           {n.target && <Bar value={n.protein} goal={n.target.protein} />}
           <p className="mt-3 text-sm text-soft">
             {n.foods ? `${n.foods} ${n.foods === 1 ? "alimento" : "alimentos"}` : "Sin comidas cargadas"} · {data.checkin ? "check-in hecho" : "falta el check-in"}
-            {n.target?.planName ? ` · plan ${n.target.planName}` : n.target ? "" : " · sin meta: armá tu plan en Dieta"}
+            {n.target?.planName ? ` · plan ${n.target.planName}` : n.target ? "" : " · sin meta: completá tu perfil en Dieta → Mi meta"}
           </p>
         </Tile>
 

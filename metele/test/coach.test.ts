@@ -1,0 +1,98 @@
+import { env } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { COACH_LIMITS } from "../shared/meta";
+import { login } from "./helpers";
+
+type Fake = { calls: unknown[]; reply: unknown };
+const fakeAI = (reply: unknown): Fake & { e: typeof env } => {
+  const f: Fake = { calls: [], reply };
+  const AI = { run: async (_model: string, input: unknown) => { f.calls.push(input); return { response: f.reply }; } };
+  return Object.assign(f, { e: { ...env, AI } as unknown as typeof env });
+};
+const profile = { sex: "m", birthYear: 1996, heightM: 1.78, activity: "moderate", goalDirection: "lose" };
+
+async function ready(reply: unknown) {
+  const ai = fakeAI(reply);
+  const { api } = await login("coach", ai.e);
+  expect((await api("/api/coach/profile", { method: "PUT", body: JSON.stringify(profile) })).status).toBe(200);
+  expect((await api(`/api/salud/body/${new Date().toISOString().slice(0, 10)}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) })).status).toBe(200);
+  return { api, ai };
+}
+type State = { base: { calories: number; protein: number } | null; target: { calories: number; protein: number; source: string } | null; pending: { id: string; kcal: number; protein: number; adjusted: boolean } | null; reviewsLeft: number; canUndo: boolean };
+
+describe("target from the person's profile", () => {
+  it("no profile, no target; with profile and a weigh-in, Dieta and Inicio show the computed one", async () => {
+    const { api } = await login("coach");
+    expect((await (await api("/api/coach")).json<State>()).target).toBeNull();
+    expect((await api("/api/coach/profile", { method: "PUT", body: JSON.stringify({ ...profile, birthYear: 2020 }) })).status).toBe(400);
+    await api("/api/coach/profile", { method: "PUT", body: JSON.stringify(profile) });
+    await api(`/api/salud/body/${new Date().toISOString().slice(0, 10)}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) });
+    const s = await (await api("/api/coach")).json<State>();
+    expect(s.target).toMatchObject({ calories: s.base!.calories, protein: s.base!.protein, source: "profile" });
+    const day = await (await api(`/api/dieta/day/${new Date().toISOString().slice(0, 10)}`)).json<{ target: { source: string } }>();
+    expect(day.target.source).toBe("profile");
+  });
+});
+
+describe("AI coach", () => {
+  it("proposes, the person approves, and it can be undone", async () => {
+    const { api, ai } = await ready({ kcal: 2100, protein: 160, reason: "Bajaste 0,3 kg por semana cumpliendo: subo un poco." });
+    const before = (await (await api("/api/coach")).json<State>()).target!;
+    const res = await api("/api/coach/review", { method: "POST" });
+    expect(res.status).toBe(201);
+    const p = await res.json<{ id: string; kcal: number; protein: number; adjusted: boolean }>();
+    expect(ai.calls).toHaveLength(1);
+    expect(JSON.stringify(ai.calls[0])).toContain("limites");
+
+    // Nothing changes until the person approves.
+    expect((await (await api("/api/coach")).json<State>()).target).toEqual(before);
+    expect((await api(`/api/coach/proposals/${p.id}/apply`, { method: "POST" })).status).toBe(200);
+    const after = await (await api("/api/coach")).json<State>();
+    expect(after.target).toMatchObject({ calories: p.kcal, protein: p.protein, source: "settings" });
+
+    expect((await api("/api/coach/undo", { method: "POST" })).status).toBe(200);
+    expect((await (await api("/api/coach")).json<State>()).target).toEqual(before);
+  });
+
+  it("reads the OpenAI-style answer production returns", async () => {
+    const ai = fakeAI(null);
+    ai.e = { ...env, AI: { run: async () => ({ choices: [{ message: { content: JSON.stringify({ kcal: 2050, protein: 155, reason: "Vas bien: ajusto un poco hacia tu objetivo." }) } }] }) } } as unknown as typeof env;
+    const { api } = await login("coach", ai.e);
+    await api("/api/coach/profile", { method: "PUT", body: JSON.stringify(profile) });
+    await api(`/api/salud/body/${new Date().toISOString().slice(0, 10)}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) });
+    const res = await api("/api/coach/review", { method: "POST" });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ reason: "Vas bien: ajusto un poco hacia tu objetivo." });
+  });
+
+  it("numbers outside the bounds are pulled back in by code", async () => {
+    const { api } = await ready({ kcal: 900, protein: 400, reason: "Propuesta exagerada para probar los límites." });
+    const p = await (await api("/api/coach/review", { method: "POST" })).json<{ kcal: number; protein: number; adjusted: boolean }>();
+    expect(p.adjusted).toBe(true);
+    expect(p.kcal).toBeGreaterThanOrEqual(1500);
+    expect(p.protein).toBeLessThanOrEqual(Math.round(80 * 2.4));
+  });
+
+  it("a malformed AI answer stores nothing and does not spend a review", async () => {
+    const { api } = await ready({ kcal: "mucho" });
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(502);
+    expect((await (await api("/api/coach")).json<State>()).reviewsLeft).toBe(COACH_LIMITS.perUserPerDay);
+  });
+
+  it(`at most ${COACH_LIMITS.perUserPerDay} reviews a day per person`, async () => {
+    const { api } = await ready(JSON.stringify({ kcal: 2000, protein: 150, reason: "Mantengo la meta: faltan datos de comidas." }));
+    for (let i = 0; i < COACH_LIMITS.perUserPerDay; i++) expect((await api("/api/coach/review", { method: "POST" })).status).toBe(201);
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(429);
+  });
+
+  it("needs a profile and a weigh-in first, and never touches another person's proposal", async () => {
+    const lone = fakeAI({ kcal: 2000, protein: 150, reason: "No debería llamarse nunca." });
+    const { api } = await login("coach", lone.e);
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(400);
+    expect(lone.calls).toHaveLength(0);
+
+    const { api: owner } = await ready({ kcal: 2000, protein: 150, reason: "Mantengo la meta vigente por ahora." });
+    const p = await (await owner("/api/coach/review", { method: "POST" })).json<{ id: string }>();
+    expect((await api(`/api/coach/proposals/${p.id}/apply`, { method: "POST" })).status).toBe(404);
+  });
+});

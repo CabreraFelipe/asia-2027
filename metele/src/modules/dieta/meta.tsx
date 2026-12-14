@@ -1,0 +1,144 @@
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
+import { ACTIVITY_LABEL, GOAL_LABEL } from "../../../shared/meta";
+import { api } from "../../api";
+import { Button, Card, Field, Status } from "../../ui";
+import { fmt, Select } from "./parts";
+
+type Target = { calories: number; protein: number; source: "plan" | "settings" | "profile"; planName: string | null } | null;
+type State = {
+  profile: { sex: "m" | "f" | null; birthYear: number | null; heightM: number | null; activity: keyof typeof ACTIVITY_LABEL | null; goalDirection: keyof typeof GOAL_LABEL | null };
+  weightKg: number | null;
+  base: { calories: number; protein: number; bmr: number; maintenance: number } | null;
+  target: Target;
+  pending: { id: string; kcal: number; protein: number; reason: string; adjusted: boolean } | null;
+  canUndo: boolean;
+  reviewsLeft: number;
+};
+
+const SOURCE: Record<NonNullable<Target>["source"], string> = {
+  plan: "de tu plan de nutrición",
+  settings: "ajustada por el coach",
+  profile: "calculada con tu perfil",
+};
+
+export function Meta() {
+  const [s, setS] = useState<State | null>(null);
+  const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api<State>("/coach").then(setS, (e) => setMsg({ tone: "error", text: e.message })), []);
+  useEffect(() => { load(); }, [load]);
+
+  const run = async (fn: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      setMsg({ tone: "info", text: done });
+      await load();
+    } catch (e) {
+      setMsg({ tone: "error", text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  function saveProfile(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    run(() => api("/coach/profile", {
+      method: "PUT",
+      body: JSON.stringify({
+        sex: f.get("sex"), birthYear: Number(f.get("birthYear")), heightM: Number(f.get("heightM")),
+        activity: f.get("activity"), goalDirection: f.get("goalDirection"),
+      }),
+    }), "Perfil guardado.");
+  }
+
+  if (!s) return msg ? <Status tone="error">{msg.text}</Status> : <Status>Cargando tu meta…</Status>;
+  const p = s.profile;
+  const ready = Boolean(s.base);
+
+  return (
+    <>
+      <h1 className="text-3xl font-extrabold">Mi meta</h1>
+      {msg && <Status tone={msg.tone}>{msg.text}</Status>}
+
+      <Card title="Meta diaria">
+        {s.target ? (
+          <>
+            <p className="text-2xl font-extrabold tabular-nums">{fmt(s.target.calories)} kcal · {fmt(s.target.protein)} g de proteína</p>
+            <p className="mt-1 text-soft">
+              Meta {s.target.source === "plan" ? `de tu plan ${s.target.planName}` : SOURCE[s.target.source]}.
+            </p>
+          </>
+        ) : (
+          <p className="text-soft">
+            Todavía no tenés meta. Completá tu perfil acá abajo
+            {s.weightKg == null && <> y <Link className="text-accent underline" to="/salud">registrá un pesaje</Link></>} y la calculamos con tus datos.
+          </p>
+        )}
+        {s.base && (
+          <p className="mt-3 text-sm text-soft">
+            Con tu perfil: metabolismo basal {fmt(s.base.bmr)} kcal, mantenimiento {fmt(s.base.maintenance)} kcal → meta base {fmt(s.base.calories)} kcal y {fmt(s.base.protein)} g de proteína.
+          </p>
+        )}
+      </Card>
+
+      <Card title="Coach">
+        {!ready ? (
+          <p className="text-soft">El coach revisa tu meta cuando tengas perfil completo y al menos un pesaje.</p>
+        ) : s.pending ? (
+          <div className="grid gap-3">
+            <p className="text-xl font-extrabold tabular-nums">Propone {fmt(s.pending.kcal)} kcal · {fmt(s.pending.protein)} g de proteína</p>
+            <p>{s.pending.reason}</p>
+            {s.pending.adjusted && <p className="text-sm text-soft">Ajustamos los números para que queden dentro de un cambio seguro (como mucho 250 kcal por vez y nunca debajo de tu metabolismo basal).</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/apply`, { method: "POST" }), "Listo: es tu nueva meta.")}>Aprobar</Button>
+              <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar</Button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-3">
+            <p className="text-soft">
+              El coach mira tus últimas 4 semanas (peso, comidas, cumplimiento y pasos) y te propone una meta. No cambia nada hasta que la apruebes.
+            </p>
+            <Button disabled={busy || s.reviewsLeft === 0} onClick={() => run(() => api("/coach/review", { method: "POST" }), "El coach te dejó una propuesta.")}>
+              {busy ? "El coach está mirando tus datos…" : "Pedir revisión al coach"}
+            </Button>
+            <p className="text-sm text-soft">
+              {s.reviewsLeft ? `Te quedan ${s.reviewsLeft} revisiones hoy.` : "Ya usaste las revisiones de hoy."} La IA corre en Cloudflare, donde ya se guardan tus datos: no salen de ahí.
+            </p>
+          </div>
+        )}
+        {s.canUndo && !s.pending && (
+          <Button variant="ghost" className="mt-3" disabled={busy} onClick={() => confirm("¿Volver a la meta que tenías antes del último ajuste del coach?") && run(() => api("/coach/undo", { method: "POST" }), "Volviste a tu meta anterior.")}>
+            Deshacer el último ajuste
+          </Button>
+        )}
+      </Card>
+
+      <Card title="Tu perfil">
+        <form className="grid gap-3" onSubmit={saveProfile}>
+          <div className="grid grid-cols-2 gap-3">
+            <Select label="Sexo biológico" id="meta-sex" name="sex" required defaultValue={p.sex ?? ""}>
+              <option value="" disabled>Elegí</option>
+              <option value="f">Mujer</option>
+              <option value="m">Hombre</option>
+            </Select>
+            <Field label="Año de nacimiento" id="meta-birth" name="birthYear" type="number" inputMode="numeric" required min={1920} max={new Date().getFullYear() - 14} defaultValue={p.birthYear ?? ""} />
+            <Field label="Altura (m)" id="meta-height" name="heightM" type="number" inputMode="decimal" required min={1.2} max={2.3} step={0.01} placeholder="1,75" defaultValue={p.heightM ?? ""} />
+            <Select label="Objetivo" id="meta-goal" name="goalDirection" required defaultValue={p.goalDirection ?? ""}>
+              <option value="" disabled>Elegí</option>
+              {Object.entries(GOAL_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </Select>
+          </div>
+          <Select label="Actividad" id="meta-activity" name="activity" required defaultValue={p.activity ?? ""}>
+            <option value="" disabled>Elegí</option>
+            {Object.entries(ACTIVITY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </Select>
+          <Button type="submit" disabled={busy}>Guardar perfil</Button>
+        </form>
+      </Card>
+    </>
+  );
+}

@@ -4,7 +4,8 @@ import type { z } from "zod";
 import {
   checkinInput, day, foodInput, pickTarget, planCarbs, planInput, recipePortion, savedInput, scale, toFood, totals, useSavedInput,
 } from "../../shared/dieta";
-import { dailyLogs, foodEntries, nutritionPlans, savedFoods, userSettings } from "../db/schema";
+import { baseTarget } from "../../shared/meta";
+import { bodyMeasurements, dailyLogs, foodEntries, nutritionPlans, savedFoods, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
 // Mounted at /api/dieta behind requireUser: c.get("userId") is always set. Every query must filter by it.
@@ -24,7 +25,8 @@ async function plansAndTarget(env: Env, userId: string) {
   const d = db(env);
   const plans = await d.select().from(nutritionPlans).where(eq(nutritionPlans.userId, userId)).orderBy(desc(nutritionPlans.created), desc(sql`rowid`));
   const settings = await d.select().from(userSettings).where(eq(userSettings.userId, userId)).get();
-  return { plans, ...pickTarget(plans, settings), settings };
+  const latest = await d.select({ weight: bodyMeasurements.weight }).from(bodyMeasurements).where(eq(bodyMeasurements.userId, userId)).orderBy(desc(bodyMeasurements.date)).get();
+  return { plans, ...pickTarget(plans, settings, baseTarget(settings, latest?.weight)), settings };
 }
 
 const foodsOf = (env: Env, userId: string, date: string) =>
@@ -195,6 +197,6 @@ dieta.post("/plans/:id/activate", async (c) => {
 async function setActive(env: Env, userId: string, planId: string) {
   const d = db(env);
   const s = await d.select({ prefs: userSettings.prefs }).from(userSettings).where(eq(userSettings.userId, userId)).get();
-  const prefs = { ...(s?.prefs ?? {}), dietaPlanId: planId };
+  const prefs = { ...(s?.prefs ?? {}), dietaPlanId: planId, targetSource: "plan" }; // a plan applied now wins over an earlier coach target
   await d.insert(userSettings).values({ userId, prefs }).onConflictDoUpdate({ target: userSettings.userId, set: { prefs } });
 }

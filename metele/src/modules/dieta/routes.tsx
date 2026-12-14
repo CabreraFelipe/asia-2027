@@ -3,11 +3,12 @@ import { NavLink, type RouteObject, useSearchParams } from "react-router";
 import { ADHERENCE, type FoodInput, MEALS } from "../../../shared/dieta";
 import { api } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
+import { Meta } from "./meta";
 import { FoodForm, FoodLine, fmt, numOrNull, Select, TextArea } from "./parts";
 
 type FoodRow = FoodInput & { id: string; kcal: number; protein: number; carbs: number | null; fat: number | null; fiber: number | null; meal: string | null };
 type Partial_ = { value: number | null; known: number };
-type Target = { calories: number; protein: number; fat: number | null; carbs: number | null; source: "plan" | "settings"; planName: string | null } | null;
+type Target = { calories: number; protein: number; fat: number | null; carbs: number | null; source: "plan" | "settings" | "profile"; planName: string | null } | null;
 type Log = { adherence: keyof typeof ADHERENCE | null; steps: number | null; energy: number | null; sleep: number | null; recovery: number | null; notes: string | null };
 type Day = { date: string; log: Log | null; foods: FoodRow[]; totals: { n: number; kcal: number; protein: number; carbs: Partial_; fat: Partial_ }; target: Target };
 type Saved = { id: string; kind: "favorite" | "recipe"; name: string; servings: number | null; data: Record<string, unknown> };
@@ -86,7 +87,7 @@ type Act = (fn: () => Promise<unknown>, done?: string) => Promise<void>;
 function Totals({ day }: { day: Day }) {
   const { totals: t, target: g } = day;
   const left = g ? g.calories - t.kcal : 0;
-  const src = !g ? "Todavía no tenés meta: armá tu plan acá abajo" : g.source === "plan" ? `Plan: ${g.planName}` : "Metas de tu coach";
+  const src = !g ? "Todavía no tenés meta: completala en Mi meta" : g.source === "plan" ? `Plan: ${g.planName}` : g.source === "profile" ? "Meta calculada con tu perfil" : "Meta del coach";
   return (
     <Card title="Totales del día">
       <dl className="grid grid-cols-2 gap-3">
@@ -330,7 +331,7 @@ function Plans() {
       <h1 className="text-3xl font-extrabold">Planes de nutrición</h1>
       {msg && <Status>{msg}</Status>}
       <Card title="Tus planes">
-        {!data ? <Status>Cargando…</Status> : !data.plans.length ? <p className="text-soft">Todavía no tenés planes. Sin plan, la meta es 2.000 kcal y 150 g de proteína.</p> : (
+        {!data ? <Status>Cargando…</Status> : !data.plans.length ? <p className="text-soft">Todavía no tenés planes. Sin plan, tu meta sale de tu perfil y del coach, en Mi meta.</p> : (
           <ul className="divide-y divide-line">
             {data.plans.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -373,6 +374,7 @@ function Tabs() {
   return (
     <nav aria-label="Dieta" className="flex gap-2">
       <NavLink to="/dieta" end className={cls}>Día</NavLink>
+      <NavLink to="/dieta/meta" className={cls}>Mi meta</NavLink>
       <NavLink to="/dieta/planes" className={cls}>Planes</NavLink>
     </nav>
   );
@@ -381,5 +383,6 @@ function Tabs() {
 // Owned by the dieta module. Paths are relative to "/dieta".
 export const routes: RouteObject[] = [
   { index: true, element: <><Tabs /><DietaDay /></> },
+  { path: "meta", element: <><Tabs /><Meta /></> },
   { path: "planes", element: <><Tabs /><Plans /></> },
 ];

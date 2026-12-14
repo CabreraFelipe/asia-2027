@@ -1,0 +1,185 @@
+import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { pickTarget } from "../../shared/dieta";
+import { baseTarget, boundsFor, COACH_LIMITS, clampProposal, coachReply, complete, GOAL_LABEL, profileInput } from "../../shared/meta";
+import { bodyMeasurements, coachProposals, dailyLogs, foodEntries, healthDaily, nutritionPlans, userSettings } from "../db/schema";
+import { type AppEnv, db } from "../session";
+
+// Mounted at /api/coach behind requireUser: c.get("userId") is always set. Every query must filter by it.
+export const coach = new Hono<AppEnv>();
+
+// Cloudflare Workers AI: no API key, runs inside the same Cloudflare account that already holds the data,
+// and stays inside the free daily allocation thanks to COACH_LIMITS (~150 neurons a review, 10,000 free a day).
+export const COACH_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+const utcDay = (offset = 0) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+async function state(env: Env, userId: string) {
+  const d = db(env);
+  const [settingsRows, plans, latest] = await d.batch([
+    d.select().from(userSettings).where(eq(userSettings.userId, userId)).limit(1),
+    d.select().from(nutritionPlans).where(eq(nutritionPlans.userId, userId)).orderBy(desc(nutritionPlans.created), desc(sql`rowid`)),
+    d.select({ weight: bodyMeasurements.weight }).from(bodyMeasurements).where(eq(bodyMeasurements.userId, userId)).orderBy(desc(bodyMeasurements.date)).limit(1),
+  ]);
+  const settings = settingsRows[0];
+  const weightKg = latest[0]?.weight ?? null;
+  const base = baseTarget(settings, weightKg);
+  return { settings, weightKg, base, target: pickTarget(plans, settings, base).target };
+}
+
+async function saveSettings(env: Env, userId: string, set: Partial<typeof userSettings.$inferInsert>) {
+  await db(env).insert(userSettings).values({ userId, ...set }).onConflictDoUpdate({ target: userSettings.userId, set });
+}
+
+const prefsWith = (prefs: Record<string, unknown> | null | undefined, targetSource: "coach" | null) => {
+  const { targetSource: _, ...rest } = prefs ?? {};
+  return targetSource ? { ...rest, targetSource } : rest;
+};
+
+coach.get("/", async (c) => {
+  const userId = c.get("userId");
+  const { settings, weightKg, base, target } = await state(c.env, userId);
+  const d = db(c.env);
+  const [pending, applied, used] = await d.batch([
+    d.select().from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "pending"))).orderBy(desc(coachProposals.createdAt)).limit(1),
+    d.select({ id: coachProposals.id }).from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "applied"))).orderBy(desc(coachProposals.createdAt)).limit(1),
+    d.select({ n: sql<number>`count(*)` }).from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.day, utcDay()))),
+  ]);
+  const p = pending[0];
+  return c.json({
+    profile: { sex: settings?.sex ?? null, birthYear: settings?.birthYear ?? null, heightM: settings?.heightM ?? null, activity: settings?.activity ?? null, goalDirection: settings?.goalDirection ?? null },
+    weightKg,
+    base,
+    target,
+    pending: p ? { id: p.id, kcal: p.kcal, protein: p.protein, reason: p.reason, adjusted: p.adjusted } : null,
+    canUndo: Boolean(applied[0]),
+    reviewsLeft: Math.max(0, COACH_LIMITS.perUserPerDay - (used[0]?.n ?? 0)),
+  });
+});
+
+coach.put("/profile", async (c) => {
+  const p = profileInput.safeParse(await c.req.json().catch(() => null));
+  if (!p.success) return c.json({ error: p.error.issues[0]?.message ?? "Datos inválidos." }, 400);
+  await saveSettings(c.env, c.get("userId"), p.data);
+  return c.json({ ok: true });
+});
+
+coach.post("/review", async (c) => {
+  const userId = c.get("userId");
+  const d = db(c.env);
+  const { settings, weightKg, base, target } = await state(c.env, userId);
+  if (!complete(settings) || !base || weightKg == null) return c.json({ error: "Completá tu perfil y registrá un pesaje antes de pedir una revisión." }, 400);
+
+  const today = utcDay();
+  const [mine, all] = await d.batch([
+    d.select({ n: sql<number>`count(*)` }).from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.day, today))),
+    d.select({ n: sql<number>`count(*)` }).from(coachProposals).where(eq(coachProposals.day, today)),
+  ]);
+  if ((mine[0]?.n ?? 0) >= COACH_LIMITS.perUserPerDay) return c.json({ error: `Ya pediste ${COACH_LIMITS.perUserPerDay} revisiones hoy. Mañana podés pedir otra.` }, 429);
+  if ((all[0]?.n ?? 0) >= COACH_LIMITS.allUsersPerDay) return c.json({ error: "El coach ya atendió a mucha gente hoy. Probá mañana." }, 429);
+
+  const current = target ?? base;
+  const bounds = boundsFor(settings, weightKg, current, base);
+  const since = utcDay(-28);
+  const [weights, intake, logs, steps] = await d.batch([
+    d.select({ date: bodyMeasurements.date, kg: bodyMeasurements.weight }).from(bodyMeasurements)
+      .where(and(eq(bodyMeasurements.userId, userId), gte(bodyMeasurements.date, since))).orderBy(bodyMeasurements.date),
+    d.select({ date: foodEntries.date, kcal: sql<number>`round(sum(${foodEntries.kcal}))`, protein: sql<number>`round(sum(${foodEntries.protein}))` }).from(foodEntries)
+      .where(and(eq(foodEntries.userId, userId), gte(foodEntries.date, since))).groupBy(foodEntries.date).orderBy(foodEntries.date),
+    d.select({ date: dailyLogs.date, adherence: dailyLogs.adherence }).from(dailyLogs)
+      .where(and(eq(dailyLogs.userId, userId), gte(dailyLogs.date, since))).orderBy(dailyLogs.date),
+    d.select({ avg: sql<number | null>`avg(${healthDaily.value})` }).from(healthDaily)
+      .where(and(eq(healthDaily.userId, userId), eq(healthDaily.metric, "step_count"), gte(healthDaily.date, utcDay(-14)))),
+  ]);
+
+  const facts = {
+    perfil: {
+      sexo: settings.sex === "m" ? "hombre" : "mujer", edad: new Date().getUTCFullYear() - settings.birthYear, altura_m: settings.heightM,
+      peso_actual_kg: weightKg, objetivo: GOAL_LABEL[settings.goalDirection], actividad_declarada: settings.activity,
+    },
+    calculo: { metabolismo_basal_kcal: base.bmr, mantenimiento_kcal: base.maintenance, meta_base: { kcal: base.calories, proteina_g: base.protein } },
+    meta_vigente: { kcal: current.calories, proteina_g: current.protein },
+    limites: { kcal_min: bounds.kcalMin, kcal_max: bounds.kcalMax, proteina_min_g: bounds.proteinMin, proteina_max_g: bounds.proteinMax },
+    ultimas_4_semanas: {
+      pesajes: weights.map((w) => [w.date, r1(w.kg)]),
+      comido_por_dia: intake.map((x) => [x.date, x.kcal, x.protein]),
+      cumplimiento_por_dia: logs.filter((l) => l.adherence).map((l) => [l.date, l.adherence]),
+      pasos_promedio_14_dias: steps[0]?.avg != null ? Math.round(steps[0].avg) : null,
+    },
+  };
+
+  const system = [
+    "Sos el coach de nutrición de Metele, una app para registrar dieta, entrenamiento y peso. Hablás en español rioplatense, de vos, claro y breve.",
+    "Tu tarea: revisar los datos de la persona y proponer su meta diaria de calorías y proteína para las próximas semanas.",
+    "Reglas:",
+    "- La propuesta tiene que quedar dentro de los límites dados (kcal_min a kcal_max, proteina_min_g a proteina_max_g).",
+    "- Mirá la tendencia del peso contra el objetivo: si baja más rápido que 1 % del peso por semana, subí un poco; si no se mueve en la dirección del objetivo y la persona cumplió, ajustá en esa dirección.",
+    "- Si hay menos de 7 días con comidas registradas o menos de 2 pesajes, mantené la meta vigente y decí qué datos faltan.",
+    "- reason: 2 o 3 oraciones que expliquen el porqué con los números de la persona. No des consejos médicos ni diagnósticos.",
+    'Respondé solo con JSON: {"kcal": entero, "protein": entero, "reason": texto}.',
+  ].join("\n");
+
+  let raw: unknown;
+  try {
+    const out = (await c.env.AI.run(COACH_MODEL, {
+      messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify(facts) }],
+      response_format: {
+        type: "json_schema",
+        json_schema: { type: "object", properties: { kcal: { type: "integer" }, protein: { type: "integer" }, reason: { type: "string" } }, required: ["kcal", "protein", "reason"] },
+      },
+      max_tokens: 400,
+    } as never)) as { response?: unknown; choices?: { message?: { content?: unknown } }[] };
+    // Workers AI answers in either shape: { response } (docs) or OpenAI's chat.completion (what production returns).
+    const body = out.response ?? out.choices?.[0]?.message?.content;
+    raw = typeof body === "string" ? JSON.parse(body) : body;
+  } catch {
+    return c.json({ error: "El coach no pudo responder ahora. Probá de nuevo en un rato." }, 502);
+  }
+  const reply = coachReply.safeParse(raw);
+  if (!reply.success) return c.json({ error: "El coach respondió algo que no se puede usar. Probá de nuevo." }, 502);
+
+  const { kcal, protein, adjusted } = clampProposal(reply.data, bounds);
+  const id = crypto.randomUUID();
+  await d.batch([
+    d.update(coachProposals).set({ status: "dismissed" }).where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "pending"))),
+    d.insert(coachProposals).values({ id, userId, day: today, kcal, protein, reason: reply.data.reason, adjusted, status: "pending" }),
+  ]);
+  return c.json({ id, kcal, protein, reason: reply.data.reason, adjusted }, 201);
+});
+
+coach.post("/proposals/:id/apply", async (c) => {
+  const userId = c.get("userId");
+  const d = db(c.env);
+  const p = await d.select().from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.id, c.req.param("id")))).get();
+  if (p?.status !== "pending") return c.json({ error: "Esa propuesta ya no está disponible." }, 404);
+  const s = await d.select().from(userSettings).where(eq(userSettings.userId, userId)).get();
+  await d.batch([
+    d.update(coachProposals).set({ status: "applied", prevKcal: s?.kcalTarget ?? null, prevProtein: s?.proteinTarget ?? null }).where(eq(coachProposals.id, p.id)),
+    d.insert(userSettings).values({ userId, kcalTarget: p.kcal, proteinTarget: p.protein, prefs: prefsWith(s?.prefs, "coach") })
+      .onConflictDoUpdate({ target: userSettings.userId, set: { kcalTarget: p.kcal, proteinTarget: p.protein, prefs: prefsWith(s?.prefs, "coach") } }),
+  ]);
+  return c.json({ ok: true });
+});
+
+coach.post("/proposals/:id/dismiss", async (c) => {
+  const res = await db(c.env).update(coachProposals).set({ status: "dismissed" })
+    .where(and(eq(coachProposals.userId, c.get("userId")), eq(coachProposals.id, c.req.param("id")), eq(coachProposals.status, "pending")));
+  return res.meta.changes ? c.json({ ok: true }) : c.json({ error: "Esa propuesta ya no está disponible." }, 404);
+});
+
+// Back to the target in force before the last applied proposal.
+coach.post("/undo", async (c) => {
+  const userId = c.get("userId");
+  const d = db(c.env);
+  const p = await d.select().from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "applied"))).orderBy(desc(coachProposals.createdAt)).get();
+  if (!p) return c.json({ error: "No hay ningún ajuste del coach para deshacer." }, 404);
+  const s = await d.select({ prefs: userSettings.prefs }).from(userSettings).where(eq(userSettings.userId, userId)).get();
+  const back = p.prevKcal != null && p.prevProtein != null;
+  await d.batch([
+    d.update(coachProposals).set({ status: "undone" }).where(eq(coachProposals.id, p.id)),
+    d.update(userSettings).set({ kcalTarget: p.prevKcal, proteinTarget: p.prevProtein, prefs: prefsWith(s?.prefs, back ? "coach" : null) }).where(eq(userSettings.userId, userId)),
+  ]);
+  return c.json({ ok: true });
+});
+

@@ -134,7 +134,31 @@ export const userSettings = sqliteTable("user_settings", {
   kcalTarget: integer("kcal_target"),
   proteinTarget: integer("protein_target"),
   prefs: json<Record<string, unknown>>("prefs"),
+  // Profile for the base target (shared/meta.ts).
+  sex: text("sex", { enum: ["m", "f"] }),
+  birthYear: integer("birth_year"),
+  activity: text("activity", { enum: ["sedentary", "light", "moderate", "high"] }),
+  goalDirection: text("goal_direction", { enum: ["lose", "maintain", "gain"] }),
 });
+
+// Every coach review: the AI's proposal after the code's bounds, and what the person did with it.
+export const coachProposals = sqliteTable(
+  "coach_proposals",
+  {
+    id: id(),
+    userId: owner(),
+    createdAt: createdAt(),
+    day: text("day").notNull(), // UTC day, for the daily limits
+    kcal: integer("kcal").notNull(),
+    protein: integer("protein").notNull(),
+    reason: text("reason").notNull(),
+    adjusted: integer("adjusted", { mode: "boolean" }).notNull(), // the code moved the AI's numbers into bounds
+    status: text("status", { enum: ["pending", "applied", "dismissed", "undone"] }).notNull(),
+    prevKcal: integer("prev_kcal"),
+    prevProtein: integer("prev_protein"),
+  },
+  (t) => [index("coach_user_day").on(t.userId, t.day), index("coach_day").on(t.day)],
+);
 
 export const goals = sqliteTable(
   "goals",

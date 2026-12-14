@@ -13,7 +13,7 @@ export type InicioToday = {
     kcal: number;
     protein: number;
     foods: number;
-    target: { calories: number; protein: number; source: "plan" | "settings"; planName: string | null } | null;
+    target: { calories: number; protein: number; source: "plan" | "settings" | "profile"; planName: string | null } | null;
   };
   steps: { value: number | null; source: "health" | "manual" | null; goal: number };
   checkin: boolean;
