@@ -30,7 +30,7 @@ export function Shell() {
         <button
           type="button"
           className="min-h-11 px-2 text-sm text-soft hover:text-ink"
-          onClick={async () => { await api("/auth/logout", { method: "POST" }); location.assign("/entrar"); }}
+          onClick={async () => { await api("/auth/logout", { method: "POST" }); localStorage.removeItem("metele-gym-draft"); location.assign("/entrar"); }}
         >
           Salir
         </button>

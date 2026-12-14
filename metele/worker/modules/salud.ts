@@ -4,8 +4,8 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { bodyInput, DEFAULT_STEPS_GOAL, haePayload, parseHealthExport, rangeQuery } from "../../shared/salud";
 import { chunk } from "../data";
-import { bodyMeasurements, healthDaily, healthTokens, userSettings } from "../db/schema";
-import { type AppEnv, db } from "../session";
+import { bodyMeasurements, healthDaily, healthTokens, userSettings, users } from "../db/schema";
+import { type AppEnv, db, emailAllowed } from "../session";
 
 const sha256 = async (s: string) =>
   [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -82,6 +82,8 @@ export const saludIngest = new Hono<AppEnv>().post(
     const owner = token ? await d.select({ userId: healthTokens.userId }).from(healthTokens).where(eq(healthTokens.tokenHash, await sha256(token))).get() : undefined;
     if (!owner) return c.json({ error: "Clave de Apple Health inválida. Generá una nueva en Metele." }, 401);
     const userId = owner.userId; // the token hash is the only source of identity here
+    const who = await d.select({ email: users.email }).from(users).where(eq(users.id, userId)).get();
+    if (!who || !emailAllowed(c.env, who.email)) return c.json({ error: "Tu invitación a Metele ya no está activa." }, 401);
 
     const parsed = haePayload.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "Formato no reconocido. En Health Auto Export elegí JSON." }, 400);

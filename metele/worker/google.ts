@@ -23,11 +23,12 @@ export async function googleStart(c: Context<AppEnv>) {
 }
 
 export async function googleCallback(c: Context<AppEnv>) {
-  const fail = (why: string) => c.redirect(`/entrar?error=${encodeURIComponent(why)}`);
+  // Only fixed codes in the URL: free text there would let anyone put their words on our login page.
+  const fail = (code: "flujo" | "google" | "email" | "invitacion" | "cuenta") => c.redirect(`/entrar?error=${code}`);
   const flow = (() => { try { return JSON.parse(getCookie(c, FLOW) ?? ""); } catch { return null; } })();
   deleteCookie(c, FLOW, { path: "/", secure: true });
   const code = c.req.query("code");
-  if (!flow || !code || c.req.query("state") !== flow.state) return fail("No se pudo completar el ingreso. Probá de nuevo.");
+  if (!flow || !code || c.req.query("state") !== flow.state) return fail("flujo");
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -36,14 +37,17 @@ export async function googleCallback(c: Context<AppEnv>) {
       redirect_uri: redirectUri(c), grant_type: "authorization_code", code_verifier: flow.verifier,
     }),
   });
-  if (!res.ok) return fail("Google no confirmó el ingreso.");
+  if (!res.ok) return fail("google");
   const { id_token } = (await res.json()) as { id_token?: string };
-  if (!id_token) return fail("Google no confirmó el ingreso.");
-  const { payload } = await jwtVerify(id_token, JWKS, { issuer: ["https://accounts.google.com", "accounts.google.com"], audience: c.env.GOOGLE_CLIENT_ID });
+  if (!id_token) return fail("google");
+  const verified = await jwtVerify(id_token, JWKS, { issuer: ["https://accounts.google.com", "accounts.google.com"], audience: c.env.GOOGLE_CLIENT_ID }).catch(() => null);
+  if (!verified) return fail("google");
+  const { payload } = verified;
   const email = typeof payload.email === "string" ? payload.email : "";
-  if (payload.nonce !== flow.nonce || payload.email_verified !== true || !email) return fail("Tu cuenta de Google no tiene un email verificado.");
-  if (!emailAllowed(c.env, email)) return fail("Todavía no tenés invitación para Metele.");
+  if (payload.nonce !== flow.nonce || payload.email_verified !== true || !email) return fail("email");
+  if (!emailAllowed(c.env, email)) return fail("invitacion");
   const userId = await upsertUser(c.env, email, typeof payload.name === "string" ? payload.name : null, String(payload.sub));
+  if (!userId) return fail("cuenta");
   await startSession(c, userId);
   return c.redirect("/");
 }

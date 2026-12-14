@@ -1,11 +1,20 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { api } from "../api";
 import { Button, Card, Field, Status, Wordmark } from "../ui";
 
+const ERRORS: Record<string, string> = {
+  flujo: "No se pudo completar el ingreso. Probá de nuevo.",
+  google: "Google no confirmó el ingreso. Probá de nuevo.",
+  email: "Tu cuenta de Google no tiene un email verificado.",
+  invitacion: "Todavía no tenés invitación para Metele.",
+  cuenta: "Ese email ya está asociado a otra cuenta de Google.",
+};
+
 export function Login() {
   const [config, setConfig] = useState<{ google: boolean; devLogin: boolean } | null>(null);
-  const [error, setError] = useState(useSearchParams()[0].get("error"));
+  const code = useSearchParams()[0].get("error");
+  const [error, setError] = useState(code ? (ERRORS[code] ?? ERRORS.flujo!) : null);
   const navigate = useNavigate();
   useEffect(() => { api<{ google: boolean; devLogin: boolean }>("/auth/config").then(setConfig, (e) => setError(e.message)); }, []);
 
@@ -40,6 +49,9 @@ export function Login() {
           {error && <Status tone="error">{error}</Status>}
         </div>
       </Card>
+      <p className="text-center text-sm text-soft">
+        <Link className="underline hover:text-ink" to="/privacidad">Política de privacidad</Link>
+      </p>
     </main>
   );
 }

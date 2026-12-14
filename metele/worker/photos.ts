@@ -45,5 +45,5 @@ export async function getPhoto(c: Context<AppEnv>) {
   if (!row) return c.json({ error: "No existe." }, 404);
   const obj = await c.env.PHOTOS.get(row.r2Key);
   if (!obj) return c.json({ error: "No existe." }, 404);
-  return new Response(obj.body, { headers: { "content-type": row.contentType, "cache-control": "private, max-age=86400" } });
+  return new Response(obj.body, { headers: { "content-type": row.contentType, "cache-control": "private, no-cache", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
 }

@@ -34,6 +34,8 @@ export async function upsertUser(env: Env, email: string, name: string | null, g
   const lower = email.toLowerCase();
   const found = await d.select().from(users).where(eq(users.email, lower)).get();
   if (found) {
+    // One Google account per user: a different account presenting the same email is refused.
+    if (googleSub && found.googleSub && found.googleSub !== googleSub) return null;
     if (googleSub && !found.googleSub) await d.update(users).set({ googleSub }).where(eq(users.id, found.id));
     return found.id;
   }
@@ -42,8 +44,10 @@ export async function upsertUser(env: Env, email: string, name: string | null, g
   return id;
 }
 
+// "*" opens sign-up to any verified Google email; an empty list lets nobody in (outside DEV_LOGIN).
 export function emailAllowed(env: Env, email: string) {
   const list = env.ALLOWED_EMAILS.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (list.includes("*")) return true;
   return list.length === 0 ? env.DEV_LOGIN === "true" : list.includes(email.toLowerCase());
 }
 
@@ -51,11 +55,14 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const token = getCookie(c, COOKIE);
   if (!token) return c.json({ error: "No iniciaste sesión." }, 401);
   const row = await db(c.env)
-    .select({ userId: sessions.userId })
+    .select({ userId: sessions.userId, email: users.email })
     .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, await hash(token)), gt(sessions.expiresAt, new Date())))
     .get();
   if (!row) return c.json({ error: "Tu sesión venció. Volvé a entrar." }, 401);
+  // Removing someone from ALLOWED_EMAILS cuts them off at once, not when the session expires.
+  if (!emailAllowed(c.env, row.email)) return c.json({ error: "Tu invitación a Metele ya no está activa." }, 401);
   c.set("userId", row.userId);
   await next();
 });

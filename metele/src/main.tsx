@@ -11,10 +11,12 @@ import { routes as salud } from "./modules/salud/routes";
 import { History } from "./routes/history";
 import { Import } from "./routes/import";
 import { Login } from "./routes/login";
+import { Privacy } from "./routes/privacy";
 import { Shell, shellLoader } from "./routes/shell";
 
 const router = createBrowserRouter([
   { path: "/entrar", element: <Login /> },
+  { path: "/privacidad", element: <Privacy /> },
   {
     path: "/",
     element: <Shell />,

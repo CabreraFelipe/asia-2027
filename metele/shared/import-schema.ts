@@ -121,7 +121,10 @@ export const fullImportRequest = importRequest.extend({
   journal: z.array(z.object({ date: day, text: z.string().max(20_000) })).max(20_000),
   settings: settingsRow,
   // Verbatim JSON strings of everything without a table yet.
-  blobs: z.array(z.object({ key: z.string().min(1).max(100), value: z.string().max(1_900_000) })).max(50),
+  blobs: z
+    .array(z.object({ key: z.string().min(1).max(100), value: z.string().max(1_900_000) }))
+    .max(50)
+    .refine((b) => b.reduce((n, x) => n + x.value.length, 0) <= 8_000_000, "El respaldo es demasiado grande."),
 });
 
 export const photoUpload = z.object({
