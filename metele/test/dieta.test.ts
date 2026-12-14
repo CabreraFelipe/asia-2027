@@ -102,7 +102,7 @@ describe("dieta", () => {
   it("uses the most recent plan as target, or the one picked", async () => {
     const { api } = await login("d");
     let day = await (await api(`/api/dieta/day/${DAY}`)).json<{ target: Record<string, unknown> }>();
-    expect(day.target).toMatchObject({ calories: 2000, protein: 150, source: "default" });
+    expect(day.target).toBeNull(); // no made-up default
     const mk = (name: string, calories: number) => api("/api/dieta/plans", { method: "POST", ...json({ name, calories, protein: 150, fat: 60 }) });
     expect((await mk("Mal", 500)).status).toBe(400);
     const a = await (await mk("Corte", 2000)).json<{ id: string }>();

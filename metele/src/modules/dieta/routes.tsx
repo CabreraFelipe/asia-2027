@@ -7,7 +7,7 @@ import { FoodForm, FoodLine, fmt, numOrNull, Select, TextArea } from "./parts";
 
 type FoodRow = FoodInput & { id: string; kcal: number; protein: number; carbs: number | null; fat: number | null; fiber: number | null; meal: string | null };
 type Partial_ = { value: number | null; known: number };
-type Target = { calories: number; protein: number; fat: number | null; carbs: number | null; source: "plan" | "settings" | "default"; planName: string | null };
+type Target = { calories: number; protein: number; fat: number | null; carbs: number | null; source: "plan" | "settings"; planName: string | null } | null;
 type Log = { adherence: keyof typeof ADHERENCE | null; steps: number | null; energy: number | null; sleep: number | null; recovery: number | null; notes: string | null };
 type Day = { date: string; log: Log | null; foods: FoodRow[]; totals: { n: number; kcal: number; protein: number; carbs: Partial_; fat: Partial_ }; target: Target };
 type Saved = { id: string; kind: "favorite" | "recipe"; name: string; servings: number | null; data: Record<string, unknown> };
@@ -85,18 +85,18 @@ type Act = (fn: () => Promise<unknown>, done?: string) => Promise<void>;
 
 function Totals({ day }: { day: Day }) {
   const { totals: t, target: g } = day;
-  const left = g.calories - t.kcal;
-  const src = g.source === "plan" ? `Plan: ${g.planName}` : g.source === "settings" ? "Metas de tu perfil" : "Metas por defecto";
+  const left = g ? g.calories - t.kcal : 0;
+  const src = !g ? "Todavía no tenés meta: armá tu plan acá abajo" : g.source === "plan" ? `Plan: ${g.planName}` : "Metas de tu coach";
   return (
     <Card title="Totales del día">
       <dl className="grid grid-cols-2 gap-3">
-        <div><dt className="text-sm text-soft">Calorías</dt><dd className="text-lg font-bold tabular-nums">{fmt(t.kcal)} / {fmt(g.calories)}</dd></div>
-        <div><dt className="text-sm text-soft">Proteína</dt><dd className="text-lg font-bold tabular-nums">{fmt(t.protein)} / {fmt(g.protein)} g</dd></div>
-        <div><dt className="text-sm text-soft">Carbohidratos</dt><dd className="font-bold tabular-nums">{partial(t.carbs, t.n)}{g.carbs != null && ` / ${fmt(g.carbs)} g`}</dd></div>
-        <div><dt className="text-sm text-soft">Grasas</dt><dd className="font-bold tabular-nums">{partial(t.fat, t.n)}{g.fat != null && ` / ${fmt(g.fat)} g`}</dd></div>
+        <div><dt className="text-sm text-soft">Calorías</dt><dd className="text-lg font-bold tabular-nums">{fmt(t.kcal)}{g && ` / ${fmt(g.calories)}`}</dd></div>
+        <div><dt className="text-sm text-soft">Proteína</dt><dd className="text-lg font-bold tabular-nums">{fmt(t.protein)}{g ? ` / ${fmt(g.protein)}` : ""} g</dd></div>
+        <div><dt className="text-sm text-soft">Carbohidratos</dt><dd className="font-bold tabular-nums">{partial(t.carbs, t.n)}{g?.carbs != null && ` / ${fmt(g.carbs)} g`}</dd></div>
+        <div><dt className="text-sm text-soft">Grasas</dt><dd className="font-bold tabular-nums">{partial(t.fat, t.n)}{g?.fat != null && ` / ${fmt(g.fat)} g`}</dd></div>
       </dl>
       <p className="mt-3 text-sm text-soft">
-        {left >= 0 ? `Te quedan ${fmt(left)} kcal.` : `Te pasaste ${fmt(-left)} kcal.`} {src}. — = sin datos; parcial = subtotal conocido.
+        {g && (left >= 0 ? `Te quedan ${fmt(left)} kcal.` : `Te pasaste ${fmt(-left)} kcal.`)} {src}. — = sin datos; parcial = subtotal conocido.
       </p>
     </Card>
   );

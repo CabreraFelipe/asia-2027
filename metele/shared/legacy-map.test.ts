@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BackupError, decryptBackup } from "./backup-crypto";
+import { BackupError, decryptBackup, plainCopy } from "./backup-crypto";
 import { fullImportRequest, importRequest } from "./import-schema";
 import { mapFullPayload, mapPayload, restSec } from "./legacy-map";
 
@@ -66,4 +66,24 @@ it("carries the V10.6 coach kcal/protein targets into settings", () => {
 
 it("reads V10.6 rest ranges by their low end", () => {
   expect([restSec("2–3 min"), restSec("60–90 s"), restSec("2 min"), restSec(150), restSec("")]).toEqual([120, 60, 120, 150, null]);
+});
+
+
+describe("V10.6 plain Copia file", () => {
+  const copy = {
+    body: { "2026-12-01": { weight: 80.5 } },
+    diet: {},
+    work: {},
+    settings: { height: 178 },
+  };
+  it("is recognised without a passphrase and maps like the encrypted backup's legacy part", () => {
+    const payload = plainCopy(JSON.stringify(copy));
+    expect(payload).toEqual({ legacy: copy });
+    expect(mapFullPayload(payload).request.bodies).toHaveLength(1);
+  });
+  it("never mistakes an encrypted envelope or junk for a plain copy", () => {
+    expect(plainCopy(JSON.stringify({ format: "asia84-encrypted-v1", salt: "", iv: "", cipher: "" }))).toBeNull();
+    expect(plainCopy("no json")).toBeNull();
+    expect(plainCopy(JSON.stringify({ body: {} }))).toBeNull();
+  });
 });

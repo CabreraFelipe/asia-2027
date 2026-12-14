@@ -5,7 +5,6 @@ import { z } from "zod";
 export const MEALS = ["Desayuno", "Almuerzo", "Merienda", "Cena", "Snack", "Otro"] as const;
 export const ADHERENCE = { yes: "Cumplido", partial: "Parcial", no: "No cumplido", vacation: "Vacaciones / flexible" } as const;
 // core105 defaults when there is no target anywhere.
-export const DEFAULT_TARGET = { calories: 2000, protein: 150 };
 
 export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida.");
 const opt = (max: number, msg: string) => z.number({ error: msg }).min(0, msg).max(max, msg).nullable().optional().transform((v) => v ?? null);
@@ -117,7 +116,8 @@ export function recipePortion(r: { name: string; servings: number; ingredients: 
 type PlanLike = { id: string; name: string; calories: number | null; protein: number | null; fat: number | null };
 type SettingsLike = { kcalTarget: number | null; proteinTarget: number | null; prefs: Record<string, unknown> | null } | null | undefined;
 
-// Daily target: the applied plan (or the newest), else the imported V10.6 coach targets, else the default.
+// Daily target: the applied plan (or the newest), else the imported V10.6 coach targets, else none.
+// Never a made-up default: a number nobody set for this person reads as advice.
 export function pickTarget(plans: PlanLike[], settings: SettingsLike) {
   const active = plans.find((p) => p.id === settings?.prefs?.dietaPlanId) ?? plans[0] ?? null;
   const target =
@@ -125,6 +125,6 @@ export function pickTarget(plans: PlanLike[], settings: SettingsLike) {
       ? { calories: active.calories, protein: active.protein, fat: active.fat, carbs: planCarbs({ calories: active.calories, protein: active.protein, fat: active.fat }), source: "plan" as const, planName: active.name }
       : settings?.kcalTarget != null && settings.proteinTarget != null
         ? { calories: settings.kcalTarget, protein: settings.proteinTarget, fat: null, carbs: null, source: "settings" as const, planName: null }
-        : { ...DEFAULT_TARGET, fat: null, carbs: null, source: "default" as const, planName: null };
+        : null;
   return { activeId: active?.id ?? null, target };
 }

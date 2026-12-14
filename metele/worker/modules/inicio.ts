@@ -65,8 +65,8 @@ inicio.get("/today", async (c) => {
   const session = sessionRows[0];
   const goal = goalRows[0];
 
-  const { calories, protein, source, planName } = pickTarget(plans, settings).target;
-  const target = { calories, protein, source, planName };
+  const t = pickTarget(plans, settings).target;
+  const target = t && { calories: t.calories, protein: t.protein, source: t.source, planName: t.planName };
   const sum = totals(foods);
 
   const health = stepRows[0]?.value;

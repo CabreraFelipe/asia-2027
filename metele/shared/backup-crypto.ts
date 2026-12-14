@@ -11,6 +11,19 @@ export async function sha256Hex(text: string): Promise<string> {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 }
 
+// V10.6 "Copia" button: the plain diary ({ body, diet, work, settings }), the same object the encrypted backup carries as `legacy`.
+export function plainCopy(text: string): { legacy: Record<string, unknown> } | null {
+  let j: unknown;
+  try {
+    j = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const o = j as Record<string, unknown> | null;
+  const isObj = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
+  return isObj(o) && !("format" in o!) && ["body", "diet", "work", "settings"].every((k) => isObj(o![k])) ? { legacy: o! } : null;
+}
+
 export async function decryptBackup(envelopeText: string, passphrase: string): Promise<unknown> {
   if (envelopeText.length > MAX_ENVELOPE_CHARS) throw new BackupError("El archivo es demasiado grande.");
   let env: { format?: unknown; salt?: unknown; iv?: unknown; cipher?: unknown };

@@ -76,13 +76,13 @@ function Inicio() {
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Tile to="/dieta" label="Dieta de hoy">
-          <p className="mt-1 text-2xl font-extrabold">{fmt(n.kcal)} <span className="text-base font-bold text-soft">/ {fmt(n.target.calories)} kcal</span></p>
-          <Bar value={n.kcal} goal={n.target.calories} />
-          <p className="mt-3 font-bold">{fmt(n.protein, 1)} <span className="text-soft">/ {fmt(n.target.protein)} g de proteína</span></p>
-          <Bar value={n.protein} goal={n.target.protein} />
+          <p className="mt-1 text-2xl font-extrabold">{fmt(n.kcal)} <span className="text-base font-bold text-soft">{n.target ? `/ ${fmt(n.target.calories)} kcal` : "kcal"}</span></p>
+          {n.target && <Bar value={n.kcal} goal={n.target.calories} />}
+          <p className="mt-3 font-bold">{fmt(n.protein, 1)} <span className="text-soft">{n.target ? `/ ${fmt(n.target.protein)} g de proteína` : "g de proteína"}</span></p>
+          {n.target && <Bar value={n.protein} goal={n.target.protein} />}
           <p className="mt-3 text-sm text-soft">
             {n.foods ? `${n.foods} ${n.foods === 1 ? "alimento" : "alimentos"}` : "Sin comidas cargadas"} · {data.checkin ? "check-in hecho" : "falta el check-in"}
-            {n.target.planName ? ` · plan ${n.target.planName}` : n.target.source === "default" ? " · meta por defecto" : ""}
+            {n.target?.planName ? ` · plan ${n.target.planName}` : n.target ? "" : " · sin meta: armá tu plan en Dieta"}
           </p>
         </Tile>
 

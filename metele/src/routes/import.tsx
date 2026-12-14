@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { BackupError, decryptBackup, sha256Hex } from "../../shared/backup-crypto";
+import { BackupError, decryptBackup, plainCopy, sha256Hex } from "../../shared/backup-crypto";
 import { mapFullPayload } from "../../shared/legacy-map";
 import { api } from "../api";
 import { Button, Card, Field, Status } from "../ui";
@@ -22,8 +22,8 @@ export function Import() {
       <h1 className="text-3xl font-extrabold">Importar mi respaldo</h1>
       <Card>
         <p className="mb-4 text-soft">
-          Usá el archivo de <strong className="text-ink">Respaldo integral cifrado</strong> de Asia 2027 y su frase. El archivo se abre en este
-          dispositivo: la frase no se envía a ningún lado.
+          Usá el <strong className="text-ink">Respaldo integral cifrado</strong> de Asia 2027 con su frase, o la <strong className="text-ink">Copia</strong>{" "}
+          simple (esa no lleva frase). El archivo se abre en este dispositivo: la frase no se envía a ningún lado.
         </p>
         <form
           className="grid gap-4"
@@ -37,7 +37,7 @@ export function Import() {
             setState({ busy: "Abriendo el respaldo… puede tardar unos segundos." });
             try {
               const text = await file.text();
-              const payload = await decryptBackup(text, pass);
+              const payload = plainCopy(text) ?? (await decryptBackup(text, pass));
               setPreview({ ...mapFullPayload(payload), fileSha256: await sha256Hex(text) });
               setState({});
             } catch (err) {
@@ -46,7 +46,7 @@ export function Import() {
           }}
         >
           <Field label="Archivo del respaldo (.json)" id="file" name="file" type="file" accept=".json,application/json" />
-          <Field label="Frase del respaldo" id="pass" name="pass" type="password" autoComplete="off" minLength={12} required />
+          <Field label="Frase del respaldo (solo si está cifrado)" id="pass" name="pass" type="password" autoComplete="off" />
           <Button type="submit" disabled={Boolean(state.busy)}>Revisar contenido</Button>
         </form>
       </Card>

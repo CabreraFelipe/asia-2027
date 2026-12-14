@@ -32,7 +32,7 @@ describe("GET /api/inicio/today", () => {
       displayName: null,
       empty: true,
       weight: null,
-      nutrition: { kcal: 0, protein: 0, foods: 0, target: { calories: 2000, protein: 150, source: "default", planName: null } },
+      nutrition: { kcal: 0, protein: 0, foods: 0, target: null },
       steps: { value: null, source: null, goal: 8000 },
       checkin: false,
       lastWorkout: null,
