@@ -10,13 +10,14 @@ export const inputCls = "min-h-11 w-full min-w-0 rounded-xl border border-line b
 function SetRow({ label, set, onChange, rir = true }: { label: string; set: DraftSet; onChange: (s: DraftSet) => void; rir?: boolean }) {
   const put = (k: "kg" | "reps" | "rir") => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...set, [k]: e.target.value });
   return (
-    <div className={`grid grid-cols-[2rem_1fr_1fr_1fr_2.75rem] items-center gap-1.5 ${set.done ? "opacity-70" : ""}`}>
+    <div className={`grid min-w-0 grid-cols-[1.5rem_repeat(3,minmax(0,1fr))_2.75rem] sm:grid-cols-[2rem_repeat(3,minmax(0,1fr))_2.75rem] items-center gap-1.5 ${set.done ? "opacity-70" : ""}`}>
       <span className="text-sm font-bold text-soft">{label}</span>
       <input aria-label={`${label} · kg`} inputMode="decimal" className={`${inputCls} text-center`} value={set.kg} onChange={put("kg")} />
       <input aria-label={`${label} · repeticiones`} inputMode="numeric" className={`${inputCls} text-center`} value={set.reps} onChange={put("reps")} />
       {rir ? <input aria-label={`${label} · RIR (opcional)`} inputMode="numeric" placeholder="—" className={`${inputCls} text-center`} value={set.rir} onChange={put("rir")} /> : <span />}
-      <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
-        <input type="checkbox" aria-label={`${label} · hecha`} className="size-6 accent-accent" checked={set.done} onChange={(e) => onChange({ ...set, done: e.target.checked })} />
+      <label className="relative flex min-h-11 min-w-0 cursor-pointer items-center justify-center">
+        <input type="checkbox" aria-label={`${label} · hecha`} className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default" checked={set.done} onChange={(e) => onChange({ ...set, done: e.target.checked })} />
+        <span aria-hidden className="pointer-events-none flex size-6 items-center justify-center rounded-md border-2 border-soft text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-night peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card">✓</span>
       </label>
     </div>
   );
@@ -59,8 +60,8 @@ export function ExerciseEditor({ ex, index, onChange, last, onDone }: {
         </p>
       )}
 
-      <div className="mt-3 grid gap-1.5">
-        <div aria-hidden className="grid grid-cols-[2rem_1fr_1fr_1fr_2.75rem] gap-1.5 text-center text-xs text-soft">
+      <div className="mt-3 grid min-w-0 gap-1.5">
+        <div aria-hidden className="grid min-w-0 grid-cols-[1.5rem_repeat(3,minmax(0,1fr))_2.75rem] sm:grid-cols-[2rem_repeat(3,minmax(0,1fr))_2.75rem] gap-1.5 text-center text-xs text-soft">
           <span /><span>kg</span><span>Reps</span><span>RIR</span><span>Hecha</span>
         </div>
         {ex.warmups.map((s, i) => <SetRow key={`w${i}`} label={`A${i + 1}`} set={s} rir={false} onChange={setAt("warmups", i)} />)}
@@ -136,7 +137,20 @@ export function Train() {
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
+  const header = useRef<HTMLDivElement>(null);
+  const hasDraft = Boolean(draft);
   const now = useNow();
+
+  useEffect(() => {
+    const element = header.current;
+    if (!hasDraft || !element) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--gym-header-height", `${Math.ceil(element.getBoundingClientRect().height)}px`);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => { observer.disconnect(); root.style.removeProperty("--gym-header-height"); };
+  }, [hasDraft]);
 
   useEffect(() => { if (draft) saveDraft(userId, draft); }, [userId, draft]);
 
@@ -216,7 +230,7 @@ export function Train() {
 
   return (
     <>
-      <div className="sticky top-0 z-10 -mx-4 grid gap-2 border-b border-line bg-night/95 px-4 py-3 backdrop-blur">
+      <div ref={header} className="gym-train-header sticky top-0 z-10 -mx-4 grid min-w-0 gap-2 border-b border-line bg-night/95 px-4 py-3 backdrop-blur">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-bold tracking-wide text-soft">ENTRENAMIENTO</p>
@@ -249,7 +263,7 @@ export function Train() {
       {msg && <Status tone={msg.tone}>{msg.text}</Status>}
 
       {draft.pending && <Status>El guardado está pendiente de confirmación. Reintentá para recuperar el resultado sin duplicar el entrenamiento.</Status>}
-      <fieldset disabled={Boolean(draft.pending) || saving} className="grid gap-4 min-w-0">
+      <fieldset disabled={Boolean(draft.pending) || saving} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       {draft.exercises.map((ex, i) => (
         <ExerciseEditor
           key={i}

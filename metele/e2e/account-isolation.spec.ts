@@ -18,7 +18,9 @@ async function startDraft(page: Page, name: string) {
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await page.getByLabel("S1 · kg", { exact: true }).fill("42");
   await page.getByLabel("S1 · repeticiones", { exact: true }).fill("8");
-  await page.getByLabel("S1 · hecha", { exact: true }).check();
+  const check = page.getByLabel("S1 · hecha", { exact: true });
+  await check.check();
+  await expect(check).toBeChecked();
   await page.reload();
   await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
 }
@@ -131,4 +133,28 @@ test("two open history editors cannot silently overwrite each other", async ({ p
   await expect(other.getByLabel("Nombre", { exact: true })).toHaveValue("Edición antigua");
   const saved = await (await page.request.get(`/api/gym/sessions/${id}`)).json();
   expect(saved).toMatchObject({ name: "Guardado primero", durationSec: 91 });
+});
+
+
+test("the workout controls fit narrow screens and remain tappable without forced clicks", async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await signIn(page, `narrow-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina pantalla angosta");
+  for (const width of [320, 375, 390, 412]) {
+    await page.setViewportSize({ width, height: 700 });
+    const check = page.getByLabel("S1 · hecha", { exact: true });
+    const bounds = await check.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.width).toBeGreaterThanOrEqual(43);
+    expect(bounds!.height).toBeGreaterThanOrEqual(43);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await check.uncheck();
+    await expect(check).not.toBeChecked();
+    await check.check();
+    await expect(check).toBeChecked();
+  }
+  // Simulate a shorter visible viewport (e.g. landscape or an open keyboard).
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.getByLabel("S2 · hecha", { exact: true }).check();
+  await expect(page.getByLabel("S2 · hecha", { exact: true })).toBeChecked();
 });

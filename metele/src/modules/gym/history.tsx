@@ -137,7 +137,7 @@ function SessionEditor({ id }: { id: string }) {
   return (
     <form onSubmit={save} className="grid gap-4">
       <h1 className="text-3xl font-extrabold">Editar sesión</h1>
-      <fieldset disabled={saving} className="grid min-w-0 gap-4">
+      <fieldset disabled={saving} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <Card>
         <div className="grid gap-3">
           <Field id="s-name" label="Nombre" required maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
