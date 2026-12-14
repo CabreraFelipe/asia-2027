@@ -7,7 +7,8 @@ import { sessions, users } from "./db/schema";
 import { ACCOUNT_HEADER } from "../shared/account";
 
 export const COOKIE = "__Host-metele_session";
-const TTL_MS = 60 * 24 * 60 * 60 * 1000; // 60 days, renewed on use; the owner asked to stay signed in.
+const TTL_MS = 60 * 24 * 60 * 60 * 1000;
+const RENEW_BELOW_MS = TTL_MS / 2; // Renew at most once per 30 days, on verified /me.
 
 export type AppEnv = { Bindings: Env; Variables: { userId: string } };
 
@@ -20,7 +21,16 @@ async function hash(token: string) {
 
 export async function startSession(c: Context<AppEnv>, userId: string) {
   const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  await db(c.env).insert(sessions).values({ tokenHash: await hash(token), userId, expiresAt: new Date(Date.now() + TTL_MS) });
+  const d = db(c.env);
+  const previous = getCookie(c, COOKIE);
+  const insert = d.insert(sessions).values({ tokenHash: await hash(token), userId, expiresAt: new Date(Date.now() + TTL_MS) });
+  // Replacing the cookie revokes the old browser session, not sessions on other devices.
+  if (previous) await d.batch([insert, d.delete(sessions).where(eq(sessions.tokenHash, await hash(previous)))]);
+  else await insert;
+  sessionCookie(c, token);
+}
+
+function sessionCookie(c: Context<AppEnv>, token: string) {
   setCookie(c, COOKIE, token, { path: "/", httpOnly: true, secure: true, sameSite: "Lax", maxAge: TTL_MS / 1000 });
 }
 
@@ -33,20 +43,22 @@ export async function endSession(c: Context<AppEnv>) {
 export async function upsertUser(env: Env, email: string, name: string | null, googleSub: string | null) {
   const d = db(env);
   const lower = email.toLowerCase();
-  const found = await d.select().from(users).where(eq(users.email, lower)).get();
-  if (found) {
-    // One Google account per user: a different account presenting the same email is refused.
-    if (googleSub && found.googleSub && found.googleSub !== googleSub) return null;
-    if (googleSub && !found.googleSub) await d.update(users).set({ googleSub }).where(eq(users.id, found.id));
-    return found.id;
+  // Unique email and Google subject constraints decide concurrent first logins.
+  await d.insert(users).values({ id: crypto.randomUUID(), email: lower, name, googleSub }).onConflictDoNothing();
+  let found = await d.select().from(users).where(eq(users.email, lower)).get();
+  if (!found) return null;
+  if (googleSub && !found.googleSub) {
+    // Attach a Google account only once. OR IGNORE also refuses a subject already linked elsewhere.
+    await env.DB.prepare("UPDATE OR IGNORE users SET google_sub = ? WHERE id = ? AND google_sub IS NULL").bind(googleSub, found.id).run();
+    found = await d.select().from(users).where(eq(users.id, found.id)).get();
   }
-  const id = crypto.randomUUID();
-  await d.insert(users).values({ id, email: lower, name, googleSub });
-  return id;
+  if (!found || (googleSub && found.googleSub !== googleSub)) return null;
+  return found.id;
 }
 
 // "*" opens sign-up to any verified Google email; an empty list lets nobody in (outside DEV_LOGIN).
 export function emailAllowed(env: Env, email: string) {
+  if (typeof env.ALLOWED_EMAILS !== "string") return false;
   const list = env.ALLOWED_EMAILS.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   if (list.includes("*")) return true;
   return list.length === 0 ? env.DEV_LOGIN === "true" : list.includes(email.toLowerCase());
@@ -54,19 +66,28 @@ export function emailAllowed(env: Env, email: string) {
 
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const token = getCookie(c, COOKIE);
-  if (!token) return c.json({ error: "No iniciaste sesión." }, 401);
-  const row = await db(c.env)
-    .select({ userId: sessions.userId, email: users.email })
+  if (!token) return c.json({ error: "No iniciaste sesión.", code: "session_expired" }, 401);
+  const tokenHash = await hash(token);
+  const d = db(c.env);
+  const row = await d
+    .select({ userId: sessions.userId, email: users.email, expiresAt: sessions.expiresAt })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.tokenHash, await hash(token)), gt(sessions.expiresAt, new Date())))
+    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, new Date())))
     .get();
-  if (!row) return c.json({ error: "Tu sesión venció. Volvé a entrar." }, 401);
+  if (!row) return c.json({ error: "Tu sesión venció. Volvé a entrar.", code: "session_expired" }, 401);
   // Removing someone from ALLOWED_EMAILS cuts them off at once, not when the session expires.
-  if (!emailAllowed(c.env, row.email)) return c.json({ error: "Tu invitación a Metele ya no está activa." }, 401);
+  if (!emailAllowed(c.env, row.email)) return c.json({ error: "Tu invitación a metele. ya no está activa.", code: "session_revoked" }, 401);
   // Reject stale UI requests without using this header as authentication.
   const expectedAccount = c.req.header(ACCOUNT_HEADER);
-  if (expectedAccount !== undefined && expectedAccount !== row.userId) return c.json({ error: "La cuenta cambió. Volvé a abrir Metele." }, 409);
+  if (expectedAccount !== undefined && expectedAccount !== row.userId) return c.json({ error: "La cuenta cambió. Volvé a abrir metele.", code: "account_changed" }, 409);
+  if (c.req.method === "GET" && new URL(c.req.url).pathname === "/api/me" && row.expiresAt.getTime() - Date.now() < RENEW_BELOW_MS) {
+    const renewed = await d.update(sessions).set({ expiresAt: new Date(Date.now() + TTL_MS) })
+      .where(and(eq(sessions.tokenHash, tokenHash), eq(sessions.expiresAt, row.expiresAt), gt(sessions.expiresAt, new Date())))
+      .returning({ tokenHash: sessions.tokenHash });
+    // Never insert or revive a deleted/expired session. Another concurrent renewal may have won.
+    if (renewed.length) sessionCookie(c, token);
+  }
   c.set("userId", row.userId);
   await next();
 });

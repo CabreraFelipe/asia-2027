@@ -172,3 +172,17 @@ test("the workout controls fit narrow screens and remain tappable without forced
   await expect(page.getByLabel("S2 · hecha", { exact: true })).toBeChecked();
   await expect(finish).toBeEnabled();
 });
+
+
+test("a signed-in browser can reopen metele. and logout invalidates its session", async ({ page, context }, info) => {
+  await signIn(page, `persistent-${info.project.name}-${Date.now()}@test.example`);
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(other.getByRole("navigation", { name: "Secciones" })).toBeVisible();
+  await other.reload();
+  await expect(other.getByRole("navigation", { name: "Secciones" })).toBeVisible();
+  await other.getByRole("button", { name: "Salir", exact: true }).click();
+  await expect(other).toHaveURL(/\/entrar$/);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/entrar$/);
+});

@@ -56,3 +56,60 @@ describe("expected account guard", () => {
     expect((await a.api("/api/gym/sessions", { method: "POST", headers, body: JSON.stringify(session) })).status).toBe(201);
   });
 });
+
+
+describe("persistent browser sessions", () => {
+  const day = 86_400_000;
+  it("renews a valid near-expiry session, but never an expired or revoked one", async () => {
+    const { api, userId } = await login("renew");
+    const { db } = await import("../worker/session");
+    const { sessions } = await import("../worker/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const d = db(env);
+    const expires = async () => (await d.select().from(sessions).where(eq(sessions.userId, userId)).get())!.expiresAt.getTime();
+    await d.update(sessions).set({ expiresAt: new Date(Date.now() + day) }).where(eq(sessions.userId, userId));
+    const renewed = await api("/api/me");
+    expect(renewed.status).toBe(200);
+    expect(renewed.headers.get("set-cookie")).toContain("Max-Age=5184000");
+    expect(renewed.headers.get("cache-control")).toBe("no-store");
+    expect(await expires()).toBeGreaterThan(Date.now() + 59 * day);
+    expect((await api("/api/me")).headers.get("set-cookie")).toBeNull();
+    await d.update(sessions).set({ expiresAt: new Date(Date.now() - day) }).where(eq(sessions.userId, userId));
+    const expired = await api("/api/me");
+    expect(expired.status).toBe(401);
+    expect(expired.headers.get("set-cookie")).toBeNull();
+    expect(await expires()).toBeLessThan(Date.now());
+  });
+  it("switching accounts revokes only the replaced browser cookie", async () => {
+    const sign = (email: string, cookie?: string) => app.request(`${ORIGIN}/api/auth/dev`, {
+      method: "POST", headers: { Origin: ORIGIN, "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify({ email }),
+    }, env);
+    const email = `switch-${crypto.randomUUID()}@test.example`;
+    const first = (await sign(email)).headers.get("set-cookie")!.split(";")[0]!;
+    const otherDevice = (await sign(email)).headers.get("set-cookie")!.split(";")[0]!;
+    const second = (await sign(`new-${email}`, first)).headers.get("set-cookie")!.split(";")[0]!;
+    const me = (cookie: string) => app.request(`${ORIGIN}/api/me`, { headers: { cookie } }, env);
+    expect((await me(first)).status).toBe(401);
+    expect((await me(otherDevice)).status).toBe(200);
+    expect((await me(second)).status).toBe(200);
+  });
+  it("missing invitation configuration fails closed", async () => {
+    const { emailAllowed } = await import("../worker/session");
+    expect(emailAllowed({ ...env, ALLOWED_EMAILS: undefined } as unknown as typeof env, "any@test.example")).toBe(false);
+  });
+  it("concurrent first logins converge on one user, and a different Google subject cannot take over", async () => {
+    const email = `race-${crypto.randomUUID()}@test.example`;
+    const sub = crypto.randomUUID();
+    const ids = await Promise.all([upsertUser(env, email, null, sub), upsertUser(env, email, null, sub)]);
+    expect(ids[0]).not.toBeNull();
+    expect(ids[0]).toBe(ids[1]);
+    expect(await upsertUser(env, email, null, "other-" + sub)).toBeNull();
+    expect(await upsertUser(env, "other-" + email, null, sub)).toBeNull();
+  });
+  it("incomplete Google callbacks are rejected without contacting Google", async () => {
+    const res = await app.request(`${ORIGIN}/api/auth/google/callback?code=fake&state=fake`, {}, env);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/entrar?error=flujo");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+});

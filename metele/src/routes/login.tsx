@@ -7,7 +7,8 @@ const ERRORS: Record<string, string> = {
   flujo: "No se pudo completar el ingreso. Probá de nuevo.",
   google: "Google no confirmó el ingreso. Probá de nuevo.",
   email: "Tu cuenta de Google no tiene un email verificado.",
-  invitacion: "Todavía no tenés invitación para Metele.",
+  invitacion: "Todavía no tenés invitación para metele.",
+  sesion: "Tu sesión venció. Volvé a entrar con Google.",
   cuenta: "Ese email ya está asociado a otra cuenta de Google.",
 };
 
