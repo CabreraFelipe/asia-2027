@@ -106,7 +106,7 @@ describe("gym sessions", () => {
     expect(res.status).toBe(201);
     const { id } = await res.json<{ id: string }>();
     const { sets, cardio, ...rest } = session;
-    expect(await (await api(`/api/gym/sessions/${id}`)).json()).toEqual({ id, source: "app", cardio, sets, ...rest });
+    expect(await (await api(`/api/gym/sessions/${id}`)).json()).toEqual({ id, source: "app", cardio, sets, revision: "initial", ...rest });
     const list = await (await api("/api/gym/sessions")).json<{ sessions: { id: string; sets: unknown[] }[]; more: boolean }>();
     expect(list.more).toBe(false);
     expect(list.sessions[0]).toMatchObject({ id, sets });
@@ -116,9 +116,10 @@ describe("gym sessions", () => {
     const { api } = await login("gym");
     const { id } = await (await post(api, "/api/gym/sessions", session)).json<{ id: string }>();
     const edited = { ...session, name: "Otra", cardio: null, sets: session.sets.slice(1, 2) };
-    expect((await put(api, `/api/gym/sessions/${id}`, edited)).status).toBe(200);
+    expect((await api(`/api/gym/sessions/${id}`, { method: "PUT", headers: { "If-Match": '"initial"' }, ...json(edited) })).status).toBe(200);
     expect(await (await api(`/api/gym/sessions/${id}`)).json()).toMatchObject({ name: "Otra", cardio: null, sets: edited.sets });
-    expect((await api(`/api/gym/sessions/${id}`, { method: "DELETE" })).status).toBe(200);
+    const { revision } = await (await api(`/api/gym/sessions/${id}`)).json<{ revision: string }>();
+    expect((await api(`/api/gym/sessions/${id}`, { method: "DELETE", headers: { "If-Match": `"${revision}"` } })).status).toBe(200);
     expect((await api(`/api/gym/sessions/${id}`)).status).toBe(404);
   });
 
@@ -220,7 +221,7 @@ describe("workout save receipts", () => {
     expect(list.sessions).toHaveLength(1);
     expect(list.sessions[0]).toMatchObject({ id, sets: session.sets });
     expect((await post(api, "/api/gym/sessions", { ...data, name: "Distinto" })).status).toBe(409);
-    expect((await api(`/api/gym/sessions/${id}`, { method: "DELETE" })).status).toBe(200);
+    expect((await api(`/api/gym/sessions/${id}`, { method: "DELETE", headers: { "If-Match": '"initial"' } })).status).toBe(200);
     expect((await post(api, "/api/gym/sessions", data)).status).toBe(410);
     expect(await (await api("/api/gym/sessions")).json()).toMatchObject({ sessions: [] });
   });
@@ -234,5 +235,28 @@ describe("workout save receipts", () => {
     const other = await post(b.api, "/api/gym/sessions", data);
     expect(other.status).toBe(201);
     expect((await other.json<{ id: string }>()).id).not.toBe(ids[0]!.id);
+  });
+});
+
+
+describe("workout edit revisions", () => {
+  it("rejects stale edits and deletes without changing the newer data", async () => {
+    const { api } = await login("revision");
+    const { id } = await (await post(api, "/api/gym/sessions", session)).json<{ id: string }>();
+    const path = `/api/gym/sessions/${id}`;
+    const before = await (await api(path)).json<{ revision: string }>();
+    const headers = { "If-Match": `"${before.revision}"` };
+    expect((await put(api, path, session)).status).toBe(428);
+    expect((await api(path, { method: "DELETE" })).status).toBe(428);
+    const a = { ...session, name: "Cambio A", sets: session.sets.slice(0, 1) };
+    const b = { ...session, name: "Cambio B", sets: session.sets.slice(1) };
+    const results = await Promise.all([api(path, { method: "PUT", headers, ...json(a) }), api(path, { method: "PUT", headers, ...json(b) })]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const winner = results[0]!.status === 200 ? a : b;
+    const after = await (await api(path)).json<{ revision: string }>();
+    expect(after).toMatchObject(winner);
+    expect(after.revision).not.toBe(before.revision);
+    expect((await api(path, { method: "DELETE", headers })).status).toBe(409);
+    expect(await (await api(path)).json()).toEqual(after);
   });
 });
