@@ -22,9 +22,9 @@ const tabs = [
 export function Shell() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 pb-24 pt-[max(1rem,env(safe-area-inset-top))]">
-      <header className="flex items-center justify-between py-3">
-        <Wordmark />
-        <div className="flex items-center gap-1">
+      <header className="flex min-w-0 items-center justify-between gap-2 py-3">
+        <div className="min-w-0 flex-1"><Wordmark /></div>
+        <div className="flex shrink-0 items-center gap-1">
         <NavLink to="/historial" className={({ isActive }) => `min-h-11 px-2 py-3 text-sm ${isActive ? "text-accent" : "text-soft hover:text-ink"}`}>Historial</NavLink>
         <NavLink to="/importar" className={({ isActive }) => `min-h-11 px-2 py-3 text-sm ${isActive ? "text-accent" : "text-soft hover:text-ink"}`}>Importar</NavLink>
         <button

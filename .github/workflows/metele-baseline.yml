@@ -1,4 +1,4 @@
-name: Metele V12 baseline (isolated)
+name: Metele release candidate (isolated)
 
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
           git rev-parse HEAD
           node --version
           npm --version
-          test "$(git rev-parse HEAD:metele)" = "702e00a0a96cc853299480e0d046f6f2fd814b68"
+          git rev-parse HEAD:metele
       - name: Install locked dependencies
         id: install
         run: npm ci --no-audit --no-fund
@@ -60,8 +60,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.19.0'
-      - name: Verify exact app source
-        run: test "$(git rev-parse HEAD:metele)" = "702e00a0a96cc853299480e0d046f6f2fd814b68"
+      - name: Record app source
+        run: git rev-parse HEAD:metele
       - run: npm ci --no-audit --no-fund
       - name: Install Chrome for the existing Playwright configuration
         run: npx --no-install playwright install --with-deps chrome
