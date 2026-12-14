@@ -83,7 +83,7 @@ export function Shell() {
         </button>
         </div>
       </header>
-      <main className="grid min-w-0 gap-4">
+      <main className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
         {error && <Status tone="error">{error}</Status>}
         <Outlet key={userId} />
       </main>

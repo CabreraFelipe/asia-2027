@@ -1,10 +1,18 @@
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, readonly code?: string) { super(message); }
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api${path}`, { ...init, headers: { "content-type": "application/json", ...init.headers } });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError((body as { error?: string }).error ?? "No se pudo conectar. Probá de nuevo.", res.status);
+  let body: unknown;
+  try { body = await res.json(); }
+  catch {
+    throw new ApiError(res.ok ? "No recibimos una respuesta válida. Probá de nuevo." : "No se pudo conectar. Probá de nuevo.", res.status);
+  }
+  if (!res.ok) {
+    const error = body && typeof body === "object" ? body as { error?: unknown; code?: unknown } : {};
+    throw new ApiError(typeof error.error === "string" ? error.error : "No se pudo conectar. Probá de nuevo.", res.status, typeof error.code === "string" ? error.code : undefined);
+  }
+  if (body === null || typeof body !== "object") throw new ApiError("No recibimos una respuesta válida. Probá de nuevo.", res.status);
   return body as T;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { clock, DEFAULT_BAR, plates, restOrDefault, sessionInput, warmups } from "../../../shared/gym";
 import { useAccountApi, useAccountId } from "../../account";
+import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
 import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, loadDraft, saveDraft, setText, toSets } from "./model";
 
@@ -136,6 +137,7 @@ export function Train() {
   const [last, setLast] = useState<Record<string, Last | null> | null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saveConflict, setSaveConflict] = useState(false);
   const inFlight = useRef(false);
   const header = useRef<HTMLDivElement>(null);
   const hasDraft = Boolean(draft);
@@ -201,7 +203,7 @@ export function Train() {
     if (!draft || inFlight.current) return;
     const bad = invalid(draft.exercises);
     if (!draft.pending && bad) return setMsg({ tone: "error", text: bad });
-    if (!draft.pending && !confirm("¿Finalizar y guardar esta sesión?")) return;
+    if (!draft.pending && !confirm("¿Terminaste de entrenar? Guardá esta sesión en tu historial.")) return;
     const parsed = sessionInput.safeParse(draft.pending ?? { date: draft.date, name: draft.name, durationSec: Math.max(0, Math.min(86_400, Math.round((Date.now() - draft.start) / 1000))), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises) });
     if (!parsed.success) return setMsg({ tone: "error", text: "Revisá los datos de la sesión: " + parsed.error.issues[0]?.message });
     const pending = { ...draft, operationId: draft.operationId ?? crypto.randomUUID(), pending: parsed.data, rest: null };
@@ -210,6 +212,8 @@ export function Train() {
     inFlight.current = true;
     setDraft(pending);
     setSaving(true);
+    setSaveConflict(false);
+    setMsg(null);
     try {
       const result = await api<{ id: string }>("/gym/sessions", {
         method: "POST",
@@ -221,7 +225,11 @@ export function Train() {
       setDraft(null);
       navigate("/gym/historial");
     } catch (e) {
-      setMsg({ tone: "error", text: (e as Error).message + " Tu entrenamiento queda pendiente. Reintentá el guardado sin modificarlo." });
+      const conflict = e instanceof ApiError && (e.code === "workout_save_conflict" || e.code === "workout_save_deleted");
+      setSaveConflict(conflict);
+      setMsg({ tone: "error", text: conflict
+        ? e.message + " Podés revisar tu historial sin perder este borrador."
+        : (e as Error).message + " Tu entrenamiento queda pendiente. Volvé a intentar cuando tengas conexión." });
     } finally {
       inFlight.current = false;
       setSaving(false);
@@ -259,10 +267,29 @@ export function Train() {
             </div>
           )}
         </section>
+        <Button className="w-full" type="button" disabled={saving} onClick={finish}>{saving ? "Guardando…" : draft.pending ? "Reintentar guardado" : "Finalizar y guardar"}</Button>
       </div>
       {msg && <Status tone={msg.tone}>{msg.text}</Status>}
 
       {draft.pending && <Status>El guardado está pendiente de confirmación. Reintentá para recuperar el resultado sin duplicar el entrenamiento.</Status>}
+      {saveConflict && (
+        <Card title="Revisá el guardado">
+          <p className="mb-3 text-sm text-soft">El servidor confirmó un conflicto. Tu borrador sigue en este dispositivo. Revisá el historial antes de descartarlo.</p>
+          <div className="grid gap-2">
+            <Link to="/gym/historial" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 font-bold">Ver historial</Link>
+            <Button variant="ghost" type="button" onClick={() => {
+              if (!confirm("¿Descartar este borrador pendiente? No se van a modificar las sesiones del historial.")) return;
+              const current = loadDraft(userId);
+              if (current?.operationId !== draft.operationId || !saveDraft(userId, null)) {
+                setMsg({ tone: "error", text: "El borrador cambió o no se pudo borrar. Volvé a abrir el entrenamiento." });
+                return;
+              }
+              setDraft(null);
+              navigate("/gym/historial");
+            }}>Descartar borrador pendiente</Button>
+          </div>
+        </Card>
+      )}
       <fieldset disabled={Boolean(draft.pending) || saving} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       {draft.exercises.map((ex, i) => (
         <ExerciseEditor
@@ -286,7 +313,7 @@ export function Train() {
       </fieldset>
       <Card>
         <div className="grid min-w-0 grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-          <Button className="w-full sm:w-auto" type="button" disabled={saving} onClick={finish}>{saving ? "Guardando…" : draft.pending ? "Reintentar guardado" : "Finalizar y guardar"}</Button>
+          
           <Button className="w-full sm:w-auto" variant="ghost" type="button" disabled={saving || Boolean(draft.pending)} onClick={() => { if (confirm("¿Descartar esta sesión? Se pierden las series anotadas.")) { saveDraft(userId, null); setDraft(null); navigate("/gym"); } }}>Descartar</Button>
         </div>
       </Card>

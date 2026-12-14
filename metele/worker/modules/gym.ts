@@ -187,10 +187,10 @@ gym.post("/sessions", async (c) => {
     const receipt = await d.select().from(workoutReceipts)
       .where(and(eq(workoutReceipts.userId, userId), eq(workoutReceipts.operationId, operationId))).get();
     if (!receipt) return null;
-    if (receipt.payloadHash !== payloadHash) return c.json({ error: "Este guardado ya se usó con otros datos. Revisá tu historial." }, 409);
+    if (receipt.payloadHash !== payloadHash) return c.json({ error: "Este guardado ya se usó con otros datos. Revisá tu historial.", code: "workout_save_conflict" }, 409);
     const saved = await d.select({ id: workoutSessions.id }).from(workoutSessions)
       .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, receipt.sessionId))).get();
-    return saved ? c.json({ id: saved.id }, 200) : c.json({ error: "Este entrenamiento se guardó anteriormente y fue eliminado. No se volvió a crear." }, 410);
+    return saved ? c.json({ id: saved.id }, 200) : c.json({ error: "Este entrenamiento ya se había guardado y después se borró. No se volvió a crear.", code: "workout_save_deleted" }, 410);
   };
   const previous = await replay();
   if (previous) return previous;
@@ -216,7 +216,7 @@ async function ownApp(c: C, d: Db, userId: string, id: string) {
   if (!s) return notFound(c, "esa sesión");
   if (s.source !== "app") return c.json({ error: "Las sesiones importadas de Asia 2027 no se pueden cambiar." }, 403);
   const expected = c.req.header("If-Match");
-  if (!expected) return c.json({ error: "Actualizá Metele y volvé a abrir el entrenamiento antes de cambiarlo." }, 428);
+  if (!expected) return c.json({ error: "Actualizá metele. y volvé a abrir el entrenamiento antes de cambiarlo." }, 428);
   if (expected !== `"${s.revision}"`) return editConflict(c);
   return null;
 }
