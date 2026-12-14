@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, type RouteObject } from "react-router";
 import type { InicioToday } from "../../../shared/inicio";
-import { api } from "../../api";
+import { useAccountApi, useAccountId } from "../../account";
 import { Card, Status } from "../../ui";
 import { loadDraft, today } from "../gym/model";
 
@@ -31,18 +31,22 @@ function Tile({ to, label, children }: { to: string; label: string; children: Re
 }
 
 function Inicio() {
+  const userId = useAccountId();
+  const api = useAccountApi();
   const [date] = useState(today);
   const [data, setData] = useState<InicioToday | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api<InicioToday>(`/inicio/today?date=${date}`).then(setData, (e) => setError(e.message));
-  }, [date]);
+    const controller = new AbortController();
+    api<InicioToday>(`/inicio/today?date=${date}`, { signal: controller.signal }).then((value) => { if (!controller.signal.aborted) setData(value); }, (e) => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [date, api]);
 
   if (error) return <Card title="Inicio"><Status tone="error">{error}</Status></Card>;
   if (!data) return <Card title="Inicio"><Status>Cargando tu día…</Status></Card>;
 
   const { weight, nutrition: n, steps, lastWorkout, goal, loggedDays } = data;
-  const draft = loadDraft();
+  const draft = loadDraft(userId);
   const weekday = new Date(`${date}T12:00:00`).toLocaleDateString("es-UY", { weekday: "long", day: "numeric", month: "long" });
 
   return (
