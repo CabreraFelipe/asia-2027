@@ -40,7 +40,7 @@ app.post("/auth/dev", async (c) => {
   return c.json({ ok: true });
 });
 
-app.post("/auth/logout", async (c) => {
+app.post("/auth/logout", requireUser, async (c) => {
   await endSession(c);
   return c.json({ ok: true });
 });

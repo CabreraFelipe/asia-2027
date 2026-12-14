@@ -16,21 +16,25 @@ export type Draft = {
   exercises: DraftExercise[]; cardio: string; rest: Rest | null;
 };
 
-const KEY = "metele-gym-draft";
+// The unowned legacy key is left untouched and is never assigned to a user automatically.
+const keyFor = (userId: string) => `metele-gym-draft:v2:${userId}`;
 export const emptySet = (): DraftSet => ({ kg: "", reps: "", rir: "", done: false });
 
-export function loadDraft(): Draft | null {
+export function loadDraft(userId: string): Draft | null {
   try {
-    const d = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    return d && typeof d.start === "number" && Array.isArray(d.exercises) ? d : null;
+    if (!userId) return null;
+    const entry = JSON.parse(localStorage.getItem(keyFor(userId)) ?? "null");
+    const d = entry?.draft;
+    return entry?.userId === userId && d && typeof d.start === "number" && Array.isArray(d.exercises) ? d : null;
   } catch {
     return null;
   }
 }
-export function saveDraft(d: Draft | null) {
+export function saveDraft(userId: string, d: Draft | null) {
   try {
-    if (d) localStorage.setItem(KEY, JSON.stringify(d));
-    else localStorage.removeItem(KEY);
+    if (!userId) return;
+    if (d) localStorage.setItem(keyFor(userId), JSON.stringify({ userId, draft: d }));
+    else localStorage.removeItem(keyFor(userId));
   } catch {
     // Private mode or full storage: the session keeps working in memory.
   }

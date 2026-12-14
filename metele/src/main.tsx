@@ -19,6 +19,7 @@ const router = createBrowserRouter([
   { path: "/privacidad", element: <Privacy /> },
   {
     path: "/",
+    id: "account-shell",
     element: <Shell />,
     loader: shellLoader,
     hydrateFallbackElement: <p className="p-6 text-soft">Cargando…</p>,

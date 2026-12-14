@@ -4,6 +4,7 @@ import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { sessions, users } from "./db/schema";
+import { ACCOUNT_HEADER } from "../shared/account";
 
 export const COOKIE = "__Host-metele_session";
 const TTL_MS = 60 * 24 * 60 * 60 * 1000; // 60 days, renewed on use; the owner asked to stay signed in.
@@ -63,6 +64,9 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   if (!row) return c.json({ error: "Tu sesión venció. Volvé a entrar." }, 401);
   // Removing someone from ALLOWED_EMAILS cuts them off at once, not when the session expires.
   if (!emailAllowed(c.env, row.email)) return c.json({ error: "Tu invitación a Metele ya no está activa." }, 401);
+  // Reject stale UI requests without using this header as authentication.
+  const expectedAccount = c.req.header(ACCOUNT_HEADER);
+  if (expectedAccount !== undefined && expectedAccount !== row.userId) return c.json({ error: "La cuenta cambió. Volvé a abrir Metele." }, 409);
   c.set("userId", row.userId);
   await next();
 });

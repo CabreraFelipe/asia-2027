@@ -1,6 +1,10 @@
-import { NavLink, Outlet, redirect } from "react-router";
+import { useEffect, useState } from "react";
+import { NavLink, Outlet, redirect, useRevalidator } from "react-router";
+import { accountApi, useAccountId } from "../account";
 import { ApiError, api } from "../api";
-import { Wordmark } from "../ui";
+import { Status, Wordmark } from "../ui";
+
+const ACCOUNT_MARKER = "metele-active-account";
 
 export async function shellLoader() {
   try {
@@ -20,6 +24,48 @@ const tabs = [
 ];
 
 export function Shell() {
+  const userId = useAccountId();
+  const { revalidate } = useRevalidator();
+  const [error, setError] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(ACCOUNT_MARKER) !== userId) localStorage.setItem(ACCOUNT_MARKER, userId);
+    } catch { /* session is verified by the server, not by local storage */ }
+  }, [userId]);
+
+  useEffect(() => {
+    const verify = () => { if (document.visibilityState === "visible") void revalidate(); };
+    const changed = (event: StorageEvent) => {
+      if (event.key === ACCOUNT_MARKER && event.newValue !== userId) void revalidate();
+    };
+    window.addEventListener("storage", changed);
+    window.addEventListener("focus", verify);
+    document.addEventListener("visibilitychange", verify);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("focus", verify);
+      document.removeEventListener("visibilitychange", verify);
+    };
+  }, [revalidate, userId]);
+
+  async function logout() {
+    setLoggingOut(true);
+    setError(null);
+    try {
+      await accountApi(userId, "/auth/logout", { method: "POST" });
+      try { localStorage.removeItem(ACCOUNT_MARKER); } catch { /* optional signal */ }
+      location.assign("/entrar");
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 409)) {
+        void revalidate();
+      }
+      setError((e as Error).message);
+      setLoggingOut(false);
+    }
+  }
+
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 pb-24 pt-[max(1rem,env(safe-area-inset-top))]">
       <header className="flex items-center justify-between py-3">
@@ -30,14 +76,16 @@ export function Shell() {
         <button
           type="button"
           className="min-h-11 px-2 text-sm text-soft hover:text-ink"
-          onClick={async () => { await api("/auth/logout", { method: "POST" }); localStorage.removeItem("metele-gym-draft"); location.assign("/entrar"); }}
+          disabled={loggingOut}
+          onClick={logout}
         >
           Salir
         </button>
         </div>
       </header>
       <main className="grid min-w-0 gap-4">
-        <Outlet />
+        {error && <Status tone="error">{error}</Status>}
+        <Outlet key={userId} />
       </main>
       <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 border-t border-line bg-night/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <ul className="mx-auto flex max-w-3xl justify-around">

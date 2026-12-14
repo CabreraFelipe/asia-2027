@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { clock, DEFAULT_BAR, plates, restOrDefault, warmups } from "../../../shared/gym";
-import { api } from "../../api";
+import { useAccountApi, useAccountId } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, loadDraft, saveDraft, setText, toSets } from "./model";
 
@@ -129,20 +129,24 @@ const PRESETS = [30, 60, 90, 120, 180];
 
 export function Train() {
   const navigate = useNavigate();
-  const [draft, setDraft] = useState(loadDraft);
+  const userId = useAccountId();
+  const api = useAccountApi();
+  const [draft, setDraft] = useState(() => loadDraft(userId));
   const [last, setLast] = useState<Record<string, Last | null> | null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const now = useNow();
 
-  useEffect(() => saveDraft(draft), [draft]);
+  useEffect(() => saveDraft(userId, draft), [userId, draft]);
 
   const names = draft?.exercises.map((e) => e.name).join("\n") ?? "";
   useEffect(() => {
     if (!names) return;
     const q = new URLSearchParams(names.split("\n").map((n) => ["exercise", n]));
-    api<{ last: Record<string, Last | null> }>(`/gym/last?${q}`).then((r) => setLast(r.last), () => setLast({}));
-  }, [names]);
+    const controller = new AbortController();
+    api<{ last: Record<string, Last | null> }>(`/gym/last?${q}`, { signal: controller.signal }).then((r) => { if (!controller.signal.aborted) setLast(r.last); }, () => { if (!controller.signal.aborted) setLast({}); });
+    return () => controller.abort();
+  }, [names, api]);
 
   const rest = draft?.rest ?? null;
   const left = rest ? (rest.paused ?? Math.max(0, Math.ceil((rest.end - now) / 1000))) : 0;
@@ -189,6 +193,7 @@ export function Train() {
         method: "POST",
         body: JSON.stringify({ date: draft.date, name: draft.name, durationSec: Math.min(86_400, Math.round((Date.now() - draft.start) / 1000)), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises) }),
       });
+      saveDraft(userId, null);
       setDraft(null);
       navigate("/gym/historial");
     } catch (e) {

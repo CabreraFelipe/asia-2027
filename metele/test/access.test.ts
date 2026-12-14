@@ -40,3 +40,19 @@ describe("open sign-up", () => {
     expect(emailAllowed({ ...base, ALLOWED_EMAILS: "a@test.example" }, "b@test.example")).toBe(false);
   });
 });
+
+
+describe("expected account guard", () => {
+  it("rejects stale account requests and never writes into the active account", async () => {
+    const a = await login("guard-a");
+    const b = await login("guard-b");
+    const headers = { "x-metele-account": a.userId };
+    expect((await b.api("/api/gym/routines", { headers })).status).toBe(409);
+    const session = { date: "2026-12-10", name: "Sintética A", durationSec: 60, cardio: null, sets: [] };
+    expect((await b.api("/api/gym/sessions", { method: "POST", headers, body: JSON.stringify(session) })).status).toBe(409);
+    expect((await b.api("/api/auth/logout", { method: "POST", headers })).status).toBe(409);
+    expect((await b.api("/api/me")).status).toBe(200);
+    expect(await (await b.api("/api/gym/sessions")).json()).toMatchObject({ sessions: [] });
+    expect((await a.api("/api/gym/sessions", { method: "POST", headers, body: JSON.stringify(session) })).status).toBe(201);
+  });
+});

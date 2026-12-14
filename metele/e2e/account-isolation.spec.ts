@@ -33,6 +33,9 @@ test("a new account in the same browser never sees the previous account's active
   await other.goto("/gym/entrenar");
   await expect(other.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
   await expect(other.getByText(name, { exact: true })).toHaveCount(0);
+  await signIn(other, `isolation-a-${suffix}@test.example`);
+  await other.goto("/gym/entrenar");
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
 });
 
 test("a stale tab cannot save an active workout into a different account", async ({ page, context }, info) => {
@@ -55,4 +58,13 @@ test("a stale tab cannot save an active workout into a different account", async
   const after = await other.request.get("/api/gym/sessions");
   expect(after.ok()).toBe(true);
   expect((await after.json()).sessions).toEqual([]);
+});
+
+
+test("an old draft without an owner stays untouched and hidden", async ({ page }, info) => {
+  await signIn(page, `legacy-${info.project.name}-${Date.now()}@test.example`);
+  await page.evaluate(() => localStorage.setItem("metele-gym-draft", JSON.stringify({ start: 123, name: "Borrador legado", exercises: [] })));
+  await page.goto("/gym/entrenar");
+  await expect(page.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("metele-gym-draft"))).toContain("Borrador legado");
 });
