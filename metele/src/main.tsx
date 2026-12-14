@@ -13,6 +13,7 @@ import { Import } from "./routes/import";
 import { Login } from "./routes/login";
 import { Privacy } from "./routes/privacy";
 import { Shell, shellLoader } from "./routes/shell";
+import { registerUpdates, UpdateNotice } from "./updates";
 
 const router = createBrowserRouter([
   { path: "/entrar", element: <Login /> },
@@ -37,9 +38,10 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
+    <UpdateNotice />
     <RouterProvider router={router} />
   </StrictMode>,
 );
 
 // Dev skips it: a cached shell would hide Vite's hot reload.
-if (import.meta.env.PROD && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+if (import.meta.env.PROD) void registerUpdates();

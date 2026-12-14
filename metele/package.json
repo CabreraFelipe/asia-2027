@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
+    "build": "vite build && node tools/stamp-pwa.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "lint": "biome lint .",
