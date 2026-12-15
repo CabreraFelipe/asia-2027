@@ -4,6 +4,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { FullImportRequest } from "../shared/import-schema";
 import { uniquePrimary } from "../shared/progreso";
+import { compareImportRow, type ImportComparison, type ImportRow } from "../shared/import-comparison";
 import {
   auditLog, bodyMeasurements, dailyLogs, exercises, foodEntries, goals, imports, journalEntries, legacyBlobs,
   nutritionPlans, routineItems, routines, savedFoods, userSettings, workoutSessions, workoutSets,
@@ -18,13 +19,31 @@ export const chunk = <T>(rows: T[], cols: number) => {
   return Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, i * size + size));
 };
 
-async function existing(d: Db, table: SQLiteTable & { userId: SQLiteColumn }, col: SQLiteColumn, userId: string, values: string[]) {
-  const have = new Set<string>();
-  for (const part of chunk([...new Set(values)], 2))
-    for (const r of (await d.select({ v: col }).from(table).where(and(eq(table.userId, userId), inArray(col, part)))) as { v: string | null }[])
-      if (r.v) have.add(r.v);
+async function existing(d: Db, table: SQLiteTable & { userId: SQLiteColumn }, col: SQLiteColumn, key: string, userId: string, values: string[]) {
+  const have = new Map<string, ImportRow>();
+  for (const part of chunk([...new Set(values)], 2)) {
+    const rows = await d.select().from(table).where(and(eq(table.userId, userId), inArray(col, part))) as unknown as ImportRow[];
+    for (const row of rows) if (typeof row[key] === "string") have.set(row[key] as string, row);
+  }
   return have;
 }
+
+async function existingChildren(d: Db, table: SQLiteTable & { userId: SQLiteColumn }, col: SQLiteColumn, key: string, userId: string, values: string[]) {
+  const groups = new Map<string, ImportRow[]>();
+  for (const part of chunk([...new Set(values)], 2)) {
+    const rows = await d.select().from(table).where(and(eq(table.userId, userId), inArray(col, part))) as unknown as ImportRow[];
+    for (const row of rows) {
+      const parent = row[key];
+      if (typeof parent !== "string") continue;
+      const group = groups.get(parent);
+      if (group) group.push(row);
+      else groups.set(parent, [row]);
+    }
+  }
+  return groups;
+}
+
+const ids = (rows: ReadonlyMap<string, ImportRow>) => [...rows.values()].flatMap((r) => typeof r.id === "string" ? [r.id] : []);
 
 // Drizzle can bind defaults for columns absent from the input object. Count the table columns conservatively.
 const inserts = <T extends object>(d: Db, table: SQLiteTable, rows: T[]) =>
@@ -66,17 +85,57 @@ export function forUser(env: Env, userId: string) {
       const importId = crypto.randomUUID();
       const mine = { userId, importId };
       const uid = () => crypto.randomUUID();
-      // Existing keys win: the entire row and its children are preserved, not merged or compared for equality.
-      const haveBody = await existing(d, bodyMeasurements, bodyMeasurements.date, userId, req.bodies.map((b) => b.date));
-      const haveWork = await existing(d, workoutSessions, workoutSessions.legacyKey, userId, req.workouts.map((w) => w.legacyKey));
-      const haveDaily = await existing(d, dailyLogs, dailyLogs.date, userId, req.dailyLogs.map((x) => x.date));
-      const haveJournal = await existing(d, journalEntries, journalEntries.date, userId, req.journal.map((x) => x.date));
-      const haveRoutine = await existing(d, routines, routines.legacyRef, userId, req.routines.map((x) => x.legacyRef));
-      const haveEx = await existing(d, exercises, exercises.legacyRef, userId, req.exercises.map((x) => x.legacyRef));
-      const haveSaved = await existing(d, savedFoods, savedFoods.legacyRef, userId, req.savedFoods.map((x) => x.legacyRef));
-      const haveGoal = await existing(d, goals, goals.legacyRef, userId, req.goals.map((x) => x.legacyRef));
-      const havePlan = await existing(d, nutritionPlans, nutritionPlans.legacyRef, userId, req.nutritionPlans.map((x) => x.legacyRef));
-      const hasSettings = await d.select({ u: userSettings.userId }).from(userSettings).where(eq(userSettings.userId, userId)).get();
+      // Existing keys win: preserve each row and its children; classify only the mapped fields read here.
+      const haveBody = await existing(d, bodyMeasurements, bodyMeasurements.date, "date", userId, req.bodies.map((b) => b.date));
+      const haveWork = await existing(d, workoutSessions, workoutSessions.legacyKey, "legacyKey", userId, req.workouts.map((w) => w.legacyKey));
+      const haveDaily = await existing(d, dailyLogs, dailyLogs.date, "date", userId, req.dailyLogs.map((x) => x.date));
+      const haveJournal = await existing(d, journalEntries, journalEntries.date, "date", userId, req.journal.map((x) => x.date));
+      const haveRoutine = await existing(d, routines, routines.legacyRef, "legacyRef", userId, req.routines.map((x) => x.legacyRef));
+      const haveEx = await existing(d, exercises, exercises.legacyRef, "legacyRef", userId, req.exercises.map((x) => x.legacyRef));
+      const haveSaved = await existing(d, savedFoods, savedFoods.legacyRef, "legacyRef", userId, req.savedFoods.map((x) => x.legacyRef));
+      const haveGoal = await existing(d, goals, goals.legacyRef, "legacyRef", userId, req.goals.map((x) => x.legacyRef));
+      const havePlan = await existing(d, nutritionPlans, nutritionPlans.legacyRef, "legacyRef", userId, req.nutritionPlans.map((x) => x.legacyRef));
+      const hasSettings = await d.select().from(userSettings).where(eq(userSettings.userId, userId)).get();
+      const priorSets = await existingChildren(d, workoutSets, workoutSets.sessionId, "sessionId", userId, ids(haveWork));
+      const priorFoods = await existingChildren(d, foodEntries, foodEntries.date, "date", userId, [...haveDaily.keys()]);
+      const priorItems = await existingChildren(d, routineItems, routineItems.routineId, "routineId", userId, ids(haveRoutine));
+      const comparisonCounts: Record<string, number> = {};
+      const init = (category: string) => {
+        for (const status of ["matched", "conflict", "unverified"]) comparisonCounts[`${status}${category}`] = 0;
+      };
+      const record = (category: string, result: ImportComparison) => {
+        const key = `${result}${category}`;
+        comparisonCounts[key] = (comparisonCounts[key] ?? 0) + 1;
+      };
+      const categories = ["BodyDays", "DietDays", "ClassicSessions", "GymSessions", "Routines", "Exercises", "Favorites", "Recipes", "JournalEntries", "Goals", "NutritionPlans", "Settings"];
+      for (const category of categories) init(category);
+      const classify = <T extends object>(category: string, incoming: T[], have: ReadonlyMap<string, ImportRow>, key: (row: T) => string) => {
+        for (const row of incoming) {
+          const current = have.get(key(row));
+          if (current) record(category, compareImportRow(row, current));
+        }
+      };
+      classify("BodyDays", req.bodies, haveBody, (r) => r.date);
+      classify("JournalEntries", req.journal, haveJournal, (r) => r.date);
+      classify("Exercises", req.exercises, haveEx, (r) => r.legacyRef);
+      classify("Favorites", req.savedFoods.filter((r) => r.kind === "favorite"), haveSaved, (r) => r.legacyRef);
+      classify("Recipes", req.savedFoods.filter((r) => r.kind === "recipe"), haveSaved, (r) => r.legacyRef);
+      classify("Goals", req.goals, haveGoal, (r) => r.legacyRef);
+      classify("NutritionPlans", req.nutritionPlans, havePlan, (r) => r.legacyRef);
+      if (hasSettings) record("Settings", compareImportRow(req.settings, hasSettings));
+      for (const { sets, extra, ...row } of req.workouts) {
+        const current = haveWork.get(row.legacyKey);
+        if (current) record(row.source === "classic" ? "ClassicSessions" : "GymSessions",
+          compareImportRow({ ...row, extra: extra ?? null }, current, { incoming: sets, stored: typeof current.id === "string" ? priorSets.get(current.id) ?? [] : undefined }));
+      }
+      for (const { foods, ...row } of req.dailyLogs) {
+        const current = haveDaily.get(row.date);
+        if (current) record("DietDays", compareImportRow(row, current, { incoming: foods, stored: priorFoods.get(row.date) ?? [] }));
+      }
+      for (const { items, ...row } of req.routines) {
+        const current = haveRoutine.get(row.legacyRef);
+        if (current) record("Routines", compareImportRow(row, current, { incoming: items, stored: typeof current.id === "string" ? priorItems.get(current.id) ?? [] : undefined }));
+      }
 
       const bodies = req.bodies.filter((b) => !haveBody.has(b.date)).map((b) => ({ ...b, id: uid(), ...mine }));
       const sessions = req.workouts.filter((w) => !haveWork.has(w.legacyKey)).map(({ sets, extra, ...w }) => ({ row: { ...w, extra: extra ?? null, id: uid(), ...mine }, sets }));
@@ -85,7 +144,7 @@ export function forUser(env: Env, userId: string) {
       const foodRows = days.flatMap(({ row, foods }) => foods.map((f) => ({ ...f, id: uid(), userId, date: row.date })));
       const routineRows = req.routines.filter((r) => !haveRoutine.has(r.legacyRef)).map(({ items, ...r }) => ({ row: { ...r, id: uid(), ...mine }, items }));
       const itemRows = routineRows.flatMap(({ row, items }) => items.map((it) => ({ ...it, id: uid(), userId, routineId: row.id })));
-      const simple = <T extends { legacyRef: string }>(rows: T[], have: Set<string>) => rows.filter((r) => !have.has(r.legacyRef)).map((r) => ({ ...r, id: uid(), ...mine }));
+      const simple = <T extends { legacyRef: string }>(rows: T[], have: ReadonlyMap<string, ImportRow>) => rows.filter((r) => !have.has(r.legacyRef)).map((r) => ({ ...r, id: uid(), ...mine }));
       const exerciseRows = simple(req.exercises, haveEx);
       const savedRows = simple(req.savedFoods, haveSaved);
       const requestedPrimary = uniquePrimary(req.goals);
@@ -97,6 +156,7 @@ export function forUser(env: Env, userId: string) {
       const journalRows = req.journal.filter((j) => !haveJournal.has(j.date)).map((j) => ({ ...j, id: uid(), ...mine }));
 
       const counts = {
+        ...comparisonCounts,
         bodyDays: bodies.length,
         workoutSessions: sessions.filter((s) => s.row.source === "classic").length,
         gymSessions: sessions.filter((s) => s.row.source === "pro").length,

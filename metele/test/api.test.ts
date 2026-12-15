@@ -119,8 +119,21 @@ describe("import", () => {
       skippedSavedFoods: 2, skippedFavorites: 1, skippedRecipes: 1, skippedJournalEntries: 1, skippedGoals: 1,
       skippedNutritionPlans: 1, skippedSettings: 1, settings: 0, legacyBlobs: changed.blobs.length, skippedLegacyBlobs: 0,
     });
+    expect(second.counts).toMatchObject({
+      conflictBodyDays: 1, conflictDietDays: 1, conflictClassicSessions: 1, conflictGymSessions: 1,
+      conflictFavorites: 1, conflictRecipes: 1, conflictJournalEntries: 1, conflictExercises: 1,
+      conflictGoals: 1, conflictNutritionPlans: 1, conflictSettings: 1, matchedRoutines: 4, conflictRoutines: 1,
+    });
     expect(await snapshot()).toEqual(before);
     expect(await send(api, changed)).toEqual({ already: true, counts: second.counts });
+    const equivalent = { ...original, fileSha256: sha("e") };
+    const same = await send(api, equivalent);
+    expect(same.counts).toMatchObject({
+      matchedBodyDays: 1, matchedDietDays: 1, matchedClassicSessions: 1, matchedGymSessions: 1,
+      matchedRoutines: 5, matchedFavorites: 1, matchedRecipes: 1, matchedJournalEntries: 1,
+      matchedExercises: 1, matchedGoals: 1, matchedNutritionPlans: 1, matchedSettings: 1,
+    });
+    expect(await snapshot()).toEqual(before);
     expect((await send(b, changed)).counts).toMatchObject({ bodyDays: 1, settings: 1, skippedBodyDays: 0, skippedSettings: 0 });
     expect(await (await api("/api/history")).json()).toMatchObject({ bodies: [{ date: "2026-11-20", weight: 80 }] });
     expect(await (await b("/api/history")).json()).toMatchObject({ bodies: [{ date: "2026-11-20", weight: 90 }] });
