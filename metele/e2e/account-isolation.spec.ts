@@ -308,10 +308,11 @@ test("avatar gallery persists per account and opens the profile from Inicio", as
   await page.getByRole("button", { name: "Guardar avatar" }).click();
   await expect(page.getByText("Avatar guardado.")).toBeVisible();
   const size = await page.evaluate(async () => {
-    const image = new Image(); image.src = "/brand/avatars-uy-v1.webp"; await image.decode();
+    const image = new Image(); image.src = "/brand/avatars-uy-v2.webp"; await image.decode();
     return [image.naturalWidth, image.naturalHeight];
   });
-  expect(size).toEqual([256, 256]);
+  expect(size).toEqual([896, 896]);
+  await expect(gym.locator('[data-avatar-id]')).toHaveCSS('background-image', /avatars-uy-v2\.webp/);
   await page.reload();
   await expect(gym).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("link", { name: "Volver a Inicio" }).click();
