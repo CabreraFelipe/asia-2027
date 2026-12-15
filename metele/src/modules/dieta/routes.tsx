@@ -72,11 +72,11 @@ function DietaDay() {
       {msg && <Status>{msg}</Status>}
       {error ? <Status tone="error">{error}</Status> : !day || day.date !== date ? <Status>Cargando el día…</Status> : (
         <>
-          <Totals key={date} day={day} act={act} />
+          <Totals key={`totals-${date}`} day={day} act={act} />
           <Meals day={day} act={act} />
           <AddFood date={date} act={act} />
           <Library date={date} saved={saved} act={act} />
-          <CheckinForm key={date} date={date} log={day.log} act={act} />
+          <CheckinForm key={`checkin-${date}`} date={date} log={day.log} act={act} />
         </>
       )}
     </>
