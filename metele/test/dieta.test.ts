@@ -4,6 +4,8 @@ import { mapFullPayload } from "../shared/legacy-map";
 import full from "../tools/backup-fixtures/out/full.json";
 import manifest from "../tools/backup-fixtures/out/manifest.json";
 import { login } from "./helpers";
+import type { IntakeSummary } from "../shared/dieta";
+import type { InicioToday } from "../shared/inicio";
 
 type Food = { id: string; name: string; kcal: number; protein: number; carbs: number | null; meal: string | null; basis: string };
 const DAY = "2026-12-01";
@@ -57,6 +59,53 @@ describe("dieta", () => {
     expect(day.totals.kcal).toBeCloseTo(want("kcal"), 5);
     expect(day.totals.protein).toBeCloseTo(want("protein"), 5);
   }, 60_000);
+
+  it("preserves declared intake independently of food detail, unknowns and account", async () => {
+    const a = await login("declared"), b = await login("declared-other");
+    const days = {
+      "2026-12-01": { intakeKcal: 2100, proteinG: 150 },
+      "2026-12-02": { intakeKcal: 2100, proteinG: 150, foods52: [{ name: "Arroz", kcal: 800, protein: 20 }] },
+      "2026-12-03": { foods52: [{ name: "Arroz", kcal: 800 }, { name: "Otro", protein: 20 }] },
+      "2026-12-04": { intakeKcal: 0, proteinG: 0 },
+      "2026-12-05": { proteinG: 90, foods52: [{ name: "Arroz", kcal: 500 }] },
+      "2026-12-06": { foods52: [{ name: "Sin valores" }] },
+    };
+    const mapped = mapFullPayload({ legacy: { diet: days, body: {}, work: {}, settings: {} } });
+    expect((await a.api("/api/import", { method: "POST", ...json({ format: "asia84-portable-v1", fileSha256: "e".repeat(64), ...mapped.request }) })).status).toBe(200);
+    const read = async (date: string, client = a.api) => {
+      const res = await client(`/api/dieta/day/${date}`);
+      expect(res.status).toBe(200);
+      const day = await res.json<{ intake: IntakeSummary; foods: Food[]; log: { intakeKcal: number | null; proteinG: number | null } | null }>();
+      const home = await client(`/api/inicio/today?date=${date}`);
+      expect(home.status).toBe(200);
+      expect((await home.json<InicioToday>()).nutrition.intake).toEqual(day.intake);
+      return day;
+    };
+    expect((await read("2026-12-01")).intake).toEqual({ kcal: { value: 2100, declared: 2100, subtotal: null, source: "declared", known: 0 }, protein: { value: 150, declared: 150, subtotal: null, source: "declared", known: 0 }, foods: 0 });
+    const mixed = await read("2026-12-02");
+    expect(mixed.intake.kcal).toMatchObject({ value: 2100, subtotal: 800, source: "declared" });
+    expect(mixed.intake.protein).toMatchObject({ value: 150, subtotal: 20, source: "declared" });
+    const partial = (await read("2026-12-03")).intake;
+    expect(partial.kcal).toMatchObject({ value: 800, source: "foods", known: 1 });
+    expect(partial.protein).toMatchObject({ value: 20, source: "foods", known: 1 });
+    expect(partial.foods).toBe(2);
+    expect((await read("2026-12-04")).intake.kcal).toMatchObject({ value: 0, declared: 0, source: "declared" });
+    expect((await read("2026-12-04")).intake.protein.value).toBe(0);
+    expect((await read("2026-12-05")).intake).toMatchObject({ kcal: { value: 500, source: "foods" }, protein: { value: 90, source: "declared" } });
+    expect((await read("2026-12-06")).intake.kcal).toMatchObject({ value: null, source: "none", known: 0 });
+    expect((await read("2026-12-07")).intake.protein).toMatchObject({ value: null, source: "none" });
+    expect((await read("2026-12-02", b.api)).intake.kcal).toMatchObject({ value: null, source: "none" });
+    const id = mixed.foods[0]!.id;
+    expect((await a.api(`/api/dieta/foods/${id}`, { method: "PUT", ...json({ ...egg, kcal: 200, protein: 10 }) })).status).toBe(200);
+    expect((await read("2026-12-02")).intake.kcal).toMatchObject({ value: 2100, subtotal: 200 });
+    expect((await a.api(`/api/dieta/foods/${id}`, { method: "DELETE" })).status).toBe(200);
+    expect((await read("2026-12-02")).intake.kcal).toMatchObject({ value: 2100, subtotal: null });
+    expect((await a.api("/api/dieta/day/2026-12-02/foods", { method: "POST", ...json(egg) })).status).toBe(201);
+    expect((await a.api("/api/dieta/day/2026-12-02", { method: "PUT", ...json({ adherence: "yes", steps: null, energy: null, sleep: null, recovery: null, notes: null }) })).status).toBe(200);
+    const end = await read("2026-12-02");
+    expect(end.log).toMatchObject({ intakeKcal: 2100, proteinG: 150 });
+    expect(end.intake.kcal).toMatchObject({ value: 2100, subtotal: 70 });
+  });
 
   it("adds a favorite in one tap and a recipe scaled by servings", async () => {
     const { api } = await login("d");

@@ -77,6 +77,25 @@ export function totals(rows: Macros[]) {
   return { n: rows.length, kcal: sum("kcal").value ?? 0, protein: sum("protein").value ?? 0, carbs: sum("carbs"), fat: sum("fat"), fiber: sum("fiber") };
 }
 
+// Historical daily declarations and food detail are separate observations, never additive.
+export type IntakeMetric = {
+  value: number | null;
+  source: "declared" | "foods" | "none";
+  declared: number | null;
+  subtotal: number | null;
+  known: number;
+};
+export type IntakeSummary = { kcal: IntakeMetric; protein: IntakeMetric; foods: number };
+
+export function intakeSummary(rows: Macros[], log?: { intakeKcal: number | null; proteinG: number | null } | null): IntakeSummary {
+  const metric = (key: "kcal" | "protein", declared: number | null): IntakeMetric => {
+    const known = rows.filter((r) => r[key] != null);
+    const subtotal = known.length ? rnd(known.reduce((sum, row) => sum + row[key]!, 0)) : null;
+    return { value: declared ?? subtotal, source: declared != null ? "declared" : subtotal != null ? "foods" : "none", declared, subtotal, known: known.length };
+  };
+  return { kcal: metric("kcal", log?.intakeKcal ?? null), protein: metric("protein", log?.proteinG ?? null), foods: rows.length };
+}
+
 // nutrition103 preview: carbs by difference.
 export const planCarbs = (p: { calories: number; protein: number; fat: number | null }) =>
   p.fat == null ? null : Math.round(((p.calories - 4 * p.protein - 9 * p.fat) / 4) * 10) / 10;

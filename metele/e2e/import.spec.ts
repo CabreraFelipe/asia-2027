@@ -149,3 +149,29 @@ test("retry after a lost photo response confirms both without duplication", asyn
   expect((await photos.json()).photos).toHaveLength(2);
   expect(recordWrites).toBe(1);
 });
+
+test("historical nutrition shows declaration and separate food detail in Dieta and Inicio", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-intake-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  const date = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+  const backup = { body: {}, work: {}, settings: {}, diet: {
+    [date]: { intakeKcal: 2100, proteinG: 150, foods52: [{ name: "Arroz", basis: "1 plato", kcal: 800, protein: 20 }] },
+  } };
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "historical-intake.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await page.getByRole("button", { name: "Confirmar e importar" }).click();
+  await expect(page.getByText("Listo, importado")).toBeVisible();
+  await page.goto(`/dieta?dia=${date}`);
+  await expect(page.getByTestId("intake-kcal")).toHaveText(/2[.\s]?100/);
+  await expect(page.getByTestId("intake-protein")).toContainText("150");
+  await expect(page.getByTestId("intake-detail")).toHaveText("800 kcal · 20 g de proteína");
+  await expect(page.getByText("Comidas cargadas", { exact: true })).toBeVisible();
+  await expect(page.getByText("El total declarado se conserva", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("Del respaldo", { exact: true })).toHaveCount(1);
+  await page.goto("/");
+  await expect(page.getByTestId("home-intake-kcal")).toContainText(/2[.\s]?100/);
+  await expect(page.getByTestId("home-intake-protein")).toContainText("150");
+  await expect(page.getByText("Del respaldo", { exact: true })).toHaveCount(1);
+});
