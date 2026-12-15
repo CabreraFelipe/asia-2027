@@ -27,7 +27,16 @@ const REPORT_ROWS = [
   ["goals", "skippedGoals"], ["nutritionPlans", "skippedNutritionPlans"], ["settings", "skippedSettings"], ["legacyBlobs", "skippedLegacyBlobs"],
 ] as const;
 
+const COMPARISON_ROWS = [
+  ["BodyDays", "bodyDays"], ["DietDays", "dietDays"], ["ClassicSessions", "workoutSessions"], ["GymSessions", "gymSessions"],
+  ["Routines", "routines"], ["Exercises", "exercises"], ["Favorites", "favorites"], ["Recipes", "recipes"],
+  ["JournalEntries", "journalEntries"], ["Goals", "goals"], ["NutritionPlans", "nutritionPlans"], ["Settings", "settings"],
+] as const;
+
 function ImportReport({ counts }: { counts: Record<string, number> }) {
+  const compared = COMPARISON_ROWS.filter(([key]) => counts[`matched${key}`] !== undefined);
+  const conflicts = compared.reduce((sum, [key]) => sum + (counts[`conflict${key}`] ?? 0), 0);
+  const uncertain = compared.reduce((sum, [key]) => sum + (counts[`unverified${key}`] ?? 0), 0);
   return (
     <>
       <table data-testid="import-report" className="mb-3 w-full text-left text-sm">
@@ -44,7 +53,22 @@ function ImportReport({ counts }: { counts: Record<string, number> }) {
       </table>
       {counts.skippedClassicSessions === undefined && counts.skippedWorkouts !== undefined && <p className="mb-2 text-sm text-soft">Entrenamientos omitidos (sin desglose): {counts.skippedWorkouts}.</p>}
       {counts.favorites === undefined && counts.savedFoods !== undefined && <p className="mb-2 text-sm text-soft">Favoritos y recetas agregados (sin desglose): {counts.savedFoods}.</p>}
-      <p className="mb-4 text-sm text-soft">Los omitidos tenían una clave ya existente o dependían de un registro existente; no se compararon sus valores. —: no consta en el informe original.</p>
+      <p className="mb-4 text-sm text-soft">Los omitidos tenían una clave ya existente o dependían de un registro existente. —: no consta en el informe original.</p>
+      {compared.length > 0 ? (
+        <details className="mb-4 rounded-xl bg-night p-3 text-sm" data-testid="import-comparison" open={conflicts + uncertain > 0}>
+          <summary className="cursor-pointer font-bold">Registros conservados: {conflicts} con diferencias, {uncertain} sin verificar</summary>
+          <p className="my-2 text-soft">Comparación de campos importables y sus elementos asociados al revisar el respaldo, no de todos los datos originales ni del estado actual. Las diferencias no se sobrescribieron. Una coincidencia no prueba identidad histórica.</p>
+          <table className="w-full text-left text-sm">
+            <thead><tr><th scope="col">Registro</th><th scope="col" className="text-right">Coinciden</th><th scope="col" className="text-right">Difieren</th><th scope="col" className="text-right">Sin verificar</th></tr></thead>
+            <tbody>{compared.map(([key, label]) => (
+              <tr key={key} className="border-t border-line">
+                <th scope="row" className="py-2 pr-1 font-normal">{LABELS[label]}</th>
+                {["matched", "conflict", "unverified"].map((status) => <td key={status} data-count={`${status}${key}`} className="text-right tabular-nums">{counts[`${status}${key}`] ?? "—"}</td>)}
+              </tr>
+            ))}</tbody>
+          </table>
+        </details>
+      ) : <p className="mb-4 text-sm text-soft">El informe original no incluye comparación de valores.</p>}
     </>
   );
 }

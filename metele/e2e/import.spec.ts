@@ -314,3 +314,24 @@ test("resume photo progress after a lost response and page reload", async ({ pag
   await expect(page.getByText(/Fotos confirmadas: 2 de 2/)).toBeVisible();
   expect((await (await page.request.get("/api/photos")).json()).photos).toHaveLength(2);
 });
+
+test("report distinguishes differing mapped values without overwriting existing history", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-compare-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  const submit = async (weight: number) => {
+    const backup = { body: { "2026-12-01": { weight } }, diet: {}, work: {}, settings: {} };
+    await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "compare.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+    await page.getByRole("button", { name: "Revisar contenido" }).click();
+    await page.getByRole("button", { name: "Confirmar e importar" }).click();
+    await expect(page.getByText("Listo, importado")).toBeVisible();
+  };
+  await submit(80);
+  await submit(90);
+  const comparison = page.getByTestId("import-comparison");
+  await expect(comparison).toContainText("1 con diferencias, 0 sin verificar");
+  await expect(comparison.locator('[data-count="conflictBodyDays"]')).toHaveText("1");
+  await expect(comparison.locator('[data-count="matchedBodyDays"]')).toHaveText("0");
+  expect((await (await page.request.get("/api/history")).json()).bodies).toEqual([{ date: "2026-12-01", weight: 80 }]);
+});
