@@ -90,7 +90,8 @@ export type IntakeSummary = { kcal: IntakeMetric; protein: IntakeMetric; foods: 
 export const intakeSourceInput = z.strictObject({ source: z.enum(["foods", "declared"]) });
 export function intakeSummary(rows: Macros[], log?: { intakeKcal: number | null; proteinG: number | null; intakeSource?: "foods" | null } | null): IntakeSummary {
   const metric = (key: "kcal" | "protein", declared: number | null): IntakeMetric => {
-    const known = rows.filter((r) => r[key] != null);
+    // Old backups can contain invalid numbers; keep their raw rows but don't count them as nutritional evidence.
+    const known = rows.filter((r) => r[key] != null && Number.isFinite(r[key]) && r[key]! >= 0);
     const subtotal = known.length ? rnd(known.reduce((sum, row) => sum + row[key]!, 0)) : null;
     const useDeclared = log?.intakeSource !== "foods" && declared != null;
     return { value: useDeclared ? declared : subtotal, source: useDeclared ? "declared" : subtotal != null ? "foods" : "none", declared, subtotal, known: known.length };

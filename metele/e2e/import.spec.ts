@@ -220,3 +220,38 @@ test("import keeps the current primary goal and allows choosing another", async 
   await page.goto("/");
   await expect(page.getByText("Segunda", { exact: true })).toBeVisible();
 });
+
+
+test("meal subtotals distinguish missing values, explicit zero and partial detail", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-meal-coverage-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  const date = "2026-12-01";
+  const backup = { body: {}, work: {}, settings: {}, diet: { [date]: { foods52: [
+    { name: "Sin valores", meal830: "Desayuno" },
+    { name: "Cero", meal830: "Almuerzo", kcal: 0, protein: 0 },
+    { name: "Parcial", meal830: "Cena", kcal: 80 },
+    { name: "Valor inválido", meal830: "Cena", kcal: -20, protein: -10 },
+  ] } } };
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "coverage.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await page.getByRole("button", { name: "Confirmar e importar" }).click();
+  await expect(page.getByText("Listo, importado")).toBeVisible();
+  await page.goto(`/dieta?dia=${date}`);
+  // Locate each meal heading's own section, not the surrounding card.
+  const breakfast = page.getByRole("heading", { name: /^Desayuno/ }).locator("..");
+  const lunch = page.getByRole("heading", { name: /^Almuerzo/ }).locator("..");
+  const dinner = page.getByRole("heading", { name: /^Cena/ }).locator("..");
+  await expect(breakfast.getByTestId("meal-total")).toHaveText("— kcal · — g prot.");
+  await expect(breakfast.getByText("Incompleto", { exact: true })).toBeVisible();
+  await expect(lunch.getByTestId("meal-total")).toHaveText("0 kcal · 0 g prot.");
+  await expect(lunch.getByText("Incompleto", { exact: true })).toHaveCount(0);
+  await expect(dinner.getByTestId("meal-total")).toHaveText("80 kcal · — g prot.");
+  await expect(dinner.getByText("Incompleto", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("intake-kcal")).toContainText("80");
+  await breakfast.getByRole("button", { name: "Editar Sin valores" }).click();
+  await expect(breakfast.getByLabel("Calorías (kcal)")).toHaveValue("");
+  await expect(breakfast.getByLabel("Proteína (g)")).toHaveValue("");
+  await breakfast.getByRole("button", { name: "Cancelar" }).click();
+});
