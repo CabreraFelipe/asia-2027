@@ -14,25 +14,31 @@ export type Rest = { end: number; paused: number | null };
 export type Draft = {
   routineId: string; name: string; cardioPlan: string | null; date: string; start: number;
   exercises: DraftExercise[]; cardio: string; rest: Rest | null;
+  operationId?: string;
 };
 
-const KEY = "metele-gym-draft";
+// The unowned legacy key is left untouched and is never assigned to a user automatically.
+const keyFor = (userId: string) => `metele-gym-draft:v2:${userId}`;
 export const emptySet = (): DraftSet => ({ kg: "", reps: "", rir: "", done: false });
 
-export function loadDraft(): Draft | null {
+export function loadDraft(userId: string): Draft | null {
   try {
-    const d = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    return d && typeof d.start === "number" && Array.isArray(d.exercises) ? d : null;
+    if (!userId) return null;
+    const entry = JSON.parse(localStorage.getItem(keyFor(userId)) ?? "null");
+    const d = entry?.draft;
+    return entry?.userId === userId && d && typeof d.start === "number" && Array.isArray(d.exercises) ? d : null;
   } catch {
     return null;
   }
 }
-export function saveDraft(d: Draft | null) {
+export function saveDraft(userId: string, d: Draft | null) {
   try {
-    if (d) localStorage.setItem(KEY, JSON.stringify(d));
-    else localStorage.removeItem(KEY);
+    if (!userId) return false;
+    if (d) localStorage.setItem(keyFor(userId), JSON.stringify({ userId, draft: d }));
+    else localStorage.removeItem(keyFor(userId));
+    return true;
   } catch {
-    // Private mode or full storage: the session keeps working in memory.
+    return false;
   }
 }
 
@@ -42,7 +48,7 @@ export const today = () => {
 };
 
 export const draftFromRoutine = (r: Routine): Draft => ({
-  routineId: r.id, name: r.name, cardioPlan: r.cardio, date: today(), start: Date.now(), cardio: "", rest: null,
+  routineId: r.id, name: r.name, cardioPlan: r.cardio, date: today(), start: Date.now(), cardio: "", rest: null, operationId: crypto.randomUUID(),
   exercises: r.items.map((it) => ({ name: it.exerciseName, reps: it.reps, restSec: it.restSec, group: it.group, note: it.note, sets: Array.from({ length: Math.max(1, it.sets) }, emptySet), warmups: [] })),
 });
 

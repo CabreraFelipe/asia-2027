@@ -13,7 +13,7 @@ export async function googleStart(c: Context<AppEnv>) {
   if (!c.env.GOOGLE_CLIENT_ID) return c.json({ error: "Ingreso con Google no configurado." }, 503);
   const state = rand(), nonce = rand(), verifier = rand();
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  setCookie(c, FLOW, JSON.stringify({ state, nonce, verifier }), { path: "/", httpOnly: true, secure: true, sameSite: "Lax", maxAge: 600 });
+  setCookie(c, FLOW, JSON.stringify({ state, nonce, verifier, issuedAt: Date.now() }), { path: "/", httpOnly: true, secure: true, sameSite: "Lax", maxAge: 600 });
   const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   u.search = new URLSearchParams({
     client_id: c.env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri(c), response_type: "code", scope: "openid email profile",
@@ -28,7 +28,7 @@ export async function googleCallback(c: Context<AppEnv>) {
   const flow = (() => { try { return JSON.parse(getCookie(c, FLOW) ?? ""); } catch { return null; } })();
   deleteCookie(c, FLOW, { path: "/", secure: true });
   const code = c.req.query("code");
-  if (!flow || !code || c.req.query("state") !== flow.state) return fail("flujo");
+  if (!flow || !code || typeof flow.state !== "string" || typeof flow.nonce !== "string" || typeof flow.verifier !== "string" || !Number.isFinite(flow.issuedAt) || Date.now() - flow.issuedAt > 600_000 || flow.issuedAt > Date.now() || c.req.query("state") !== flow.state) return fail("flujo");
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -36,17 +36,19 @@ export async function googleCallback(c: Context<AppEnv>) {
       code, client_id: c.env.GOOGLE_CLIENT_ID, client_secret: c.env.GOOGLE_CLIENT_SECRET,
       redirect_uri: redirectUri(c), grant_type: "authorization_code", code_verifier: flow.verifier,
     }),
-  });
-  if (!res.ok) return fail("google");
-  const { id_token } = (await res.json()) as { id_token?: string };
-  if (!id_token) return fail("google");
-  const verified = await jwtVerify(id_token, JWKS, { issuer: ["https://accounts.google.com", "accounts.google.com"], audience: c.env.GOOGLE_CLIENT_ID }).catch(() => null);
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => null);
+  if (!res?.ok) return fail("google");
+  const tokens = await res.json().catch(() => null) as { id_token?: unknown } | null;
+  const id_token = tokens?.id_token;
+  if (typeof id_token !== "string" || !id_token) return fail("google");
+  const verified = await jwtVerify(id_token, JWKS, { issuer: ["https://accounts.google.com", "accounts.google.com"], audience: c.env.GOOGLE_CLIENT_ID, requiredClaims: ["sub", "exp", "iat"] }).catch(() => null);
   if (!verified) return fail("google");
   const { payload } = verified;
   const email = typeof payload.email === "string" ? payload.email : "";
-  if (payload.nonce !== flow.nonce || payload.email_verified !== true || !email) return fail("email");
+  if (payload.nonce !== flow.nonce || payload.email_verified !== true || !email || typeof payload.sub !== "string" || !payload.sub) return fail("email");
   if (!emailAllowed(c.env, email)) return fail("invitacion");
-  const userId = await upsertUser(c.env, email, typeof payload.name === "string" ? payload.name : null, String(payload.sub));
+  const userId = await upsertUser(c.env, email, typeof payload.name === "string" ? payload.name : null, payload.sub);
   if (!userId) return fail("cuenta");
   await startSession(c, userId);
   return c.redirect("/");

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { clock, DEFAULT_BAR, plates, restOrDefault, warmups } from "../../../shared/gym";
-import { api } from "../../api";
+import { useAccountApi, useAccountId } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, loadDraft, saveDraft, setText, toSets } from "./model";
 
@@ -10,13 +10,14 @@ export const inputCls = "min-h-11 w-full min-w-0 rounded-xl border border-line b
 function SetRow({ label, set, onChange, rir = true }: { label: string; set: DraftSet; onChange: (s: DraftSet) => void; rir?: boolean }) {
   const put = (k: "kg" | "reps" | "rir") => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...set, [k]: e.target.value });
   return (
-    <div className={`grid grid-cols-[2rem_1fr_1fr_1fr_2.75rem] items-center gap-1.5 ${set.done ? "opacity-70" : ""}`}>
+    <div className={`grid min-w-0 grid-cols-[1.5rem_repeat(3,minmax(0,1fr))_2.75rem] sm:grid-cols-[2rem_repeat(3,minmax(0,1fr))_2.75rem] items-center gap-1.5 ${set.done ? "opacity-70" : ""}`}>
       <span className="text-sm font-bold text-soft">{label}</span>
       <input aria-label={`${label} · kg`} inputMode="decimal" className={`${inputCls} text-center`} value={set.kg} onChange={put("kg")} />
       <input aria-label={`${label} · repeticiones`} inputMode="numeric" className={`${inputCls} text-center`} value={set.reps} onChange={put("reps")} />
       {rir ? <input aria-label={`${label} · RIR (opcional)`} inputMode="numeric" placeholder="—" className={`${inputCls} text-center`} value={set.rir} onChange={put("rir")} /> : <span />}
-      <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
-        <input type="checkbox" aria-label={`${label} · hecha`} className="size-6 accent-accent" checked={set.done} onChange={(e) => onChange({ ...set, done: e.target.checked })} />
+      <label className="relative flex min-h-11 min-w-0 cursor-pointer items-center justify-center">
+        <input type="checkbox" aria-label={`${label} · hecha`} className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default" checked={set.done} onChange={(e) => onChange({ ...set, done: e.target.checked })} />
+        <span aria-hidden className="pointer-events-none flex size-6 items-center justify-center rounded-md border-2 border-soft text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-night peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card">✓</span>
       </label>
     </div>
   );
@@ -59,8 +60,8 @@ export function ExerciseEditor({ ex, index, onChange, last, onDone }: {
         </p>
       )}
 
-      <div className="mt-3 grid gap-1.5">
-        <div aria-hidden className="grid grid-cols-[2rem_1fr_1fr_1fr_2.75rem] gap-1.5 text-center text-xs text-soft">
+      <div className="mt-3 grid min-w-0 gap-1.5">
+        <div aria-hidden className="grid min-w-0 grid-cols-[1.5rem_repeat(3,minmax(0,1fr))_2.75rem] sm:grid-cols-[2rem_repeat(3,minmax(0,1fr))_2.75rem] gap-1.5 text-center text-xs text-soft">
           <span /><span>kg</span><span>Reps</span><span>RIR</span><span>Hecha</span>
         </div>
         {ex.warmups.map((s, i) => <SetRow key={`w${i}`} label={`A${i + 1}`} set={s} rir={false} onChange={setAt("warmups", i)} />)}
@@ -129,20 +130,38 @@ const PRESETS = [30, 60, 90, 120, 180];
 
 export function Train() {
   const navigate = useNavigate();
-  const [draft, setDraft] = useState(loadDraft);
+  const userId = useAccountId();
+  const api = useAccountApi();
+  const [draft, setDraft] = useState(() => loadDraft(userId));
   const [last, setLast] = useState<Record<string, Last | null> | null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const inFlight = useRef(false);
+  const header = useRef<HTMLDivElement>(null);
+  const hasDraft = Boolean(draft);
   const now = useNow();
 
-  useEffect(() => saveDraft(draft), [draft]);
+  useEffect(() => {
+    const element = header.current;
+    if (!hasDraft || !element) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--gym-header-height", `${Math.ceil(element.getBoundingClientRect().height)}px`);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => { observer.disconnect(); root.style.removeProperty("--gym-header-height"); };
+  }, [hasDraft]);
+
+  useEffect(() => { if (draft) saveDraft(userId, draft); }, [userId, draft]);
 
   const names = draft?.exercises.map((e) => e.name).join("\n") ?? "";
   useEffect(() => {
     if (!names) return;
     const q = new URLSearchParams(names.split("\n").map((n) => ["exercise", n]));
-    api<{ last: Record<string, Last | null> }>(`/gym/last?${q}`).then((r) => setLast(r.last), () => setLast({}));
-  }, [names]);
+    const controller = new AbortController();
+    api<{ last: Record<string, Last | null> }>(`/gym/last?${q}`, { signal: controller.signal }).then((r) => { if (!controller.signal.aborted) setLast(r.last); }, () => { if (!controller.signal.aborted) setLast({}); });
+    return () => controller.abort();
+  }, [names, api]);
 
   const rest = draft?.rest ?? null;
   const left = rest ? (rest.paused ?? Math.max(0, Math.ceil((rest.end - now) / 1000))) : 0;
@@ -161,7 +180,7 @@ export function Train() {
       </Card>
     );
 
-  const update = (f: (d: Draft) => Draft) => setDraft((d) => d && f(d));
+  const update = (f: (d: Draft) => Draft) => setDraft((d) => d && !inFlight.current ? f(d) : d);
   const setRest = (r: Draft["rest"]) => update((d) => ({ ...d, rest: r }));
   const startRest = (sec: number) => { setMsg(null); setRest({ end: Date.now() + sec * 1000, paused: null }); };
   const shift = (sec: number) => {
@@ -179,27 +198,35 @@ export function Train() {
   const done = draft.exercises.reduce((t, e) => t + e.sets.filter((s) => s.done).length, 0);
 
   async function finish() {
-    if (!draft) return;
+    if (!draft || inFlight.current) return;
+    const current = loadDraft(userId);
+    if (!current || current.operationId !== draft.operationId) return setMsg({ tone: "error", text: "El entrenamiento cambió en otra ventana. Volvé a abrirlo." });
     const bad = invalid(draft.exercises);
     if (bad) return setMsg({ tone: "error", text: bad });
-    if (!confirm("¿Finalizar y guardar esta sesión?")) return;
+    if (!confirm("¿Terminaste de entrenar? Guardá esta sesión en tu historial.")) return;
+    inFlight.current = true;
     setSaving(true);
+    setMsg(null);
     try {
-      await api("/gym/sessions", {
+      const result = await api<{ id: string }>("/gym/sessions", {
         method: "POST",
-        body: JSON.stringify({ date: draft.date, name: draft.name, durationSec: Math.min(86_400, Math.round((Date.now() - draft.start) / 1000)), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises) }),
+        body: JSON.stringify({ date: draft.date, name: draft.name, durationSec: Math.max(0, Math.min(86_400, Math.round((Date.now() - draft.start) / 1000))), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises) }),
       });
+      if (typeof result.id !== "string" || !result.id) throw new Error("No recibimos la confirmación del guardado.");
+      if (loadDraft(userId)?.operationId === draft.operationId) saveDraft(userId, null);
       setDraft(null);
       navigate("/gym/historial");
     } catch (e) {
-      setMsg({ tone: "error", text: (e as Error).message });
+      setMsg({ tone: "error", text: (e as Error).message + " Revisá el historial antes de volver a guardar, para evitar duplicados." });
+    } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   }
 
   return (
     <>
-      <div className="sticky top-0 z-10 -mx-4 grid gap-2 border-b border-line bg-night/95 px-4 py-3 backdrop-blur">
+      <div ref={header} className="gym-train-header sticky top-0 z-10 -mx-4 grid min-w-0 gap-2 border-b border-line bg-night/95 px-4 py-3 backdrop-blur">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-bold tracking-wide text-soft">ENTRENAMIENTO</p>
@@ -228,9 +255,11 @@ export function Train() {
             </div>
           )}
         </section>
+        <Button className="w-full" type="button" disabled={saving} onClick={finish}>{saving ? "Guardando…" : "Finalizar y guardar"}</Button>
       </div>
       {msg && <Status tone={msg.tone}>{msg.text}</Status>}
 
+      <fieldset disabled={saving} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       {draft.exercises.map((ex, i) => (
         <ExerciseEditor
           key={i}
@@ -249,9 +278,12 @@ export function Train() {
           <textarea id="gym-cardio" rows={2} className={`${inputCls} px-3 py-2`} placeholder="Ej.: 25 min cinta, 5 km/h, pendiente 4 %" value={draft.cardio} onChange={(e) => update((d) => ({ ...d, cardio: e.target.value }))} />
         </label>
         <p className="mt-3 text-sm text-soft tabular-nums">{done}/{total} series hechas.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button type="button" disabled={saving} onClick={finish}>{saving ? "Guardando…" : "Finalizar y guardar"}</Button>
-          <Button variant="ghost" type="button" disabled={saving} onClick={() => { if (confirm("¿Descartar esta sesión? Se pierden las series anotadas.")) { setDraft(null); navigate("/gym"); } }}>Descartar</Button>
+      </Card>
+      </fieldset>
+      <Card>
+        <div className="grid min-w-0 grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+          
+          <Button className="w-full sm:w-auto" variant="ghost" type="button" disabled={saving} onClick={() => { if (confirm("¿Descartar esta sesión? Se pierden las series anotadas.")) { if (loadDraft(userId)?.operationId !== draft.operationId || !saveDraft(userId, null)) { setMsg({ tone: "error", text: "El borrador cambió o no se pudo borrar. Volvé a abrirlo." }); return; } setDraft(null); navigate("/gym"); } }}>Descartar</Button>
         </div>
       </Card>
     </>

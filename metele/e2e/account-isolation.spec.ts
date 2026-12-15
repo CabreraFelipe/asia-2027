@@ -1,0 +1,124 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+async function signIn(page: Page, email: string) {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(email);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await expect(page.getByRole("navigation", { name: "Secciones" })).toBeVisible();
+}
+
+// Scroll as a user would, then use the normal actionability checks. No forced click.
+async function visibleAction(target: Locator) {
+  await target.evaluate((element) => element.scrollIntoView({ block: "center", inline: "nearest" }));
+  await expect(target).toBeInViewport();
+  await expect(target).toBeEnabled();
+  await target.click();
+}
+
+async function startDraft(page: Page, name: string) {
+  await page.goto("/gym");
+  await page.getByRole("link", { name: "Crear mi primera rutina" }).click();
+  await page.getByLabel("Nombre", { exact: true }).fill(name);
+  await page.getByLabel("Ejercicio (del catálogo o escrito)").fill("Sentadilla");
+  await page.getByLabel("Series", { exact: true }).fill("3");
+  await page.getByRole("button", { name: "Guardar rutina" }).click();
+  await page.getByRole("button", { name: "Empezar entrenamiento" }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  await page.getByLabel("S1 · kg", { exact: true }).fill("42");
+  await page.getByLabel("S1 · repeticiones", { exact: true }).fill("8");
+  const check = page.getByLabel("S1 · hecha", { exact: true });
+  await check.check();
+  await expect(check).toBeChecked();
+  await page.reload();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+}
+
+test("a new account in the same browser never sees the previous account's active workout", async ({ page, context }, info) => {
+  const suffix = `${info.project.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const name = "Rutina sintética A";
+  await signIn(page, `isolation-a-${suffix}@test.example`);
+  await startDraft(page, name);
+  const other = await context.newPage();
+  await signIn(other, `isolation-b-${suffix}@test.example`);
+  await other.goto("/gym/entrenar");
+  await expect(other.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
+  await expect(other.getByText(name, { exact: true })).toHaveCount(0);
+  await signIn(other, `isolation-a-${suffix}@test.example`);
+  await other.goto("/gym/entrenar");
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+});
+
+test("a stale tab cannot save an active workout into a different account", async ({ page, context }, info) => {
+  const suffix = `${info.project.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  await signIn(page, `stale-a-${suffix}@test.example`);
+  await startDraft(page, "Rutina sintética de pestaña anterior");
+  const other = await context.newPage();
+  await signIn(other, `stale-b-${suffix}@test.example`);
+  const before = await other.request.get("/api/gym/sessions");
+  expect(before.ok()).toBe(true);
+  expect((await before.json()).sessions).toEqual([]);
+  await page.bringToFront();
+  page.on("dialog", (dialog) => dialog.accept());
+  const finish = page.getByRole("button", { name: "Finalizar y guardar" });
+  if (await finish.isVisible() && await finish.isEnabled()) {
+    // Wait for the request or for the UI to reject/invalidate the stale session.
+    await visibleAction(finish);
+    await expect(page.getByRole("button", { name: "Guardando…" })).toHaveCount(0);
+  }
+  const after = await other.request.get("/api/gym/sessions");
+  expect(after.ok()).toBe(true);
+  expect((await after.json()).sessions).toEqual([]);
+});
+
+
+test("an old draft without an owner stays untouched and hidden", async ({ page }, info) => {
+  await signIn(page, `legacy-${info.project.name}-${Date.now()}@test.example`);
+  await page.evaluate(() => localStorage.setItem("metele-gym-draft", JSON.stringify({ start: 123, name: "Borrador legado", exercises: [] })));
+  await page.goto("/gym/entrenar");
+  await expect(page.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("metele-gym-draft"))).toContain("Borrador legado");
+});
+
+
+test("the workout controls fit narrow screens and remain tappable without forced clicks", async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await signIn(page, `narrow-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina pantalla angosta");
+  for (const width of [320, 375, 390, 412]) {
+    await page.setViewportSize({ width, height: 700 });
+    const check = page.getByLabel("S1 · hecha", { exact: true });
+    const bounds = await check.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.width).toBeGreaterThanOrEqual(43);
+    expect(bounds!.height).toBeGreaterThanOrEqual(43);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await check.uncheck();
+    await expect(check).not.toBeChecked();
+    await check.check();
+    await expect(check).toBeChecked();
+  }
+  // Simulate a shorter visible viewport (e.g. landscape or an open keyboard).
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.getByLabel("S2 · hecha", { exact: true }).check();
+  await expect(page.getByLabel("S2 · hecha", { exact: true })).toBeChecked();
+  const finish = page.getByRole("button", { name: "Finalizar y guardar" });
+  page.on("dialog", (dialog) => dialog.dismiss());
+  await visibleAction(finish);
+  // Dismissing the confirmation leaves the active workout intact.
+  await expect(page.getByLabel("S2 · hecha", { exact: true })).toBeChecked();
+  await expect(finish).toBeEnabled();
+});
+
+
+test("a signed-in browser can reopen metele. and logout invalidates its session", async ({ page, context }, info) => {
+  await signIn(page, `persistent-${info.project.name}-${Date.now()}@test.example`);
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(other.getByRole("navigation", { name: "Secciones" })).toBeVisible();
+  await other.reload();
+  await expect(other.getByRole("navigation", { name: "Secciones" })).toBeVisible();
+  await other.getByRole("button", { name: "Salir", exact: true }).click();
+  await expect(other).toHaveURL(/\/entrar$/);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/entrar$/);
+});

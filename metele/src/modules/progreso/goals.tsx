@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { GOAL_KINDS, GOAL_STATES, isClosed } from "../../../shared/progreso";
-import { api } from "../../api";
+import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { fmtDay } from "./charts";
 
@@ -19,10 +19,11 @@ function phase(g: Goal, today: string) {
 }
 
 export function Goals({ today, onChange }: { today: string; onChange: () => void }) {
+  const api = useAccountApi();
   const [goals, setGoals] = useState<Goal[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Goal | "new" | null>(null);
-  const load = useCallback(() => api<{ goals: Goal[] }>("/progreso/goals").then((r) => setGoals(r.goals), (e) => setError(e.message)), []);
+  const load = useCallback(() => api<{ goals: Goal[] }>("/progreso/goals").then((r) => setGoals(r.goals), (e) => setError(e.message)), [api]);
   useEffect(() => { load(); }, [load]);
 
   if (error) return <Card title="Metas"><Status tone="error">{error}</Status></Card>;
@@ -59,6 +60,7 @@ export function Goals({ today, onChange }: { today: string; onChange: () => void
 }
 
 function GoalForm({ goal, today, onCancel, onSaved }: { goal: Goal | null; today: string; onCancel: () => void; onSaved: () => void }) {
+  const api = useAccountApi();
   const [status, setStatus] = useState(goal?.status ?? "Activa");
   const [error, setError] = useState<string | null>(null);
   const closing = isClosed(status);
