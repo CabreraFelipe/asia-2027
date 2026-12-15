@@ -1,11 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 
-async function freshLogin(page: Page) {
+async function freshLogin(page: Page, email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@test.example`) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto("/entrar");
-  await page.getByLabel("Email").fill(`e2e-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@test.example`);
+  await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
   await expect(page.getByRole("navigation", { name: "Secciones" })).toBeVisible();
   return errors;
@@ -112,11 +112,30 @@ test("private screens and mutations keep the verified account identifier", async
 });
 
 test("an expired session during a save returns to login without storing the data", async ({ page }) => {
-  await freshLogin(page);
+  const email = `expired-${Date.now()}-${Math.random().toString(36).slice(2)}@test.example`;
+  await freshLogin(page, email);
   await page.goto("/salud");
+  await expect(page.getByRole("button", { name: "Editar meta" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
   await page.getByLabel("Peso (kg)").fill("74.3");
-  const logout = await page.request.post("/api/auth/logout", { headers: { Origin: "http://localhost:5287" } });
-  expect(logout.ok()).toBe(true);
+  // Expire the real session only when the actual save request is about to reach the Worker.
+  // Previously a concurrent initial GET could log out the UI before the click.
+  let rejected = false;
+  await page.route("**/api/salud/body/*", async (route) => {
+    if (route.request().method() !== "PUT") { await route.continue(); return; }
+    const logout = await page.request.post("/api/auth/logout", { headers: { Origin: "http://localhost:5287" } });
+    expect(logout.ok()).toBe(true);
+    const response = await route.fetch();
+    expect(response.status()).toBe(401);
+    rejected = true;
+    await route.fulfill({ response });
+  });
   await page.getByRole("button", { name: "Guardar pesaje" }).click();
   await expect(page).toHaveURL(/\/entrar(?:\?.*)?$/);
+  expect(rejected).toBe(true);
+  await page.unroute("**/api/salud/body/*");
+  await freshLogin(page, email);
+  const stored = await page.request.get("/api/salud/body");
+  expect(stored.ok()).toBe(true);
+  expect(await stored.json()).toEqual({ bodies: [] });
 });
