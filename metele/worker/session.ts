@@ -1,7 +1,7 @@
 import { and, eq, gt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { Context } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { sessions, users } from "./db/schema";
 import { ACCOUNT_HEADER } from "../shared/account";
@@ -9,6 +9,7 @@ import { ACCOUNT_HEADER } from "../shared/account";
 export const COOKIE = "__Host-metele_session";
 const TTL_MS = 60 * 24 * 60 * 60 * 1000;
 const RENEW_BELOW_MS = TTL_MS / 2; // Renew at most once per 30 days, on verified /me.
+const ABSOLUTE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
 export type AppEnv = { Bindings: Env; Variables: { userId: string } };
 
@@ -31,13 +32,14 @@ export async function startSession(c: Context<AppEnv>, userId: string) {
 }
 
 function sessionCookie(c: Context<AppEnv>, token: string) {
-  setCookie(c, COOKIE, token, { path: "/", httpOnly: true, secure: true, sameSite: "Lax", maxAge: TTL_MS / 1000 });
+  setCookie(c, COOKIE, token, { path: "/", httpOnly: true, secure: true, sameSite: "Lax", maxAge: ABSOLUTE_TTL_MS / 1000 });
 }
 
 export async function endSession(c: Context<AppEnv>) {
   const token = getCookie(c, COOKIE);
   if (token) await db(c.env).delete(sessions).where(eq(sessions.tokenHash, await hash(token)));
-  deleteCookie(c, COOKIE, { path: "/", secure: true });
+  // The revoked token has no authority. A delayed cookie deletion could erase a newer login.
+  // Only successful sign-in writes this cookie; logout always revokes it server-side.
 }
 
 export async function upsertUser(env: Env, email: string, name: string | null, googleSub: string | null) {
@@ -70,23 +72,26 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const tokenHash = await hash(token);
   const d = db(c.env);
   const row = await d
-    .select({ userId: sessions.userId, email: users.email, expiresAt: sessions.expiresAt })
+    .select({ userId: sessions.userId, email: users.email, expiresAt: sessions.expiresAt, createdAt: sessions.createdAt })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, new Date())))
     .get();
-  if (!row) return c.json({ error: "Tu sesión venció. Volvé a entrar.", code: "session_expired" }, 401);
+  if (!row || row.createdAt.getTime() + ABSOLUTE_TTL_MS <= Date.now()) return c.json({ error: "Tu sesión venció. Volvé a entrar.", code: "session_expired" }, 401);
   // Removing someone from ALLOWED_EMAILS cuts them off at once, not when the session expires.
   if (!emailAllowed(c.env, row.email)) return c.json({ error: "Tu invitación a metele. ya no está activa.", code: "session_revoked" }, 401);
   // Reject stale UI requests without using this header as authentication.
   const expectedAccount = c.req.header(ACCOUNT_HEADER);
   if (expectedAccount !== undefined && expectedAccount !== row.userId) return c.json({ error: "La cuenta cambió. Volvé a abrir metele.", code: "account_changed" }, 409);
   if (c.req.method === "GET" && new URL(c.req.url).pathname === "/api/me" && row.expiresAt.getTime() - Date.now() < RENEW_BELOW_MS) {
-    const renewed = await d.update(sessions).set({ expiresAt: new Date(Date.now() + TTL_MS) })
-      .where(and(eq(sessions.tokenHash, tokenHash), eq(sessions.expiresAt, row.expiresAt), gt(sessions.expiresAt, new Date())))
-      .returning({ tokenHash: sessions.tokenHash });
-    // Never insert or revive a deleted/expired session. Another concurrent renewal may have won.
-    if (renewed.length) sessionCookie(c, token);
+    const now = Date.now();
+    const until = Math.min(now + TTL_MS, row.createdAt.getTime() + ABSOLUTE_TTL_MS);
+    if (until > row.expiresAt.getTime()) {
+      await d.update(sessions).set({ expiresAt: new Date(until) })
+        .where(and(eq(sessions.tokenHash, tokenHash), eq(sessions.expiresAt, row.expiresAt), gt(sessions.expiresAt, new Date(now))));
+    }
+    // No Set-Cookie: a delayed response must never overwrite a later login.
+    // Never insert or revive a deleted/expired session.
   }
   c.set("userId", row.userId);
   await next();
