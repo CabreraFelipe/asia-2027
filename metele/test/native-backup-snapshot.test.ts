@@ -7,7 +7,32 @@ function row(table: keyof NativeSnapshot["tables"], fields: SnapshotRow = {}): S
 }
 
 function fixture(): NativeSnapshot {
-  const tables = Object.fromEntries(NATIVE_SNAPSHOT_TABLES.map((spec) => [spec.table, []])) as NativeSnapshot["tables"];
+  const tables: NativeSnapshot["tables"] = {
+    audit_log: [],
+    body_measurements: [],
+    coach_proposals: [],
+    daily_logs: [],
+    exercises: [],
+    food_entries: [],
+    goals: [],
+    health_daily: [],
+    imports: [],
+    journal_entries: [],
+    legacy_blobs: [],
+    nutrition_plans: [],
+    photos: [],
+    routine_items: [],
+    routines: [],
+    saved_foods: [],
+    user_settings: [],
+    users: [],
+    workout_sessions: [],
+    workout_sets: [],
+    workout_receipts: [],
+    import_photo_attempts: [],
+    import_photo_progress: [],
+    import_manifests: [],
+  };
   tables.users.push(row("users", { preferred_name: "Prueba" }));
   tables.workout_sessions.push(row("workout_sessions", { id: "s1", duration_sec: 0, extra: '{"test": 1.25}' }));
   tables.workout_sets.push(row("workout_sets", { id: "set1", session_id: "s1", kg: 12.75, rir: null }));

@@ -202,3 +202,5 @@ Calcula manifiesto de registros validados y fotos al revisar archivo localmente;
 
 ## 050B.3 — validación estructural del respaldo (sin publicación)
 050B.2 validada en CI 49675861913 (193+8+88=289; SHA cf66b0857459593f8f7b14d04008bf2d7a3933b1). Extraer el inventario y verificador a shared para reutilización por futuro lector local; la captura usa el mismo contrato. Rechazar versión/tablas/columnas desconocidas, valores no escalares, claves repetidas y referencias huérfanas, sin normalizar texto, null ni precisión. Cuatro pruebas sintéticas nuevas. No es validación de dominio de restauración, todavía no hay formato de archivo, cifrado, límites preventivos de memoria de D1, remapeo ni ruta. Revisar IDs tipados y campos de archivo histórico antes de restaurar. Sin migración ni despliegue; CI pendiente.
+
+050B.3 CI 49676596286: baseline failure TS2352 in synthetic fixture construction (test/native-backup-snapshot.test.ts:10); 197 Vitest and 8 fixtures appear passed in logs despite typecheck failure. Corrective: explicitly typed 24-table fixture with all keys, no unsafe cast or disabled checks. Re-run full CI. No production changes.
