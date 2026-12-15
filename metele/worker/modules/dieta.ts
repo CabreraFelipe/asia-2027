@@ -2,7 +2,7 @@ import { and, asc, desc, eq, max, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { z } from "zod";
 import {
-  checkinInput, day, foodInput, pickTarget, planCarbs, planInput, recipePortion, savedInput, scale, toFood, totals, intakeSummary, useSavedInput,
+  checkinInput, day, foodInput, pickTarget, planCarbs, planInput, recipePortion, savedInput, scale, toFood, totals, intakeSummary, intakeSourceInput, useSavedInput,
 } from "../../shared/dieta";
 import { baseTarget } from "../../shared/meta";
 import { bodyMeasurements, dailyLogs, foodEntries, nutritionPlans, savedFoods, userSettings } from "../db/schema";
@@ -19,7 +19,7 @@ async function parse<T extends z.ZodType>(schema: T, req: Request): Promise<{ ok
   return r.success ? { ok: true, data: r.data } : { ok: false, error: bad(r.error.issues) };
 }
 
-const validDay = (d: string) => day.safeParse(d).success && !Number.isNaN(Date.parse(d));
+const validDay = (d: string) => day.safeParse(d).success && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
 
 async function plansAndTarget(env: Env, userId: string) {
   const d = db(env);
@@ -50,6 +50,27 @@ dieta.get("/day/:date", async (c) => {
   const foods = await foodsOf(c.env, userId, date);
   const { target } = await plansAndTarget(c.env, userId);
   return c.json({ date, log: log ?? null, foods, totals: totals(foods), intake: intakeSummary(foods, log), target });
+});
+
+// A preference, not a rewrite of imported totals or historical adherence.
+dieta.put("/day/:date/intake-source", async (c) => {
+  const date = c.req.param("date");
+  if (!validDay(date)) return c.json({ error: "Fecha inválida." }, 400);
+  const p = await parse(intakeSourceInput, c.req.raw);
+  if (!p.ok) return c.json({ error: p.error }, 400);
+  const userId = c.get("userId");
+  const useFoods = p.data.source === "foods";
+  const d = db(c.env);
+  // Check ownership, an existing declaration and food coverage in the same UPDATE.
+  // Later food edits never silently restore the historical declaration.
+  const [updated] = await d.update(dailyLogs).set({ intakeSource: useFoods ? "foods" : null }).where(and(
+    eq(dailyLogs.userId, userId), eq(dailyLogs.date, date),
+    sql`(intake_kcal is not null or protein_g is not null)`,
+    useFoods ? sql`exists (select 1 from food_entries where user_id = ${userId} and date = ${date})
+      and not exists (select 1 from food_entries where user_id = ${userId} and date = ${date}
+        and (kcal is null or protein is null or kcal < 0 or protein < 0))` : undefined,
+  )).returning({ intakeSource: dailyLogs.intakeSource });
+  return updated ? c.json(updated) : c.json({ error: "No podés cambiar el total de este día. Revisá las comidas cargadas." }, 409);
 });
 
 dieta.put("/day/:date", async (c) => {

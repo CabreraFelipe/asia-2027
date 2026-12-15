@@ -87,11 +87,13 @@ export type IntakeMetric = {
 };
 export type IntakeSummary = { kcal: IntakeMetric; protein: IntakeMetric; foods: number };
 
-export function intakeSummary(rows: Macros[], log?: { intakeKcal: number | null; proteinG: number | null } | null): IntakeSummary {
+export const intakeSourceInput = z.strictObject({ source: z.enum(["foods", "declared"]) });
+export function intakeSummary(rows: Macros[], log?: { intakeKcal: number | null; proteinG: number | null; intakeSource?: "foods" | null } | null): IntakeSummary {
   const metric = (key: "kcal" | "protein", declared: number | null): IntakeMetric => {
     const known = rows.filter((r) => r[key] != null);
     const subtotal = known.length ? rnd(known.reduce((sum, row) => sum + row[key]!, 0)) : null;
-    return { value: declared ?? subtotal, source: declared != null ? "declared" : subtotal != null ? "foods" : "none", declared, subtotal, known: known.length };
+    const useDeclared = log?.intakeSource !== "foods" && declared != null;
+    return { value: useDeclared ? declared : subtotal, source: useDeclared ? "declared" : subtotal != null ? "foods" : "none", declared, subtotal, known: known.length };
   };
   return { kcal: metric("kcal", log?.intakeKcal ?? null), protein: metric("protein", log?.proteinG ?? null), foods: rows.length };
 }

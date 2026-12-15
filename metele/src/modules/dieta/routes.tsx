@@ -9,7 +9,7 @@ import { FoodForm, FoodLine, fmt, numOrNull, Select, TextArea } from "./parts";
 type FoodRow = FoodInput & { id: string; kcal: number; protein: number; carbs: number | null; fat: number | null; fiber: number | null; meal: string | null };
 type Partial_ = { value: number | null; known: number };
 type Target = { calories: number; protein: number; fat: number | null; carbs: number | null; source: "plan" | "settings" | "profile"; planName: string | null } | null;
-type Log = { adherence: keyof typeof ADHERENCE | null; steps: number | null; energy: number | null; sleep: number | null; recovery: number | null; notes: string | null };
+type Log = { intakeSource?: "foods" | null; adherence: keyof typeof ADHERENCE | null; steps: number | null; energy: number | null; sleep: number | null; recovery: number | null; notes: string | null };
 type Day = { date: string; log: Log | null; foods: FoodRow[]; intake: IntakeSummary; totals: { n: number; kcal: number; protein: number; carbs: Partial_; fat: Partial_ }; target: Target };
 type Saved = { id: string; kind: "favorite" | "recipe"; name: string; servings: number | null; data: Record<string, unknown> };
 type Plan = { id: string; name: string; kind: string | null; created: string | null; review: string | null; calories: number | null; protein: number | null; fat: number | null; carbs: number | null };
@@ -72,7 +72,7 @@ function DietaDay() {
       {msg && <Status>{msg}</Status>}
       {error ? <Status tone="error">{error}</Status> : !day || day.date !== date ? <Status>Cargando el día…</Status> : (
         <>
-          <Totals day={day} />
+          <Totals key={date} day={day} act={act} />
           <Meals day={day} act={act} />
           <AddFood date={date} act={act} />
           <Library date={date} saved={saved} act={act} />
@@ -85,9 +85,20 @@ function DietaDay() {
 
 type Act = (fn: () => Promise<unknown>, done?: string) => Promise<void>;
 
-function Totals({ day }: { day: Day }) {
+function Totals({ day, act }: { day: Day; act: Act }) {
+  const api = useAccountApi();
+  const [busy, setBusy] = useState(false);
   const { totals: t, target: g, intake } = day;
-  const hasDeclared = intake.kcal.source === "declared" || intake.protein.source === "declared";
+  const hasDeclared = intake.kcal.declared != null || intake.protein.declared != null;
+  const useFoods = day.log?.intakeSource === "foods";
+  const canUseFoods = intake.foods > 0 && intake.kcal.known === intake.foods && intake.protein.known === intake.foods;
+  const changeSource = async () => {
+    if (!confirm(useFoods ? "¿Volver a los valores del respaldo?" : "¿Usar el total de las comidas cargadas?")) return;
+    setBusy(true);
+    try {
+      await act(() => api(`/dieta/day/${day.date}/intake-source`, post({ source: useFoods ? "declared" : "foods" }, "PUT")), "Total actualizado.");
+    } finally { setBusy(false); }
+  };
   const bothDeclared = intake.kcal.source === "declared" && intake.protein.source === "declared";
   const left = g && intake.kcal.source === "foods" && intake.kcal.known === intake.foods && intake.kcal.value != null ? g.calories - intake.kcal.value : null;
   const detail = (m: IntakeMetric) => m.source === "declared"
@@ -98,16 +109,18 @@ function Totals({ day }: { day: Day }) {
   return (
     <Card title="Totales del día">
       {bothDeclared && <p className="mb-2 text-xs text-soft">Del respaldo</p>}
+      {useFoods && <p className="mb-2 text-xs text-soft">Comidas cargadas</p>}
       <dl className="grid grid-cols-2 gap-3">
         <div><dt className="text-sm text-soft">Calorías</dt><dd data-testid="intake-kcal" className="text-lg font-bold tabular-nums">{fmt(intake.kcal.value)}{g && ` / ${fmt(g.calories)}`}</dd>{kcalLabel && <dd className="text-xs text-soft">{kcalLabel}</dd>}</div>
         <div><dt className="text-sm text-soft">Proteína</dt><dd data-testid="intake-protein" className="text-lg font-bold tabular-nums">{fmt(intake.protein.value)}{g ? ` / ${fmt(g.protein)}` : ""} g</dd>{proteinLabel && <dd className="text-xs text-soft">{proteinLabel}</dd>}</div>
         <div><dt className="text-sm text-soft">Carbohidratos</dt><dd className="font-bold tabular-nums">{partial(t.carbs, t.n)}{g?.carbs != null && ` / ${fmt(g.carbs)} g`}</dd></div>
         <div><dt className="text-sm text-soft">Grasas</dt><dd className="font-bold tabular-nums">{partial(t.fat, t.n)}{g?.fat != null && ` / ${fmt(g.fat)} g`}</dd></div>
       </dl>
-      {hasDeclared && intake.foods > 0 && <div className="mt-3 border-t border-line pt-3 text-sm">
-        <p className="font-bold">Comidas cargadas</p>
-        <p data-testid="intake-detail" className="text-soft">{fmt(intake.kcal.subtotal)} kcal · {fmt(intake.protein.subtotal)} g de proteína</p>
-        {(intake.kcal.known < intake.foods || intake.protein.known < intake.foods) && <p className="text-xs text-soft">Faltan datos de algunas comidas.</p>}
+      {hasDeclared && (useFoods || intake.foods > 0) && <div className="mt-3 border-t border-line pt-3 text-sm">
+        <p className="font-bold">{useFoods ? "Del respaldo" : "Comidas cargadas"}</p>
+        <p data-testid="intake-detail" className="text-soft">{fmt(useFoods ? intake.kcal.declared : intake.kcal.subtotal)} kcal · {fmt(useFoods ? intake.protein.declared : intake.protein.subtotal)} g de proteína</p>
+        {!useFoods && !canUseFoods && <p className="text-xs text-soft">Faltan datos de algunas comidas.</p>}
+        {(useFoods || canUseFoods) && <Button variant="ghost" className="mt-2" disabled={busy} onClick={changeSource}>{useFoods ? "Volver al respaldo" : "Usar comidas cargadas"}</Button>}
       </div>}
       <p className="mt-3 text-sm text-soft">
         {left != null && (left >= 0 ? `Te quedan ${fmt(left)} kcal.` : `Te pasaste ${fmt(-left)} kcal.`)} {src}.

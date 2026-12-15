@@ -234,6 +234,8 @@ export const dailyLogs = sqliteTable(
     notes: text("notes"),
     intakeKcal: integer("intake_kcal"),
     proteinG: integer("protein_g"),
+    // Independent of the imported declaration and historical evaluation.
+    intakeSource: text("intake_source", { enum: ["foods"] }),
     checkin: json<Record<string, number>>("checkin"),
     // Every other V10.6 diet-day field, verbatim, until a screen uses it.
     extra: json<Record<string, unknown>>("extra"),
