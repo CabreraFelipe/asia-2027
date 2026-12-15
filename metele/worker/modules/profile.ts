@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { profileInput, type Profile } from "../../shared/profile";
+import { profileInput, stepsPreferenceInput, type Profile, type StepsPreference } from "../../shared/profile";
+import { effectiveStepsGoal } from "../../shared/salud";
 import { userSettings, users } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
@@ -24,4 +25,27 @@ profile.put("/", async (c) => {
   const preferredName = parsed.data.preferredName || null;
   await db(c.env).update(users).set({ preferredName }).where(eq(users.id, c.get("userId")));
   return c.json({ preferredName });
+});
+
+
+profile.get("/pasos", async (c) => {
+  const userId = c.get("userId");
+  const row = await db(c.env).select({
+    preferredStepsGoal: users.preferredStepsGoal,
+    importedGoal: userSettings.stepsGoal,
+  }).from(users).leftJoin(userSettings, eq(userSettings.userId, users.id)).where(eq(users.id, userId)).get();
+  if (!row) return c.json({ error: "No encontramos tu perfil." }, 404);
+  const result: StepsPreference = {
+    preferredStepsGoal: row.preferredStepsGoal,
+    inheritedStepsGoal: effectiveStepsGoal(null, row.importedGoal),
+    effectiveStepsGoal: effectiveStepsGoal(row.preferredStepsGoal, row.importedGoal),
+  };
+  return c.json(result);
+});
+
+profile.put("/pasos", async (c) => {
+  const parsed = stepsPreferenceInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Ingresá una cantidad entera de 1 a 200.000 pasos, o dejá el campo vacío." }, 400);
+  await db(c.env).update(users).set(parsed.data).where(eq(users.id, c.get("userId")));
+  return c.json(parsed.data);
 });

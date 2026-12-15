@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, redirect, useRevalidator } from "react-router";
+import { Link, NavLink, Outlet, redirect, useRevalidator } from "react-router";
 import { ACCOUNT_INVALIDATED, accountApi, useAccountId } from "../account";
 import { ApiError, api } from "../api";
 import { Status, Wordmark } from "../ui";
@@ -74,7 +74,9 @@ export function Shell() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 pb-24 pt-[max(1rem,env(safe-area-inset-top))]">
       <header className="flex min-w-0 items-center justify-between gap-2 py-3">
-        <div className="min-w-0 flex-1"><Wordmark /></div>
+        <div className="min-w-0 flex-1">
+          <Link to="/" aria-label="Ir a Inicio" className="inline-flex min-h-11 max-w-full items-center rounded-md focus-visible:outline-2 focus-visible:outline-accent"><Wordmark /></Link>
+        </div>
         <div className="flex shrink-0 items-center gap-1">
         <NavLink to="/historial" className={({ isActive }) => `min-h-11 px-2 py-3 text-sm ${isActive ? "text-accent" : "text-soft hover:text-ink"}`}>Historial</NavLink>
         <NavLink to="/importar" className={({ isActive }) => `min-h-11 px-2 py-3 text-sm ${isActive ? "text-accent" : "text-soft hover:text-ink"}`}>Importar</NavLink>

@@ -46,6 +46,10 @@ export const rangeQuery = z
 
 export const DEFAULT_STEPS_GOAL = 8000; // V10.6 v42.js / coach.js
 
+export function effectiveStepsGoal(preferred: number | null | undefined, inherited: number | null | undefined) {
+  return [preferred, inherited].find((n): n is number => typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 200_000) ?? DEFAULT_STEPS_GOAL;
+}
+
 // ---- Health Auto Export (REST API automation, JSON, v2 format) ----
 // { data: { metrics: [{ name, units, data: [{ date: "2026-12-01 00:00:00 -0300", qty, ... }] }] } }
 export const haePayload = z.object({

@@ -2,7 +2,7 @@ import { and, between, desc, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { bodyInput, DEFAULT_STEPS_GOAL, haePayload, parseHealthExport, rangeQuery } from "../../shared/salud";
+import { bodyInput, effectiveStepsGoal, haePayload, parseHealthExport, rangeQuery } from "../../shared/salud";
 import { chunk } from "../data";
 import { bodyMeasurements, healthDaily, healthTokens, userSettings, users } from "../db/schema";
 import { type AppEnv, db, emailAllowed } from "../session";
@@ -51,8 +51,8 @@ export const salud = new Hono<AppEnv>()
       .from(healthDaily)
       .where(and(eq(healthDaily.userId, userId), between(healthDaily.date, q.data.from, q.data.to)))
       .orderBy(healthDaily.date);
-    const s = await d.select({ stepsGoal: userSettings.stepsGoal }).from(userSettings).where(eq(userSettings.userId, userId)).get();
-    return c.json({ rows, stepsGoal: s?.stepsGoal || DEFAULT_STEPS_GOAL });
+    const s = await d.select({ stepsGoal: userSettings.stepsGoal, preferred: users.preferredStepsGoal }).from(users).leftJoin(userSettings, eq(userSettings.userId, users.id)).where(eq(users.id, userId)).get();
+    return c.json({ rows, stepsGoal: effectiveStepsGoal(s?.preferred, s?.stepsGoal) });
   })
   .get("/token", async (c) => {
     const t = await db(c.env).select({ createdAt: healthTokens.createdAt }).from(healthTokens).where(eq(healthTokens.userId, c.get("userId"))).get();

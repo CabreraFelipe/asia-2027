@@ -79,3 +79,20 @@ test("installation icons render the approved mark, with correct dimensions and s
     if (mode === "mask") expect(result.unsafe).toBe(0);
   }
 });
+
+
+test("the header wordmark returns to Inicio from every main section and profile", async ({ page }) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`logo-home-${crypto.randomUUID()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await expect(page.getByRole("heading", { name: "Hola", exact: true })).toBeVisible();
+  const logo = page.getByRole("banner").getByRole("link", { name: "Ir a Inicio", exact: true });
+  for (const path of ["/gym", "/dieta", "/salud", "/progreso", "/perfil", "/historial", "/importar"]) {
+    await page.goto(path);
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute("href", "/");
+    await logo.getByRole("img", { name: "metele.", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("heading", { name: "Hola", exact: true })).toBeVisible();
+  }
+});

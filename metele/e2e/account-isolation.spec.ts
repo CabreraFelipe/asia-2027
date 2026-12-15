@@ -271,3 +271,24 @@ test("profile name persists and belongs to the signed-in account", async ({ page
   await other.getByRole("link", { name: "Volver a Inicio" }).click();
   await expect(other.getByRole("heading", { name: "Hola", exact: true })).toBeVisible();
 });
+
+
+test("a personal step goal is persisted, shown in Inicio and Salud, and can be reset", async ({ page }, info) => {
+  await signIn(page, `steps-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("link", { name: "Mi perfil", exact: true }).click();
+  await page.getByLabel("Pasos por día").fill("12345");
+  await page.getByRole("button", { name: "Guardar meta de pasos" }).click();
+  await expect(page.getByText("Meta de pasos guardada.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Pasos por día")).toHaveValue("12345");
+  await page.getByRole("link", { name: "Volver a Inicio" }).click();
+  await expect(page.getByText(/Sin pasos hoy/)).toContainText("12.345");
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("link", { name: "Salud" }).click();
+  await expect(page.getByText(/meta 12\.345/)).toBeVisible();
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("link", { name: "Inicio" }).click();
+  await page.getByRole("link", { name: "Mi perfil", exact: true }).click();
+  await page.getByLabel("Pasos por día").fill("");
+  await page.getByRole("button", { name: "Guardar meta de pasos" }).click();
+  await expect(page.getByText("Meta de pasos guardada.")).toBeVisible();
+  await expect(page.getByText(/Meta actual: 8\.000 pasos/)).toBeVisible();
+});

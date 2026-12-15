@@ -57,3 +57,22 @@ it("adds a nullable preferred name without altering existing users, settings or 
     expect(db.prepare("SELECT * FROM user_settings").all()).toEqual(before.settings);
   } finally { db.close(); }
 });
+
+
+it("adds a nullable step preference without changing imported goals or names", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = ON");
+    for (const name of ["0000_init.sql","0001_coach.sql","0002_workout_receipts.sql","0003_workout_revision.sql","0004_preferred_name.sql"]) db.exec(migration(name));
+    db.exec("INSERT INTO users(id,email,preferred_name) VALUES ('a','a@test.example','A'),('b','b@test.example','B'); INSERT INTO user_settings(user_id,steps_goal) VALUES ('a',9000);");
+    const usersBefore = db.prepare("SELECT id,email,name,preferred_name,created_at FROM users ORDER BY id").all();
+    const settingsBefore = db.prepare("SELECT * FROM user_settings").all();
+    db.exec(migration("0005_preferred_steps_goal.sql"));
+    expect(db.prepare("SELECT id,email,name,preferred_name,created_at FROM users ORDER BY id").all()).toEqual(usersBefore);
+    expect(db.prepare("SELECT preferred_steps_goal FROM users ORDER BY id").all()).toEqual([{preferred_steps_goal:null},{preferred_steps_goal:null}]);
+    db.exec("UPDATE users SET preferred_steps_goal=12345 WHERE id='a';");
+    expect(db.prepare("SELECT preferred_steps_goal FROM users ORDER BY id").all()).toEqual([{preferred_steps_goal:12345},{preferred_steps_goal:null}]);
+    expect(db.prepare("SELECT * FROM user_settings").all()).toEqual(settingsBefore);
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  } finally { db.close(); }
+});
