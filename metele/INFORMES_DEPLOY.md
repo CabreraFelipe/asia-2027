@@ -82,3 +82,12 @@ Entrega 031 publicada: d782373c, Cloudflare aeb4becf, 221/221 pruebas, CI 494548
 
 ## Entrega 032 — B03, importación interrumpida
 REBUILD-006/011: detecta entradas de fotos incompatibles en las tres fuentes históricas antes de descartarlas; bloquea la importación y pide conservar el original. Distingue fotos confirmadas de escrituras no confirmadas ante interrupciones; reintento del mismo respaldo completo, sin guardar la frase o el archivo en el dispositivo. El contador se reinicia en cada intento y no prueba ausencia de una escritura si se perdió la respuesta. Si se cierra la página, volver a elegir el original. No agrega transacción R2/D1 ni reporte duradero de conflictos, no cambia datos anteriores ni agrega migraciones. Pruebas de mapeo y navegador con respuesta perdida tras escritura real local. Validación pendiente.
+
+Entrega 032 publicada: 59db9174, Cloudflare f6a21d1a, 226/226 pruebas, CI 49456545430.
+
+## Entrega 033 — galería de avatares unificada (ajuste solicitado)
+Se elimina el selector visual por deporte y pelo. Una sola grilla de 48 retratos, cuatro por fila, doce filas; originales primero y variantes a continuación. Se conservan IDs, recursos, selección, recorte personal, iniciales, colores de marca y guardado por cuenta. Sin cambios de servidor ni migraciones. Pruebas de selección directa, persistencia y ancho de 320 a 1024 px. Validación pendiente. El resumen de importación de B03 queda como siguiente entrega.
+
+Validación inicial 033: 160 pruebas internas y respaldos aprobadas, 66/68 navegador; dos pruebas ambiguas al buscar «Musculación» entre el original y las variantes. Se corrige el selector de prueba por nombre exacto, sin reducir cobertura.
+
+Revisión solicitada por el propietario: tres modos del mismo nivel (Personajes, Foto propia, Iniciales), vista previa ampliada, botones propios de galería y cámara sin campos de archivo nativos visibles, textos mínimos y aviso solo cuando se reemplaza una foto guardada. Se mantiene grilla única de 48 avatares, cuatro por fila, sin filtros por deporte. Navegar entre modos no guarda ni reemplaza una foto por sí solo. Guardado explícito, sin migraciones, sin cambios de paleta. Nuevas pruebas de elección de archivo real, modos, ancho y persistencia. Revalidación completa pendiente.
