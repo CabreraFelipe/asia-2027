@@ -245,3 +245,29 @@ test("an empty training screen does not block starting a workout in another tab"
   await page.close();
   await expect(other.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
 });
+
+
+test("profile name persists and belongs to the signed-in account", async ({ page, context }, info) => {
+  const suffix = `${info.project.name}-${Date.now()}`;
+  await signIn(page, `profile-a-${suffix}@test.example`);
+  await page.getByRole("link", { name: "Mi perfil", exact: true }).click();
+  await page.getByLabel("Nombre visible").fill("Mi nombre");
+  await page.getByRole("button", { name: "Guardar perfil" }).click();
+  await expect(page.getByRole("status")).toContainText("Perfil guardado");
+  await page.reload();
+  await expect(page.getByLabel("Nombre visible")).toHaveValue("Mi nombre");
+  await page.getByRole("link", { name: "Volver a Inicio" }).click();
+  await expect(page.getByRole("heading", { name: "Hola, Mi nombre" })).toBeVisible();
+  const other = await context.newPage();
+  await signIn(other, `profile-b-${suffix}@test.example`);
+  await other.getByRole("link", { name: "Mi perfil", exact: true }).click();
+  await expect(other.getByLabel("Nombre visible")).toHaveValue("");
+  await signIn(other, `profile-a-${suffix}@test.example`);
+  await other.getByRole("link", { name: "Mi perfil", exact: true }).click();
+  await expect(other.getByLabel("Nombre visible")).toHaveValue("Mi nombre");
+  await other.getByLabel("Nombre visible").fill("");
+  await other.getByRole("button", { name: "Guardar perfil" }).click();
+  await expect(other.getByRole("status")).toContainText("Perfil guardado");
+  await other.getByRole("link", { name: "Volver a Inicio" }).click();
+  await expect(other.getByRole("heading", { name: "Hola", exact: true })).toBeVisible();
+});

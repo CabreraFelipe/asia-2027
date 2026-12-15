@@ -16,6 +16,7 @@ export const users = sqliteTable("users", {
   email: text("email").notNull().unique(),
   googleSub: text("google_sub").unique(),
   name: text("name"),
+  preferredName: text("preferred_name"),
   createdAt: createdAt(),
 });
 

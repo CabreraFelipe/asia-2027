@@ -29,6 +29,13 @@
       "when": 1797288060000,
       "tag": "0003_workout_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797288120000,
+      "tag": "0004_preferred_name",
+      "breakpoints": true
     }
   ]
 }

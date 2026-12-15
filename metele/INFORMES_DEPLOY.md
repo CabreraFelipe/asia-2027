@@ -28,3 +28,8 @@ Entrega 021 publicada: 7f411b2c, Cloudflare 452bf068, 181/181 pruebas.
 
 ## Próxima entrega — iconos de instalación (B02)
 Cuatro PNG derivados del SVG original aprobado 89db0ac1b6776d244734134151215ca2e808a9d8; no son los PNG originales del propietario. Se conserva el SVG y el manifiesto, scope, start_url y rutas. Rasterización de los tres polígonos originales con antialias 4x; 192/512 transparentes, Apple 180 opaco claro, maskable 512 fondo claro y escala .85 centrada. Playwright compara píxeles con SVG, dimensiones y zona segura; no acredita instalación física iOS/Android. Sin migración. Validación pendiente.
+
+Entrega 022 publicada: b6438e70, Cloudflare 5a256dc9, 183/183 pruebas.
+
+## Próxima entrega — perfil personal (B02, etapa 1)
+Inicio → Mi perfil permite editar nombre visible y volver al nombre importado o Google dejando vacío. Campo users.preferred_name nullable (0004 aditiva), independiente de user_settings para no bloquear importación posterior. No toca nombre Google, historial ni preferencias existentes. Pruebas de migración, aislamiento, importación posterior y recorrido de navegador. Avatar y demás preferencias siguen pendientes; no se usan imágenes originales no disponibles. Validación pendiente. Publicar solo con CI completo y circuito D1 Time Travel/migración exitoso.

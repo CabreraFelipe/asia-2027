@@ -12,6 +12,7 @@ import { History } from "./routes/history";
 import { Import } from "./routes/import";
 import { Login } from "./routes/login";
 import { Privacy } from "./routes/privacy";
+import { Profile } from "./routes/profile";
 import { Shell, shellLoader } from "./routes/shell";
 import { registerUpdates, UpdateNotice } from "./updates";
 
@@ -26,6 +27,7 @@ const router = createBrowserRouter([
     hydrateFallbackElement: <p className="p-6 text-soft">Cargando…</p>,
     children: [
       ...inicio,
+      { path: "perfil", element: <Profile /> },
       { path: "dieta", children: dieta },
       { path: "gym", children: gym },
       { path: "salud", children: salud },

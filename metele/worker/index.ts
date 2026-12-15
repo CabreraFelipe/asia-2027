@@ -9,6 +9,7 @@ import { dieta } from "./modules/dieta";
 import { gym } from "./modules/gym";
 import { inicio } from "./modules/inicio";
 import { progreso } from "./modules/progreso";
+import { profile } from "./modules/profile";
 import { salud, saludIngest } from "./modules/salud";
 import { getPhoto, listPhotos, uploadPhoto } from "./photos";
 import { type AppEnv, emailAllowed, endSession, requireUser, sameOrigin, startSession, upsertUser } from "./session";
@@ -66,7 +67,7 @@ app.post("/photos", requireUser, uploadPhoto);
 app.get("/photos", requireUser, listPhotos);
 app.get("/photos/:id", requireUser, getPhoto);
 
-for (const [path, mod] of Object.entries({ inicio, dieta, gym, salud, progreso, coach })) {
+for (const [path, mod] of Object.entries({ inicio, dieta, gym, salud, progreso, coach, perfil: profile })) {
   app.use(`/${path}/*`, requireUser);
   app.route(`/${path}`, mod);
 }

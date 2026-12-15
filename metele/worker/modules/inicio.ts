@@ -26,6 +26,7 @@ inicio.get("/today", async (c) => {
     d.select().from(userSettings).where(eq(userSettings.userId, userId)).limit(1),
     d.select({
       name: users.name,
+      preferredName: users.preferredName,
       has: sql<number>`exists(select 1 from body_measurements where user_id = ${userId}) or exists(select 1 from daily_logs where user_id = ${userId})
         or exists(select 1 from food_entries where user_id = ${userId}) or exists(select 1 from workout_sessions where user_id = ${userId})
         or exists(select 1 from goals where user_id = ${userId})`,
@@ -76,7 +77,7 @@ inicio.get("/today", async (c) => {
 
   const body: InicioToday = {
     date,
-    displayName: settings?.displayName || userRows[0]?.name || null,
+    displayName: userRows[0]?.preferredName || settings?.displayName || userRows[0]?.name || null,
     empty: !userRows[0]?.has,
     weight: latest
       ? { date: latest.date, kg: latest.weight, deltaKg: prior ? rnd(latest.weight - prior.weight) : null, vsDate: prior?.date ?? null }
