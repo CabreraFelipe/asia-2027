@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+// A date-shaped string is not necessarily a real calendar day.
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(
+  (value) => !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value,
+  "Fecha inválida.",
+);
 const num = z.number().finite().nullable();
 
 export const bodyRow = z.object({

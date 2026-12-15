@@ -53,3 +53,27 @@ test("wrong passphrase shows a clear error and writes nothing", async ({ page },
   await page.getByRole("banner").getByRole("link", { name: "Historial" }).click();
   await expect(page.getByText("Todavía no hay registros")).toBeVisible();
 });
+
+
+test("preflight rejects an invalid dated backup before any upload", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-date-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/api\/(photos|import)$/.test(request.url())) writes.push(request.url());
+  });
+  const backup = {
+    body: { "2026-02-30": { weight: 80 } },
+    diet: {}, work: {}, settings: {},
+    photos: { first: { date: "2026-02-28", view: "Frente", img: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" } },
+  };
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({
+    name: "invalid-date.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await expect(page.getByRole("alert")).toContainText("No se importó nada.");
+  await expect(page.getByRole("button", { name: "Confirmar e importar" })).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

@@ -72,6 +72,33 @@ describe("import", () => {
     expect(r.counts).toMatchObject({ bodyDays: 0, workoutSessions: 0, skippedBodyDays: 2, skippedWorkouts: 1 });
   });
 
+  it("rejects impossible calendar dates without changing existing history", async () => {
+    const api = await login("dates");
+    const original = sample(sha("1"));
+    expect((await api("/api/import", { method: "POST", body: JSON.stringify(original) })).status).toBe(200);
+    const before = await (await api("/api/history")).json();
+    const invalid = sample(sha("2"));
+    invalid.bodies[0]!.date = "2026-02-30";
+    expect((await api("/api/import", { method: "POST", body: JSON.stringify(invalid) })).status).toBe(400);
+    expect(await (await api("/api/history")).json()).toEqual(before);
+    const invalidWorkout = sample(sha("3"));
+    invalidWorkout.workouts[0]!.date = "2026-13-01";
+    expect((await api("/api/import", { method: "POST", body: JSON.stringify(invalidWorkout) })).status).toBe(400);
+    const corrected = sample(sha("2"));
+    corrected.bodies[0]!.date = "2024-02-29";
+    expect((await api("/api/import", { method: "POST", body: JSON.stringify(corrected) })).status).toBe(200);
+    expect(await (await api("/api/history")).json()).toMatchObject({
+      bodies: [{ date: "2026-11-21", weight: 80.1 }, { date: "2026-11-20", weight: 80.4 }, { date: "2024-02-29", weight: 80.4 }],
+    });
+  });
+
+  it("rejects impossible photo dates before storing a photo", async () => {
+    const api = await login("photo-dates");
+    const photo = { kind: "progress", date: "2025-02-29", view: "Frente", exerciseName: null, dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" };
+    expect((await api("/api/photos", { method: "POST", body: JSON.stringify(photo) })).status).toBe(400);
+    expect(await (await api("/api/photos")).json()).toEqual({ photos: [] });
+  });
+
   it("rejects malformed payloads without writing", async () => {
     const api = await login("a");
     const bad = { ...sample(sha("e")), bodies: [{ date: "ayer", weight: 5 }] };

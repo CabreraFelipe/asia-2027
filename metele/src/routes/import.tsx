@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { BackupError, decryptBackup, plainCopy, sha256Hex } from "../../shared/backup-crypto";
+import { fullImportRequest, photoUpload } from "../../shared/import-schema";
 import { mapFullPayload } from "../../shared/legacy-map";
 import { useAccountApi } from "../account";
 import { Button, Card, Field, Status } from "../ui";
@@ -39,7 +40,19 @@ export function Import() {
             try {
               const text = await file.text();
               const payload = plainCopy(text) ?? (await decryptBackup(text, pass));
-              setPreview({ ...mapFullPayload(payload), fileSha256: await sha256Hex(text) });
+              const mapped = mapFullPayload(payload);
+              const fileSha256 = await sha256Hex(text);
+              // Check the complete mapped backup before any photo or record is sent.
+              const records = fullImportRequest.safeParse({ format: "asia84-portable-v1", fileSha256, ...mapped.request });
+              if (!records.success) {
+                const path = records.error.issues[0]?.path.join(".") || "registros";
+                throw new BackupError(`El contenido del respaldo no es válido (${path}). No se importó nada. Conservá el archivo original.`);
+              }
+              const invalidPhoto = mapped.photos.findIndex((photo) => !photoUpload.safeParse(photo).success);
+              if (invalidPhoto !== -1) {
+                throw new BackupError(`La foto ${invalidPhoto + 1} del respaldo no es válida. No se importó nada. Conservá el archivo original.`);
+              }
+              setPreview({ ...mapped, fileSha256 });
               setState({});
             } catch (err) {
               setState({ error: err instanceof BackupError ? err.message : "No pudimos leer el respaldo." });
