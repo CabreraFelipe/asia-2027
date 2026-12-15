@@ -11,6 +11,7 @@ import {
   bodyMeasurements, dailyLogs, foodEntries, goals, healthDaily, nutritionPlans, userSettings, users, workoutSessions,
 } from "../db/schema";
 import { type AppEnv, db } from "../session";
+import { withVerifiedDeclaration } from "../intake-history";
 
 // Mounted at /api/inicio behind requireUser: c.get("userId") is always set. Every query must filter by it.
 export const inicio = new Hono<AppEnv>();
@@ -75,7 +76,7 @@ inicio.get("/today", async (c) => {
 
   const t = pickTarget(plans, settings, baseTarget(settings, latest?.weight)).target;
   const target = t && { calories: t.calories, protein: t.protein, source: t.source, planName: t.planName };
-  const intake = intakeSummary(foods, log);
+  const intake = intakeSummary(foods, await withVerifiedDeclaration(c.env, userId, date, log));
 
   const health = stepRows[0]?.value;
   const from = goal?.startDate && validDay(goal.startDate) ? goal.startDate : null;

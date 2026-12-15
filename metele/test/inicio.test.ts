@@ -81,7 +81,7 @@ describe("GET /api/inicio/today", () => {
     expect(t.displayName).toBe((legacy.settings.profile100 as { displayName: string }).displayName);
     expect(t.nutrition.intake.kcal.subtotal).toBe(kcal);
     const raw = legacy.diet[date]!.intakeKcal;
-    const declared = raw == null || raw === "" ? null : Math.round(Number(String(raw).replace(",", ".")));
+    const declared = raw == null || raw === "" ? null : Number(String(raw).replace(",", "."));
     expect(t.nutrition.intake.kcal).toMatchObject({ declared, value: declared ?? kcal, source: declared == null ? "foods" : "declared" });
     expect(t.nutrition.kcal).toBe(declared ?? kcal);
     expect(t.nutrition.foods).toBe(foods.length);
