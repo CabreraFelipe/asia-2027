@@ -388,3 +388,30 @@ test("choose a sport and hair variant without changing the original gallery", as
   await expect(homeAvatar.locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "uy-running-rubio");
   await expect(homeAvatar.locator("[data-avatar-id]")).toHaveCSS("background-image", /avatars-uy-variantes-v1\.webp/);
 });
+
+
+test("choose a diverse sport portrait and retain its sprite and group on reload", async ({ page }, info) => {
+  await signIn(page, `diversity-${info.project.name}-${Date.now()}@test.example`);
+  const home = page.getByRole("link", { name: "Cambiar avatar" });
+  await home.click();
+  await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(16);
+  await page.getByRole("button", { name: "Variantes: Rugby" }).click();
+  const group = page.getByRole("group", { name: "Personajes — Rugby" });
+  await expect(group.getByRole("button")).toHaveCount(4);
+  const beard = group.getByRole("button", { name: "Avatar: Rugby · Barba larga" });
+  await beard.click();
+  await page.getByRole("button", { name: "Guardar avatar" }).click();
+  await expect(page.getByText("Avatar guardado.")).toBeVisible();
+  const size = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = "/brand/avatars-uy-diversidad-v1.webp";
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  expect(size).toEqual([1024, 1024]);
+  await page.reload();
+  await expect(beard).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("link", { name: "Volver a Inicio" }).click();
+  await expect(home.locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "uy-rugby-barba-larga");
+  await expect(home.locator("[data-avatar-id]")).toHaveCSS("background-image", /avatars-uy-diversidad-v1\.webp/);
+});

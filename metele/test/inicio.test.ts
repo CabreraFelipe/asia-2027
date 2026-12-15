@@ -242,3 +242,16 @@ it("persists a hair variant independently of other accounts and original avatars
   expect((await a.api(path, save(null))).status).toBe(200);
   expect((await today(a.api, "2026-12-11")).avatarId).toBeNull();
 });
+
+
+it("persists diversity variants without changing earlier collections or other users", async () => {
+  const a = await login("diversity-a"), b = await login("diversity-b");
+  const path = "/api/perfil/avatar";
+  const save = (avatarId: string) => ({ method: "PUT", body: JSON.stringify({ avatarId }) });
+  expect((await b.api(path, save("uy-running-rubio"))).status).toBe(200);
+  for (const id of ["uy-ciclismo-canoso", "uy-basquet-rulos", "uy-natacion-gorro-blanco", "uy-rugby-barba-larga"]) {
+    expect((await a.api(path, save(id))).status).toBe(200);
+    expect((await today(a.api, "2026-12-11")).avatarId).toBe(id);
+    expect((await today(b.api, "2026-12-11")).avatarId).toBe("uy-running-rubio");
+  }
+});
