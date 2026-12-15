@@ -42,7 +42,7 @@ export function validAvatarPhoto(value: unknown): value is string {
 // Canvas JPEGs can include browser-added metadata (e.g. APP1 on mobile).
 // Normalize the pre-scan envelope locally; keep the server's strict size/frame checks.
 export function prepareAvatarPhoto(value: string): string | null {
-  if (validAvatarPhoto(value)) return value;
+  if (validAvatarPhoto(String(value))) return value;
   if (!value.startsWith(PREFIX) || value.length > 2_000_000) return null;
   const b64 = value.slice(PREFIX.length);
   if (b64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return null;
