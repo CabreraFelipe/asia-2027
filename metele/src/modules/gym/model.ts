@@ -19,7 +19,10 @@ export type Draft = {
 };
 
 // The unowned legacy key is left untouched and is never assigned to a user automatically.
-const keyFor = (userId: string) => `metele-gym-draft:v2:${userId}`;
+export const keyFor = (userId: string) => `metele-gym-draft:v2:${userId}`;
+// All current clients use the same per-account Web Lock before mutating a draft.
+export const draftLockName = (userId: string) => `metele-gym-editor:${userId}`;
+export const sameDraft = (a: Draft | null, b: Draft | null) => JSON.stringify(a) === JSON.stringify(b);
 export const emptySet = (): DraftSet => ({ kg: "", reps: "", rir: "", done: false });
 
 export function loadDraft(userId: string): Draft | null {

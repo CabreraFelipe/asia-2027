@@ -31,6 +31,7 @@ async function startDraft(page: Page, name: string) {
   await expect(check).toBeChecked();
   await page.reload();
   await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
 }
 
 test("a new account in the same browser never sees the previous account's active workout", async ({ page, context }, info) => {
@@ -185,4 +186,62 @@ test("a signed-in browser can reopen metele. and logout invalidates its session"
   await expect(other).toHaveURL(/\/entrar$/);
   await page.goto("/");
   await expect(page).toHaveURL(/\/entrar$/);
+});
+
+
+test("only one tab can edit a workout and a second tab resumes the latest data", async ({ page, context }, info) => {
+  await signIn(page, `draft-lock-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina compartida");
+  const other = await context.newPage();
+  await other.goto("/gym/entrenar");
+  await expect(other.getByRole("heading", { name: "Entrenamiento abierto en otra pestaña" })).toBeVisible();
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toBeDisabled();
+  await expect(other.getByRole("button", { name: "Finalizar y guardar" })).toBeDisabled();
+  await expect(other.getByRole("button", { name: "Descartar", exact: true })).toBeDisabled();
+  await page.bringToFront();
+  await page.getByLabel("S1 · kg", { exact: true }).fill("67");
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("67");
+  await page.close();
+  await other.bringToFront();
+  // A queued editor takes over automatically after the first tab closes.
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("67");
+  await other.getByLabel("S1 · kg", { exact: true }).fill("71");
+  await other.reload();
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("71");
+});
+
+
+test("a waiting tab cannot resurrect a discarded workout", async ({ page, context }, info) => {
+  await signIn(page, `draft-discard-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina para descartar");
+  const other = await context.newPage();
+  await other.goto("/gym/entrenar");
+  await expect(other.getByRole("button", { name: "Descartar", exact: true })).toBeDisabled();
+  await page.bringToFront();
+  page.on("dialog", (dialog) => dialog.accept());
+  await visibleAction(page.getByRole("button", { name: "Descartar", exact: true }));
+  await expect(page).toHaveURL(/\/gym$/);
+  await expect(other.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
+  await other.reload();
+  await expect(other.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
+  expect(await other.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("metele-gym-draft:v2:")))).toEqual([]);
+});
+
+
+test("an empty training screen does not block starting a workout in another tab", async ({ page, context }, info) => {
+  await signIn(page, `draft-empty-${info.project.name}-${Date.now()}@test.example`);
+  await page.goto("/gym/entrenar");
+  await expect(page.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
+  const other = await context.newPage();
+  // Close the empty route only after the new draft has been created: it must not own a lock while empty.
+  await other.goto("/gym");
+  await other.getByRole("link", { name: "Crear mi primera rutina" }).click();
+  await other.getByLabel("Nombre", { exact: true }).fill("Rutina desde otra pestaña");
+  await other.getByLabel("Ejercicio (del catálogo o escrito)").fill("Sentadilla");
+  await other.getByRole("button", { name: "Guardar rutina" }).click();
+  await other.getByRole("button", { name: "Empezar entrenamiento" }).click();
+  await expect(other.getByRole("heading", { name: "Rutina desde otra pestaña", exact: true })).toBeVisible();
+  await page.close();
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
 });

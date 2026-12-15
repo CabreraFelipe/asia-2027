@@ -4,7 +4,7 @@ import { clock, DEFAULT_BAR, plates, restOrDefault, sessionInput, warmups } from
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
-import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, loadDraft, saveDraft, setText, toSets } from "./model";
+import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, sameDraft, saveDraft, setText, toSets } from "./model";
 
 export const inputCls = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-night px-2 text-base text-ink";
 
@@ -134,6 +134,10 @@ export function Train() {
   const userId = useAccountId();
   const api = useAccountApi();
   const [draft, setDraft] = useState(() => loadDraft(userId));
+  const draftRef = useRef(draft);
+  const lease = useRef<object | null>(null);
+  const [lock, setLock] = useState<"checking" | "owned" | "busy" | "interrupted" | "unsupported">("checking");
+  const [attempt, setAttempt] = useState(0);
   const [last, setLast] = useState<Record<string, Last | null> | null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -154,7 +158,68 @@ export function Train() {
     return () => { observer.disconnect(); root.style.removeProperty("--gym-header-height"); };
   }, [hasDraft]);
 
-  useEffect(() => { if (draft) saveDraft(userId, draft); }, [userId, draft]);
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    const token = {};
+    let release: (() => void) | undefined;
+    const refresh = () => {
+      const current = loadDraft(userId);
+      draftRef.current = current;
+      setDraft(current);
+    };
+    const changed = (event: StorageEvent) => {
+      if (event.key !== keyFor(userId) && event.key !== null) return;
+      if (lease.current === token && !sameDraft(loadDraft(userId), draftRef.current)) {
+        // An older client not participating in the lock may still write. Stop this editor.
+        lease.current = null;
+        setLock("interrupted");
+        release?.();
+      }
+      refresh();
+    };
+    window.addEventListener("storage", changed);
+    if (!hasDraft) {
+      setLock("checking");
+      refresh();
+    } else if (!navigator.locks) {
+      setLock("unsupported");
+    } else {
+      // Queue instead of ifAvailable: React's setup/cleanup cycle and a reload
+      // may briefly leave the previous request in the lock manager.
+      setLock("busy");
+      void navigator.locks.request(draftLockName(userId), { signal: controller.signal }, async () => {
+        if (cancelled) return;
+        refresh();
+        if (!draftRef.current) return;
+        lease.current = token;
+        setLock("owned");
+        await new Promise<void>((resolve) => { release = resolve; });
+      }).catch(() => { if (!cancelled) setLock("unsupported"); });
+    }
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.removeEventListener("storage", changed);
+      if (lease.current === token) lease.current = null;
+      release?.();
+    };
+  }, [userId, attempt, hasDraft]);
+
+  function persist(next: Draft | null) {
+    if (!lease.current) return false;
+    if (!sameDraft(loadDraft(userId), draftRef.current)) {
+      setMsg({ tone: "error", text: "El entrenamiento cambió en otra pestaña. Volvé a abrirlo antes de editar." });
+      return false;
+    }
+    if (!saveDraft(userId, next)) {
+      setMsg({ tone: "error", text: "No pudimos guardar en este dispositivo. Revisá el espacio disponible." });
+      return false;
+    }
+    draftRef.current = next;
+    setDraft(next);
+    return true;
+  }
 
   const names = draft?.exercises.map((e) => e.name).join("\n") ?? "";
   useEffect(() => {
@@ -168,21 +233,34 @@ export function Train() {
   const rest = draft?.rest ?? null;
   const left = rest ? (rest.paused ?? Math.max(0, Math.ceil((rest.end - now) / 1000))) : 0;
   useEffect(() => {
-    if (!draft?.pending && rest && rest.paused === null && rest.end <= now) {
-      setDraft((d) => d && { ...d, rest: null });
+    if (lock === "owned" && !inFlight.current && draftRef.current && !draftRef.current.pending && rest && rest.paused === null && rest.end <= now) {
+      if (!persist({ ...draftRef.current, rest: null })) return;
       setMsg({ tone: "info", text: "Descanso terminado." });
       try { navigator.vibrate?.(150); } catch { /* not supported */ }
     }
-  }, [rest, now, draft?.pending]);
+  }, [rest, now, draft?.pending, lock]);
+
+  const lockNotice = hasDraft && lock !== "owned" && (
+    <Card title={lock === "busy" ? "Entrenamiento abierto en otra pestaña" : lock === "interrupted" ? "El entrenamiento cambió en otra pestaña" : lock === "unsupported" ? "No se puede activar la edición segura" : "Preparando entrenamiento…"}>
+      <p className="text-sm text-soft">{lock === "busy" ? "Cerrá el entrenamiento en la otra pestaña. Esta se habilitará automáticamente con los últimos datos guardados." : lock === "interrupted" ? "Detectamos un cambio externo. Tocá Continuar acá para volver a cargar los datos." : lock === "unsupported" ? "Abrí metele. en un navegador actualizado para editar el entrenamiento." : "Estamos verificando que no haya otra edición en curso."}</p>
+      {lock === "interrupted" && <Button type="button" onClick={() => setAttempt((n) => n + 1)}>Continuar acá</Button>}
+    </Card>
+  );
 
   if (!draft)
     return (
+      <>
+      {lockNotice}
       <Card title="No hay entrenamiento en curso">
         <p className="text-soft">Elegí una <Link className="font-bold text-accent underline" to="/gym">rutina</Link> y tocá «Empezar entrenamiento».</p>
       </Card>
+      </>
     );
 
-  const update = (f: (d: Draft) => Draft) => setDraft((d) => d && !d.pending && !inFlight.current ? f(d) : d);
+  const update = (f: (d: Draft) => Draft) => {
+    const current = draftRef.current;
+    if (current && !current.pending && !inFlight.current && lease.current) persist(f(current));
+  };
   const setRest = (r: Draft["rest"]) => update((d) => ({ ...d, rest: r }));
   const startRest = (sec: number) => { setMsg(null); setRest({ end: Date.now() + sec * 1000, paused: null }); };
   const shift = (sec: number) => {
@@ -200,7 +278,8 @@ export function Train() {
   const done = draft.exercises.reduce((t, e) => t + e.sets.filter((s) => s.done).length, 0);
 
   async function finish() {
-    if (!draft || inFlight.current) return;
+    if (!draft || !lease.current || inFlight.current) return;
+    const token = lease.current;
     const bad = invalid(draft.exercises);
     if (!draft.pending && bad) return setMsg({ tone: "error", text: bad });
     if (!draft.pending && !confirm("¿Terminaste de entrenar? Guardá esta sesión en tu historial.")) return;
@@ -208,9 +287,8 @@ export function Train() {
     if (!parsed.success) return setMsg({ tone: "error", text: "Revisá los datos de la sesión: " + parsed.error.issues[0]?.message });
     const pending = { ...draft, operationId: draft.operationId ?? crypto.randomUUID(), pending: parsed.data, rest: null };
     // Never send a new operation unless its exact request is recoverable after a reload.
-    if (!saveDraft(userId, pending)) return setMsg({ tone: "error", text: "No pudimos guardar una copia en este dispositivo. Liberá espacio e intentá de nuevo." });
+    if (!persist(pending)) return;
     inFlight.current = true;
-    setDraft(pending);
     setSaving(true);
     setSaveConflict(false);
     setMsg(null);
@@ -220,11 +298,12 @@ export function Train() {
         body: JSON.stringify({ ...pending.pending, operationId: pending.operationId }),
       });
       if (typeof result?.id !== "string" || !result.id) throw new Error("No recibimos la confirmación del guardado.");
-      const current = loadDraft(userId);
-      if (current?.operationId === pending.operationId) saveDraft(userId, null);
-      setDraft(null);
+      // If the route/account changed, leave the durable receipt request for a safe retry.
+      if (lease.current !== token) return;
+      if (!persist(null)) return;
       navigate("/gym/historial");
     } catch (e) {
+      if (lease.current !== token) return;
       const conflict = e instanceof ApiError && (e.code === "workout_save_conflict" || e.code === "workout_save_deleted");
       setSaveConflict(conflict);
       setMsg({ tone: "error", text: conflict
@@ -238,6 +317,7 @@ export function Train() {
 
   return (
     <>
+      {lockNotice}
       <div ref={header} className="gym-train-header sticky top-0 z-10 -mx-4 grid min-w-0 gap-2 border-b border-line bg-night/95 px-4 py-3 backdrop-blur">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -249,7 +329,7 @@ export function Train() {
         <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Series hechas" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
           <div className="h-full bg-accent" style={{ width: `${total ? (100 * done) / total : 0}%` }} />
         </div>
-        <section aria-label="Descanso" className="grid gap-2">
+        <fieldset disabled={lock !== "owned" || saving || Boolean(draft.pending)} aria-label="Descanso" className="grid gap-2">
           <div className="flex items-center justify-between">
             <span className="text-sm text-soft">Descanso {rest?.paused != null && "(en pausa)"}</span>
             <span className={`text-3xl font-extrabold tabular-nums ${rest ? "text-accent" : "text-soft"}`} aria-live="off">{clock(left)}</span>
@@ -266,8 +346,8 @@ export function Train() {
               {PRESETS.map((s) => <Button key={s} variant="ghost" type="button" className="px-1" aria-label={`Descanso de ${fmtRest(s)}`} onClick={() => startRest(s)}>{s < 60 ? `${s}s` : clock(s).replace(/^0/, "")}</Button>)}
             </div>
           )}
-        </section>
-        <Button className="w-full" type="button" disabled={saving} onClick={finish}>{saving ? "Guardando…" : draft.pending ? "Reintentar guardado" : "Finalizar y guardar"}</Button>
+        </fieldset>
+        <Button className="w-full" type="button" disabled={saving || lock !== "owned"} onClick={finish}>{saving ? "Guardando…" : draft.pending ? "Reintentar guardado" : "Finalizar y guardar"}</Button>
       </div>
       {msg && <Status tone={msg.tone}>{msg.text}</Status>}
 
@@ -277,20 +357,15 @@ export function Train() {
           <p className="mb-3 text-sm text-soft">El servidor confirmó un conflicto. Tu borrador sigue en este dispositivo. Revisá el historial antes de descartarlo.</p>
           <div className="grid gap-2">
             <Link to="/gym/historial" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 font-bold">Ver historial</Link>
-            <Button variant="ghost" type="button" onClick={() => {
+            <Button variant="ghost" type="button" disabled={lock !== "owned" || saving} onClick={() => {
               if (!confirm("¿Descartar este borrador pendiente? No se van a modificar las sesiones del historial.")) return;
-              const current = loadDraft(userId);
-              if (current?.operationId !== draft.operationId || !saveDraft(userId, null)) {
-                setMsg({ tone: "error", text: "El borrador cambió o no se pudo borrar. Volvé a abrir el entrenamiento." });
-                return;
-              }
-              setDraft(null);
+              if (!persist(null)) return;
               navigate("/gym/historial");
             }}>Descartar borrador pendiente</Button>
           </div>
         </Card>
       )}
-      <fieldset disabled={Boolean(draft.pending) || saving} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+      <fieldset disabled={Boolean(draft.pending) || saving || lock !== "owned"} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       {draft.exercises.map((ex, i) => (
         <ExerciseEditor
           key={i}
@@ -314,7 +389,7 @@ export function Train() {
       <Card>
         <div className="grid min-w-0 grid-cols-1 gap-2 sm:flex sm:flex-wrap">
           
-          <Button className="w-full sm:w-auto" variant="ghost" type="button" disabled={saving || Boolean(draft.pending)} onClick={() => { if (confirm("¿Descartar esta sesión? Se pierden las series anotadas.")) { saveDraft(userId, null); setDraft(null); navigate("/gym"); } }}>Descartar</Button>
+          <Button className="w-full sm:w-auto" variant="ghost" type="button" disabled={saving || Boolean(draft.pending) || lock !== "owned"} onClick={() => { if (confirm("¿Descartar esta sesión? Se pierden las series anotadas.") && persist(null)) navigate("/gym"); }}>Descartar</Button>
         </div>
       </Card>
     </>

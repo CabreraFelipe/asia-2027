@@ -3,7 +3,7 @@ import { Link, type RouteObject, useNavigate, useParams } from "react-router";
 import { useAccountApi, useAccountId } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { EditSession, GymHistory } from "./history";
-import { draftFromRoutine, fmtRest, type Item, loadDraft, type Routine, saveDraft } from "./model";
+import { draftFromRoutine, draftLockName, fmtRest, type Item, keyFor, loadDraft, type Routine, sameDraft, saveDraft } from "./model";
 import { inputCls, PlateCalc, Train } from "./train";
 
 const linkCls = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 font-bold hover:bg-line";
@@ -24,7 +24,13 @@ function useLoad<T>(path: string | null) {
 
 function RoutineList() {
   const { data, error } = useLoad<{ routines: Routine[] }>("/gym/routines");
-  const draft = loadDraft(useAccountId());
+  const userId = useAccountId();
+  const [draft, setDraft] = useState(() => loadDraft(userId));
+  useEffect(() => {
+    const refresh = (event: StorageEvent) => { if (event.key === keyFor(userId) || event.key === null) setDraft(loadDraft(userId)); };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, [userId]);
   return (
     <>
       <h1 className="text-3xl font-extrabold">Gym</h1>
@@ -79,13 +85,22 @@ function RoutineDetail() {
   if (!r) return <Status>Cargando la rutina…</Status>;
   const original = r.source === "original";
 
-  function start() {
+  async function start() {
     if (!r) return;
-    const current = loadDraft(userId);
-    if (current?.pending) { navigate("/gym/entrenar"); return; }
-    if (current && !confirm(`Tenés «${current.name}» en curso. ¿Descartarlo y empezar «${r.name}»?`)) return;
-    if (!saveDraft(userId, draftFromRoutine(r))) { setMsg("No pudimos guardar el entrenamiento en este dispositivo. Liberá espacio e intentá de nuevo."); return; }
-    navigate("/gym/entrenar");
+    if (!navigator.locks) { setMsg("Abrí metele. en un navegador actualizado para iniciar un entrenamiento seguro."); return; }
+    try {
+      const outcome = await navigator.locks.request(draftLockName(userId), { ifAvailable: true }, (held) => {
+        if (!held) return "busy";
+        const current = loadDraft(userId);
+        if (current?.pending) return "open";
+        if (current && !confirm(`Tenés «${current.name}» en curso. ¿Descartarlo y empezar «${r.name}»?`)) return "cancel";
+        if (!sameDraft(current, loadDraft(userId))) return "busy";
+        return saveDraft(userId, draftFromRoutine(r)) ? "open" : "error";
+      });
+      if (outcome === "open") navigate("/gym/entrenar");
+      else if (outcome === "busy") setMsg("Hay un entrenamiento abierto en otra pestaña. Cerralo ahí antes de empezar otro.");
+      else if (outcome === "error") setMsg("No pudimos guardar el entrenamiento en este dispositivo. Liberá espacio e intentá de nuevo.");
+    } catch { setMsg("No se pudo activar la edición segura. Volvé a intentar."); }
   }
   const act = (path: string, then: (x: { id?: string }) => void) => async () => {
     try { then(await api<{ id?: string }>(path, { method: "POST" })); } catch (e) { setMsg((e as Error).message); }
