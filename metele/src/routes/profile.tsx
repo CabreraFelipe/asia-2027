@@ -241,7 +241,7 @@ function AvatarPicker({ name }: { name: string | null }) {
                   onClick={() => setVariantGroup(variantGroup === item.id ? null : item.id)}
                   className={`grid min-h-11 min-w-0 place-items-center gap-1 rounded-xl border p-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-accent ${variantGroup === item.id ? "border-accent bg-line" : "border-line"}`}>
                   <Avatar id={item.variants[0].id} />
-                  <span className="break-words">${""}{item.label}</span>
+                  <span className="break-words">{item.label}</span>
                 </button>
               ))}
             </div>

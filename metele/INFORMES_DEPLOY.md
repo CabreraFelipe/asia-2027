@@ -60,3 +60,5 @@ Entrega 027 publicada: b9a2e30b, Cloudflare 00b2fe5a, 204/204 pruebas.
 
 ## Entrega 028 — primera ampliación de variantes
 16 ilustraciones nuevas (fútbol, running, musculación, tenis; pelo morocho, castaño, rubio y pelirrojo). WebP 1024×1024, 256 px por celda, 269674 bytes, Git blob 6c3ea2e09c288bcd185bbc345ac231788206223f. Selector por actividad y color, conserva los 16 originales y las fotos personales; IDs nuevos, sin migraciones. Pruebas de mapeo, selección, aislamiento y resolución efectiva. Canas, diversidad de piel, barba y otras actividades quedan pendientes. Validación pendiente.
+
+Primera CI 028: 145/145 internas y 8/8 respaldos; lint falló con un error oculto por límite de diagnósticos. Se elimina un signo $ accidental en el rótulo y se simplifican bucles de pruebas; se amplía el límite de diagnósticos solo en la rama de validación, sin relajar reglas. Revalidación completa pendiente.
