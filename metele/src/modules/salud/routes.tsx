@@ -1,10 +1,11 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { RouteObject } from "react-router";
+import type { StepsPreference } from "../../../shared/profile";
 import { BODY_FIELDS, type BodyKey } from "../../../shared/salud";
 import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 
-type Daily = { rows: { date: string; metric: string; value: number }[]; stepsGoal: number };
+type Daily = { rows: { date: string; metric: string; value: number; source?: "health" | "manual" }[]; stepsGoal: number };
 type Body = { date: string } & Record<BodyKey, number | null>;
 
 // Local calendar day, offset by n days.
@@ -16,6 +17,80 @@ const dayStr = (n = 0) => {
 const fmt = (v: number | null, digits = 0) => (v === null ? "—" : v.toLocaleString("es-UY", { maximumFractionDigits: digits }));
 const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-UY", { weekday: "short", day: "numeric", month: "short" });
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+function StepsGoal({ onSaved }: { onSaved: (goal: number) => void }) {
+  const api = useAccountApi();
+  const [data, setData] = useState<StepsPreference | null>(null);
+  const [value, setValue] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    const controller = new AbortController();
+    api<StepsPreference>("/perfil/pasos", { signal: controller.signal }).then((result) => {
+      if (controller.signal.aborted) return;
+      setData(result);
+      setValue(result.preferredStepsGoal?.toString() ?? "");
+    }, (e: Error) => { if (!controller.signal.aborted) setMessage({ tone: "error", text: e.message }); });
+    return () => { mounted.current = false; controller.abort(); };
+  }, [api]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!data || busy.current) return;
+    const preferredStepsGoal = value.trim() ? Number(value) : null;
+    if (preferredStepsGoal !== null && (!Number.isInteger(preferredStepsGoal) || preferredStepsGoal < 1 || preferredStepsGoal > 200_000)) {
+      setMessage({ tone: "error", text: "Ingresá una cantidad entera de 1 a 200.000 pasos." });
+      return;
+    }
+    busy.current = true;
+    setSaving(true);
+    setMessage(null);
+    try {
+      await api("/perfil/pasos", { method: "PUT", body: JSON.stringify({ preferredStepsGoal }) });
+      const result = await api<StepsPreference>("/perfil/pasos");
+      if (!mounted.current) return;
+      setData(result);
+      setValue(result.preferredStepsGoal?.toString() ?? "");
+      onSaved(result.effectiveStepsGoal);
+      setEditing(false);
+      setMessage({ tone: "info", text: "Meta de pasos guardada." });
+    } catch (e) {
+      if (mounted.current) setMessage({ tone: "error", text: (e as Error).message });
+    } finally {
+      busy.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  }
+
+  return (
+    <section className="mb-4 grid gap-3 rounded-xl border border-line p-3" aria-label="Meta de pasos">
+      {!data ? (!message && <Status>Cargando tu meta…</Status>) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm text-soft">Meta diaria de pasos</p>
+              <p className="text-xl font-extrabold tabular-nums">Meta actual: {fmt(data.effectiveStepsGoal)} pasos</p>
+            </div>
+            {!editing && <Button variant="ghost" type="button" onClick={() => { setValue(data.preferredStepsGoal?.toString() ?? ""); setEditing(true); setMessage(null); }}>Editar meta</Button>}
+          </div>
+          {editing && <form onSubmit={save} className="grid gap-3">
+            <Field id="steps-goal" label="Pasos por día" type="number" min={1} max={200000} step={1} inputMode="numeric" placeholder={String(data.inheritedStepsGoal)} value={value} disabled={saving} onChange={(e) => setValue(e.target.value)} />
+            <p className="text-xs text-soft">Vacío: se usa tu meta anterior o predeterminada ({fmt(data.inheritedStepsGoal)} pasos).</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={saving || (value.trim() ? Number(value) : null) === data.preferredStepsGoal}>{saving ? "Guardando…" : "Guardar meta de pasos"}</Button>
+              <Button type="button" variant="ghost" disabled={saving} onClick={() => { setEditing(false); setMessage(null); }}>Cancelar</Button>
+            </div>
+          </form>}
+        </>
+      )}
+      {message && <Status tone={message.tone}>{message.text}</Status>}
+    </section>
+  );
+}
 
 function Activity() {
   const api = useAccountApi();
@@ -31,6 +106,7 @@ function Activity() {
   const value = (d: string, m: string) => data.rows.find((r) => r.date === d && r.metric === m)?.value ?? null;
   const series = (m: string) => days.map((d) => value(d, m)).filter((v): v is number => v !== null);
   const steps = series("step_count");
+  const todaySteps = data.rows.find((r) => r.date === dayStr() && r.metric === "step_count");
   const tiles: [string, number | null, string, number, number][] = [
     ["Pasos", avg(steps), `meta ${fmt(data.stepsGoal)}`, 0, steps.length],
     ["Sueño", avg(series("sleep_analysis")), "h", 1, series("sleep_analysis").length],
@@ -41,13 +117,19 @@ function Activity() {
 
   return (
     <Card title="Actividad">
+      <div className="mb-4 rounded-xl bg-night p-3">
+        <p className="text-sm text-soft">Pasos de hoy</p>
+        <p className="text-2xl font-extrabold tabular-nums">{fmt(todaySteps?.value ?? null)} <span className="text-base text-soft">/ {fmt(data.stepsGoal)}</span></p>
+        {todaySteps && <><div className="mt-2 h-2 overflow-hidden rounded-full bg-line" aria-hidden><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, Math.max(0, todaySteps.value / data.stepsGoal * 100))}%` }} /></div><p className="mt-1 text-xs text-soft">{todaySteps.source === "manual" ? "Registro manual" : "Apple Salud"}</p></>}
+      </div>
+      <StepsGoal onSaved={(stepsGoal) => setData((current) => current ? { ...current, stepsGoal } : current)} />
       <fieldset className="mb-4 flex gap-2">
         <legend className="sr-only">Período</legend>
         {([7, 30] as const).map((n) => (
           <Button key={n} variant={range === n ? "primary" : "ghost"} aria-pressed={range === n} onClick={() => setRange(n)}>{n} días</Button>
         ))}
       </fieldset>
-      {data.rows.length === 0 && <p className="mb-3 text-soft">Todavía no llegó nada de Apple Health. Conectalo abajo.</p>}
+      {data.rows.length === 0 && <p className="mb-3 text-soft">Todavía no hay registros de actividad.</p>}
       <dl className="grid grid-cols-2 gap-3">
         {tiles.map(([label, v, unit, digits, n]) => (
           <div key={label} className="min-w-0 rounded-xl border border-line p-3">
@@ -58,7 +140,7 @@ function Activity() {
         ))}
       </dl>
       <p className="mt-4 mb-2 text-sm text-soft">
-        Pasos por día · {steps.filter((s) => s >= data.stepsGoal).length} de {range} días con la meta cumplida. Sin datos no es cero; hoy puede estar incompleto.
+        Pasos por día · {steps.filter((s) => s >= data.stepsGoal).length} de {steps.length} días registrados alcanzaron la meta actual. {steps.length < range && "Los días sin datos no cuentan. "}Hoy puede estar incompleto.
       </p>
       <ul className="grid gap-1.5">
         {days.map((d) => {

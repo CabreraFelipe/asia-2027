@@ -1,10 +1,10 @@
-import { and, between, desc, eq, sql } from "drizzle-orm";
+import { and, between, desc, eq, isNotNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { bodyInput, effectiveStepsGoal, haePayload, parseHealthExport, rangeQuery } from "../../shared/salud";
 import { chunk } from "../data";
-import { bodyMeasurements, healthDaily, healthTokens, userSettings, users } from "../db/schema";
+import { bodyMeasurements, dailyLogs, healthDaily, healthTokens, userSettings, users } from "../db/schema";
 import { type AppEnv, db, emailAllowed } from "../session";
 
 const sha256 = async (s: string) =>
@@ -46,11 +46,16 @@ export const salud = new Hono<AppEnv>()
     if (!q.success) return c.json({ error: firstIssue(q.error) }, 400);
     const d = db(c.env);
     const userId = c.get("userId");
-    const rows = await d
-      .select({ date: healthDaily.date, metric: healthDaily.metric, value: healthDaily.value, unit: healthDaily.unit, updatedAt: healthDaily.updatedAt })
-      .from(healthDaily)
-      .where(and(eq(healthDaily.userId, userId), between(healthDaily.date, q.data.from, q.data.to)))
-      .orderBy(healthDaily.date);
+    const [health, manual] = await d.batch([
+      d.select({ date: healthDaily.date, metric: healthDaily.metric, value: healthDaily.value, unit: healthDaily.unit, updatedAt: healthDaily.updatedAt })
+        .from(healthDaily).where(and(eq(healthDaily.userId, userId), between(healthDaily.date, q.data.from, q.data.to))),
+      d.select({ date: dailyLogs.date, steps: dailyLogs.steps }).from(dailyLogs)
+        .where(and(eq(dailyLogs.userId, userId), between(dailyLogs.date, q.data.from, q.data.to), isNotNull(dailyLogs.steps))),
+    ]);
+    // Match Inicio: synced daily totals take precedence, even when zero; manual fills missing dates only.
+    const synced = new Set(health.filter((r) => r.metric === "step_count").map((r) => r.date));
+    const rows = [...health.map((r) => ({ ...r, source: "health" as const })), ...manual.flatMap((r) => r.steps != null && !synced.has(r.date) ? [{ date: r.date, metric: "step_count", value: r.steps, unit: "pasos", updatedAt: null, source: "manual" as const }] : [])]
+      .sort((a, b) => a.date.localeCompare(b.date) || a.metric.localeCompare(b.metric));
     const s = await d.select({ stepsGoal: userSettings.stepsGoal, preferred: users.preferredStepsGoal }).from(users).leftJoin(userSettings, eq(userSettings.userId, users.id)).where(eq(users.id, userId)).get();
     return c.json({ rows, stepsGoal: effectiveStepsGoal(s?.preferred, s?.stepsGoal) });
   })

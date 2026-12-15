@@ -179,3 +179,26 @@ describe("user isolation", () => {
     expect((await res.json<{ error: string }>()).error).toMatch(/400 días/);
   });
 });
+
+
+it("combines manual and synchronized steps without double counting or treating missing as zero", async () => {
+  const { api } = await login("steps-source");
+  const other = await login("steps-source-other");
+  const manual = (steps: number) => ({ method: "PUT", body: JSON.stringify({ adherence: null, steps, energy: null, sleep: null, recovery: null, notes: null }) });
+  for (const [date, steps] of [["2026-12-01", 6000], ["2026-12-03", 7000], ["2026-12-04", 0]] as const) {
+    expect((await api(`/api/dieta/day/${date}`, manual(steps))).status).toBe(200);
+  }
+  expect((await ingest(await newToken(api), payload(0))).status).toBe(200);
+  const result = await daily(api, "2026-12-01", "2026-12-05");
+  expect(result.rows.filter((r) => r.metric === "step_count").map((r) => ({ date: r.date, value: r.value, source: (r as Row & { source: string }).source }))).toEqual([
+    { date: "2026-12-01", value: 0, source: "health" },
+    { date: "2026-12-02", value: 4500, source: "health" },
+    { date: "2026-12-03", value: 7000, source: "manual" },
+    { date: "2026-12-04", value: 0, source: "manual" },
+  ]);
+  for (const row of result.rows.filter((r) => r.metric === "step_count")) {
+    const home = await (await api(`/api/inicio/today?date=${row.date}`)).json<{ steps: { value: number; source: string } }>();
+    expect(home.steps).toMatchObject({ value: row.value, source: (row as Row & { source: string }).source });
+  }
+  expect((await daily(other.api)).rows).toEqual([]);
+});

@@ -124,6 +124,7 @@ function Inicio() {
           </p>
           {steps.value != null && <Bar value={steps.value} goal={steps.goal} />}
           {steps.source && <p className="mt-1 text-sm text-soft">{steps.source === "health" ? "Apple Salud" : "Registro manual"}</p>}
+          <p className="mt-2 text-sm font-bold text-accent">Ver actividad y editar meta →</p>
         </Tile>
 
         <Tile to="/progreso" label="Progreso">
