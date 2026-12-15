@@ -1,15 +1,18 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { BackupError, decryptBackup, plainCopy, sha256Hex } from "../../shared/backup-crypto";
-import { fullImportRequest, validPhotoUpload } from "../../shared/import-schema";
+import { fullImportRequest, validPhotoUpload, type FullImportRequest } from "../../shared/import-schema";
+import { buildImportManifest, importManifestSchema, type ImportManifest } from "../../shared/import-manifest";
 import { mapFullPayload } from "../../shared/legacy-map";
 import { useAccountApi } from "../account";
+import { ApiError } from "../api";
 import { Button, Card, Field, Status } from "../ui";
 
-type Receipt = { counts: Record<string, number> };
+type Receipt = { counts: Record<string, number>; manifestSha256?: string };
+type ManifestReservation = { mode: "historical" } | { mode: "bound"; manifestSha256: string };
 type PhotoProgress = { total: number; confirmed: number };
-type Preview = ReturnType<typeof mapFullPayload> & { fileSha256: string; receipt?: Receipt | null; photoProgress?: PhotoProgress | null };
-type ImportState = { busy?: string; error?: string; done?: Record<string, number>; already?: boolean; confirmedPhotos?: number; totalPhotos?: number; interrupted?: boolean };
+type Preview = ReturnType<typeof mapFullPayload> & { fileSha256: string; records: FullImportRequest; manifest: ImportManifest; receipt?: Receipt | null; photoProgress?: PhotoProgress | null };
+type ImportState = { busy?: string; error?: string; done?: Record<string, number>; already?: boolean; confirmedPhotos?: number; totalPhotos?: number; interrupted?: boolean; historical?: boolean; conflict?: boolean };
 const LABELS: Record<string, string> = {
   bodyDays: "Pesajes", dietDays: "Días de dieta", foodEntries: "Alimentos registrados", workoutSessions: "Entrenamientos",
   gymSessions: "Sesiones PRO", workoutSets: "Series", routines: "Rutinas (incluidas originales)", photos: "Fotos",
@@ -78,6 +81,7 @@ export function Import() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [state, setState] = useState<ImportState>({});
   const navigate = useNavigate();
+  const receiptMismatch = Boolean(preview?.receipt?.manifestSha256 && preview.receipt.manifestSha256 !== preview.manifest.manifestSha256);
 
   return (
     <>
@@ -117,6 +121,13 @@ export function Import() {
               if (invalidPhoto !== -1) {
                 throw new BackupError(`La foto ${invalidPhoto + 1} del respaldo no es válida. No se importó nada. Conservá el archivo original.`);
               }
+              if (mapped.photos.length > 20_000) throw new BackupError("El respaldo supera el límite de 20.000 fotos. No se importó nada. Conservá el archivo original.");
+              let manifest: ImportManifest;
+              try {
+                manifest = importManifestSchema.parse(await buildImportManifest(records.data, mapped.photos));
+              } catch {
+                throw new BackupError("No pudimos comprobar la identidad del contenido. No se importó nada. Conservá el archivo original.");
+              }
               // A failed read is not evidence that the file has never been imported.
               let receipt: Receipt | null | undefined;
               try {
@@ -130,7 +141,7 @@ export function Import() {
               } catch {
                 // The absence of a response does not establish that no photos were saved.
               }
-              setPreview({ ...mapped, fileSha256, receipt, photoProgress });
+              setPreview({ ...mapped, fileSha256, records: records.data, manifest, receipt, photoProgress });
               setState({});
             } catch (err) {
               setState({ error: err instanceof BackupError ? err.message : "No pudimos leer el respaldo." });
@@ -159,10 +170,12 @@ export function Import() {
             ))}
           </dl>
           <p className="mb-4 text-sm text-soft">Si ya existe un registro con la misma fecha o clave, se conserva completo, incluidos sus elementos asociados. La vista previa no descuenta esas coincidencias. Guardá el archivo original hasta comprobar tus datos. Si se corta la conexión, podés volver a elegir el mismo respaldo y reintentar.</p>
-          {preview.receipt && (
+          {receiptMismatch && <p role="alert" className="mb-4 text-sm">El contenido no coincide con la identidad registrada para este respaldo. No se importará ni modificará nada. Conservá el archivo original.</p>}
+          {preview.receipt && !receiptMismatch && (
             <div className="mb-4 rounded-xl bg-night p-3 text-sm" data-testid="prior-import-receipt">
               <p className="font-bold">Los registros de este respaldo ya fueron importados.</p>
               <p>El informe corresponde a la primera importación, no al estado actual de tus datos. Si confirmás, se verificarán las fotos con el archivo original.</p>
+              {!preview.receipt.manifestSha256 && <p data-testid="historical-import-notice" className="my-2 text-soft">Recibo histórico: la importación original no tenía una identidad integral verificable.</p>}
               <ImportReport counts={preview.receipt.counts} />
             </div>
           )}
@@ -175,6 +188,7 @@ export function Import() {
             </div>
           )}
           {preview.photos.length > 0 && preview.photoProgress === undefined && <p className="mb-4 text-sm text-soft">No pudimos consultar el avance anterior de las fotos.</p>}
+          {state.conflict && <p className="mb-4 text-sm" data-testid="import-manifest-conflict">No se confirmó esta importación. Si se guardaron fotos en un intento anterior, se conservan. Revisá el archivo original antes de continuar.</p>}
           {state.interrupted && (
             <div className="mb-4 rounded-xl bg-night p-3 text-sm">
               <p className="font-bold">Importación interrumpida</p>
@@ -183,13 +197,22 @@ export function Import() {
             </div>
           )}
           <Button
-            disabled={Boolean(state.busy) || Boolean(preview.photoProgress && preview.photoProgress.total !== preview.photos.length)}
+            disabled={Boolean(state.busy || state.conflict || receiptMismatch) || Boolean(preview.photoProgress && preview.photoProgress.total !== preview.photos.length)}
             onClick={async () => {
               let confirmedPhotos = 0;
               let savingRecords = false;
+              let reservation: ManifestReservation | undefined;
               const totalPhotos = preview.photos.length;
               setState({ busy: "Preparando importación…", confirmedPhotos, totalPhotos });
               try {
+                // Reserve only on explicit confirmation, not while reviewing the local file.
+                const reserved = await api<ManifestReservation>(`/import/${preview.fileSha256}/manifest`, {
+                  method: "POST", body: JSON.stringify(preview.manifest),
+                });
+                if (reserved.mode !== "historical" && (reserved.mode !== "bound" || reserved.manifestSha256 !== preview.manifest.manifestSha256)) {
+                  throw new ApiError("La identidad del respaldo no coincide con la reserva.", 409, "manifest_conflict");
+                }
+                reservation = reserved;
                 // Repeat every photo on retry: a lost response is not proof of a failed write.
                 for (const [i, photo] of preview.photos.entries()) {
                   setState({ busy: `Subiendo fotos ${i + 1} de ${totalPhotos}…`, confirmedPhotos, totalPhotos });
@@ -200,24 +223,27 @@ export function Import() {
                 savingRecords = true;
                 const r = await api<{ already: boolean; counts: Record<string, number> }>("/import", {
                   method: "POST",
-                  body: JSON.stringify({ format: "asia84-portable-v1", fileSha256: preview.fileSha256, ...preview.request }),
+                  body: JSON.stringify({ ...preview.records, ...(reservation.mode === "bound" ? { manifestSha256: reservation.manifestSha256 } : {}) }),
                 });
-                setState({ done: r.counts, already: r.already, confirmedPhotos, totalPhotos });
+                setState({ done: r.counts, already: r.already, confirmedPhotos, totalPhotos, historical: reservation.mode === "historical" });
               } catch (err) {
                 // A lost response after the records transaction may be reconciled without resending it.
                 // Never infer photo confirmation from a records receipt.
-                if (savingRecords) {
+                const explicitRejection = err instanceof ApiError && err.status >= 400 && err.status < 500;
+                if (savingRecords && reservation && !explicitRejection) {
                   try {
                     const { receipt } = await api<{ receipt: Receipt | null }>(`/import/${preview.fileSha256}`);
-                    if (receipt) {
-                      setState({ done: receipt.counts, already: true, confirmedPhotos, totalPhotos });
+                    const matches = receipt && (reservation.mode === "bound" ? receipt.manifestSha256 === reservation.manifestSha256 : receipt.manifestSha256 === undefined);
+                    if (receipt && matches) {
+                      setState({ done: receipt.counts, already: true, confirmedPhotos, totalPhotos, historical: reservation.mode === "historical" });
                       return;
                     }
                   } catch {
                     // Still uncertain: retain the retry path.
                   }
                 }
-                setState({ interrupted: true, confirmedPhotos, totalPhotos, error: (err as Error).message });
+                const conflict = err instanceof ApiError && err.status === 409;
+                setState({ interrupted: !conflict, conflict, confirmedPhotos, totalPhotos, error: err instanceof Error ? err.message : "No pudimos confirmar la importación." });
               }
             }}
           >
@@ -231,6 +257,7 @@ export function Import() {
           <p className="mb-4 text-soft">
             {state.already ? "No se volvieron a importar los registros de este archivo. Este es el informe de la primera importación, no el estado actual de tus datos." : "Resultado de esta importación de registros."}
           </p>
+          {state.historical && <p data-testid="historical-import-result" className="mb-3 text-sm text-soft">Recibo histórico: no acredita la identidad integral del respaldo original.</p>}
           <ImportReport counts={state.done} />
           <p className="mb-4 text-sm text-soft">Fotos confirmadas: {state.confirmedPhotos ?? 0} de {state.totalPhotos ?? 0}. Revisá tu historial y conservá el respaldo original.</p>
           <Button onClick={() => navigate("/historial")}>Ver mi historial</Button>
