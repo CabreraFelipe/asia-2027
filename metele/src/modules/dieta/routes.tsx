@@ -22,7 +22,7 @@ const shift = (d: string, n: number) => {
 };
 const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-UY", { weekday: "long", day: "numeric", month: "long" });
 const post = (body: unknown, method = "POST") => ({ method, body: JSON.stringify(body) });
-const partial = (p: Partial_, n: number) => (p.value == null ? "—" : `${fmt(p.value)} g${p.known < n ? ` (parcial ${p.known}/${n})` : ""}`);
+const partial = (p: Partial_, n: number) => (p.value == null ? "—" : `${fmt(p.value)} g${p.known < n ? " (incompleto)" : ""}`);
 
 function DietaDay() {
   const api = useAccountApi();
@@ -88,27 +88,29 @@ type Act = (fn: () => Promise<unknown>, done?: string) => Promise<void>;
 function Totals({ day }: { day: Day }) {
   const { totals: t, target: g, intake } = day;
   const hasDeclared = intake.kcal.source === "declared" || intake.protein.source === "declared";
+  const bothDeclared = intake.kcal.source === "declared" && intake.protein.source === "declared";
   const left = g && intake.kcal.source === "foods" && intake.kcal.known === intake.foods && intake.kcal.value != null ? g.calories - intake.kcal.value : null;
-  const detail = (m: IntakeMetric, unit: string) => m.source === "declared"
-    ? "Total declarado en el respaldo"
-    : m.source === "none" ? "Sin datos" : m.known < intake.foods ? `Subtotal parcial (${m.known}/${intake.foods})` : `Suma de alimentos (${unit})`;
+  const detail = (m: IntakeMetric) => m.source === "declared"
+    ? bothDeclared ? null : "Del respaldo"
+    : m.source === "foods" && m.known < intake.foods ? "Incompleto" : null;
+  const kcalLabel = detail(intake.kcal), proteinLabel = detail(intake.protein);
   const src = !g ? "Todavía no tenés meta: completala en Mi meta" : g.source === "plan" ? `Plan: ${g.planName}` : g.source === "profile" ? "Meta calculada con tu perfil" : "Meta del coach";
   return (
     <Card title="Totales del día">
+      {bothDeclared && <p className="mb-2 text-xs text-soft">Del respaldo</p>}
       <dl className="grid grid-cols-2 gap-3">
-        <div><dt className="text-sm text-soft">Calorías</dt><dd data-testid="intake-kcal" className="text-lg font-bold tabular-nums">{fmt(intake.kcal.value)}{g && ` / ${fmt(g.calories)}`}</dd><dd className="text-xs text-soft">{detail(intake.kcal, "kcal")}</dd></div>
-        <div><dt className="text-sm text-soft">Proteína</dt><dd data-testid="intake-protein" className="text-lg font-bold tabular-nums">{fmt(intake.protein.value)}{g ? ` / ${fmt(g.protein)}` : ""} g</dd><dd className="text-xs text-soft">{detail(intake.protein, "g")}</dd></div>
+        <div><dt className="text-sm text-soft">Calorías</dt><dd data-testid="intake-kcal" className="text-lg font-bold tabular-nums">{fmt(intake.kcal.value)}{g && ` / ${fmt(g.calories)}`}</dd>{kcalLabel && <dd className="text-xs text-soft">{kcalLabel}</dd>}</div>
+        <div><dt className="text-sm text-soft">Proteína</dt><dd data-testid="intake-protein" className="text-lg font-bold tabular-nums">{fmt(intake.protein.value)}{g ? ` / ${fmt(g.protein)}` : ""} g</dd>{proteinLabel && <dd className="text-xs text-soft">{proteinLabel}</dd>}</div>
         <div><dt className="text-sm text-soft">Carbohidratos</dt><dd className="font-bold tabular-nums">{partial(t.carbs, t.n)}{g?.carbs != null && ` / ${fmt(g.carbs)} g`}</dd></div>
         <div><dt className="text-sm text-soft">Grasas</dt><dd className="font-bold tabular-nums">{partial(t.fat, t.n)}{g?.fat != null && ` / ${fmt(g.fat)} g`}</dd></div>
       </dl>
-      {hasDeclared && <div className="mt-3 rounded-xl border border-line p-3 text-sm">
-        <p className="font-bold">Desglose de alimentos</p>
-        <p data-testid="intake-detail" className="text-soft">{intake.foods ? `${fmt(intake.kcal.subtotal)} kcal · ${fmt(intake.protein.subtotal)} g de proteína` : "Sin alimentos desglosados"}</p>
-        {intake.foods > 0 && <p className="text-xs text-soft">Datos conocidos: calorías {intake.kcal.known}/{intake.foods}, proteína {intake.protein.known}/{intake.foods}.</p>}
-        <p className="mt-2 text-soft">El total declarado se conserva. Los alimentos no se suman encima ni lo reemplazan al editarlos. Carbohidratos y grasas corresponden solo al desglose.</p>
+      {hasDeclared && intake.foods > 0 && <div className="mt-3 border-t border-line pt-3 text-sm">
+        <p className="font-bold">Comidas cargadas</p>
+        <p data-testid="intake-detail" className="text-soft">{fmt(intake.kcal.subtotal)} kcal · {fmt(intake.protein.subtotal)} g de proteína</p>
+        {(intake.kcal.known < intake.foods || intake.protein.known < intake.foods) && <p className="text-xs text-soft">Faltan datos de algunas comidas.</p>}
       </div>}
       <p className="mt-3 text-sm text-soft">
-        {left != null && (left >= 0 ? `Te quedan ${fmt(left)} kcal.` : `Te pasaste ${fmt(-left)} kcal.`)} {src}. — = sin datos; parcial = subtotal conocido.
+        {left != null && (left >= 0 ? `Te quedan ${fmt(left)} kcal.` : `Te pasaste ${fmt(-left)} kcal.`)} {src}.
       </p>
     </Card>
   );
@@ -120,7 +122,7 @@ function Meals({ day, act }: { day: Day; act: Act }) {
   const groups = [...MEALS, null].map((m) => ({ meal: m, rows: day.foods.filter((f) => (m === null ? !MEALS.includes(f.meal as never) : f.meal === m)) })).filter((g) => g.rows.length);
   return (
     <Card title="Comidas">
-      {!groups.length && <p className="text-soft">Todavía no hay alimentos en este día.</p>}
+      {!groups.length && <p className="text-soft">No cargaste comidas este día.</p>}
       {groups.map(({ meal, rows }) => {
         const kcal = rows.reduce((a, f) => a + (f.kcal ?? 0), 0);
         const protein = rows.reduce((a, f) => a + (f.protein ?? 0), 0);
@@ -138,9 +140,9 @@ function Meals({ day, act }: { day: Day; act: Act }) {
                   <FoodLine key={f.id} f={f}>
                     <Button variant="ghost" onClick={() => setEditing(f.id)} aria-label={`Editar ${f.name}`}>Editar</Button>
                     <Button variant="ghost" aria-label={`Guardar ${f.name} en favoritos`}
-                      onClick={() => act(() => api("/dieta/saved", post({ kind: "favorite", food: { ...f, meal: undefined } })), "Guardado en favoritos. No se registró otra ingesta.")}>★</Button>
+                      onClick={() => act(() => api("/dieta/saved", post({ kind: "favorite", food: { ...f, meal: undefined } })), "Guardado en favoritos.")}>★</Button>
                     <Button variant="ghost" aria-label={`Quitar ${f.name}`}
-                      onClick={() => confirm(`¿Quitar ${f.name} del desglose? El total declarado, si existe, se conserva.`) && act(() => api(`/dieta/foods/${f.id}`, { method: "DELETE" }), "Alimento quitado.")}>✕</Button>
+                      onClick={() => confirm(`¿Quitar ${f.name}?`) && act(() => api(`/dieta/foods/${f.id}`, { method: "DELETE" }), "Alimento quitado.")}>✕</Button>
                   </FoodLine>
                 ),
               )}

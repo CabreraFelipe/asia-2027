@@ -85,11 +85,12 @@ function Inicio() {
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Tile to="/dieta" label="Dieta de hoy">
+          {n.intake.kcal.source === "declared" && n.intake.protein.source === "declared" && <p className="text-xs text-soft">Del respaldo</p>}
           <p data-testid="home-intake-kcal" className="mt-1 text-2xl font-extrabold">{fmt(n.intake.kcal.value)} <span className="text-base font-bold text-soft">{n.target ? `/ ${fmt(n.target.calories)} kcal` : "kcal"}</span></p>
-          {n.intake.kcal.source === "declared" ? <p className="text-xs text-soft">Total declarado en el respaldo</p> : n.intake.kcal.source === "foods" && n.intake.kcal.known < n.foods ? <p className="text-xs text-soft">Subtotal parcial ({n.intake.kcal.known}/{n.foods})</p> : null}
+          {n.intake.kcal.source === "declared" && n.intake.protein.source !== "declared" ? <p className="text-xs text-soft">Del respaldo</p> : n.intake.kcal.source === "foods" && n.intake.kcal.known < n.foods ? <p className="text-xs text-soft">Incompleto</p> : null}
           {n.target && n.intake.kcal.source === "foods" && n.intake.kcal.known === n.foods && n.intake.kcal.value != null && <Bar value={n.intake.kcal.value} goal={n.target.calories} />}
           <p data-testid="home-intake-protein" className="mt-3 font-bold">{fmt(n.intake.protein.value, 1)} <span className="text-soft">{n.target ? `/ ${fmt(n.target.protein)} g de proteína` : "g de proteína"}</span></p>
-          {n.intake.protein.source === "declared" ? <p className="text-xs text-soft">Total declarado en el respaldo</p> : n.intake.protein.source === "foods" && n.intake.protein.known < n.foods ? <p className="text-xs text-soft">Subtotal parcial ({n.intake.protein.known}/{n.foods})</p> : null}
+          {n.intake.protein.source === "declared" && n.intake.kcal.source !== "declared" ? <p className="text-xs text-soft">Del respaldo</p> : n.intake.protein.source === "foods" && n.intake.protein.known < n.foods ? <p className="text-xs text-soft">Incompleto</p> : null}
           {n.target && n.intake.protein.source === "foods" && n.intake.protein.known === n.foods && n.intake.protein.value != null && <Bar value={n.intake.protein.value} goal={n.target.protein} />}
           <p className="mt-3 text-sm text-soft">
             {n.foods ? `${n.foods} ${n.foods === 1 ? "alimento" : "alimentos"}` : "Sin comidas cargadas"} · {data.checkin ? "check-in hecho" : "falta el check-in"}

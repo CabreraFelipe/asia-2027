@@ -167,9 +167,11 @@ test("historical nutrition shows declaration and separate food detail in Dieta a
   await expect(page.getByTestId("intake-kcal")).toHaveText(/2[.\s]?100/);
   await expect(page.getByTestId("intake-protein")).toContainText("150");
   await expect(page.getByTestId("intake-detail")).toHaveText("800 kcal · 20 g de proteína");
-  await expect(page.getByText("Total declarado en el respaldo")).toHaveCount(2);
+  await expect(page.getByText("Comidas cargadas", { exact: true })).toBeVisible();
+  await expect(page.getByText("El total declarado se conserva", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("Del respaldo", { exact: true })).toHaveCount(1);
   await page.goto("/");
   await expect(page.getByTestId("home-intake-kcal")).toContainText(/2[.\s]?100/);
   await expect(page.getByTestId("home-intake-protein")).toContainText("150");
-  await expect(page.getByText("Total declarado en el respaldo")).toHaveCount(2);
+  await expect(page.getByText("Del respaldo", { exact: true })).toHaveCount(1);
 });
