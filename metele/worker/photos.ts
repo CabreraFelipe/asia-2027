@@ -1,8 +1,10 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Context } from "hono";
-import { photoUpload } from "../shared/import-schema";
+import { importPhotoContext, photoUpload } from "../shared/import-schema";
+import { sha256Hex } from "../shared/backup-crypto";
 import { decodePhoto } from "../shared/progress-photo";
 import { photos } from "./db/schema";
+import { claimImportPhoto, confirmImportPhoto } from "./import-photo-progress";
 import { type AppEnv, db } from "./session";
 
 // A receipt alone does not prove the R2 object exists or still contains the original bytes.
@@ -25,9 +27,9 @@ async function ensureObject(bucket: R2Bucket, key: string, type: string, bytes: 
 
 // Idempotent per (user, upload key): re-uploading the same photo for the same day/view returns the existing row.
 export async function uploadPhoto(c: Context<AppEnv>) {
-  const parsed = photoUpload.safeParse(await c.req.json().catch(() => null));
+  const parsed = photoUpload.extend({ importContext: importPhotoContext.optional() }).safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "La foto no es válida." }, 400);
-  const { dataUrl, ...meta } = parsed.data;
+  const { dataUrl, importContext, ...meta } = parsed.data;
   const image = decodePhoto(dataUrl);
   if (!image) return c.json({ error: "La imagen no es válida, no es compatible o supera los límites de tamaño." }, 400);
   const { type, bytes } = image;
@@ -36,6 +38,12 @@ export async function uploadPhoto(c: Context<AppEnv>) {
   const d = db(c.env);
   const uploadKey = [meta.kind, meta.date ?? "", meta.view ?? "", meta.exerciseName ?? "", sha256].join("|");
   const r2Key = `u/${userId}/${sha256}.${type.split("/")[1]}`;
+  // Bind a slot to exact metadata and bytes before touching R2. The original upload key is retained.
+  const identity = importContext ? await sha256Hex(JSON.stringify([meta.kind, meta.date, meta.view, meta.exerciseName, sha256, type, bytes.length])) : null;
+  if (importContext && identity && !await claimImportPhoto(c.env.DB, userId, importContext, identity)) {
+    return c.json({ error: "El avance de este respaldo no coincide con la foto. Conservá el archivo original." }, 409);
+  }
+  const confirm = async (id: string) => !importContext || (identity !== null && await confirmImportPhoto(c.env.DB, userId, importContext, identity, id));
   const lookup = () => d.select().from(photos).where(and(eq(photos.userId, userId), eq(photos.uploadKey, uploadKey))).get();
   const confirmExisting = async (row: NonNullable<Awaited<ReturnType<typeof lookup>>>) => {
     if (row.r2Key !== r2Key || row.sha256 !== sha256 || row.bytes !== bytes.length || row.contentType !== type ||
@@ -43,6 +51,7 @@ export async function uploadPhoto(c: Context<AppEnv>) {
       return c.json({ error: "La foto existente no coincide con el respaldo. Conservá el archivo original." }, 409);
     }
     const repaired = await ensureObject(c.env.PHOTOS, r2Key, type, bytes);
+    if (!await confirm(row.id)) return c.json({ error: "No pudimos registrar el avance de la foto. Volvé a intentar." }, 409);
     return c.json({ id: row.id, already: true, ...(repaired ? { repaired: true } : {}) });
   };
   const found = await lookup();
@@ -52,7 +61,10 @@ export async function uploadPhoto(c: Context<AppEnv>) {
   const id = crypto.randomUUID();
   const inserted = await d.insert(photos).values({ id, userId, ...meta, r2Key, contentType: type, bytes: bytes.length, sha256, uploadKey })
     .onConflictDoNothing({ target: [photos.userId, photos.uploadKey] }).returning({ id: photos.id });
-  if (inserted.length) return c.json({ id, already: false });
+  if (inserted.length) {
+    if (!await confirm(id)) return c.json({ error: "No pudimos registrar el avance de la foto. Volvé a intentar." }, 409);
+    return c.json({ id, already: false });
+  }
   const winner = await lookup();
   if (!winner) return c.json({ error: "No pudimos confirmar la foto. Volvé a intentar." }, 409);
   return confirmExisting(winner);

@@ -140,6 +140,14 @@ export const photoUpload = z.object({
   dataUrl: z.string().max(MAX_PHOTO_URL),
 });
 
+// Optional context only for backup imports; ordinary photo uploads remain unchanged.
+export const importPhotoContext = z.object({
+  fileSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  total: z.number().int().min(1).max(4294967295),
+  position: z.number().int().min(0).max(4294967294),
+}).refine((context) => context.position < context.total, "La posición de la foto no es válida.");
+export type ImportPhotoContext = z.infer<typeof importPhotoContext>;
+
 export const validPhotoUpload = photoUpload.refine((photo) => decodePhoto(photo.dataUrl) !== null, { message: "La foto no es válida.", path: ["dataUrl"] });
 
 export type FullImportRequest = z.infer<typeof fullImportRequest>;

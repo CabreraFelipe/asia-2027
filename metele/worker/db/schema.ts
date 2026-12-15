@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 const id = () => text("id").primaryKey();
 const createdAt = () =>
@@ -352,8 +352,36 @@ export const photos = sqliteTable(
     uploadKey: text("upload_key").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("photos_user_upload").on(t.userId, t.uploadKey), index("photos_user_date").on(t.userId, t.date)],
+  (t) => [uniqueIndex("photos_user_upload").on(t.userId, t.uploadKey), index("photos_user_date").on(t.userId, t.date), uniqueIndex("photos_user_photo").on(t.userId, t.id)],
 );
+
+// Backup progress is distinct from the records receipt. A reserved slot is not a confirmed photo.
+export const importPhotoAttempts = sqliteTable("import_photo_attempts", {
+  userId: owner(),
+  fileSha256: text("file_sha256").notNull(),
+  total: integer("total").notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.fileSha256] }),
+  uniqueIndex("import_photo_attempts_total").on(t.userId, t.fileSha256, t.total),
+  check("import_photo_file_hash", sql`length(${t.fileSha256}) = 64 AND ${t.fileSha256} NOT GLOB '*[^0-9a-f]*'`),
+  check("import_photo_total", sql`typeof(${t.total}) = 'integer' AND ${t.total} BETWEEN 1 AND 4294967295`),
+]);
+
+export const importPhotoProgress = sqliteTable("import_photo_progress", {
+  userId: text("user_id").notNull(),
+  fileSha256: text("file_sha256").notNull(),
+  total: integer("total").notNull(),
+  position: integer("position").notNull(),
+  identitySha256: text("identity_sha256").notNull(),
+  photoId: text("photo_id"),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.fileSha256, t.position] }),
+  foreignKey({ columns: [t.userId, t.fileSha256, t.total], foreignColumns: [importPhotoAttempts.userId, importPhotoAttempts.fileSha256, importPhotoAttempts.total], name: "import_photo_progress_attempt_fk" }).onDelete("cascade"),
+  foreignKey({ columns: [t.userId, t.photoId], foreignColumns: [photos.userId, photos.id], name: "import_photo_progress_photo_fk" }).onDelete("cascade"),
+  index("import_photo_progress_photo").on(t.userId, t.photoId),
+  check("import_photo_position", sql`typeof(${t.position}) = 'integer' AND ${t.position} >= 0 AND ${t.position} < ${t.total}`),
+  check("import_photo_identity", sql`length(${t.identitySha256}) = 64 AND ${t.identitySha256} NOT GLOB '*[^0-9a-f]*'`),
+]);
 
 export const journalEntries = sqliteTable(
   "journal_entries",
