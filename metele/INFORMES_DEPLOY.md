@@ -10,3 +10,6 @@ Candidato aislado: no modifica servidor, base de datos, autenticación ni lógic
 
 ## Entrega de sesión y privacidad
 Candidato sin migraciones. Renovación de sesión válida al acercarse a su vencimiento, control de cuenta en las solicitudes privadas, aislamiento de borradores nuevos de Gym por usuario, manejo de sesión vencida, verificación más estricta de Google y controles táctiles de entrenamiento. El borrador histórico sin propietario permanece en el dispositivo sin asignarse automáticamente. No elimina registros de servidor. El guardado idempotente y las revisiones de sesiones siguen pendientes de las migraciones 0002/0003. Google real debe comprobarse en producción; las pruebas locales usan cuentas ficticias.
+
+## Próxima entrega — Gym sin duplicados
+Candidato con 0002/0003. Antes de activar el código, confirmar el respaldo Time Travel, permisos D1 y aplicación exitosa de las migraciones. Guardado reintentable con el mismo identificador, edición de historial con control de revisión, preservación del borrador ante respuesta perdida. Migraciones aditivas; la prueba gym-migration.test.ts reproduce una base previa con registros y verifica conservación y escritura por versión anterior. No restaurar D1 automáticamente ante un fallo: podría perder escrituras posteriores. Volver al Worker anterior primero y evaluar los datos. 

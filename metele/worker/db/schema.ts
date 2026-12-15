@@ -84,12 +84,27 @@ export const workoutSessions = sqliteTable(
     // Original key in the V10.6 backup ("YYYY-MM-DD_slot" or PRO session id); makes re-import idempotent.
     legacyKey: text("legacy_key"),
     durationSec: integer("duration_sec"),
+    revision: text("revision").notNull().default("initial"),
     // V10.6 extras kept verbatim (cardio fields, sub53, effort43, watchId43).
     extra: text("extra", { mode: "json" }).$type<Record<string, unknown>>(),
     importId: text("import_id").references(() => imports.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [index("workouts_user_date").on(t.userId, t.date), uniqueIndex("workouts_user_legacy").on(t.userId, t.legacyKey)],
+);
+
+// A receipt survives deletion of the workout, so a delayed retry cannot recreate it.
+export const workoutReceipts = sqliteTable(
+  "workout_receipts",
+  {
+    id: id(),
+    userId: owner(),
+    operationId: text("operation_id").notNull(),
+    sessionId: text("session_id").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("workout_receipts_user_operation").on(t.userId, t.operationId)],
 );
 
 export const workoutSets = sqliteTable(

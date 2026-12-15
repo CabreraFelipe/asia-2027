@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { clock } from "../../../shared/gym";
 import { useAccountApi } from "../../account";
@@ -25,7 +25,7 @@ export function GymHistory() {
   async function remove(s: Session) {
     if (!confirm(`¿Borrar la sesión «${s.name ?? "Entrenamiento"}» del ${fmtDay(s.date)}? No se puede deshacer.`)) return;
     try {
-      await api(`/gym/sessions/${s.id}`, { method: "DELETE" });
+      await api(`/gym/sessions/${s.id}`, { method: "DELETE", headers: { "If-Match": `"${s.revision}"` } });
       setSessions((list) => list?.filter((x) => x.id !== s.id) ?? null);
     } catch (e) {
       setError((e as Error).message);
@@ -84,19 +84,27 @@ export function GymHistory() {
 }
 
 export function EditSession() {
-  const api = useAccountApi();
   const { id } = useParams();
+  return <SessionEditor key={id} id={id!} />;
+}
+
+function SessionEditor({ id }: { id: string }) {
+  const api = useAccountApi();
   const navigate = useNavigate();
   const [s, setS] = useState<Session | null>(null);
   const [form, setForm] = useState<{ name: string; date: string; minutes: string; cardio: string; exercises: DraftExercise[] } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const inFlight = useRef(false);
 
   useEffect(() => {
-    api<Session>(`/gym/sessions/${id}`).then((x) => {
+    const controller = new AbortController();
+    api<Session>(`/gym/sessions/${id}`, { signal: controller.signal }).then((x) => {
+      if (controller.signal.aborted) return;
       setS(x);
-      setForm({ name: x.name ?? "", date: x.date, minutes: x.durationSec === null ? "" : String(Math.round(x.durationSec / 60)), cardio: x.cardio ?? "", exercises: exercisesFromSets(x.sets) });
-    }, (e) => setMsg(e.message));
+      setForm({ name: x.name ?? "", date: x.date, minutes: x.durationSec === null ? "" : String(x.durationSec / 60), cardio: x.cardio ?? "", exercises: exercisesFromSets(x.sets) });
+    }, (e) => { if (!controller.signal.aborted) setMsg(e.message); });
+    return () => controller.abort();
   }, [id, api]);
 
   if (!s || !form) return msg ? <Status tone="error">{msg}</Status> : <Status>Cargando la sesión…</Status>;
@@ -104,19 +112,24 @@ export function EditSession() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!form) return;
+    if (!form || !s || inFlight.current) return;
     const minutes = form.minutes.trim() === "" ? null : Number(form.minutes.replace(",", "."));
     const bad = invalid(form.exercises) ?? (!form.name.trim() ? "Poné un nombre a la sesión." : minutes !== null && !(minutes >= 0 && minutes <= 1440) ? "La duración va de 0 a 1440 minutos." : null);
     if (bad) return setMsg(bad);
+    inFlight.current = true;
     setSaving(true);
+    setMsg(null);
     try {
       await api(`/gym/sessions/${id}`, {
         method: "PUT",
+        headers: { "If-Match": `"${s.revision}"` },
         body: JSON.stringify({ name: form.name, date: form.date, durationSec: minutes === null ? null : Math.round(minutes * 60), cardio: form.cardio.trim() || null, sets: toSets(form.exercises) }),
       });
       navigate("/gym/historial");
     } catch (err) {
       setMsg((err as Error).message);
+    } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   }
@@ -124,6 +137,7 @@ export function EditSession() {
   return (
     <form onSubmit={save} className="grid gap-4">
       <h1 className="text-3xl font-extrabold">Editar sesión</h1>
+      <fieldset disabled={saving} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <Card>
         <div className="grid gap-3">
           <Field id="s-name" label="Nombre" required maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -140,6 +154,7 @@ export function EditSession() {
       {form.exercises.map((ex, i) => (
         <ExerciseEditor key={i} ex={ex} index={i} onChange={(x) => setForm({ ...form, exercises: form.exercises.map((y, j) => (j === i ? x : y)) })} />
       ))}
+      </fieldset>
       {msg && <Status tone="error">{msg}</Status>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar cambios"}</Button>
