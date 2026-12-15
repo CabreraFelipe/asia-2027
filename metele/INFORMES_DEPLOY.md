@@ -67,3 +67,8 @@ Entrega 028 publicada: 5078051a, Cloudflare 1177dd05, 209/209 pruebas, CI 494498
 
 ## Entrega 029 — diversidad de personajes
 16 nuevos retratos de ciclismo, básquetbol, natación y rugby, con edades, tonos de piel, cabellos y barbas distintos; no es un editor de rasgos combinables. WebP 1024×1024, 256 px por celda, 317540 bytes, blob 59dd4ff378886c84a56cd3355949b7f46a2bd46c. Total 48 ilustraciones; las 32 anteriores conservan IDs y rutas. Selector por deporte y personaje, mismas reglas de cuenta y foto personal. Sin migraciones. Pruebas de catálogo, servidor, persistencia y navegador. Validación pendiente. Tras publicación y verificación, preparar continuidad y cambio de chat; no confundir cierre de la galería con finalización del proyecto.
+
+Entrega 029 publicada: 8df7fb62, Cloudflare a0134611, 212/212 pruebas, CI 49452090714.
+
+## Entrega 030 — B03, validación previa de respaldos
+REBUILD-007/006: fechas reales en el esquema de importación de pesajes, entrenamientos, dieta, diario y fotos; prevalidación local de registros y fotos mapeados antes de iniciar escrituras. No se modifican datos previos ni se agregan migraciones. No soluciona conflictos por fecha, formatos descartados en el mapeo ni atomicidad R2/D1 frente a fallos de red. Regresiones API y navegador; validación pendiente.
