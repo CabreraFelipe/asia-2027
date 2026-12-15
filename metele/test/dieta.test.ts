@@ -107,6 +107,23 @@ describe("dieta", () => {
     expect(end.intake.kcal).toMatchObject({ value: 2100, subtotal: 70 });
   });
 
+  it("counts only known nonnegative food values, preserving invalid imported rows", async () => {
+    const { api } = await login("food-coverage");
+    const date = "2026-12-01";
+    const mapped = mapFullPayload({ legacy: { body: {}, work: {}, settings: {}, diet: {
+      [date]: { foods52: [{ name: "Sin valores" }, { name: "Cero", kcal: 0, protein: 0 }, { name: "Parcial", kcal: 80 }, { name: "Valor inválido", kcal: -20, protein: -10 }] },
+    } } });
+    expect((await api("/api/import", { method: "POST", ...json({ format: "asia84-portable-v1", fileSha256: await sha256Hex("food-coverage"), ...mapped.request }) })).status).toBe(200);
+    const day = await (await api(`/api/dieta/day/${date}`)).json<{ intake: IntakeSummary; foods: Food[] }>();
+    expect(day.intake.kcal).toMatchObject({ value: 80, known: 2, source: "foods" });
+    expect(day.intake.protein).toMatchObject({ value: 0, known: 1, source: "foods" });
+    expect(day.intake.foods).toBe(4);
+    expect(day.foods.find((f) => f.name === "Valor inválido")).toMatchObject({ kcal: -20, protein: -10 });
+    expect(day.foods.find((f) => f.name === "Sin valores")).toMatchObject({ kcal: null, protein: null });
+    const home = await (await api(`/api/inicio/today?date=${date}`)).json<InicioToday>();
+    expect(home.nutrition.intake).toEqual(day.intake);
+  });
+
   it("changes the source reversibly without rewriting historical declarations or evaluations", async () => {
     const a = await login("source-a"), b = await login("source-b");
     const date = "2026-12-01", incomplete = "2026-12-02";

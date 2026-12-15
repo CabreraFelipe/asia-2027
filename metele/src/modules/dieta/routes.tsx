@@ -1,12 +1,12 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { NavLink, type RouteObject, useSearchParams } from "react-router";
-import { ADHERENCE, type FoodInput, type IntakeMetric, type IntakeSummary, MEALS } from "../../../shared/dieta";
+import { ADHERENCE, type FoodInput, type IntakeMetric, type IntakeSummary, intakeSummary, MEALS } from "../../../shared/dieta";
 import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { Meta } from "./meta";
 import { FoodForm, FoodLine, fmt, numOrNull, Select, TextArea } from "./parts";
 
-type FoodRow = FoodInput & { id: string; kcal: number; protein: number; carbs: number | null; fat: number | null; fiber: number | null; meal: string | null };
+type FoodRow = Omit<FoodInput, "kcal" | "protein" | "basis" | "meal"> & { id: string; kcal: number | null; protein: number | null; basis: string | null; carbs: number | null; fat: number | null; fiber: number | null; meal: string | null };
 type Partial_ = { value: number | null; known: number };
 type Target = { calories: number; protein: number; fat: number | null; carbs: number | null; source: "plan" | "settings" | "profile"; planName: string | null } | null;
 type Log = { intakeSource?: "foods" | null; adherence: keyof typeof ADHERENCE | null; steps: number | null; energy: number | null; sleep: number | null; recovery: number | null; notes: string | null };
@@ -137,11 +137,12 @@ function Meals({ day, act }: { day: Day; act: Act }) {
     <Card title="Comidas">
       {!groups.length && <p className="text-soft">No cargaste comidas este día.</p>}
       {groups.map(({ meal, rows }) => {
-        const kcal = rows.reduce((a, f) => a + (f.kcal ?? 0), 0);
-        const protein = rows.reduce((a, f) => a + (f.protein ?? 0), 0);
+        const intake = intakeSummary(rows);
+        const incomplete = intake.kcal.known < rows.length || intake.protein.known < rows.length;
         return (
           <section key={meal ?? "none"} className="mb-4">
-            <h3 className="flex justify-between gap-2 font-bold"><span>{meal ?? "Sin clasificar"}</span><span className="text-sm text-soft tabular-nums">{fmt(Math.round(kcal * 10) / 10)} kcal · {fmt(Math.round(protein * 10) / 10)} g prot.</span></h3>
+            <h3 className="flex flex-wrap justify-between gap-2 font-bold"><span>{meal ?? "Sin clasificar"}</span><span data-testid="meal-total" className="text-sm text-soft tabular-nums">{fmt(intake.kcal.value)} kcal · {fmt(intake.protein.value)} g prot.</span></h3>
+            {incomplete && <p className="text-xs text-soft">Incompleto</p>}
             <ul className="divide-y divide-line">
               {rows.map((f) =>
                 editing === f.id ? (

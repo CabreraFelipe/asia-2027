@@ -25,14 +25,14 @@ export function TextArea({ label, id, ...p }: { label: string; id: string } & Re
 
 export const numOrNull = (v: FormDataEntryValue | null) => (v === null || String(v).trim() === "" ? null : Number(String(v).replace(",", ".")));
 
-type Line = { name: string; basis: string; kcal: number | null; protein: number | null; carbs?: number | null; fat?: number | null; fiber?: number | null };
+type Line = { name: string; basis: string | null; kcal: number | null; protein: number | null; carbs?: number | null; fat?: number | null; fiber?: number | null };
 export function FoodLine({ f, children }: { f: Line; children?: ReactNode }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2">
       <span className="min-w-0 flex-1">
         <span className="block break-words font-bold">{f.name}</span>
         <span className="block break-words text-sm text-soft">
-          {f.basis} · {fmt(f.kcal)} kcal · {fmt(f.protein)} g prot. · {fmt(f.carbs)} g carb. · {fmt(f.fat)} g grasas{f.fiber != null && ` · ${fmt(f.fiber)} g fibra`}
+          {f.basis ? `${f.basis} · ` : ""}{fmt(f.kcal)} kcal · {fmt(f.protein)} g prot. · {fmt(f.carbs)} g carb. · {fmt(f.fat)} g grasas{f.fiber != null && ` · ${fmt(f.fiber)} g fibra`}
         </span>
       </span>
       {children && <span className="flex flex-wrap gap-2">{children}</span>}
@@ -40,9 +40,11 @@ export function FoodLine({ f, children }: { f: Line; children?: ReactNode }) {
   );
 }
 
+// Imported rows may lack mandatory values for a new entry. Leave those inputs blank instead of inventing zero.
+type FoodInitial = Omit<Partial<FoodInput>, "basis" | "kcal" | "protein" | "meal"> & { basis?: string | null; kcal?: number | null; protein?: number | null; meal?: string | null };
 // Same fields as V10.6's editor: name, base, kcal, protein, optional carbs/fat/fiber, meal.
 export function FoodForm({ id, initial, withMeal = true, submit, onSubmit, onCancel }: {
-  id: string; initial?: Partial<FoodInput>; withMeal?: boolean; submit: string; onSubmit: (f: FoodInput) => Promise<void>; onCancel?: () => void;
+  id: string; initial?: FoodInitial; withMeal?: boolean; submit: string; onSubmit: (f: FoodInput) => Promise<void>; onCancel?: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
