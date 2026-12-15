@@ -1,3 +1,4 @@
+import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
 import { mapFullPayload } from "../shared/legacy-map";
@@ -105,6 +106,59 @@ describe("dieta", () => {
     const end = await read("2026-12-02");
     expect(end.log).toMatchObject({ intakeKcal: 2100, proteinG: 150 });
     expect(end.intake.kcal).toMatchObject({ value: 2100, subtotal: 70 });
+  });
+
+  it("recovers verified declaration precision from the owning import without rewriting stored values", async () => {
+    const a = await login("precision-a"), b = await login("precision-b"), c = await login("precision-c");
+    type Api = typeof a.api;
+    const send = async (api: Api, diet: Record<string, unknown>, tag: string, mutate?: (req: ReturnType<typeof mapFullPayload>["request"]) => void) => {
+      const { request } = mapFullPayload({ legacy: { body: {}, work: {}, settings: {}, diet } });
+      mutate?.(request);
+      expect((await api("/api/import", { method: "POST", ...json({ format: "asia84-portable-v1", fileSha256: await sha256Hex(tag), ...request }) })).status).toBe(200);
+    };
+    const read = async (api: Api, date: string) => {
+      const res = await api(`/api/dieta/day/${date}`);
+      expect(res.status).toBe(200);
+      const day = await res.json<{ log: { intakeKcal: number | null; proteinG: number | null; intakeSource: string | null }; intake: IntakeSummary }>();
+      const h = await (await api(`/api/inicio/today?date=${date}`)).json<InicioToday>();
+      expect(h.nutrition.intake).toEqual(day.intake);
+      return day;
+    };
+    const date = "2026-12-01";
+    await send(a.api, {
+      [date]: { intakeKcal: 2100.2, proteinG: "150,4", ad: "yes", foods52: [{ name: "Arroz", kcal: 800, protein: 20 }] },
+      "2026-12-02": { proteinG: 0.2 },
+      "2026-12-03": { intakeKcal: 0, proteinG: true },
+      "2026-12-04": { proteinG: 70.4 },
+      "2026-12-05": { proteinG: 81.4 },
+    }, "precision-a", (r) => {
+      r.dailyLogs.find((d) => d.date === "2026-12-03")!.proteinG = 1;
+      r.dailyLogs.find((d) => d.date === "2026-12-04")!.proteinG = 72;
+      r.dailyLogs.find((d) => d.date === "2026-12-05")!.proteinG = null;
+    });
+    await send(b.api, { [date]: { intakeKcal: 1900, proteinG: 91.7 } }, "precision-b");
+    await send(c.api, { [date]: { proteinG: 40.4 } }, "precision-c", (r) => {
+      r.blobs.find((x) => x.key === "legacy")!.value = "{malformed";
+    });
+    const before = await env.DB.prepare("SELECT * FROM daily_logs WHERE user_id=? ORDER BY date").bind(a.userId).all();
+    const original = await read(a.api, date);
+    expect(original.log).toMatchObject({ intakeKcal: 2100, proteinG: 150 });
+    expect(original.intake.kcal).toMatchObject({ value: 2100.2, declared: 2100.2, subtotal: 800 });
+    expect(original.intake.protein).toMatchObject({ value: 150.4, declared: 150.4, subtotal: 20 });
+    expect((await read(a.api, "2026-12-02")).intake.protein.value).toBe(0.2);
+    expect((await read(a.api, "2026-12-03")).intake.protein.value).toBe(1);
+    expect((await read(a.api, "2026-12-04")).intake.protein.value).toBe(72);
+    expect((await read(a.api, "2026-12-05")).intake.protein.value).toBeNull();
+    expect((await read(b.api, date)).intake.protein.value).toBe(91.7);
+    expect((await read(c.api, date)).intake.protein.value).toBe(40);
+    expect(await env.DB.prepare("SELECT * FROM daily_logs WHERE user_id=? ORDER BY date").bind(a.userId).all()).toEqual(before);
+    await send(a.api, { [date]: { intakeKcal: 2100.3, proteinG: 150.1 } }, "precision-conflict");
+    expect((await read(a.api, date)).intake.protein.value).toBe(150.4);
+    for (const source of ["foods", "declared"]) {
+      expect((await a.api(`/api/dieta/day/${date}/intake-source`, { method: "PUT", ...json({ source }) })).status).toBe(200);
+      expect((await read(a.api, date)).intake.protein.value).toBe(source === "foods" ? 20 : 150.4);
+    }
+    expect(await env.DB.prepare("SELECT * FROM daily_logs WHERE user_id=? ORDER BY date").bind(a.userId).all()).toEqual(before);
   });
 
   it("counts only known nonnegative food values, preserving invalid imported rows", async () => {

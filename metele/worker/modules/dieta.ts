@@ -7,6 +7,7 @@ import {
 import { baseTarget } from "../../shared/meta";
 import { bodyMeasurements, dailyLogs, foodEntries, nutritionPlans, savedFoods, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
+import { withVerifiedDeclaration } from "../intake-history";
 
 // Mounted at /api/dieta behind requireUser: c.get("userId") is always set. Every query must filter by it.
 export const dieta = new Hono<AppEnv>();
@@ -49,7 +50,8 @@ dieta.get("/day/:date", async (c) => {
   const log = await db(c.env).select().from(dailyLogs).where(and(eq(dailyLogs.userId, userId), eq(dailyLogs.date, date))).get();
   const foods = await foodsOf(c.env, userId, date);
   const { target } = await plansAndTarget(c.env, userId);
-  return c.json({ date, log: log ?? null, foods, totals: totals(foods), intake: intakeSummary(foods, log), target });
+  const declared = await withVerifiedDeclaration(c.env, userId, date, log);
+  return c.json({ date, log: log ?? null, foods, totals: totals(foods), intake: intakeSummary(foods, declared), target });
 });
 
 // A preference, not a rewrite of imported totals or historical adherence.
