@@ -37,11 +37,15 @@ test("first slice: sign in, import a V10.6 backup, see the same history", async 
   await expect(page.getByTestId("weights").locator("li")).toHaveCount(f.counts.weights);
   await expect(page.getByTestId("workouts").locator("li")).toHaveCount(f.counts.workoutSessions + f.counts.gymSessions);
 
-  // Same file again: nothing changes.
+  // Same file again: nothing changes, even after reloading the route.
   await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
   await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(new URL("full.json", dir).pathname);
   await page.getByLabel("Frase del respaldo").fill(f.passphrase);
+  await page.reload();
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(new URL("full.json", dir).pathname);
+  await page.getByLabel("Frase del respaldo").fill(f.passphrase);
   await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await expect(page.getByTestId("prior-import-receipt")).toBeVisible();
   await page.getByRole("button", { name: "Confirmar e importar" }).click();
   await expect(page.getByText("Este respaldo ya estaba importado")).toBeVisible();
   await expect(page.getByText(/informe de la primera importación/)).toBeVisible();
@@ -254,4 +258,28 @@ test("meal subtotals distinguish missing values, explicit zero and partial detai
   await expect(breakfast.getByLabel("Calorías (kcal)")).toHaveValue("");
   await expect(breakfast.getByLabel("Proteína (g)")).toHaveValue("");
   await breakfast.getByRole("button", { name: "Cancelar" }).click();
+});
+
+test("recover a lost records response from the durable receipt", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-receipt-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  const backup = { body: { "2026-12-01": { weight: 80 } }, diet: {}, work: {}, settings: {} };
+  let writes = 0;
+  await page.route("**/api/import", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    writes++;
+    const saved = await route.fetch();
+    expect(saved.status()).toBe(200);
+    await route.abort("failed");
+  });
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "receipt.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await page.getByRole("button", { name: "Confirmar e importar" }).click();
+  await expect(page.getByText("Este respaldo ya estaba importado")).toBeVisible();
+  await expect(page.getByTestId("import-report").locator('[data-count="bodyDays"]')).toHaveText("1");
+  expect(writes).toBe(1);
+  await page.getByRole("button", { name: "Ver mi historial" }).click();
+  await expect(page.getByTestId("weights").locator("li")).toHaveCount(1);
 });

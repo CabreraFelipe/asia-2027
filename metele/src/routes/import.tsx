@@ -6,7 +6,8 @@ import { mapFullPayload } from "../../shared/legacy-map";
 import { useAccountApi } from "../account";
 import { Button, Card, Field, Status } from "../ui";
 
-type Preview = ReturnType<typeof mapFullPayload> & { fileSha256: string };
+type Receipt = { counts: Record<string, number> };
+type Preview = ReturnType<typeof mapFullPayload> & { fileSha256: string; receipt?: Receipt | null };
 type ImportState = { busy?: string; error?: string; done?: Record<string, number>; already?: boolean; confirmedPhotos?: number; totalPhotos?: number; interrupted?: boolean };
 const LABELS: Record<string, string> = {
   bodyDays: "Pesajes", dietDays: "Días de dieta", foodEntries: "Alimentos registrados", workoutSessions: "Entrenamientos",
@@ -89,7 +90,14 @@ export function Import() {
               if (invalidPhoto !== -1) {
                 throw new BackupError(`La foto ${invalidPhoto + 1} del respaldo no es válida. No se importó nada. Conservá el archivo original.`);
               }
-              setPreview({ ...mapped, fileSha256 });
+              // A failed read is not evidence that the file has never been imported.
+              let receipt: Receipt | null | undefined;
+              try {
+                receipt = (await api<{ receipt: Receipt | null }>(`/import/${fileSha256}`)).receipt;
+              } catch {
+                // The subsequent idempotent write still checks the server receipt.
+              }
+              setPreview({ ...mapped, fileSha256, receipt });
               setState({});
             } catch (err) {
               setState({ error: err instanceof BackupError ? err.message : "No pudimos leer el respaldo." });
@@ -118,6 +126,14 @@ export function Import() {
             ))}
           </dl>
           <p className="mb-4 text-sm text-soft">Si ya existe un registro con la misma fecha o clave, se conserva completo, incluidos sus elementos asociados. La vista previa no descuenta esas coincidencias. Guardá el archivo original hasta comprobar tus datos. Si se corta la conexión, podés volver a elegir el mismo respaldo y reintentar.</p>
+          {preview.receipt && (
+            <div className="mb-4 rounded-xl bg-night p-3 text-sm" data-testid="prior-import-receipt">
+              <p className="font-bold">Los registros de este respaldo ya fueron importados.</p>
+              <p>El informe corresponde a la primera importación, no al estado actual de tus datos. Si confirmás, se verificarán las fotos con el archivo original.</p>
+              <ImportReport counts={preview.receipt.counts} />
+            </div>
+          )}
+          {preview.receipt === undefined && <p className="mb-4 text-sm text-soft">No pudimos consultar si este respaldo ya fue importado. Podés reintentar sin duplicar los registros.</p>}
           {state.interrupted && (
             <div className="mb-4 rounded-xl bg-night p-3 text-sm">
               <p className="font-bold">Importación interrumpida</p>
@@ -129,6 +145,7 @@ export function Import() {
             disabled={Boolean(state.busy)}
             onClick={async () => {
               let confirmedPhotos = 0;
+              let savingRecords = false;
               const totalPhotos = preview.photos.length;
               setState({ busy: "Preparando importación…", confirmedPhotos, totalPhotos });
               try {
@@ -139,12 +156,26 @@ export function Import() {
                   confirmedPhotos++;
                 }
                 setState({ busy: "Guardando tus registros…", confirmedPhotos, totalPhotos });
+                savingRecords = true;
                 const r = await api<{ already: boolean; counts: Record<string, number> }>("/import", {
                   method: "POST",
                   body: JSON.stringify({ format: "asia84-portable-v1", fileSha256: preview.fileSha256, ...preview.request }),
                 });
                 setState({ done: r.counts, already: r.already, confirmedPhotos, totalPhotos });
               } catch (err) {
+                // A lost response after the records transaction may be reconciled without resending it.
+                // Never infer photo confirmation from a records receipt.
+                if (savingRecords) {
+                  try {
+                    const { receipt } = await api<{ receipt: Receipt | null }>(`/import/${preview.fileSha256}`);
+                    if (receipt) {
+                      setState({ done: receipt.counts, already: true, confirmedPhotos, totalPhotos });
+                      return;
+                    }
+                  } catch {
+                    // Still uncertain: retain the retry path.
+                  }
+                }
                 setState({ interrupted: true, confirmedPhotos, totalPhotos, error: (err as Error).message });
               }
             }}

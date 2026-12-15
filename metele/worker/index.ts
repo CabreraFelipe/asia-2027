@@ -53,6 +53,14 @@ app.get("/me", requireUser, (c) => c.json({ userId: c.get("userId") }));
 
 app.get("/history", requireUser, async (c) => c.json(await forUser(c.env, c.get("userId")).history()));
 
+// A receipt attests only to the original records transaction, not current rows or R2 objects.
+app.get("/import/:fileSha256", requireUser, async (c) => {
+  const fileSha256 = c.req.param("fileSha256");
+  if (!/^[0-9a-f]{64}$/.test(fileSha256)) return c.json({ error: "El identificador del respaldo no es válido." }, 400);
+  const receipt = await forUser(c.env, c.get("userId")).importReceipt(fileSha256);
+  return c.json({ receipt: receipt ?? null });
+});
+
 app.post(
   "/import",
   requireUser,

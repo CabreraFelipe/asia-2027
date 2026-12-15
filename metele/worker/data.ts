@@ -32,7 +32,13 @@ const inserts = <T extends object>(d: Db, table: SQLiteTable, rows: T[]) =>
 
 export function forUser(env: Env, userId: string) {
   const d = db(env);
+  const importReceipt = (fileSha256: string) => d
+    .select({ counts: imports.counts })
+    .from(imports)
+    .where(and(eq(imports.userId, userId), eq(imports.fileSha256, fileSha256)))
+    .get();
   return {
+    importReceipt,
     async history() {
       const bodies = await d
         .select({ date: bodyMeasurements.date, weight: bodyMeasurements.weight })
@@ -54,11 +60,7 @@ export function forUser(env: Env, userId: string) {
     },
 
     async importBackup(req: FullImportRequest) {
-      const prior = await d
-        .select({ counts: imports.counts })
-        .from(imports)
-        .where(and(eq(imports.userId, userId), eq(imports.fileSha256, req.fileSha256)))
-        .get();
+      const prior = await importReceipt(req.fileSha256);
       if (prior) return { already: true, counts: prior.counts };
 
       const importId = crypto.randomUUID();
@@ -155,7 +157,15 @@ export function forUser(env: Env, userId: string) {
         ...req.blobs.map((b) => d.insert(legacyBlobs).values({ ...b, id: uid(), ...mine })),
         d.insert(auditLog).values({ userId, action: "import.backup", detail: { importId, counts } }),
       ];
-      await d.batch(ops as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]); // one transaction: all or nothing
+      try {
+        await d.batch(ops as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]); // one transaction: all or nothing
+      } catch (error) {
+        // A competing identical import may have committed after the initial read.
+        // Only its durable receipt proves success; otherwise propagate the failure.
+        const winner = await importReceipt(req.fileSha256);
+        if (winner) return { already: true, counts: winner.counts };
+        throw error;
+      }
       return { already: false, counts };
     },
   };
