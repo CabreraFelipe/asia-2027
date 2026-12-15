@@ -329,3 +329,36 @@ test("avatar gallery persists per account and opens the profile from Inicio", as
   await other.getByRole("link", { name: "Volver a Inicio" }).click();
   await expect(other.getByRole("link", { name: "Cambiar avatar" }).locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "initials");
 });
+
+
+test("crop a personal photo, persist it privately, then remove it", async ({ page, context }, info) => {
+  const suffix = `${info.project.name}-${Date.now()}`;
+  await signIn(page, `photo-a-${suffix}@test.example`);
+  const homeAvatar = page.getByRole("link", { name: "Cambiar avatar" });
+  await homeAvatar.click();
+  const png = await page.evaluate(() => {
+    const c = document.createElement("canvas"); c.width = 640; c.height = 480;
+    const ctx = c.getContext("2d")!; ctx.fillStyle = "#ffb037"; ctx.fillRect(0, 0, 320, 480); ctx.fillStyle = "#162234"; ctx.fillRect(320, 0, 320, 480);
+    return c.toDataURL("image/png").split(",")[1]!;
+  });
+  await page.getByLabel("Subir una foto", { exact: true }).setInputFiles({ name: "prueba.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await expect(page.getByLabel("Vista previa del recorte")).toBeVisible();
+  await page.getByLabel("Zoom", { exact: true }).fill("1.5");
+  await page.getByRole("button", { name: "Usar este recorte" }).click();
+  await page.getByRole("button", { name: "Guardar avatar" }).click();
+  await expect(page.getByText("Avatar guardado.")).toBeVisible();
+  await page.getByRole("link", { name: "Volver a Inicio" }).click();
+  await expect(homeAvatar.locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "photo");
+  await expect.poll(() => homeAvatar.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth === 256)).toBe(true);
+  const other = await context.newPage();
+  await signIn(other, `photo-b-${suffix}@test.example`);
+  await expect(other.getByRole("link", { name: "Cambiar avatar" }).locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "initials");
+  await signIn(other, `photo-a-${suffix}@test.example`);
+  await expect(other.getByRole("link", { name: "Cambiar avatar" }).locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "photo");
+  await other.getByRole("link", { name: "Cambiar avatar" }).click();
+  await other.getByRole("button", { name: "Quitar foto y usar iniciales" }).click();
+  await other.getByRole("button", { name: "Guardar avatar" }).click();
+  await expect(other.getByText("Avatar guardado.")).toBeVisible();
+  await other.getByRole("link", { name: "Volver a Inicio" }).click();
+  await expect(other.getByRole("link", { name: "Cambiar avatar" }).locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "initials");
+});

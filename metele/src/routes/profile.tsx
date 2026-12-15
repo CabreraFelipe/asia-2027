@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { AVATARS, type AvatarId } from "../../shared/avatars";
+import { AVATARS } from "../../shared/avatars";
+import type { AvatarSelection } from "../../shared/avatar-photo";
 import type { Profile as ProfileData, StepsPreference } from "../../shared/profile";
 import { useAccountApi } from "../account";
 import { Avatar } from "../avatar";
+import { AvatarCrop } from "../avatar-crop";
 import { Button, Card, Field, Status } from "../ui";
 
 export function Profile() {
@@ -134,35 +136,40 @@ function StepsGoal() {
 
 function AvatarPicker({ name }: { name: string | null }) {
   const api = useAccountApi();
-  const [saved, setSaved] = useState<AvatarId | null | undefined>(undefined);
-  const [selected, setSelected] = useState<AvatarId | null>(null);
+  const [saved, setSaved] = useState<AvatarSelection | undefined>(undefined);
+  const [selected, setSelected] = useState<AvatarSelection>({ avatarId: null, avatarPhoto: null });
+  const [crop, setCrop] = useState<HTMLImageElement | null>(null);
+  const [reading, setReading] = useState(false);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const mounted = useRef(false);
+  const sequence = useRef(0);
   useEffect(() => {
     mounted.current = true;
     const controller = new AbortController();
-    api<{ avatarId: AvatarId | null }>("/perfil/avatar", { signal: controller.signal }).then((result) => {
+    api<AvatarSelection>("/perfil/avatar", { signal: controller.signal }).then((result) => {
       if (controller.signal.aborted) return;
-      setSaved(result.avatarId);
-      setSelected(result.avatarId);
+      const value = { avatarId: result.avatarId, avatarPhoto: result.avatarPhoto ?? null };
+      setSaved(value);
+      setSelected(value);
     }, (e: Error) => { if (!controller.signal.aborted) setMessage({ tone: "error", text: e.message }); });
-    return () => { mounted.current = false; controller.abort(); };
+    return () => { mounted.current = false; sequence.current++; controller.abort(); };
   }, [api]);
 
+  const changed = saved !== undefined && (selected.avatarId !== saved.avatarId || selected.avatarPhoto !== saved.avatarPhoto);
   async function save() {
-    if (saved === undefined || busy.current || selected === saved) return;
+    if (!changed || busy.current || reading || crop) return;
     busy.current = true;
     setSaving(true);
     setMessage(null);
     try {
-      const result = await api<{ avatarId: AvatarId | null }>("/perfil/avatar", {
-        method: "PUT", body: JSON.stringify({ avatarId: selected }),
-      });
+      const result = selected.avatarPhoto
+        ? await api<AvatarSelection>("/perfil/avatar/photo", { method: "PUT", body: JSON.stringify({ avatarPhoto: selected.avatarPhoto }) })
+        : await api<AvatarSelection>("/perfil/avatar", { method: "PUT", body: JSON.stringify({ avatarId: selected.avatarId }) });
       if (!mounted.current) return;
-      setSaved(result.avatarId);
-      setSelected(result.avatarId);
+      setSaved(result);
+      setSelected(result);
       setMessage({ tone: "info", text: "Avatar guardado." });
     } catch (e) {
       if (mounted.current) setMessage({ tone: "error", text: (e as Error).message });
@@ -172,26 +179,58 @@ function AvatarPicker({ name }: { name: string | null }) {
     }
   }
 
-  const choose = (id: AvatarId | null) => { setSelected(id); setMessage(null); };
+  async function read(file: File | undefined) {
+    if (!file || busy.current) return;
+    const token = ++sequence.current;
+    setCrop(null);
+    setMessage(null);
+    setReading(true);
+    let url: string | undefined;
+    try {
+      if (file.size > 15 * 1024 * 1024 || (file.type && !["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"].includes(file.type))) throw new Error("Elegí una foto JPEG, PNG, WebP o HEIC de hasta 15 MB.");
+      url = URL.createObjectURL(file);
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 40_000_000) throw new Error("La foto es demasiado grande para recortarla.");
+      if (mounted.current && sequence.current === token) setCrop(image);
+    } catch (e) {
+      if (mounted.current && sequence.current === token) setMessage({ tone: "error", text: e instanceof DOMException ? "No pudimos abrir esa foto. Probá en JPEG o PNG." : (e as Error).message });
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+      if (mounted.current && sequence.current === token) setReading(false);
+    }
+  }
+
+  const choose = (id: string | null) => { setSelected({ avatarId: id, avatarPhoto: null }); setCrop(null); setMessage(null); };
+  const disabled = saving || reading || Boolean(crop);
   return (
     <Card title="Tu avatar">
       {saved === undefined ? (!message && <Status>Cargando tu avatar…</Status>) : (
         <div className="grid min-w-0 gap-4">
           <div className="flex items-center gap-3">
-            <Avatar id={selected} name={name} />
-            <p className="min-w-0 break-words text-soft">Elegí el personaje que más te represente, o usá tus iniciales.</p>
+            <Avatar id={selected.avatarId} name={name} photo={selected.avatarPhoto} />
+            <p className="min-w-0 break-words text-soft">Elegí un personaje, tu propia foto o tus iniciales.</p>
           </div>
-          <Button type="button" variant={selected === null ? "primary" : "ghost"} aria-pressed={selected === null} disabled={saving} onClick={() => choose(null)}>Usar iniciales</Button>
-          <fieldset className="grid min-w-0 grid-cols-4 gap-2" disabled={saving}>
+          <fieldset className="grid min-w-0 gap-3" disabled={saving || reading}>
+            <legend className="sr-only">Fotografía personal</legend>
+            <Field id="avatar-file" label="Subir una foto" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void read(file); }} />
+            <Field id="avatar-camera" label="Sacar una foto" type="file" accept="image/*" capture="user" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void read(file); }} />
+          </fieldset>
+          {reading && <Status>Preparando tu foto…</Status>}
+          {crop && <AvatarCrop image={crop} onCancel={() => setCrop(null)} onAccept={(avatarPhoto) => { setSelected({ avatarId: null, avatarPhoto }); setCrop(null); setMessage(null); }} />}
+          <Button type="button" variant={!selected.avatarId && !selected.avatarPhoto ? "primary" : "ghost"} aria-pressed={!selected.avatarId && !selected.avatarPhoto} disabled={disabled} onClick={() => choose(null)}>{saved.avatarPhoto ? "Quitar foto y usar iniciales" : "Usar iniciales"}</Button>
+          <fieldset className="grid min-w-0 grid-cols-4 gap-2" disabled={disabled}>
             <legend className="sr-only">Galería de avatares</legend>
             {AVATARS.map((a) => (
-              <button key={a.id} type="button" aria-label={`Avatar: ${a.label}`} aria-pressed={selected === a.id} onClick={() => choose(a.id)}
-                className={`grid min-h-11 min-w-0 place-items-center rounded-xl border p-1 focus-visible:outline-2 focus-visible:outline-accent ${selected === a.id ? "border-accent bg-line" : "border-line"}`}>
+              <button key={a.id} type="button" aria-label={`Avatar: ${a.label}`} aria-pressed={selected.avatarId === a.id} onClick={() => choose(a.id)}
+                className={`grid min-h-11 min-w-0 place-items-center rounded-xl border p-1 focus-visible:outline-2 focus-visible:outline-accent ${selected.avatarId === a.id ? "border-accent bg-line" : "border-line"}`}>
                 <Avatar id={a.id} className="max-w-full" />
               </button>
             ))}
           </fieldset>
-          <Button type="button" disabled={saving || selected === saved} onClick={save}>{saving ? "Guardando…" : "Guardar avatar"}</Button>
+          <p className="text-sm text-soft">Solo se guarda el recorte final en tu cuenta. Si elegís otro avatar o tus iniciales, la foto anterior se quita al guardar.</p>
+          <Button type="button" disabled={disabled || !changed} onClick={save}>{saving ? "Guardando…" : "Guardar avatar"}</Button>
         </div>
       )}
       {message && <div className="mt-3"><Status tone={message.tone}>{message.text}</Status></div>}

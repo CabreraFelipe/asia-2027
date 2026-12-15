@@ -93,3 +93,18 @@ it("adds avatar selection without rewriting previous user preferences", () => {
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   } finally { db.close(); }
 });
+
+
+it("adds optional personal photo without changing existing avatar IDs or preferences", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = ON");
+    for (const name of ["0000_init.sql","0001_coach.sql","0002_workout_receipts.sql","0003_workout_revision.sql","0004_preferred_name.sql","0005_preferred_steps_goal.sql","0006_avatar_id.sql"]) db.exec(migration(name));
+    db.exec("INSERT INTO users(id,email,avatar_id,preferred_name) VALUES ('a','a@test.example','uy-03','A'),('b','b@test.example',NULL,'B');");
+    const before = db.prepare("SELECT id,email,avatar_id,preferred_name,preferred_steps_goal FROM users ORDER BY id").all();
+    db.exec(migration("0007_avatar_photo.sql"));
+    expect(db.prepare("SELECT id,email,avatar_id,preferred_name,preferred_steps_goal FROM users ORDER BY id").all()).toEqual(before);
+    expect(db.prepare("SELECT avatar_photo FROM users ORDER BY id").all()).toEqual([{avatar_photo:null},{avatar_photo:null}]);
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  } finally { db.close(); }
+});

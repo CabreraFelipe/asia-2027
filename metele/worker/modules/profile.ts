@@ -1,5 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { avatarPhotoInput, MAX_AVATAR_URL, validAvatarPhoto } from "../../shared/avatar-photo";
 import { avatarInput, validAvatar } from "../../shared/avatars";
 import { profileInput, stepsPreferenceInput, type Profile, type StepsPreference } from "../../shared/profile";
 import { effectiveStepsGoal } from "../../shared/salud";
@@ -53,15 +55,25 @@ profile.put("/pasos", async (c) => {
 
 
 profile.get("/avatar", async (c) => {
-  const row = await db(c.env).select({ avatarId: users.avatarId }).from(users).where(eq(users.id, c.get("userId"))).get();
+  const row = await db(c.env).select({ avatarId: users.avatarId, avatarPhoto: users.avatarPhoto }).from(users).where(eq(users.id, c.get("userId"))).get();
   if (!row) return c.json({ error: "No encontramos tu perfil." }, 404);
-  return c.json({ avatarId: validAvatar(row.avatarId) });
+  return c.json({ avatarId: validAvatar(row.avatarId), avatarPhoto: validAvatarPhoto(row.avatarPhoto) ? row.avatarPhoto : null });
 });
 
 profile.put("/avatar", async (c) => {
   const parsed = avatarInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Elegí un avatar de la galería o usá tus iniciales." }, 400);
   const avatarId = validAvatar(parsed.data.avatarId);
-  await db(c.env).update(users).set({ avatarId }).where(eq(users.id, c.get("userId")));
-  return c.json({ avatarId });
+  await db(c.env).update(users).set({ avatarId, avatarPhoto: null }).where(eq(users.id, c.get("userId")));
+  return c.json({ avatarId, avatarPhoto: null });
+});
+
+
+profile.put("/avatar/photo", bodyLimit({ maxSize: MAX_AVATAR_URL + 128, onError: (c) => c.json({ error: "La foto es demasiado grande." }, 413) }), async (c) => {
+  const parsed = avatarPhotoInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "La foto tiene que ser un recorte JPEG válido de 256 × 256." }, 400);
+  const avatarPhoto = parsed.data.avatarPhoto;
+  // One atomic update; selecting an illustration/initials later clears this field.
+  await db(c.env).update(users).set({ avatarPhoto, avatarId: null }).where(eq(users.id, c.get("userId")));
+  return c.json({ avatarId: null, avatarPhoto });
 });

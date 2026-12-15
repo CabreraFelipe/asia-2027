@@ -19,6 +19,7 @@ export const users = sqliteTable("users", {
   preferredName: text("preferred_name"),
   preferredStepsGoal: integer("preferred_steps_goal"),
   avatarId: text("avatar_id"),
+  avatarPhoto: text("avatar_photo"),
   createdAt: createdAt(),
 });
 
