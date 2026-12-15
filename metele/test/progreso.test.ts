@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
 import { mapFullPayload } from "../shared/legacy-map";
 import { monday } from "../shared/progreso";
+import type { InicioToday } from "../shared/inicio";
 import full from "../tools/backup-fixtures/out/full.json";
 import manifest from "../tools/backup-fixtures/out/manifest.json";
 import { login } from "./helpers";
@@ -81,6 +82,59 @@ describe("progreso", () => {
     const s = await (await api("/api/progreso/summary?today=2026-12-20")).json<Summary>();
     expect(s.primaryGoal).toMatchObject({ title: "Bajar a 74", targetKg: 75 });
     expect(s.projection?.status).toBe("insufficient");
+  });
+
+  it("preserves existing primary goals during imports and resolves old conflicts only by explicit choice", async () => {
+    const a = await login("goal-import-a"), b = await login("goal-import-b"), c = await login("goal-import-c");
+    type Api = typeof a.api;
+    const list = async (api: Api) => (await (await api("/api/progreso/goals")).json<{ goals: Goal[] }>()).goals;
+    const check = async (api: Api, title: string | null) => {
+      const s = await (await api("/api/progreso/summary?today=2026-12-15")).json<Summary>();
+      const h = await (await api("/api/inicio/today?date=2026-12-15")).json<InicioToday>();
+      expect(s.primaryGoal?.title ?? null).toBe(title);
+      expect(h.goal?.title ?? null).toBe(title);
+      if (!title) expect(s.projection).toBeNull();
+    };
+    const goal = (id: string, status = "Activa") => ({ id, title: id, kind: "Otro", status, start: "2026-12-01", ...(status === "Cerrada" ? { closedOn: "2026-12-10", result: "Historial" } : {}) });
+    const mapped = (items: ReturnType<typeof goal>[], primary: string) => mapFullPayload({ legacy: { body: {}, diet: {}, work: {}, settings: { goals101: { items, primary } } } }).request;
+    const send = async (api: Api, request: ReturnType<typeof mapped>, tag: string) => {
+      const res = await api("/api/import", { method: "POST", ...json({ format: "asia84-portable-v1", fileSha256: await sha256Hex(tag), ...request }) });
+      expect(res.status).toBe(200);
+    };
+    await send(a.api, mapped([goal("Primera")], "Primera"), "a1");
+    const first = (await list(a.api))[0]!;
+    await check(a.api, "Primera");
+    await send(a.api, mapped([goal("Segunda")], "Segunda"), "a2");
+    await send(a.api, mapped([goal("Segunda")], "Segunda"), "a2");
+    expect((await list(a.api)).find((g) => g.id === first.id)).toEqual(first);
+    expect((await list(a.api)).find((g) => g.title === "Segunda")?.isPrimary).toBe(false);
+    await check(a.api, "Primera");
+    const ambiguous = mapped([goal("Primera"), goal("Segunda"), goal("Cerrada", "Cerrada")], "Primera");
+    const conflict = { ...ambiguous, goals: ambiguous.goals.map((g) => ({ ...g, isPrimary: true })) };
+    await send(b.api, conflict, "b1");
+    expect(await list(b.api)).toHaveLength(3);
+    expect((await list(b.api)).every((g) => !g.isPrimary)).toBe(true);
+    expect((await list(b.api)).find((g) => g.title === "Cerrada")).toMatchObject({ status: "Cerrada", result: "Historial" });
+    await check(b.api, null);
+    await send(c.api, mapped([goal("Cerrada", "Cerrada")], "Cerrada"), "c1");
+    await check(c.api, null);
+    await send(c.api, mapped([goal("Primera")], "Primera"), "c2");
+    await check(c.api, "Primera");
+    // Reproduce flags created by an old importer, not by the new route.
+    await env.DB.prepare("UPDATE goals SET is_primary=1 WHERE user_id=?").bind(a.userId).run();
+    await check(a.api, null);
+    const before = await list(a.api);
+    await send(a.api, mapped([goal("Tercera")], "Tercera"), "a3");
+    expect((await list(a.api)).filter((g) => g.title !== "Tercera")).toEqual(before);
+    expect((await list(a.api)).find((g) => g.title === "Tercera")?.isPrimary).toBe(false);
+    await check(a.api, null);
+    const select = { title: "Primera", kind: "Otro", startDate: "2026-12-01", isPrimary: true };
+    expect((await b.api(`/api/progreso/goals/${first.id}`, { method: "PUT", ...json(select) })).status).toBe(404);
+    expect((await a.api(`/api/progreso/goals/${first.id}`, { method: "PUT", ...json(select) })).status).toBe(200);
+    expect((await list(a.api)).filter((g) => g.isPrimary).map((g) => g.id)).toEqual([first.id]);
+    await check(a.api, "Primera");
+    await check(b.api, null);
+    await check(c.api, "Primera");
   });
 
   it("keeps every user's data apart", async () => {

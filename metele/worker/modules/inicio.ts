@@ -6,6 +6,7 @@ import { day, pickTarget, rnd, intakeSummary } from "../../shared/dieta";
 import { baseTarget } from "../../shared/meta";
 import { daysBetween, type InicioToday } from "../../shared/inicio";
 import { effectiveStepsGoal } from "../../shared/salud";
+import { uniquePrimary } from "../../shared/progreso";
 import {
   bodyMeasurements, dailyLogs, foodEntries, goals, healthDaily, nutritionPlans, userSettings, users, workoutSessions,
 } from "../db/schema";
@@ -54,8 +55,8 @@ inicio.get("/today", async (c) => {
       .orderBy(desc(bodyMeasurements.date)).limit(1),
     d.select({ date: workoutSessions.date, name: workoutSessions.name }).from(workoutSessions)
       .where(and(eq(workoutSessions.userId, userId), lte(workoutSessions.date, date))).orderBy(desc(workoutSessions.date)).limit(1),
-    d.select({ title: goals.title, target: goals.target, startDate: goals.startDate, deadline: goals.deadline }).from(goals)
-      .where(and(eq(goals.userId, userId), eq(goals.isPrimary, true))).limit(1),
+    d.select({ title: goals.title, target: goals.target, startDate: goals.startDate, deadline: goals.deadline, status: goals.status, isPrimary: goals.isPrimary }).from(goals)
+      .where(and(eq(goals.userId, userId), eq(goals.isPrimary, true))),
     // V10.6 v44.js "días registrados": adherence, closed intake, vacation activity, kcal/protein or sleep. V12 also counts any food row.
     d.select({ date: dailyLogs.date }).from(dailyLogs).where(and(
       eq(dailyLogs.userId, userId), lte(dailyLogs.date, date),
@@ -70,7 +71,7 @@ inicio.get("/today", async (c) => {
   const latest = latestRows[0];
   const prior = priorRows[0];
   const session = sessionRows[0];
-  const goal = goalRows[0];
+  const goal = uniquePrimary(goalRows);
 
   const t = pickTarget(plans, settings, baseTarget(settings, latest?.weight)).target;
   const target = t && { calories: t.calories, protein: t.protein, source: t.source, planName: t.planName };

@@ -2,7 +2,7 @@ import { and, asc, eq, isNotNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
-  ASIA_VACATION, goalInput, isClosed, movingAverage, project, targetKg, topPRs, weeklyAdherence, weeklyTraining,
+  ASIA_VACATION, goalInput, isClosed, movingAverage, project, targetKg, topPRs, weeklyAdherence, weeklyTraining, uniquePrimary,
 } from "../../shared/progreso";
 import { bodyMeasurements, dailyLogs, goals, userSettings, workoutSessions, workoutSets } from "../db/schema";
 import { type AppEnv, db } from "../session";
@@ -43,7 +43,7 @@ export const progreso = new Hono<AppEnv>()
     const ma = movingAverage(weights);
     const { baselineKg = null, heightM = null } = settings[0] ?? {};
     const latest = weights.at(-1) ?? null;
-    const primary = goalRows.find((g) => g.isPrimary && !isClosed(g.status)) ?? null;
+    const primary = uniquePrimary(goalRows);
     const target = primary ? targetKg(primary) : null;
     const projection =
       primary && target !== null && primary.deadline
