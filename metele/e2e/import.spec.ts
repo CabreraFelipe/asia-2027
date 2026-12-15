@@ -283,3 +283,34 @@ test("recover a lost records response from the durable receipt", async ({ page }
   await page.getByRole("button", { name: "Ver mi historial" }).click();
   await expect(page.getByTestId("weights").locator("li")).toHaveCount(1);
 });
+
+test("resume photo progress after a lost response and page reload", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-progress-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  const px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const backup = { body: { "2026-12-01": { weight: 80 } }, diet: {}, work: {}, settings: {}, photos: {
+    first: { date: "2026-12-01", view: "Frente", img: px }, second: { date: "2026-12-02", view: "Perfil", img: px },
+  } };
+  const file = { name: "progress.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) };
+  await page.route("**/api/photos", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    expect((await route.fetch()).status()).toBe(200);
+    await route.abort("failed");
+  });
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(file);
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await page.getByRole("button", { name: "Confirmar e importar" }).click();
+  await expect(page.getByText("Importación interrumpida")).toBeVisible();
+  await expect(page.getByText("Fotos confirmadas: 0 de 2.")).toBeVisible();
+  await page.unroute("**/api/photos");
+  await page.reload();
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(file);
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await expect(page.getByTestId("prior-photo-progress")).toContainText("Avance anterior: 1 de 2 fotos confirmadas.");
+  await page.getByRole("button", { name: "Confirmar e importar" }).click();
+  await expect(page.getByText("Listo, importado")).toBeVisible();
+  await expect(page.getByText(/Fotos confirmadas: 2 de 2/)).toBeVisible();
+  expect((await (await page.request.get("/api/photos")).json()).photos).toHaveLength(2);
+});

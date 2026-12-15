@@ -184,3 +184,52 @@ describe("durable import receipts", () => {
     expect(await count("legacy_blobs", email)).toBe(body.blobs.length);
   });
 });
+
+describe("durable backup photo progress", () => {
+  const px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const fileSha256 = "a".repeat(64);
+  const path = `/api/import/${fileSha256}/photos`;
+  const photo = { kind: "progress", date: "2026-12-01", view: "Frente", exerciseName: null, dataUrl: px };
+
+  it("records each slot only after successful upload, without crossing account boundaries", async () => {
+    const a = await login();
+    const b = await login();
+    const send = (position: number, total = 2, value = photo) => a("/api/photos", { method: "POST", body: JSON.stringify({ ...value, importContext: { fileSha256, total, position } }) });
+    expect(await (await a(path)).json()).toEqual({ progress: null });
+    expect((await send(0, 2, { ...photo, dataUrl: "data:image/png;base64,AAAA" })).status).toBe(400);
+    expect(await (await a(path)).json()).toEqual({ progress: null });
+    expect((await send(2)).status).toBe(400);
+    const first = await send(0);
+    expect(first.status).toBe(200);
+    const { id } = await first.json<{ id: string }>();
+    expect(await (await a(path)).json()).toEqual({ progress: { total: 2, confirmed: 1 } });
+    expect(await (await b(path)).json()).toEqual({ progress: null });
+    expect((await app.request(ORIGIN + path, {}, env)).status).toBe(401);
+    expect((await a(path)).headers.get("cache-control")).toBe("no-store");
+    expect((await send(0, 2, { ...photo, view: "Perfil" })).status).toBe(409);
+    expect((await send(1, 3)).status).toBe(409);
+    expect((await (await a("/api/photos")).json<{ photos: unknown[] }>()).photos).toHaveLength(1);
+    const second = await send(1);
+    expect(await second.json()).toMatchObject({ id, already: true });
+    expect(await (await a(path)).json()).toEqual({ progress: { total: 2, confirmed: 2 } });
+    expect(await (await a(`/api/import/${fileSha256}`)).json()).toEqual({ receipt: null });
+  });
+
+  it("an unconfirmed claim is not counted and concurrent exact retries confirm a single slot", async () => {
+    const api = await login();
+    const send = () => api("/api/photos", { method: "POST", body: JSON.stringify({ ...photo, importContext: { fileSha256, total: 1, position: 0 } }) });
+    const first = await send();
+    expect(first.status).toBe(200);
+    const { id } = await first.json<{ id: string }>();
+    await env.DB.prepare("UPDATE import_photo_progress SET photo_id=NULL WHERE photo_id=?").bind(id).run();
+    expect(await (await api(path)).json()).toEqual({ progress: { total: 1, confirmed: 0 } });
+    const row = await env.DB.prepare("SELECT r2_key FROM photos WHERE id=?").bind(id).first<{ r2_key: string }>();
+    await env.PHOTOS.delete(row!.r2_key);
+    const replies = await Promise.all([send(), send()]);
+    expect(replies.map((r) => r.status)).toEqual([200, 200]);
+    for (const r of replies) expect(await r.json()).toMatchObject({ id, already: true });
+    expect(await (await api(path)).json()).toEqual({ progress: { total: 1, confirmed: 1 } });
+    expect((await api(`/api/photos/${id}`)).status).toBe(200);
+    expect((await (await api("/api/photos")).json<{ photos: unknown[] }>()).photos).toHaveLength(1);
+  });
+});

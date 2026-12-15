@@ -7,7 +7,8 @@ import { useAccountApi } from "../account";
 import { Button, Card, Field, Status } from "../ui";
 
 type Receipt = { counts: Record<string, number> };
-type Preview = ReturnType<typeof mapFullPayload> & { fileSha256: string; receipt?: Receipt | null };
+type PhotoProgress = { total: number; confirmed: number };
+type Preview = ReturnType<typeof mapFullPayload> & { fileSha256: string; receipt?: Receipt | null; photoProgress?: PhotoProgress | null };
 type ImportState = { busy?: string; error?: string; done?: Record<string, number>; already?: boolean; confirmedPhotos?: number; totalPhotos?: number; interrupted?: boolean };
 const LABELS: Record<string, string> = {
   bodyDays: "Pesajes", dietDays: "Días de dieta", foodEntries: "Alimentos registrados", workoutSessions: "Entrenamientos",
@@ -97,7 +98,13 @@ export function Import() {
               } catch {
                 // The subsequent idempotent write still checks the server receipt.
               }
-              setPreview({ ...mapped, fileSha256, receipt });
+              let photoProgress: PhotoProgress | null | undefined;
+              try {
+                photoProgress = (await api<{ progress: PhotoProgress | null }>(`/import/${fileSha256}/photos`)).progress;
+              } catch {
+                // The absence of a response does not establish that no photos were saved.
+              }
+              setPreview({ ...mapped, fileSha256, receipt, photoProgress });
               setState({});
             } catch (err) {
               setState({ error: err instanceof BackupError ? err.message : "No pudimos leer el respaldo." });
@@ -134,6 +141,14 @@ export function Import() {
             </div>
           )}
           {preview.receipt === undefined && <p className="mb-4 text-sm text-soft">No pudimos consultar si este respaldo ya fue importado. Podés reintentar sin duplicar los registros.</p>}
+          {preview.photoProgress && (
+            <div className="mb-4 rounded-xl bg-night p-3 text-sm" data-testid="prior-photo-progress">
+              <p className="font-bold">Avance anterior: {preview.photoProgress.confirmed} de {preview.photoProgress.total} fotos confirmadas.</p>
+              <p>Es el último avance registrado, no una comprobación de los archivos actuales. Se volverán a verificar todas las fotos con el respaldo original.</p>
+              {preview.photoProgress.total !== preview.photos.length && <p>La cantidad de fotos no coincide con el intento anterior. Conservá el archivo original; no se sobrescribirá el avance.</p>}
+            </div>
+          )}
+          {preview.photos.length > 0 && preview.photoProgress === undefined && <p className="mb-4 text-sm text-soft">No pudimos consultar el avance anterior de las fotos.</p>}
           {state.interrupted && (
             <div className="mb-4 rounded-xl bg-night p-3 text-sm">
               <p className="font-bold">Importación interrumpida</p>
@@ -142,7 +157,7 @@ export function Import() {
             </div>
           )}
           <Button
-            disabled={Boolean(state.busy)}
+            disabled={Boolean(state.busy) || Boolean(preview.photoProgress && preview.photoProgress.total !== preview.photos.length)}
             onClick={async () => {
               let confirmedPhotos = 0;
               let savingRecords = false;
@@ -152,7 +167,7 @@ export function Import() {
                 // Repeat every photo on retry: a lost response is not proof of a failed write.
                 for (const [i, photo] of preview.photos.entries()) {
                   setState({ busy: `Subiendo fotos ${i + 1} de ${totalPhotos}…`, confirmedPhotos, totalPhotos });
-                  await api("/photos", { method: "POST", body: JSON.stringify(photo) });
+                  await api("/photos", { method: "POST", body: JSON.stringify({ ...photo, importContext: { fileSha256: preview.fileSha256, position: i, total: totalPhotos } }) });
                   confirmedPhotos++;
                 }
                 setState({ busy: "Guardando tus registros…", confirmedPhotos, totalPhotos });

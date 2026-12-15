@@ -13,6 +13,7 @@ import { progreso } from "./modules/progreso";
 import { profile } from "./modules/profile";
 import { salud, saludIngest } from "./modules/salud";
 import { getPhoto, listPhotos, uploadPhoto } from "./photos";
+import { getImportPhotoProgress } from "./import-photo-progress";
 import { type AppEnv, emailAllowed, endSession, requireUser, sameOrigin, startSession, upsertUser } from "./session";
 
 export const app = new Hono<AppEnv>().basePath("/api");
@@ -59,6 +60,12 @@ app.get("/import/:fileSha256", requireUser, async (c) => {
   if (!/^[0-9a-f]{64}$/.test(fileSha256)) return c.json({ error: "El identificador del respaldo no es válido." }, 400);
   const receipt = await forUser(c.env, c.get("userId")).importReceipt(fileSha256);
   return c.json({ receipt: receipt ?? null });
+});
+
+app.get("/import/:fileSha256/photos", requireUser, async (c) => {
+  const fileSha256 = c.req.param("fileSha256");
+  if (!/^[0-9a-f]{64}$/.test(fileSha256)) return c.json({ error: "El identificador del respaldo no es válido." }, 400);
+  return c.json({ progress: await getImportPhotoProgress(c.env.DB, c.get("userId"), fileSha256) });
 });
 
 app.post(
