@@ -66,7 +66,8 @@ function validContainer(bytes: Uint8Array, type: PhotoType): boolean {
   return image;
 }
 
-export function decodePhoto(value: string): { type: PhotoType; bytes: Uint8Array } | null {
+// Uint8Array.from allocates a new ArrayBuffer, as required by browser WebCrypto.
+export function decodePhoto(value: string): { type: PhotoType; bytes: Uint8Array<ArrayBuffer> } | null {
   if (value.length > MAX_PHOTO_URL) return null;
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
   if (!match || match[2]!.length % 4 !== 0) return null;
