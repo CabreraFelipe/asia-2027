@@ -57,6 +57,13 @@
       "when": 1797288300000,
       "tag": "0007_avatar_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797288360000,
+      "tag": "0008_intake_source",
+      "breakpoints": true
     }
   ]
 }

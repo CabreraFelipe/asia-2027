@@ -108,3 +108,25 @@ it("adds optional personal photo without changing existing avatar IDs or prefere
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   } finally { db.close(); }
 });
+
+
+it("adds a reversible intake source without rewriting historical daily logs or old writer behavior", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = ON");
+    for (const name of ["0000_init.sql","0001_coach.sql","0002_workout_receipts.sql","0003_workout_revision.sql","0004_preferred_name.sql","0005_preferred_steps_goal.sql","0006_avatar_id.sql","0007_avatar_photo.sql"]) db.exec(migration(name));
+    db.exec(`INSERT INTO users(id,email) VALUES ('a','a@test.example'),('b','b@test.example');
+      INSERT INTO daily_logs(id,user_id,date,intake_kcal,protein_g,adherence,extra) VALUES ('d','a','2026-12-01',2100,150,'yes','{"intakeComplete":true}'),('e','b','2026-12-01',1800,100,NULL,NULL);`);
+    const snapshot = () => db.prepare("SELECT id,user_id,date,intake_kcal,protein_g,adherence,extra FROM daily_logs ORDER BY id").all();
+    const before = snapshot();
+    db.exec(migration("0008_intake_source.sql"));
+    expect(snapshot()).toEqual(before);
+    expect(db.prepare("SELECT intake_source FROM daily_logs ORDER BY id").all()).toEqual([{intake_source:null},{intake_source:null}]);
+    db.exec("UPDATE daily_logs SET intake_source='foods' WHERE id='d';");
+    expect(snapshot()).toEqual(before);
+    db.exec("UPDATE daily_logs SET notes='Anterior' WHERE id='d'; INSERT INTO daily_logs(id,user_id,date,intake_kcal) VALUES ('f','a','2026-12-02',1500);");
+    expect(db.prepare("SELECT intake_source FROM daily_logs WHERE id='d'").get()).toEqual({intake_source:"foods"});
+    expect(db.prepare("SELECT intake_source FROM daily_logs WHERE id='f'").get()).toEqual({intake_source:null});
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  } finally { db.close(); }
+});

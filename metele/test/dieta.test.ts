@@ -107,6 +107,43 @@ describe("dieta", () => {
     expect(end.intake.kcal).toMatchObject({ value: 2100, subtotal: 70 });
   });
 
+  it("changes the source reversibly without rewriting historical declarations or evaluations", async () => {
+    const a = await login("source-a"), b = await login("source-b");
+    const date = "2026-12-01", incomplete = "2026-12-02";
+    const mapped = mapFullPayload({ legacy: { diet: {
+      [date]: { intakeKcal: 2100, proteinG: 150, ad: "yes", intakeComplete: true, nutritionGoal880: { calories: 2100, protein: 150 }, foods52: [{ name: "Arroz", basis: "1 plato", kcal: 800, protein: 20 }] },
+      [incomplete]: { intakeKcal: 1900, proteinG: 140, foods52: [{ name: "Pan", kcal: 90 }] },
+    }, body: {}, work: {}, settings: {} } });
+    const importReq = { format: "asia84-portable-v1", fileSha256: "f".repeat(64), ...mapped.request };
+    expect((await a.api("/api/import", { method: "POST", ...json(importReq) })).status).toBe(200);
+    const read = async () => {
+      const day = await (await a.api(`/api/dieta/day/${date}`)).json<{ intake: IntakeSummary; foods: Food[]; log: Record<string, unknown> }>();
+      const home = await (await a.api(`/api/inicio/today?date=${date}`)).json<InicioToday>();
+      expect(home.nutrition.intake).toEqual(day.intake);
+      return day;
+    };
+    const change = (source: string, d = date, client = a.api) => client(`/api/dieta/day/${d}/intake-source`, { method: "PUT", ...json({ source }) });
+    const before = await read();
+    expect(before.log.intakeSource).toBeNull();
+    expect((await change("foods", date, b.api)).status).toBe(409);
+    expect((await change("foods", incomplete)).status).toBe(409);
+    expect((await change("foods", "2026-02-30")).status).toBe(400);
+    expect((await change("other")).status).toBe(400);
+    expect((await a.api(`/api/dieta/day/${date}/intake-source`, { method: "PUT", ...json({ source: "foods", userId: b.userId }) })).status).toBe(400);
+    expect((await change("foods")).status).toBe(200);
+    expect((await change("foods")).status).toBe(200);
+    const selected = await read();
+    expect(selected.intake.kcal).toMatchObject({ value: 800, source: "foods", declared: 2100 });
+    expect(selected.log).toEqual({ ...before.log, intakeSource: "foods" });
+    expect((await a.api("/api/import", { method: "POST", ...json(importReq) })).status).toBe(200);
+    expect((await read()).log).toEqual(selected.log);
+    expect((await a.api(`/api/dieta/foods/${before.foods[0]!.id}`, { method: "DELETE" })).status).toBe(200);
+    expect((await read()).intake.kcal).toMatchObject({ value: null, source: "none", declared: 2100 });
+    expect((await change("declared")).status).toBe(200);
+    expect((await read()).log).toEqual(before.log);
+    expect((await read()).intake.kcal).toMatchObject({ value: 2100, source: "declared" });
+  });
+
   it("adds a favorite in one tap and a recipe scaled by servings", async () => {
     const { api } = await login("d");
     const fav = await (await api("/api/dieta/saved", { method: "POST", ...json({ kind: "favorite", food: egg }) })).json<{ saved: { id: string } }>();
