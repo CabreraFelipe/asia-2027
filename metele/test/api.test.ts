@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { fullImportRequest, type FullImportRequest } from "../shared/import-schema";
 import { app } from "../worker/index";
+import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
 import { mapFullPayload } from "../shared/legacy-map";
 
 const ORIGIN = "http://localhost";
@@ -293,5 +294,45 @@ describe("manifest database guard (049B persistence)", () => {
     await reserve(b.userId, sha("a"), []);
     await receipt(b.userId, sha("a"), sha("c"));
     await expect(receipt(a.userId, sha("a"), sha("c"))).rejects.toThrow(/import_manifest_receipt_conflict/);
+  });
+});
+
+describe("native backup snapshot (internal, no export endpoint)", () => {
+  it("captures scoped values, raw provenance and profile without authentication fields or storage paths", async () => {
+    const a = await login("snapshot-a"), b = await login("snapshot-b");
+    const { userId: aId } = await (await a("/api/me")).json<{ userId: string }>();
+    const { userId: bId } = await (await b("/api/me")).json<{ userId: string }>();
+    const input = sample(sha("a"));
+    input.blobs = [{ key: "legacy", value: '{ "preserve": 0, "absent": null }' }];
+    expect((await a("/api/import", { method: "POST", body: JSON.stringify(input) })).status).toBe(200);
+    expect((await b("/api/import", { method: "POST", body: JSON.stringify(sample(sha("b"))) })).status).toBe(200);
+    await env.DB.prepare("UPDATE users SET preferred_name=?,preferred_steps_goal=? WHERE id=?").bind("Mi perfil",12345,aId).run();
+    await env.DB.prepare("UPDATE body_measurements SET health_observed_at=? WHERE user_id=? AND date=?").bind(1797280000123,aId,"2026-11-20").run();
+    const snapshot = await captureNativeSnapshot(env.DB, aId);
+    expect(Object.keys(snapshot.tables)).toHaveLength(24);
+    expect(snapshot.tables.users).toEqual([{ preferred_name: "Mi perfil", preferred_steps_goal: 12345, avatar_id: null, avatar_photo: null }]);
+    expect(snapshot.tables).not.toHaveProperty("sessions");
+    expect(snapshot.tables).not.toHaveProperty("health_tokens");
+    expect(snapshot.tables.imports).toHaveLength(1);
+    expect(snapshot.tables.imports[0]?.file_sha256).toBe(sha("a"));
+    expect(snapshot.tables.body_measurements).toHaveLength(2);
+    expect(snapshot.tables.body_measurements.find((r) => r.date === "2026-11-20")).toMatchObject({ weight: 80.4, health_observed_at: 1797280000123, fat_mass: null });
+    expect(snapshot.tables.legacy_blobs[0]?.value).toBe(input.blobs[0]!.value);
+    expect(snapshot.tables.workout_sets).toHaveLength(2);
+    expect(snapshot.tables.workout_sets.every((r) => r.session_id === snapshot.tables.workout_sessions[0]?.id)).toBe(true);
+    expect(snapshot.tables.audit_log.every((r) => !Object.hasOwn(r, "detail") && !Object.hasOwn(r, "user_id"))).toBe(true);
+    expect((await captureNativeSnapshot(env.DB, bId)).tables.imports[0]?.file_sha256).toBe(sha("b"));
+    expect(await captureNativeSnapshot(env.DB, aId)).toEqual(snapshot);
+  });
+
+  it("rejects a globally valid foreign key pointing outside the captured account", async () => {
+    const a = await login("snapshot-invalid-a"), b = await login("snapshot-invalid-b");
+    const { userId: aId } = await (await a("/api/me")).json<{ userId: string }>();
+    const { userId: bId } = await (await b("/api/me")).json<{ userId: string }>();
+    expect((await b("/api/import", { method: "POST", body: JSON.stringify(sample(sha("b"))) })).status).toBe(200);
+    const other = await env.DB.prepare("SELECT id FROM imports WHERE user_id=?").bind(bId).first<{ id: string }>();
+    await env.DB.prepare("INSERT INTO body_measurements (id,user_id,date,weight,import_id) VALUES (?,?,?,?,?)").bind(crypto.randomUUID(),aId,"2026-12-01",80,other!.id).run();
+    await expect(captureNativeSnapshot(env.DB, aId)).rejects.toThrow("Referencia de importación fuera de la cuenta.");
+    expect((await captureNativeSnapshot(env.DB, bId)).tables.body_measurements).toHaveLength(2);
   });
 });
