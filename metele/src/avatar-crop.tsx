@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AVATAR_SIZE, MAX_AVATAR_URL } from "../shared/avatar-photo";
+import { AVATAR_SIZE, prepareAvatarPhoto } from "../shared/avatar-photo";
 import { Button, Field, Status } from "./ui";
 
 export function AvatarCrop({ image, onAccept, onCancel }: { image: HTMLImageElement; onAccept: (photo: string) => void; onCancel: () => void }) {
@@ -23,11 +23,11 @@ export function AvatarCrop({ image, onAccept, onCancel }: { image: HTMLImageElem
     const c = canvas.current;
     if (!c) return;
     try {
-      for (const quality of [.92, .8, .65, .5, .35]) {
-        const result = c.toDataURL("image/jpeg", quality);
-        if (result.startsWith("data:image/jpeg;base64,") && result.length <= MAX_AVATAR_URL) { onAccept(result); return; }
+      for (const quality of [.92, .8, .65, .5, .35, .2, .1]) {
+        const result = prepareAvatarPhoto(c.toDataURL("image/jpeg", quality));
+        if (result) { onAccept(result); return; }
       }
-      setError("No pudimos preparar una foto liviana. Probá con otra.");
+      setError("No pudimos preparar esta foto automáticamente. Probá con otra imagen.");
     } catch { setError("No pudimos recortar esa foto."); }
   }
   return (

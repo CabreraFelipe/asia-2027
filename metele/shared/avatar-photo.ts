@@ -39,4 +39,45 @@ export function validAvatarPhoto(value: unknown): value is string {
   return false;
 }
 
+// Canvas JPEGs can include browser-added metadata (e.g. APP1 on mobile).
+// Normalize the pre-scan envelope locally; keep the server's strict size/frame checks.
+export function prepareAvatarPhoto(value: string): string | null {
+  if (validAvatarPhoto(String(value))) return value;
+  if (!value.startsWith(PREFIX) || value.length > 2_000_000) return null;
+  const b64 = value.slice(PREFIX.length);
+  if (b64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return null;
+  try {
+    const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+    if (bytes.length < 32 || bytes[0] !== 255 || bytes[1] !== 216 || bytes.at(-2) !== 255 || bytes.at(-1) !== 217) return null;
+    const parts: Uint8Array[] = [bytes.subarray(0, 2)];
+    for (let i = 2; i < bytes.length - 2;) {
+      const start = i;
+      if (bytes[i++] !== 255) return null;
+      while (bytes[i] === 255) i++;
+      const marker = bytes[i++];
+      if (marker === undefined || i + 2 > bytes.length) return null;
+      const length = bytes[i]! * 256 + bytes[i + 1]!;
+      const end = i + length;
+      if (length < 2 || end > bytes.length - 2) return null;
+      if (marker === 0xda) {
+        parts.push(bytes.subarray(start));
+        const size = parts.reduce((n, part) => n + part.length, 0);
+        if (size > MAX_AVATAR_BYTES) return null;
+        let binary = "";
+        for (const part of parts) {
+          for (let offset = 0; offset < part.length; offset += 8192) binary += String.fromCharCode(...part.subarray(offset, offset + 8192));
+        }
+        const result = PREFIX + btoa(binary);
+        return validAvatarPhoto(result) ? result : null;
+      }
+      // Keep JFIF, ICC and Adobe color interpretation; remove other APP and COM segments.
+      if (!(marker === 0xfe || (marker >= 0xe0 && marker <= 0xef && ![0xe0, 0xe2, 0xee].includes(marker)))) {
+        parts.push(bytes.subarray(start, end));
+      }
+      i = end;
+    }
+  } catch { return null; }
+  return null;
+}
+
 export const avatarPhotoInput = z.object({ avatarPhoto: z.string().refine(validAvatarPhoto) }).strict();

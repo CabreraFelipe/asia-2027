@@ -71,7 +71,7 @@ profile.put("/avatar", async (c) => {
 
 profile.put("/avatar/photo", bodyLimit({ maxSize: MAX_AVATAR_URL + 128, onError: (c) => c.json({ error: "La foto es demasiado grande." }, 413) }), async (c) => {
   const parsed = avatarPhotoInput.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: "La foto tiene que ser un recorte JPEG válido de 256 × 256." }, 400);
+  if (!parsed.success) return c.json({ error: "No pudimos guardar la foto preparada. Volvé a elegirla e intentá de nuevo." }, 400);
   const avatarPhoto = parsed.data.avatarPhoto;
   // One atomic update; selecting an illustration/initials later clears this field.
   await db(c.env).update(users).set({ avatarPhoto, avatarId: null }).where(eq(users.id, c.get("userId")));

@@ -481,3 +481,50 @@ test("avatar modes are clear, photo inputs hidden, and browsing does not save ch
   await initials.click();
   await expect(page.getByRole("button", { name: "Guardar avatar" })).toBeDisabled();
 });
+
+
+test("large detailed PNG is automatically cropped and browser-added metadata is removed before saving", async ({ page }, info) => {
+  await signIn(page, `avatar-rescale-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("link", { name: "Cambiar avatar" }).click();
+  await page.getByRole("button", { name: "Foto propia", exact: true }).click();
+  const png = await page.evaluate(() => {
+    const c = document.createElement("canvas"); c.width = 1200; c.height = 900;
+    const ctx = c.getContext("2d")!;
+    const pixels = ctx.createImageData(c.width, c.height);
+    let seed = 12345;
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      pixels.data[i] = seed >>> 24;
+      pixels.data[i+1] = seed >>> 16;
+      pixels.data[i+2] = seed >>> 8;
+      pixels.data[i+3] = 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    return c.toDataURL("image/png").split(",")[1]!;
+  });
+  await page.evaluate(() => {
+    const original = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function(type?: string, quality?: number) {
+      const value = original.call(this, type, quality);
+      if (type !== "image/jpeg") return value;
+      const data = atob(value.split(",")[1]!);
+      const marker = String.fromCharCode(255, 225, 0, 8) + "Exif\0\0";
+      return "data:image/jpeg;base64," + btoa(data.slice(0, 2) + marker + data.slice(2));
+    };
+  });
+  await page.locator("#avatar-file").setInputFiles({ name: "large.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await expect(page.getByLabel("Vista previa del recorte")).toBeVisible();
+  await page.getByRole("button", { name: "Usar este recorte" }).click();
+  await page.getByRole("button", { name: "Guardar avatar" }).click();
+  await expect(page.getByText("Avatar guardado.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Cambiar foto" })).toBeVisible();
+  const stored = await (await page.request.get("/api/perfil/avatar")).json();
+  expect(stored.avatarPhoto).toMatch(/^data:image\/jpeg;base64,/);
+  const dimensions = await page.evaluate(async (src: string) => {
+    const img = new Image(); img.src = src; await img.decode();
+    return [img.naturalWidth, img.naturalHeight];
+  }, stored.avatarPhoto);
+  expect(dimensions).toEqual([256, 256]);
+  expect(Buffer.from(stored.avatarPhoto.split(",")[1], "base64").length).toBeLessThanOrEqual(64 * 1024);
+});
