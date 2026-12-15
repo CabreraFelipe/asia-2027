@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { BackupError, decryptBackup, plainCopy, sha256Hex } from "../../shared/backup-crypto";
-import { fullImportRequest, photoUpload } from "../../shared/import-schema";
+import { fullImportRequest, validPhotoUpload } from "../../shared/import-schema";
 import { mapFullPayload } from "../../shared/legacy-map";
 import { useAccountApi } from "../account";
 import { Button, Card, Field, Status } from "../ui";
@@ -48,7 +48,7 @@ export function Import() {
                 const path = records.error.issues[0]?.path.join(".") || "registros";
                 throw new BackupError(`El contenido del respaldo no es válido (${path}). No se importó nada. Conservá el archivo original.`);
               }
-              const invalidPhoto = mapped.photos.findIndex((photo) => !photoUpload.safeParse(photo).success);
+              const invalidPhoto = mapped.photos.findIndex((photo) => !validPhotoUpload.safeParse(photo).success);
               if (invalidPhoto !== -1) {
                 throw new BackupError(`La foto ${invalidPhoto + 1} del respaldo no es válida. No se importó nada. Conservá el archivo original.`);
               }

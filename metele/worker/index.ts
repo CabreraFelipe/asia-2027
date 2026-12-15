@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { fullImportRequest } from "../shared/import-schema";
+import { MAX_PHOTO_REQUEST } from "../shared/progress-photo";
 import { forUser } from "./data";
 import { googleCallback, googleStart } from "./google";
 import { coach } from "./modules/coach";
@@ -63,7 +64,7 @@ app.post(
   },
 );
 
-app.post("/photos", requireUser, uploadPhoto);
+app.post("/photos", requireUser, bodyLimit({ maxSize: MAX_PHOTO_REQUEST, onError: (c) => c.json({ error: "La solicitud de foto es demasiado grande." }, 413) }), uploadPhoto);
 app.get("/photos", requireUser, listPhotos);
 app.get("/photos/:id", requireUser, getPhoto);
 

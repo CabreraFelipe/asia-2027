@@ -60,3 +60,37 @@ describe("photos are private", () => {
     expect(await (await b("/api/photos")).json()).toEqual({ photos: [] });
   });
 });
+
+
+describe("photo upload integrity", () => {
+  const px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const payload = { kind: "progress", date: "2026-12-01", view: "Frente", exerciseName: null, dataUrl: px };
+
+  it("rejects wrong MIME, malformed base64 and truncated files without storing rows", async () => {
+    const api = await login();
+    for (const dataUrl of [px.replace("image/png", "image/jpeg"), "data:image/png;base64,A", "data:image/png;base64,AAAA", px.slice(0, -8)]) {
+      expect((await api("/api/photos", { method: "POST", body: JSON.stringify({ ...payload, dataUrl }) })).status).toBe(400);
+    }
+    expect(await (await api("/api/photos")).json()).toEqual({ photos: [] });
+  });
+
+  it("limits oversized requests before JSON parsing", async () => {
+    const api = await login();
+    expect((await api("/api/photos", { method: "POST", body: "x".repeat(6 * 1024 * 1024 + 1) })).status).toBe(413);
+    expect(await (await api("/api/photos")).json()).toEqual({ photos: [] });
+  });
+
+  it("concurrent identical uploads converge on one id and preserve bytes", async () => {
+    const api = await login();
+    const send = () => api("/api/photos", { method: "POST", body: JSON.stringify(payload) });
+    const responses = await Promise.all([send(), send()]);
+    expect(responses.map((r) => r.status)).toEqual([200, 200]);
+    const results = await Promise.all(responses.map((r) => r.json<{ id: string; already: boolean }>()));
+    expect(results[0]!.id).toBe(results[1]!.id);
+    expect(results.map((r) => r.already).sort()).toEqual([false, true]);
+    const retrieved = await api(`/api/photos/${results[0]!.id}`);
+    expect(retrieved.headers.get("cache-control")).toBe("no-store");
+    expect(new Uint8Array(await retrieved.arrayBuffer())).toEqual(Uint8Array.from(atob(px.split(",")[1]!), (ch) => ch.charCodeAt(0)));
+    expect((await (await api("/api/photos")).json<{ photos: unknown[] }>()).photos).toHaveLength(1);
+  });
+});

@@ -77,3 +77,18 @@ test("preflight rejects an invalid dated backup before any upload", async ({ pag
   await expect(page.getByRole("button", { name: "Confirmar e importar" })).toHaveCount(0);
   expect(writes).toEqual([]);
 });
+
+
+test("preflight rejects a photo with invalid binary content", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-photo-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  const backup = { body: {}, diet: {}, work: {}, settings: {}, photos: { first: { date: "2026-02-28", view: "Frente", img: "data:image/png;base64,AAAA" } } };
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({
+    name: "invalid-photo.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await expect(page.getByRole("alert")).toContainText("La foto 1 del respaldo no es válida.");
+  await expect(page.getByRole("button", { name: "Confirmar e importar" })).toHaveCount(0);
+});
