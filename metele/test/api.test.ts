@@ -240,3 +240,58 @@ describe("import duplicate keys and concurrent distinct files", () => {
     expect(await (await send(b)).json()).toEqual({ already: true, counts: rb!.counts });
   });
 });
+
+describe("manifest database guard (049B persistence)", () => {
+  const seed = async () => {
+    const api = await login("manifest-guard");
+    const { userId } = await (await api("/api/me")).json<{ userId: string }>();
+    return { api, userId };
+  };
+  const reserve = (userId: string, file: string, slots: string[]) =>
+    env.DB.prepare("INSERT INTO import_manifests (user_id,file_sha256,records_sha256,manifest_sha256,photo_identities) VALUES (?,?,?,?,?)")
+      .bind(userId, file, sha("b"), sha("c"), JSON.stringify(slots)).run();
+  const receipt = (userId: string, file: string, manifest: string | null) =>
+    env.DB.prepare("INSERT INTO imports (id,user_id,format,file_sha256,counts,manifest_sha256) VALUES (?,?,?,?,?,?)")
+      .bind(crypto.randomUUID(), userId, "asia84-portable-v1", file, "{}", manifest).run();
+
+  it("leaves historical receipts unchanged and prevents retrospective reservation", async () => {
+    const { userId } = await seed();
+    await receipt(userId, sha("a"), null);
+    await expect(reserve(userId, sha("a"), [])).rejects.toThrow(/import_manifest_reservation_conflict/);
+    const row = await env.DB.prepare("SELECT manifest_sha256 FROM imports WHERE user_id=? AND file_sha256=?").bind(userId, sha("a")).first<{ manifest_sha256: string | null }>();
+    expect(row?.manifest_sha256).toBeNull();
+  });
+
+  it("requires a matching reservation even for a backup without photos", async () => {
+    const { userId } = await seed();
+    await expect(receipt(userId, sha("a"), sha("c"))).rejects.toThrow(/import_manifest_receipt_conflict/);
+    await reserve(userId, sha("a"), []);
+    await expect(receipt(userId, sha("a"), null)).rejects.toThrow(/import_manifest_receipt_conflict/);
+    await expect(receipt(userId, sha("a"), sha("d"))).rejects.toThrow(/import_manifest_receipt_conflict/);
+    await receipt(userId, sha("a"), sha("c"));
+    await expect(env.DB.prepare("UPDATE import_manifests SET records_sha256=? WHERE user_id=? AND file_sha256=?").bind(sha("e"), userId, sha("a")).run()).rejects.toThrow(/import_manifest_immutable/);
+  });
+
+  it("rejects incompatible historical attempts, wrong slot identities and incomplete receipts", async () => {
+    const { userId } = await seed();
+    const file = sha("a");
+    const attempt = (total: number) => env.DB.prepare("INSERT INTO import_photo_attempts VALUES (?,?,?)").bind(userId, file, total).run();
+    await attempt(2);
+    await expect(reserve(userId, file, [sha("d")])).rejects.toThrow(/import_manifest_reservation_conflict/);
+    await reserve(userId, file, [sha("d"), sha("e")]);
+    await expect(receipt(userId, file, sha("c"))).rejects.toThrow(/import_manifest_receipt_conflict/);
+    const slot = (identity: string) => env.DB.prepare("INSERT INTO import_photo_progress (user_id,file_sha256,total,position,identity_sha256) VALUES (?,?,?,?,?)").bind(userId,file,2,0,identity).run();
+    await expect(slot(sha("f"))).rejects.toThrow(/import_manifest_photo_identity_conflict/);
+    await slot(sha("d"));
+    await expect(receipt(userId, file, sha("c"))).rejects.toThrow(/import_manifest_receipt_conflict/);
+  });
+
+  it("rejects malformed identities and keeps reservation scopes independent", async () => {
+    const a = await seed(), b = await seed();
+    await expect(reserve(a.userId, sha("a"), ["invalid"])).rejects.toThrow(/import_manifest_reservation_conflict/);
+    await reserve(a.userId, sha("a"), [sha("d")]);
+    await reserve(b.userId, sha("a"), []);
+    await receipt(b.userId, sha("a"), sha("c"));
+    await expect(receipt(a.userId, sha("a"), sha("c"))).rejects.toThrow(/import_manifest_receipt_conflict/);
+  });
+});
