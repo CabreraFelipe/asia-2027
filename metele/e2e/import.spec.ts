@@ -335,3 +335,20 @@ test("report distinguishes differing mapped values without overwriting existing 
   await expect(comparison.locator('[data-count="matchedBodyDays"]')).toHaveText("0");
   expect((await (await page.request.get("/api/history")).json()).bodies).toEqual([{ date: "2026-12-01", weight: 80 }]);
 });
+
+test("preflight rejects duplicate mapped keys before uploading photos", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-duplicate-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  const writes: string[] = [];
+  page.on("request", (r) => { if (r.method() === "POST" && /\/api\/(photos|import)$/.test(r.url())) writes.push(r.url()); });
+  const backup = { body: {}, diet: {}, work: {}, settings: {
+    goals101: { items: [{ id: "same", title: "Primera" }, { id: "same", title: "Segunda" }] },
+  }, photos: { first: { date: "2026-12-01", view: "Frente", img: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" } } };
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "duplicate.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await expect(page.getByRole("alert")).toContainText("Hay claves repetidas.");
+  await expect(page.getByRole("button", { name: "Confirmar e importar" })).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

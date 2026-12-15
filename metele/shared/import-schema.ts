@@ -116,6 +116,18 @@ export const settingsRow = z.object({
   proteinTarget: z.number().int().min(20).max(400).nullable(),
 });
 
+const uniqueImportKeys = <T>(rows: T[], key: (row: T) => string, field: string, ctx: z.RefinementCtx) => {
+  const seen = new Set<string>();
+  for (const [i, row] of rows.entries()) {
+    const value = key(row);
+    if (seen.has(value)) {
+      ctx.addIssue({ code: "custom", path: [field, i], message: "El respaldo contiene claves repetidas." });
+      return; // One diagnostic per collection; never emit the private key.
+    }
+    seen.add(value);
+  }
+};
+
 export const fullImportRequest = importRequest.extend({
   dailyLogs: z.array(dailyRow).max(20_000),
   routines: z.array(routineRow).max(200),
@@ -130,6 +142,17 @@ export const fullImportRequest = importRequest.extend({
     .array(z.object({ key: z.string().min(1).max(100), value: z.string().max(1_900_000) }))
     .max(50)
     .refine((b) => b.reduce((n, x) => n + x.value.length, 0) <= 8_000_000, "El respaldo es demasiado grande."),
+}).superRefine((req, ctx) => {
+  uniqueImportKeys(req.bodies, (r) => r.date, "bodies", ctx);
+  uniqueImportKeys(req.workouts, (r) => r.legacyKey, "workouts", ctx);
+  uniqueImportKeys(req.dailyLogs, (r) => r.date, "dailyLogs", ctx);
+  uniqueImportKeys(req.routines, (r) => r.legacyRef, "routines", ctx);
+  uniqueImportKeys(req.exercises, (r) => r.legacyRef, "exercises", ctx);
+  uniqueImportKeys(req.savedFoods, (r) => r.legacyRef, "savedFoods", ctx);
+  uniqueImportKeys(req.goals, (r) => r.legacyRef, "goals", ctx);
+  uniqueImportKeys(req.nutritionPlans, (r) => r.legacyRef, "nutritionPlans", ctx);
+  uniqueImportKeys(req.journal, (r) => r.date, "journal", ctx);
+  uniqueImportKeys(req.blobs, (r) => r.key, "blobs", ctx);
 });
 
 export const photoUpload = z.object({
