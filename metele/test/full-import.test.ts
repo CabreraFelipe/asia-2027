@@ -80,6 +80,55 @@ describe("photo upload integrity", () => {
     expect(await (await api("/api/photos")).json()).toEqual({ photos: [] });
   });
 
+  it("repairs missing or damaged objects using the exact original bytes without duplicating records", async () => {
+    const api = await login();
+    const other = await login();
+    const send = (view = payload.view) => api("/api/photos", { method: "POST", body: JSON.stringify({ ...payload, view }) });
+    const first = await send();
+    expect(first.status).toBe(200);
+    const { id } = await first.json<{ id: string }>();
+    const second = await send("Perfil");
+    expect(second.status).toBe(200);
+    const { id: secondId } = await second.json<{ id: string }>();
+    expect(secondId).not.toBe(id);
+    const snapshot = async () => (await env.DB.prepare("SELECT * FROM photos WHERE id IN (?,?) ORDER BY id").bind(id, secondId).all()).results;
+    const before = await snapshot();
+    const row = await env.DB.prepare("SELECT r2_key FROM photos WHERE id=?").bind(id).first<{ r2_key: string }>();
+    const key = row!.r2_key;
+    const original = Uint8Array.from(atob(px.split(",")[1]!), (ch) => ch.charCodeAt(0));
+    const verify = async () => {
+      for (const photoId of [id, secondId]) {
+        const r = await api(`/api/photos/${photoId}`);
+        expect(r.status).toBe(200);
+        expect(new Uint8Array(await r.arrayBuffer())).toEqual(original);
+      }
+      expect(await snapshot()).toEqual(before);
+      expect((await other(`/api/photos/${id}`)).status).toBe(404);
+    };
+    await env.PHOTOS.delete(key);
+    expect((await api(`/api/photos/${id}`)).status).toBe(404);
+    expect(await (await send()).json()).toMatchObject({ id, already: true, repaired: true });
+    await verify();
+    const damaged = original.slice();
+    damaged[damaged.length - 1] = damaged[damaged.length - 1]! ^ 1;
+    await env.PHOTOS.put(key, damaged, { httpMetadata: { contentType: "image/png" } });
+    expect(await (await send("Perfil")).json()).toMatchObject({ id: secondId, already: true, repaired: true });
+    await verify();
+    await env.PHOTOS.put(key, original, { httpMetadata: { contentType: "application/octet-stream" } });
+    expect(await (await send()).json()).toMatchObject({ id, already: true, repaired: true });
+    await verify();
+    expect(await (await send()).json()).toEqual({ id, already: true });
+  });
+
+  it("rejects contradictory photo metadata rather than claiming an unrelated object was imported", async () => {
+    const api = await login();
+    const send = () => api("/api/photos", { method: "POST", body: JSON.stringify(payload) });
+    const { id } = await (await send()).json<{ id: string }>();
+    await env.DB.prepare("UPDATE photos SET view=? WHERE id=?").bind("Otra", id).run();
+    expect((await send()).status).toBe(409);
+    expect((await env.DB.prepare("SELECT view FROM photos WHERE id=?").bind(id).first<{ view: string }>())?.view).toBe("Otra");
+  });
+
   it("concurrent identical uploads converge on one id and preserve bytes", async () => {
     const api = await login();
     const send = () => api("/api/photos", { method: "POST", body: JSON.stringify(payload) });
