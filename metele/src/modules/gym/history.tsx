@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { clock } from "../../../shared/gym";
-import { api } from "../../api";
+import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { type DraftExercise, exercisesFromSets, fmtDay, invalid, type Session, setText, toSets } from "./model";
 import { ExerciseEditor, inputCls } from "./train";
@@ -9,6 +9,7 @@ import { ExerciseEditor, inputCls } from "./train";
 const SOURCE = { classic: "Importada de Asia 2027", pro: "Importada de Asia 2027 · PRO", app: null };
 
 export function GymHistory() {
+  const api = useAccountApi();
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [more, setMore] = useState(false);
   const [page, setPage] = useState(0);
@@ -19,7 +20,7 @@ export function GymHistory() {
       (r) => { setSessions((s) => [...(page ? (s ?? []) : []), ...r.sessions]); setMore(r.more); },
       (e) => setError(e.message),
     );
-  }, [page]);
+  }, [page, api]);
 
   async function remove(s: Session) {
     if (!confirm(`¿Borrar la sesión «${s.name ?? "Entrenamiento"}» del ${fmtDay(s.date)}? No se puede deshacer.`)) return;
@@ -83,6 +84,7 @@ export function GymHistory() {
 }
 
 export function EditSession() {
+  const api = useAccountApi();
   const { id } = useParams();
   const navigate = useNavigate();
   const [s, setS] = useState<Session | null>(null);
@@ -95,7 +97,7 @@ export function EditSession() {
       setS(x);
       setForm({ name: x.name ?? "", date: x.date, minutes: x.durationSec === null ? "" : String(Math.round(x.durationSec / 60)), cardio: x.cardio ?? "", exercises: exercisesFromSets(x.sets) });
     }, (e) => setMsg(e.message));
-  }, [id]);
+  }, [id, api]);
 
   if (!s || !form) return msg ? <Status tone="error">{msg}</Status> : <Status>Cargando la sesión…</Status>;
   if (s.source !== "app") return <Card title="Solo lectura"><p className="text-soft">Las sesiones importadas de Asia 2027 no se pueden cambiar.</p></Card>;

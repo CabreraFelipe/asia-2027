@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ACTIVITY_LABEL, GOAL_LABEL } from "../../../shared/meta";
-import { api } from "../../api";
+import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { fmt, Select } from "./parts";
 
@@ -23,10 +23,11 @@ const SOURCE: Record<NonNullable<Target>["source"], string> = {
 };
 
 export function Meta() {
+  const api = useAccountApi();
   const [s, setS] = useState<State | null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => api<State>("/coach").then(setS, (e) => setMsg({ tone: "error", text: e.message })), []);
+  const load = useCallback(() => api<State>("/coach").then(setS, (e) => setMsg({ tone: "error", text: e.message })), [api]);
   useEffect(() => { load(); }, [load]);
 
   const run = async (fn: () => Promise<unknown>, done: string) => {

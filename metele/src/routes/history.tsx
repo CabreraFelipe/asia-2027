@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { api } from "../api";
+import { useAccountApi } from "../account";
 import { Card, Status } from "../ui";
 
 type History = {
@@ -12,9 +12,10 @@ const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-U
 const kg = (n: number) => n.toLocaleString("es-UY", { maximumFractionDigits: 1 });
 
 export function History() {
+  const api = useAccountApi();
   const [data, setData] = useState<History | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { api<History>("/history").then(setData, (e) => setError(e.message)); }, []);
+  useEffect(() => { api<History>("/history").then(setData, (e) => setError(e.message)); }, [api]);
 
   if (error) return <Status tone="error">{error}</Status>;
   if (!data) return <Status>Cargando tu historial…</Status>;

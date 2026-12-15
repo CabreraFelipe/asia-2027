@@ -85,3 +85,38 @@ test("a new account gets its target from its own profile, never a made-up one", 
   expect(await noOverflow(page)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+
+test("private screens and mutations keep the verified account identifier", async ({ page }) => {
+  await freshLogin(page);
+  const me = await (await page.request.get("/api/me")).json();
+  const checked: string[] = [], missing: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (!/^\/api\/(dieta|coach|salud|progreso|history|photos|gym|inicio|import)(\/|$)/.test(path)) return;
+    checked.push(path);
+    if (request.headers()["x-metele-account"] !== me.userId) missing.push(path);
+  });
+  for (const path of ["/dieta", "/dieta/meta", "/salud", "/progreso", "/historial", "/gym", "/"]) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+  }
+  await page.goto("/salud");
+  await page.getByLabel("Peso (kg)").fill("71.2");
+  await page.getByRole("button", { name: "Guardar pesaje" }).click();
+  await expect(page.getByRole("button", { name: /Borrar pesaje del/ })).toBeVisible();
+  for (const prefix of ["/api/dieta/", "/api/coach", "/api/salud/", "/api/progreso/", "/api/history", "/api/gym/", "/api/inicio/"]) {
+    expect(checked.some((path) => path.startsWith(prefix)), prefix).toBe(true);
+  }
+  expect(missing).toEqual([]);
+});
+
+test("an expired session during a save returns to login without storing the data", async ({ page }) => {
+  await freshLogin(page);
+  await page.goto("/salud");
+  await page.getByLabel("Peso (kg)").fill("74.3");
+  const logout = await page.request.post("/api/auth/logout", { headers: { Origin: "http://localhost:5287" } });
+  expect(logout.ok()).toBe(true);
+  await page.getByRole("button", { name: "Guardar pesaje" }).click();
+  await expect(page).toHaveURL(/\/entrar(?:\?.*)?$/);
+});

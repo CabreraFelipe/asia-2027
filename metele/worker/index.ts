@@ -17,10 +17,12 @@ export const app = new Hono<AppEnv>().basePath("/api");
 
 // API responses get nosniff, frame and HSTS headers; static assets get theirs from public/_headers.
 app.use(secureHeaders());
+// Private API results, including authentication failures and photos, must not be stored by browsers or proxies.
+app.use("*", async (c, next) => { await next(); c.header("Cache-Control", "no-store"); });
 app.use(sameOrigin);
 app.onError((err, c) => {
   console.error(err);
-  return c.json({ error: "Algo falló de nuestro lado. Tus datos no se cambiaron." }, 500);
+  return c.json({ error: "Algo falló de nuestro lado. Revisá si se guardaron tus cambios antes de volver a intentar." }, 500);
 });
 
 app.get("/health", (c) => c.json({ ok: true }));
@@ -40,7 +42,7 @@ app.post("/auth/dev", async (c) => {
   return c.json({ ok: true });
 });
 
-app.post("/auth/logout", async (c) => {
+app.post("/auth/logout", requireUser, async (c) => {
   await endSession(c);
   return c.json({ ok: true });
 });

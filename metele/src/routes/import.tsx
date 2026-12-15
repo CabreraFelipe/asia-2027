@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { BackupError, decryptBackup, plainCopy, sha256Hex } from "../../shared/backup-crypto";
 import { mapFullPayload } from "../../shared/legacy-map";
-import { api } from "../api";
+import { useAccountApi } from "../account";
 import { Button, Card, Field, Status } from "../ui";
 
 type Preview = ReturnType<typeof mapFullPayload> & { fileSha256: string };
@@ -13,6 +13,7 @@ const LABELS: Record<string, string> = {
 };
 
 export function Import() {
+  const api = useAccountApi();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [state, setState] = useState<{ busy?: string; error?: string; done?: Record<string, number>; already?: boolean }>({});
   const navigate = useNavigate();

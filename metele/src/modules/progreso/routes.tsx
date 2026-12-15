@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { RouteObject } from "react-router";
 import { type Projection, shift } from "../../../shared/progreso";
-import { api } from "../../api";
+import { useAccountApi } from "../../account";
 import { Card, Status } from "../../ui";
 import { fmt, fmtDay, WeekBars, WeightChart } from "./charts";
 import { Goals } from "./goals";
@@ -179,10 +179,11 @@ function Training({ s }: { s: Summary }) {
 }
 
 function Progreso() {
+  const api = useAccountApi();
   const [today] = useState(localToday);
   const [s, setS] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(() => api<Summary>(`/progreso/summary?today=${today}`).then(setS, (e) => setError(e.message)), [today]);
+  const load = useCallback(() => api<Summary>(`/progreso/summary?today=${today}`).then(setS, (e) => setError(e.message)), [today, api]);
   useEffect(() => { load(); }, [load]);
 
   if (error) return <Card title="Progreso"><Status tone="error">{error}</Status></Card>;

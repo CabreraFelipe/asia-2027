@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { api } from "../../api";
+import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { fmt, fmtDay } from "./charts";
 
@@ -36,6 +36,7 @@ async function resize(file: File) {
 }
 
 export function Photos({ today, weightOn }: { today: string; weightOn: (d: string) => number | null }) {
+  const api = useAccountApi();
   const [shots, setShots] = useState<Shot[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(
@@ -49,7 +50,7 @@ export function Photos({ today, weightOn }: { today: string; weightOn: (d: strin
           ),
         (e) => setError(e.message),
       ),
-    [],
+    [api],
   );
   useEffect(() => { load(); }, [load]);
 
@@ -133,6 +134,7 @@ function Compare({ shots, weightOn }: { shots: Shot[]; weightOn: (d: string) => 
 }
 
 function Upload({ today, onDone }: { today: string; onDone: () => void }) {
+  const api = useAccountApi();
   const [status, setStatus] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 

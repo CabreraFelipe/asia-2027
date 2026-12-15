@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, type RouteObject, useNavigate, useParams } from "react-router";
-import { api } from "../../api";
+import { useAccountApi, useAccountId } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { EditSession, GymHistory } from "./history";
 import { draftFromRoutine, fmtRest, type Item, loadDraft, type Routine, saveDraft } from "./model";
@@ -10,17 +10,21 @@ const linkCls = "inline-flex min-h-11 items-center justify-center rounded-xl bor
 const primaryCls = "inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4 font-bold text-night hover:bg-accent-hi";
 
 function useLoad<T>(path: string | null) {
+  const api = useAccountApi();
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (path) api<T>(path).then(setData, (e) => setError(e.message));
-  }, [path]);
+    if (!path) return;
+    const controller = new AbortController();
+    api<T>(path, { signal: controller.signal }).then((value) => { if (!controller.signal.aborted) setData(value); }, (e) => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [path, api]);
   return { data, error, setData };
 }
 
 function RoutineList() {
   const { data, error } = useLoad<{ routines: Routine[] }>("/gym/routines");
-  const draft = loadDraft();
+  const draft = loadDraft(useAccountId());
   return (
     <>
       <h1 className="text-3xl font-extrabold">Gym</h1>
@@ -64,6 +68,8 @@ function RoutineList() {
 }
 
 function RoutineDetail() {
+  const userId = useAccountId();
+  const api = useAccountApi();
   const { id } = useParams();
   const navigate = useNavigate();
   const { data: r, error } = useLoad<Routine>(`/gym/routines/${id}`);
@@ -75,9 +81,9 @@ function RoutineDetail() {
 
   function start() {
     if (!r) return;
-    const current = loadDraft();
+    const current = loadDraft(userId);
     if (current && !confirm(`Tenés «${current.name}» en curso. ¿Descartarlo y empezar «${r.name}»?`)) return;
-    saveDraft(draftFromRoutine(r));
+    if (!saveDraft(userId, draftFromRoutine(r))) { setMsg("No pudimos guardar el entrenamiento en este dispositivo. Liberá espacio e intentá de nuevo."); return; }
     navigate("/gym/entrenar");
   }
   const act = (path: string, then: (x: { id?: string }) => void) => async () => {
@@ -121,6 +127,7 @@ const blankItem = (): ItemForm => ({ exerciseName: "", sets: "3", reps: "8–12"
 const orNull = (s: string) => s.trim() || null;
 
 function RoutineForm() {
+  const api = useAccountApi();
   const { id } = useParams();
   const navigate = useNavigate();
   const existing = useLoad<Routine>(id ? `/gym/routines/${id}` : null);
@@ -216,6 +223,7 @@ type Exercise = { id: string; name: string; technique: string | null; video: str
 const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 function Catalog() {
+  const api = useAccountApi();
   const { data, error, setData } = useLoad<{ exercises: Exercise[] }>("/gym/exercises");
   const [q, setQ] = useState("");
   const [add, setAdd] = useState({ name: "", technique: "", video: "", muscles: "" });
