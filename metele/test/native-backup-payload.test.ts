@@ -91,6 +91,19 @@ describe("native backup payload", () => {
       await expect(readNativeBackup(new Blob(parts), phrase, ignore)).rejects.toThrow(SnapshotError);
     }
   });
+  it("rejects malformed UTF-8 even if replacement characters would produce valid JSON", async () => {
+    const s = fixture();
+    s.tables.users[0]!.preferred_name = "X";
+    const json = new TextEncoder().encode(JSON.stringify(s));
+    const position = json.indexOf(88);
+    expect(position).toBeGreaterThan(0);
+    json[position] = 255;
+    const header = new Uint8Array(12);
+    header.set(new TextEncoder().encode("METDATA1"));
+    new DataView(header.buffer).setUint32(8, json.length);
+    const parts = await collect(encodeNativeArchive([header, json], phrase));
+    await expect(readNativeBackup(new Blob(parts), phrase, ignore)).rejects.toThrow(SnapshotError);
+  });
   it("never returns a snapshot if the encrypted end is missing or staging fails", async () => {
     const s = await withPhotos();
     const parts = await collect(encodeNativeBackup(s, photos, phrase));

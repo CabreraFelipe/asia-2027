@@ -88,7 +88,11 @@ export async function readNativeBackup(
       if (offset === json.length) {
         let parsed: unknown;
         try {
-          parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(json));
+          // Reject malformed UTF-8 without relying on DOM-only decoder options.
+          const text = new TextDecoder().decode(json);
+          const encoded = new TextEncoder().encode(text);
+          if (encoded.length !== json.length || encoded.some((byte, i) => byte !== json![i])) throw invalid();
+          parsed = JSON.parse(text);
         } catch { throw invalid(); }
         snapshot = validateNativeSnapshot(parsed);
         specs = photoSpecs(snapshot);
