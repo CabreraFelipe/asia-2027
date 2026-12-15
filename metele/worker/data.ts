@@ -1,5 +1,5 @@
 // The only way routes touch personal tables: every query is bound to one userId.
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { FullImportRequest } from "../shared/import-schema";
@@ -25,9 +25,9 @@ async function existing(d: Db, table: SQLiteTable & { userId: SQLiteColumn }, co
   return have;
 }
 
-const cols = (row: object | undefined) => (row ? Object.keys(row).length : 1);
+// Drizzle can bind defaults for columns absent from the input object. Count the table columns conservatively.
 const inserts = <T extends object>(d: Db, table: SQLiteTable, rows: T[]) =>
-  rows.length ? chunk(rows, cols(rows[0])).map((p) => d.insert(table).values(p as never)) : [];
+  rows.length ? chunk(rows, Object.keys(getTableColumns(table)).length).map((p) => d.insert(table).values(p as never)) : [];
 
 export function forUser(env: Env, userId: string) {
   const d = db(env);

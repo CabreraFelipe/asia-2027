@@ -1,0 +1,37 @@
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { expect, it } from "vitest";
+
+const migration = (name: string) => readFileSync(new URL("../drizzle/" + name, import.meta.url), "utf8");
+it("upgrades a populated old database without changing existing records and remains compatible with old writers", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = ON");
+    for (const name of ["0000_init.sql", "0001_coach.sql"]) db.exec(migration(name));
+    db.exec(`INSERT INTO users(id,email) VALUES ('a','a@test.example'),('b','b@test.example');
+      INSERT INTO workout_sessions(id,user_id,date,name,source,duration_sec) VALUES ('s1','a','2026-12-10','Rutina anterior','app',91),('s2','b','2026-12-11','Importada','classic',120);
+      INSERT INTO workout_sets(id,user_id,session_id,exercise_name,exercise_order,set_order,kg,reps,rir,done,kind) VALUES ('set1','a','s1','Sentadilla',0,0,42.5,8,2,1,'effective'),('set2','b','s2','Press',0,0,60,10,1,1,'effective');`);
+    const snapshot = () => ({
+      users: db.prepare("SELECT * FROM users ORDER BY id").all(),
+      sessions: db.prepare("SELECT id,user_id,date,name,source,legacy_key,duration_sec,extra,import_id,created_at FROM workout_sessions ORDER BY id").all(),
+      sets: db.prepare("SELECT * FROM workout_sets ORDER BY id").all(),
+    });
+    const before = snapshot();
+    for (const name of ["0002_workout_receipts.sql","0003_workout_revision.sql"]) {
+      db.exec(migration(name));
+      expect(snapshot()).toEqual(before);
+      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    }
+    expect(db.prepare("SELECT revision FROM workout_sessions ORDER BY id").all()).toEqual([{revision:"initial"},{revision:"initial"}]);
+    // Previous Worker can still insert, edit and delete using its original columns.
+    db.exec("INSERT INTO workout_sessions(id,user_id,date,name,source,duration_sec) VALUES ('old-writer','a','2026-12-12','Anterior','app',60)");
+    db.exec("UPDATE workout_sessions SET name='Editada' WHERE id='old-writer'");
+    expect(db.prepare("SELECT revision,name FROM workout_sessions WHERE id='old-writer'").get()).toEqual({revision:"initial",name:"Editada"});
+    db.exec("DELETE FROM workout_sessions WHERE id='old-writer'");
+    expect(snapshot()).toEqual(before);
+    db.exec("INSERT INTO workout_receipts(id,user_id,operation_id,session_id,payload_hash) VALUES ('r1','a','op','s1','hash')");
+    expect(() => db.exec("INSERT INTO workout_receipts(id,user_id,operation_id,session_id,payload_hash) VALUES ('r2','a','op','s1','hash')")).toThrow();
+    db.exec("INSERT INTO workout_receipts(id,user_id,operation_id,session_id,payload_hash) VALUES ('r3','b','op','s2','hash')");
+    expect(db.prepare("SELECT count(*) AS n FROM workout_receipts").get()).toEqual({n:2});
+  } finally { db.close(); }
+});

@@ -1,10 +1,10 @@
 // Gym client model: API shapes, the in-progress session kept in localStorage, and conversions.
-import type { RoutineInput, SetInput } from "../../../shared/gym";
+import type { RoutineInput, SessionInput, SetInput } from "../../../shared/gym";
 
 export type Item = RoutineInput["items"][number];
 export type Routine = { id: string; name: string; cardio: string | null; source: "original" | "custom" | "pro" | "app"; position: number; archived: boolean; items: Item[] };
 export type SavedSet = SetInput;
-export type Session = { id: string; date: string; name: string | null; source: "classic" | "pro" | "app"; durationSec: number | null; cardio: string | null; sets: SavedSet[] };
+export type Session = { id: string; date: string; name: string | null; source: "classic" | "pro" | "app"; durationSec: number | null; cardio: string | null; revision: string; sets: SavedSet[] };
 export type Last = { sessionId: string; date: string; sessionName: string | null; sets: { kg: number | null; reps: number | null; rir: number | null; done: boolean; kind: "effective" | "warmup" }[] };
 
 // Inputs stay strings while typing ("7," is valid mid-edit); parsed once on save.
@@ -15,6 +15,7 @@ export type Draft = {
   routineId: string; name: string; cardioPlan: string | null; date: string; start: number;
   exercises: DraftExercise[]; cardio: string; rest: Rest | null;
   operationId?: string;
+  pending?: SessionInput;
 };
 
 // The unowned legacy key is left untouched and is never assigned to a user automatically.

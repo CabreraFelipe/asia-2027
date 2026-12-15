@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, max } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
-import { exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput } from "../../shared/gym";
+import { createSessionInput, exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput } from "../../shared/gym";
 import { chunk } from "../data";
-import { exercises, routineItems, routines, workoutSessions, workoutSets } from "../db/schema";
+import { exercises, routineItems, routines, workoutReceipts, workoutSessions, workoutSets } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
 // Mounted at /api/gym behind requireUser: c.get("userId") is always set. Every query must filter by it.
@@ -16,7 +16,7 @@ type C = Context<AppEnv>;
 const es = z.locales.es().localeError;
 const batch = (d: Db, ops: BatchItem<"sqlite">[]) => d.batch(ops as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
 const inserts = <T extends object>(d: Db, table: Parameters<Db["insert"]>[0], rows: T[]) =>
-  rows.length ? chunk(rows, Object.keys(rows[0]!).length).map((p) => d.insert(table).values(p as never)) : [];
+  rows.length ? chunk(rows, Object.keys(getTableColumns(table)).length).map((p) => d.insert(table).values(p as never)) : [];
 
 async function body<T>(c: C, schema: z.ZodType<T>) {
   const parsed = schema.safeParse(await c.req.json().catch(() => null), { error: es });
@@ -154,7 +154,7 @@ gym.get("/sessions", async (c) => {
   return c.json({
     more: rows.length > PAGE,
     sessions: list.map((s) => ({
-      id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra),
+      id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra), revision: s.revision,
       sets: (sets.get(s.id) ?? []).map(publicSet),
     })),
   });
@@ -162,28 +162,62 @@ gym.get("/sessions", async (c) => {
 
 gym.get("/sessions/:id", async (c) => {
   const d = db(c.env), userId = c.get("userId");
-  const s = await d.select().from(workoutSessions).where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, c.req.param("id")))).get();
+  const id = c.req.param("id");
+  // Read both parent and sets in the same D1 batch, so the edit starts from one revision.
+  const [rows, sets] = await d.batch([
+    d.select().from(workoutSessions).where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, id))),
+    d.select().from(workoutSets).where(and(eq(workoutSets.userId, userId), eq(workoutSets.sessionId, id))).orderBy(asc(workoutSets.exerciseOrder), asc(workoutSets.setOrder)),
+  ]);
+  const s = rows[0];
   if (!s) return notFound(c, "esa sesión");
-  const sets = await setsFor(d, userId, [s.id]);
-  return c.json({ id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra), sets: (sets.get(s.id) ?? []).map(publicSet) });
+  return c.json({ id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra), revision: s.revision, sets: sets.map(publicSet) });
 });
 
 gym.post("/sessions", async (c) => {
-  const b = await body(c, sessionInput);
+  const b = await body(c, createSessionInput);
   if (b.error) return b.error;
   const d = db(c.env), userId = c.get("userId"), id = crypto.randomUUID();
-  const { sets, cardio, ...s } = b.data;
-  await batch(d, [
-    d.insert(workoutSessions).values({ ...s, id, userId, source: "app", extra: cardio ? { cardio } : null }),
-    ...inserts(d, workoutSets, setRows(userId, id, sets)),
-  ]);
+  const { operationId, sets, cardio, ...s } = b.data;
+  // Zod produces a stable field order and normalized values. The receipt records the original request, not later edits.
+  const payloadHash = operationId
+    ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ ...s, cardio, sets }))))].map((x) => x.toString(16).padStart(2, "0")).join("")
+    : "";
+  const replay = async () => {
+    if (!operationId) return null;
+    const receipt = await d.select().from(workoutReceipts)
+      .where(and(eq(workoutReceipts.userId, userId), eq(workoutReceipts.operationId, operationId))).get();
+    if (!receipt) return null;
+    if (receipt.payloadHash !== payloadHash) return c.json({ error: "Este guardado ya se usó con otros datos. Revisá tu historial.", code: "workout_save_conflict" }, 409);
+    const saved = await d.select({ id: workoutSessions.id }).from(workoutSessions)
+      .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, receipt.sessionId))).get();
+    return saved ? c.json({ id: saved.id }, 200) : c.json({ error: "Este entrenamiento ya se había guardado y después se borró. No se volvió a crear.", code: "workout_save_deleted" }, 410);
+  };
+  const previous = await replay();
+  if (previous) return previous;
+  try {
+    await batch(d, [
+      ...(operationId ? [d.insert(workoutReceipts).values({ id: crypto.randomUUID(), userId, operationId, sessionId: id, payloadHash })] : []),
+      d.insert(workoutSessions).values({ ...s, id, userId, source: "app", extra: cardio ? { cardio } : null }),
+      ...inserts(d, workoutSets, setRows(userId, id, sets)),
+    ]);
+  } catch (e) {
+    // Concurrent identical requests race on the unique receipt. The failed batch rolls back completely.
+    const committed = await replay();
+    if (committed) return committed;
+    throw e;
+  }
   return c.json({ id }, 201);
 });
 
+const editConflict = (c: C) => c.json({ error: "Este entrenamiento cambió en otro dispositivo o pestaña. Tus cambios no se guardaron. Revisá la versión actual antes de volver a editar." }, 409);
+
 async function ownApp(c: C, d: Db, userId: string, id: string) {
-  const s = await d.select({ source: workoutSessions.source }).from(workoutSessions).where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, id))).get();
+  const s = await d.select({ source: workoutSessions.source, revision: workoutSessions.revision }).from(workoutSessions).where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, id))).get();
   if (!s) return notFound(c, "esa sesión");
   if (s.source !== "app") return c.json({ error: "Las sesiones importadas de Asia 2027 no se pueden cambiar." }, 403);
+  const expected = c.req.header("If-Match");
+  if (!expected) return c.json({ error: "Actualizá metele. y volvé a abrir el entrenamiento antes de cambiarlo." }, 428);
+  if (expected !== `"${s.revision}"`) return editConflict(c);
   return null;
 }
 
@@ -194,19 +228,35 @@ gym.put("/sessions/:id", async (c) => {
   const denied = await ownApp(c, d, userId, id);
   if (denied) return denied;
   const { sets, cardio, ...s } = b.data;
-  await batch(d, [
-    d.update(workoutSessions).set({ ...s, extra: cardio ? { cardio } : null }).where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, id))),
-    d.delete(workoutSets).where(and(eq(workoutSets.userId, userId), eq(workoutSets.sessionId, id))),
-    ...inserts(d, workoutSets, setRows(userId, id, sets)),
-  ]);
-  return c.json({ id });
+  const expected = c.req.header("If-Match")!.slice(1, -1);
+  const revision = crypto.randomUUID();
+  const database = c.env.DB;
+  // Every child mutation is conditional on THIS transaction's new revision.
+  // If another edit wins, the first UPDATE changes zero rows and all children remain untouched.
+  const guard = "EXISTS (SELECT 1 FROM workout_sessions WHERE id = ? AND user_id = ? AND revision = ? AND source = 'app')";
+  const guardArgs = [id, userId, revision];
+  const queries = [
+    database.prepare("UPDATE workout_sessions SET date = ?, name = ?, duration_sec = ?, extra = ?, revision = ? WHERE id = ? AND user_id = ? AND revision = ? AND source = 'app'")
+      .bind(s.date, s.name, s.durationSec, cardio ? JSON.stringify({ cardio }) : null, revision, id, userId, expected),
+    database.prepare(`DELETE FROM workout_sets WHERE session_id = ? AND user_id = ? AND ${guard}`).bind(id, userId, ...guardArgs),
+    ...chunk(setRows(userId, id, sets), 12).map((part) => {
+      const values = part.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
+      return database.prepare(`WITH incoming(id, user_id, session_id, exercise_name, exercise_order, set_order, kg, reps, rir, done, kind) AS (VALUES ${values}) INSERT INTO workout_sets (id, user_id, session_id, exercise_name, exercise_order, set_order, kg, reps, rir, done, kind) SELECT * FROM incoming WHERE ${guard}`)
+        .bind(...part.flatMap((row) => [row.id, row.userId, row.sessionId, row.exerciseName, row.exerciseOrder, row.setOrder, row.kg, row.reps, row.rir, Number(row.done), row.kind]), ...guardArgs);
+    }),
+  ];
+  const result = await database.batch(queries);
+  if (result[0]?.meta.changes !== 1) return editConflict(c);
+  return c.json({ id, revision });
 });
 
 gym.delete("/sessions/:id", async (c) => {
   const d = db(c.env), userId = c.get("userId"), id = c.req.param("id");
   const denied = await ownApp(c, d, userId, id);
   if (denied) return denied;
-  await d.delete(workoutSessions).where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, id))); // sets cascade
+  const expected = c.req.header("If-Match")!.slice(1, -1);
+  const deleted = await d.delete(workoutSessions).where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, id), eq(workoutSessions.revision, expected), eq(workoutSessions.source, "app"))).returning({ id: workoutSessions.id }); // sets cascade
+  if (!deleted.length) return editConflict(c);
   return c.json({ ok: true });
 });
 

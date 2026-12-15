@@ -62,7 +62,7 @@ test("a stale tab cannot save an active workout into a different account", async
   const finish = page.getByRole("button", { name: "Finalizar y guardar" });
   if (await finish.isVisible() && await finish.isEnabled()) {
     // Wait for the request or for the UI to reject/invalidate the stale session.
-    await visibleAction(finish);
+    await finish.click();
     await expect(page.getByRole("button", { name: "Guardando…" })).toHaveCount(0);
   }
   const after = await other.request.get("/api/gym/sessions");
@@ -77,6 +77,70 @@ test("an old draft without an owner stays untouched and hidden", async ({ page }
   await page.goto("/gym/entrenar");
   await expect(page.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("metele-gym-draft"))).toContain("Borrador legado");
+});
+
+
+test("lost save response is recoverable after reload without a duplicate", async ({ page }, info) => {
+  page.setDefaultTimeout(15_000);
+  await test.step("Sign in", () => signIn(page, `retry-${info.project.name}-${Date.now()}@test.example`));
+  await test.step("Prepare draft", () => startDraft(page, "Entrenamiento con conexión interrumpida"));
+  page.on("dialog", (dialog) => dialog.accept());
+  let lost = false;
+  let committedStatus: number | undefined;
+  let interceptionError: string | undefined;
+  await page.route("**/api/gym/sessions", async (route) => {
+    if (route.request().method() !== "POST" || lost) return route.continue();
+    try {
+      const response = await route.fetch({ timeout: 10_000, maxRetries: 0 });
+      committedStatus = response.status();
+    } catch (e) {
+      interceptionError = String(e);
+    } finally {
+      lost = true;
+      await route.abort();
+    }
+  });
+  await test.step("Send workout and lose response", () => visibleAction(page.getByRole("button", { name: "Finalizar y guardar" })));
+  await expect(page.getByRole("button", { name: "Reintentar guardado" })).toBeEnabled();
+  expect(lost).toBe(true);
+  expect(interceptionError).toBeUndefined();
+  expect(committedStatus).toBe(201);
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toBeDisabled();
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Reintentar guardado" })).toBeEnabled();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await test.step("Retry exact saved request", () => visibleAction(page.getByRole("button", { name: "Reintentar guardado" })));
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  const data = await (await page.request.get("/api/gym/sessions")).json();
+  expect(data.sessions).toHaveLength(1);
+  expect(data.sessions[0].sets[0]).toMatchObject({ kg: 42, reps: 8, done: true });
+});
+
+
+test("two open history editors cannot silently overwrite each other", async ({ page, context }, info) => {
+  page.setDefaultTimeout(15_000);
+  await signIn(page, `revision-${info.project.name}-${Date.now()}@test.example`);
+  const response = await page.request.post("/api/gym/sessions", {
+    headers: { Origin: "http://localhost:5287" },
+    data: { date: "2026-12-10", name: "Sesión original", durationSec: 91, cardio: null, sets: [] },
+  });
+  expect(response.status()).toBe(201);
+  const { id } = await response.json();
+  const path = `/gym/historial/${id}`;
+  await page.goto(path);
+  const other = await context.newPage();
+  await other.goto(path);
+  await expect(page.getByLabel("Nombre", { exact: true })).toHaveValue("Sesión original");
+  await expect(other.getByLabel("Nombre", { exact: true })).toHaveValue("Sesión original");
+  await page.getByLabel("Nombre", { exact: true }).fill("Guardado primero");
+  await other.getByLabel("Nombre", { exact: true }).fill("Edición antigua");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  await other.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(other.getByRole("alert")).toContainText("cambió en otro dispositivo");
+  await expect(other.getByLabel("Nombre", { exact: true })).toHaveValue("Edición antigua");
+  const saved = await (await page.request.get(`/api/gym/sessions/${id}`)).json();
+  expect(saved).toMatchObject({ name: "Guardado primero", durationSec: 91 });
 });
 
 

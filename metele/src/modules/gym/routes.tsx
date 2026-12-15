@@ -82,6 +82,7 @@ function RoutineDetail() {
   function start() {
     if (!r) return;
     const current = loadDraft(userId);
+    if (current?.pending) { navigate("/gym/entrenar"); return; }
     if (current && !confirm(`Tenés «${current.name}» en curso. ¿Descartarlo y empezar «${r.name}»?`)) return;
     if (!saveDraft(userId, draftFromRoutine(r))) { setMsg("No pudimos guardar el entrenamiento en este dispositivo. Liberá espacio e intentá de nuevo."); return; }
     navigate("/gym/entrenar");
