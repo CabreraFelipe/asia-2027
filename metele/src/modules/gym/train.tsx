@@ -304,7 +304,7 @@ export function Train() {
         : (e as Error).message + " Tu entrenamiento queda pendiente. Volvé a intentar cuando tengas conexión." });
     } finally {
       inFlight.current = false;
-      if (lease.current === token) setSaving(false);
+      setSaving(false);
     }
   }
 

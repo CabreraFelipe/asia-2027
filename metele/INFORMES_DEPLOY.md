@@ -13,3 +13,6 @@ Candidato sin migraciones. Renovación de sesión válida al acercarse a su venc
 
 ## Próxima entrega — Gym sin duplicados
 Candidato con 0002/0003. Antes de activar el código, confirmar el respaldo Time Travel, permisos D1 y aplicación exitosa de las migraciones. Guardado reintentable con el mismo identificador, edición de historial con control de revisión, preservación del borrador ante respuesta perdida. Migraciones aditivas; la prueba gym-migration.test.ts reproduce una base previa con registros y verifica conservación y escritura por versión anterior. No restaurar D1 automáticamente ante un fallo: podría perder escrituras posteriores. Volver al Worker anterior primero y evaluar los datos. 
+
+## Próxima entrega — borrador de Gym entre pestañas
+Un único editor por cuenta y origen mediante Web Locks, con segunda pestaña en lectura y botón Continuar acá. Escrituras inmediatas comprobadas, sin persistencia al montar ni desde temporizadores de pestañas bloqueadas. Inicio, guardado y descarte bajo el mismo bloqueo. Si el navegador no soporta Web Locks, no permite editar ni iniciar entrenamientos; el historial sigue disponible. Las pestañas con código anterior no cooperan con el bloqueo: se detectan escrituras externas, pero no se garantiza exclusión frente a ese código. Actualizar todas las pestañas. No requiere migraciones adicionales. Validación pendiente.

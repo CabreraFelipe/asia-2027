@@ -209,3 +209,20 @@ test("only one tab can edit a workout and a second tab resumes the latest data",
   await other.reload();
   await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("71");
 });
+
+
+test("a waiting tab cannot resurrect a discarded workout", async ({ page, context }, info) => {
+  await signIn(page, `draft-discard-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina para descartar");
+  const other = await context.newPage();
+  await other.goto("/gym/entrenar");
+  await expect(other.getByRole("button", { name: "Descartar", exact: true })).toBeDisabled();
+  await page.bringToFront();
+  page.on("dialog", (dialog) => dialog.accept());
+  await visibleAction(page.getByRole("button", { name: "Descartar", exact: true }));
+  await expect(page).toHaveURL(/\/gym$/);
+  await expect(other.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
+  await other.reload();
+  await expect(other.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
+  expect(await other.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("metele-gym-draft:v2:")))).toEqual([]);
+});
