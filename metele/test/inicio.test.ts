@@ -31,6 +31,7 @@ describe("GET /api/inicio/today", () => {
       date: "2026-12-11",
       displayName: null,
       avatarId: null,
+      avatarPhoto: null,
       empty: true,
       weight: null,
       nutrition: { kcal: 0, protein: 0, foods: 0, target: null },
@@ -184,7 +185,7 @@ describe("avatar selection", () => {
   it("persists the chosen avatar only for its account, allows initials and preserves import", async () => {
     const a = await login("avatar-a"), b = await login("avatar-b");
     const path = "/api/perfil/avatar";
-    expect(await (await a.api(path)).json()).toEqual({ avatarId: null });
+    expect(await (await a.api(path)).json()).toEqual({ avatarId: null, avatarPhoto: null });
     expect((await a.api(path, { method: "PUT", body: JSON.stringify({ avatarId: "uy-03" }) })).status).toBe(200);
     expect((await today(a.api, "2026-12-11")).avatarId).toBe("uy-03");
     expect((await today(b.api, "2026-12-11")).avatarId).toBeNull();
@@ -201,6 +202,28 @@ describe("avatar selection", () => {
       expect((await b.api(path, { method: "PUT", body: JSON.stringify(body) })).status).toBe(400);
     }
     expect((await b.api(path, { method: "PUT", headers: {"x-metele-account":a.userId}, body: JSON.stringify({avatarId:"uy-01"}) })).status).toBe(409);
-    expect(await (await b.api(path)).json()).toEqual({avatarId:null});
+    expect(await (await b.api(path)).json()).toEqual({avatarId:null,avatarPhoto:null});
+  });
+});
+
+
+describe("private avatar photos", () => {
+  it("stores a crop for its owner only, rejects bad input and removes it when selecting another avatar", async () => {
+    const a = await login("photo-a"), b = await login("photo-b");
+    const path = "/api/perfil/avatar/photo";
+    // Real 256x256 solid-color JPEG fixture, no personal data.
+    const photo = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAEAAQADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCuAhVeAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//2Q==";
+    const result = await a.api(path, { method: "PUT", body: JSON.stringify({ avatarPhoto: photo }) });
+    expect(result.status).toBe(200);
+    expect((await today(a.api, "2026-12-11")).avatarPhoto).toBe(photo);
+    expect((await today(b.api, "2026-12-11")).avatarPhoto).toBeNull();
+    expect(await (await b.api("/api/perfil/avatar")).json()).toEqual({ avatarId: null, avatarPhoto: null });
+    expect((await b.api(path, { method: "PUT", headers: { "x-metele-account": a.userId }, body: JSON.stringify({ avatarPhoto: photo }) })).status).toBe(409);
+    for (const bad of ["https://example.com/photo.jpg", "data:image/svg+xml;base64,AAAA", "data:image/jpeg;base64,AAAA", photo.slice(0,-4)]) {
+      expect((await a.api(path, { method: "PUT", body: JSON.stringify({ avatarPhoto: bad }) })).status).toBe(400);
+    }
+    expect((await today(a.api, "2026-12-11")).avatarPhoto).toBe(photo);
+    expect((await a.api("/api/perfil/avatar", { method: "PUT", body: JSON.stringify({ avatarId: "uy-03" }) })).status).toBe(200);
+    expect((await today(a.api, "2026-12-11"))).toMatchObject({ avatarId: "uy-03", avatarPhoto: null });
   });
 });

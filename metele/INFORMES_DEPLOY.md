@@ -50,3 +50,8 @@ Entrega 025 publicada: 48350c38, Cloudflare cc1fd9aa, 200/200 pruebas. El propie
 
 ## Entrega 026 — corrección visual de avatares
 Recurso 896×896 WebP, 224×224 por celda, 191968 bytes, SHA-256 3a7b6cdd263919ab5e2853ab6a87c4cad5cf3a907ffb74a87d17682e861300c3; Git blob 19ab94b744f33966337e12629d4b91e2b26dc354. Recortes de la maqueta aprobada, mismo orden de 16 IDs. Ruta versionada para evitar caché anterior; se conserva v1 para clientes viejos. Prueba Playwright de resolución y uso efectivo del recurso. Sin migraciones. Foto propia y variantes adicionales no incluidas. Validación pendiente.
+
+Entrega 026 publicada: 8a6c8b6c, Cloudflare 007a084c, 200/200 pruebas.
+
+## Entrega 027 — foto personal
+Recorte local JPEG 256×256, zoom y posición, cámara/galería según soporte del navegador, máximo 15 MiB entrada y 64 KiB recorte; no se sube original. Validación acotada de formato/dimensiones en servidor (no decodificador completo). D1 nullable avatar_photo, cambio atómico con avatar_id; reemplazo o eliminación al guardar otro avatar/iniciales. Sin URLs públicas; respuesta privada no-store, no caché PWA, guardia por cuenta. Copias históricas de D1 pueden retener datos según política de Time Travel. HEIC depende de soporte nativo. Pruebas de migración, aislamiento, rechazo y flujo de recorte. Validación pendiente; cámara real iOS/Android no probada. No incluye otras mejoras.

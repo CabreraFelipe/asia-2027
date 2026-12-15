@@ -1,6 +1,7 @@
 import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { validAvatar } from "../../shared/avatars";
+import { validAvatarPhoto } from "../../shared/avatar-photo";
 import { day, pickTarget, rnd, totals } from "../../shared/dieta";
 import { baseTarget } from "../../shared/meta";
 import { daysBetween, type InicioToday } from "../../shared/inicio";
@@ -30,6 +31,7 @@ inicio.get("/today", async (c) => {
       preferredName: users.preferredName,
       preferredStepsGoal: users.preferredStepsGoal,
       avatarId: users.avatarId,
+      avatarPhoto: users.avatarPhoto,
       has: sql<number>`exists(select 1 from body_measurements where user_id = ${userId}) or exists(select 1 from daily_logs where user_id = ${userId})
         or exists(select 1 from food_entries where user_id = ${userId}) or exists(select 1 from workout_sessions where user_id = ${userId})
         or exists(select 1 from goals where user_id = ${userId})`,
@@ -82,6 +84,7 @@ inicio.get("/today", async (c) => {
     date,
     displayName: userRows[0]?.preferredName || settings?.displayName || userRows[0]?.name || null,
     avatarId: validAvatar(userRows[0]?.avatarId),
+    avatarPhoto: validAvatarPhoto(userRows[0]?.avatarPhoto) ? userRows[0]!.avatarPhoto : null,
     empty: !userRows[0]?.has,
     weight: latest
       ? { date: latest.date, kg: latest.weight, deltaKg: prior ? rnd(latest.weight - prior.weight) : null, vsDate: prior?.date ?? null }

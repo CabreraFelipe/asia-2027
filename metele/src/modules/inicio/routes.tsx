@@ -53,7 +53,7 @@ function Inicio() {
   return (
     <>
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <Link to="/perfil" aria-label="Cambiar avatar" className="inline-flex shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-accent"><Avatar id={data.avatarId} name={data.displayName} /></Link>
+        <Link to="/perfil" aria-label="Cambiar avatar" className="inline-flex shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-accent"><Avatar id={data.avatarId} name={data.displayName} photo={data.avatarPhoto} /></Link>
         <div className="min-w-0 flex-1">
           <h1 className="break-words text-3xl font-extrabold">{data.displayName ? `Hola, ${data.displayName}` : "Hola"}</h1>
           <p className="text-soft first-letter:uppercase">{weekday}</p>
