@@ -145,3 +145,35 @@ describe("personal display name", () => {
     expect(await (await b.api("/api/perfil")).json()).toEqual({ preferredName: null, inheritedName: null });
   });
 });
+
+
+describe("personal step goal", () => {
+  it("uses the same goal in Inicio and Salud, preserves later import and isolates accounts", async () => {
+    const { api } = await login("steps-a");
+    const b = await login("steps-b");
+    const path = "/api/perfil/pasos";
+    const date = "2026-12-11";
+    const daily = "/api/salud/daily?from=2026-12-01&to=2026-12-11";
+    expect(await (await api(path)).json()).toEqual({ preferredStepsGoal: null, inheritedStepsGoal: 8000, effectiveStepsGoal: 8000 });
+    expect((await api(path, { method: "PUT", body: JSON.stringify({ preferredStepsGoal: 12345 }) })).status).toBe(200);
+    expect((await today(api, date)).steps.goal).toBe(12345);
+    expect(await (await api(daily)).json()).toMatchObject({ stepsGoal: 12345 });
+    expect((await today(b.api, date)).steps.goal).toBe(8000);
+    await importFull(api);
+    const preference = await (await api(path)).json<{ inheritedStepsGoal: number; effectiveStepsGoal: number }>();
+    expect(preference.effectiveStepsGoal).toBe(12345);
+    expect((await api(path, { method: "PUT", body: JSON.stringify({ preferredStepsGoal: null }) })).status).toBe(200);
+    expect((await today(api, date)).steps.goal).toBe(preference.inheritedStepsGoal);
+    expect(await (await api(daily)).json()).toMatchObject({ stepsGoal: preference.inheritedStepsGoal });
+  }, 60_000);
+  it("rejects invalid goals and stale-account writes", async () => {
+    const a = await login("steps-guard-a"), b = await login("steps-guard-b");
+    const path = "/api/perfil/pasos";
+    for (const body of [{preferredStepsGoal:0},{preferredStepsGoal:-1},{preferredStepsGoal:200001},{preferredStepsGoal:1.5},{preferredStepsGoal:"9000"},{preferredStepsGoal:9000,userId:a.userId},{}]) {
+      expect((await b.api(path, { method: "PUT", body: JSON.stringify(body) })).status).toBe(400);
+    }
+    expect((await b.api(path,{method:"PUT",headers:{"x-metele-account":a.userId},body:JSON.stringify({preferredStepsGoal:9000})})).status).toBe(409);
+    expect((await today(a.api,"2026-12-11")).steps.goal).toBe(8000);
+    expect((await today(b.api,"2026-12-11")).steps.goal).toBe(8000);
+  });
+});

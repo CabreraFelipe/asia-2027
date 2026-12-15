@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { day, pickTarget, rnd, totals } from "../../shared/dieta";
 import { baseTarget } from "../../shared/meta";
 import { daysBetween, type InicioToday } from "../../shared/inicio";
-import { DEFAULT_STEPS_GOAL } from "../../shared/salud";
+import { effectiveStepsGoal } from "../../shared/salud";
 import {
   bodyMeasurements, dailyLogs, foodEntries, goals, healthDaily, nutritionPlans, userSettings, users, workoutSessions,
 } from "../db/schema";
@@ -27,6 +27,7 @@ inicio.get("/today", async (c) => {
     d.select({
       name: users.name,
       preferredName: users.preferredName,
+      preferredStepsGoal: users.preferredStepsGoal,
       has: sql<number>`exists(select 1 from body_measurements where user_id = ${userId}) or exists(select 1 from daily_logs where user_id = ${userId})
         or exists(select 1 from food_entries where user_id = ${userId}) or exists(select 1 from workout_sessions where user_id = ${userId})
         or exists(select 1 from goals where user_id = ${userId})`,
@@ -86,7 +87,7 @@ inicio.get("/today", async (c) => {
     steps: {
       value: health ?? log?.steps ?? null,
       source: health != null ? "health" : log?.steps != null ? "manual" : null,
-      goal: settings?.stepsGoal || DEFAULT_STEPS_GOAL,
+      goal: effectiveStepsGoal(userRows[0]?.preferredStepsGoal, settings?.stepsGoal),
     },
     checkin: !!log && [log.adherence, log.steps, log.energy, log.sleep, log.recovery, log.notes].some((v) => v != null),
     lastWorkout: session ? { date: session.date, name: session.name, daysAgo: daysBetween(session.date, date) } : null,

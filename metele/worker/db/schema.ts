@@ -17,6 +17,7 @@ export const users = sqliteTable("users", {
   googleSub: text("google_sub").unique(),
   name: text("name"),
   preferredName: text("preferred_name"),
+  preferredStepsGoal: integer("preferred_steps_goal"),
   createdAt: createdAt(),
 });
 
