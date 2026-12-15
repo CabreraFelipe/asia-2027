@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { AVATARS, AVATAR_GROUPS, avatarGroupFor, type AvatarGroupId } from "../../shared/avatars";
+import { AVATARS, AVATAR_GROUPS, HAIR_AVATAR_GROUPS, avatarGroupFor, type AvatarGroupId } from "../../shared/avatars";
 import type { AvatarSelection } from "../../shared/avatar-photo";
 import type { Profile as ProfileData, StepsPreference } from "../../shared/profile";
 import { useAccountApi } from "../account";
@@ -234,7 +234,7 @@ function AvatarPicker({ name }: { name: string | null }) {
           </fieldset>
           <fieldset className="grid min-w-0 gap-3" disabled={disabled}>
             <legend className="font-bold">Personajes con variantes</legend>
-            <p className="text-sm text-soft">Elegí un deporte y después el color de pelo.</p>
+            <p className="text-sm text-soft">Elegí un deporte y después el personaje que más te represente.</p>
             <div className="grid grid-cols-2 gap-2">
               {AVATAR_GROUPS.map((item) => (
                 <button key={item.id} type="button" aria-label={`Variantes: ${item.label}`} aria-pressed={variantGroup === item.id}
@@ -247,7 +247,7 @@ function AvatarPicker({ name }: { name: string | null }) {
             </div>
             {group && (
               <fieldset className="grid min-w-0 grid-cols-2 gap-2">
-                <legend className="font-bold">Color de pelo — {group.label}</legend>
+                <legend className="font-bold">{HAIR_AVATAR_GROUPS.some((item) => item.id === group.id) ? "Color de pelo" : "Personajes"} — {group.label}</legend>
                 {group.variants.map((variant) => (
                   <button key={variant.id} type="button" aria-label={`Avatar: ${group.label} · ${variant.label}`} aria-pressed={selected.avatarId === variant.id}
                     onClick={() => choose(variant.id)}

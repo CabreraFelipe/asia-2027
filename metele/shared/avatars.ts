@@ -20,7 +20,7 @@ export const AVATARS = [
   { id: "uy-16", label: "Actividad al aire libre" },
 ] as const;
 // Row-major order matches the approved 1024px sprite: sport rows, hair columns.
-export const AVATAR_GROUPS = [
+export const HAIR_AVATAR_GROUPS = [
   {
     "id": "futbol",
     "label": "Fútbol",
@@ -110,6 +110,98 @@ export const AVATAR_GROUPS = [
     ]
   }
 ] as const;
+// Separate asset, also row-major. Never change the order of published cells.
+export const DIVERSITY_AVATAR_GROUPS = [
+  {
+    "id": "ciclismo",
+    "label": "Ciclismo",
+    "variants": [
+      {
+        "id": "uy-ciclismo-canoso",
+        "label": "Canoso con barba"
+      },
+      {
+        "id": "uy-ciclismo-morocho",
+        "label": "Pelo morocho"
+      },
+      {
+        "id": "uy-ciclismo-rulos",
+        "label": "Rulos oscuros"
+      },
+      {
+        "id": "uy-ciclismo-castana",
+        "label": "Pelo castaño"
+      }
+    ]
+  },
+  {
+    "id": "basquet",
+    "label": "Básquetbol",
+    "variants": [
+      {
+        "id": "uy-basquet-rulos",
+        "label": "Rulos cortos"
+      },
+      {
+        "id": "uy-basquet-ondulado",
+        "label": "Pelo ondulado"
+      },
+      {
+        "id": "uy-basquet-rubio",
+        "label": "Pelo rubio"
+      },
+      {
+        "id": "uy-basquet-canosa",
+        "label": "Pelo canoso"
+      }
+    ]
+  },
+  {
+    "id": "natacion",
+    "label": "Natación",
+    "variants": [
+      {
+        "id": "uy-natacion-canoso",
+        "label": "Canoso con barba"
+      },
+      {
+        "id": "uy-natacion-recogido",
+        "label": "Pelo recogido"
+      },
+      {
+        "id": "uy-natacion-gorro-azul",
+        "label": "Gorro azul"
+      },
+      {
+        "id": "uy-natacion-gorro-blanco",
+        "label": "Gorro blanco"
+      }
+    ]
+  },
+  {
+    "id": "rugby",
+    "label": "Rugby",
+    "variants": [
+      {
+        "id": "uy-rugby-canoso",
+        "label": "Pelo canoso"
+      },
+      {
+        "id": "uy-rugby-rulos",
+        "label": "Rulos oscuros"
+      },
+      {
+        "id": "uy-rugby-barba-corta",
+        "label": "Barba corta"
+      },
+      {
+        "id": "uy-rugby-barba-larga",
+        "label": "Barba larga"
+      }
+    ]
+  }
+] as const;
+export const AVATAR_GROUPS = [...HAIR_AVATAR_GROUPS, ...DIVERSITY_AVATAR_GROUPS] as const;
 export type AvatarGroupId = typeof AVATAR_GROUPS[number]["id"];
 export type AvatarId = typeof AVATARS[number]["id"] | typeof AVATAR_GROUPS[number]["variants"][number]["id"];
 export const AVATAR_VARIANTS = AVATAR_GROUPS.flatMap((group) => [...group.variants] as readonly { id: AvatarId; label: string }[]);
@@ -126,7 +218,11 @@ export function avatarSprite(value: unknown): { path: string; index: number } | 
   const original = AVATARS.findIndex((a) => a.id === value);
   if (original >= 0) return { path: "/brand/avatars-uy-v2.webp", index: original };
   const variant = AVATAR_VARIANTS.findIndex((a) => a.id === value);
-  return variant < 0 ? null : { path: "/brand/avatars-uy-variantes-v1.webp", index: variant };
+  if (variant < 0) return null;
+  const hairCount = HAIR_AVATAR_GROUPS.length * 4;
+  return variant < hairCount
+    ? { path: "/brand/avatars-uy-variantes-v1.webp", index: variant }
+    : { path: "/brand/avatars-uy-diversidad-v1.webp", index: variant - hairCount };
 }
 export const avatarInput = z.object({
   avatarId: z.string().refine((value) => validAvatar(value) !== null).nullable(),

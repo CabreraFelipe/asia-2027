@@ -62,3 +62,8 @@ Entrega 027 publicada: b9a2e30b, Cloudflare 00b2fe5a, 204/204 pruebas.
 16 ilustraciones nuevas (fútbol, running, musculación, tenis; pelo morocho, castaño, rubio y pelirrojo). WebP 1024×1024, 256 px por celda, 269674 bytes, Git blob 6c3ea2e09c288bcd185bbc345ac231788206223f. Selector por actividad y color, conserva los 16 originales y las fotos personales; IDs nuevos, sin migraciones. Pruebas de mapeo, selección, aislamiento y resolución efectiva. Canas, diversidad de piel, barba y otras actividades quedan pendientes. Validación pendiente.
 
 Primera CI 028: 145/145 internas y 8/8 respaldos; lint falló con un error oculto por límite de diagnósticos. Se elimina un signo $ accidental en el rótulo y se simplifican bucles de pruebas; se amplía el límite de diagnósticos solo en la rama de validación, sin relajar reglas. Revalidación completa pendiente.
+
+Entrega 028 publicada: 5078051a, Cloudflare 1177dd05, 209/209 pruebas, CI 49449846645.
+
+## Entrega 029 — diversidad de personajes
+16 nuevos retratos de ciclismo, básquetbol, natación y rugby, con edades, tonos de piel, cabellos y barbas distintos; no es un editor de rasgos combinables. WebP 1024×1024, 256 px por celda, 317540 bytes, blob 59dd4ff378886c84a56cd3355949b7f46a2bd46c. Total 48 ilustraciones; las 32 anteriores conservan IDs y rutas. Selector por deporte y personaje, mismas reglas de cuenta y foto personal. Sin migraciones. Pruebas de catálogo, servidor, persistencia y navegador. Validación pendiente. Tras publicación y verificación, preparar continuidad y cambio de chat; no confundir cierre de la galería con finalización del proyecto.
