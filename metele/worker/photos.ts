@@ -1,30 +1,33 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { photoUpload } from "../shared/import-schema";
+import { decodePhoto } from "../shared/progress-photo";
 import { photos } from "./db/schema";
 import { type AppEnv, db } from "./session";
-
-const MAX_BYTES = 4 * 1024 * 1024;
 
 // Idempotent per (user, upload key): re-uploading the same photo for the same day/view returns the existing row.
 export async function uploadPhoto(c: Context<AppEnv>) {
   const parsed = photoUpload.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "La foto no es válida." }, 400);
   const { dataUrl, ...meta } = parsed.data;
-  const [, type, b64] = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl)!;
-  const bytes = Uint8Array.from(atob(b64!), (ch) => ch.charCodeAt(0));
-  if (bytes.length > MAX_BYTES) return c.json({ error: "La foto pesa más de 4 MB." }, 413);
+  const image = decodePhoto(dataUrl);
+  if (!image) return c.json({ error: "La imagen no es válida, no es compatible o supera los límites de tamaño." }, 400);
+  const { type, bytes } = image;
   const sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const userId = c.get("userId");
   const d = db(c.env);
   const uploadKey = [meta.kind, meta.date ?? "", meta.view ?? "", meta.exerciseName ?? "", sha256].join("|");
   const found = await d.select({ id: photos.id }).from(photos).where(and(eq(photos.userId, userId), eq(photos.uploadKey, uploadKey))).get();
   if (found) return c.json({ id: found.id, already: true });
-  const r2Key = `u/${userId}/${sha256}.${type!.split("/")[1]}`;
-  await c.env.PHOTOS.put(r2Key, bytes, { httpMetadata: { contentType: type! } });
+  const r2Key = `u/${userId}/${sha256}.${type.split("/")[1]}`;
+  await c.env.PHOTOS.put(r2Key, bytes, { httpMetadata: { contentType: type } });
   const id = crypto.randomUUID();
-  await d.insert(photos).values({ id, userId, ...meta, r2Key, contentType: type!, bytes: bytes.length, sha256, uploadKey });
-  return c.json({ id, already: false });
+  const inserted = await d.insert(photos).values({ id, userId, ...meta, r2Key, contentType: type, bytes: bytes.length, sha256, uploadKey })
+    .onConflictDoNothing({ target: [photos.userId, photos.uploadKey] }).returning({ id: photos.id });
+  if (inserted.length) return c.json({ id, already: false });
+  const winner = await d.select({ id: photos.id }).from(photos).where(and(eq(photos.userId, userId), eq(photos.uploadKey, uploadKey))).get();
+  if (!winner) return c.json({ error: "No pudimos confirmar la foto. Volvé a intentar." }, 409);
+  return c.json({ id: winner.id, already: true });
 }
 
 export async function listPhotos(c: Context<AppEnv>) {

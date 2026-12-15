@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { decodePhoto, MAX_PHOTO_URL } from "./progress-photo";
 
 // A date-shaped string is not necessarily a real calendar day.
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(
@@ -136,8 +137,10 @@ export const photoUpload = z.object({
   date: day.nullable(),
   view: txt(30),
   exerciseName: txt(200),
-  dataUrl: z.string().regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/).max(5_000_000),
+  dataUrl: z.string().max(MAX_PHOTO_URL),
 });
+
+export const validPhotoUpload = photoUpload.refine((photo) => decodePhoto(photo.dataUrl) !== null, { message: "La foto no es válida.", path: ["dataUrl"] });
 
 export type FullImportRequest = z.infer<typeof fullImportRequest>;
 export type DailyRow = z.infer<typeof dailyRow>;

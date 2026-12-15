@@ -72,3 +72,8 @@ Entrega 029 publicada: 8df7fb62, Cloudflare a0134611, 212/212 pruebas, CI 494520
 
 ## Entrega 030 — B03, validación previa de respaldos
 REBUILD-007/006: fechas reales en el esquema de importación de pesajes, entrenamientos, dieta, diario y fotos; prevalidación local de registros y fotos mapeados antes de iniciar escrituras. No se modifican datos previos ni se agregan migraciones. No soluciona conflictos por fecha, formatos descartados en el mapeo ni atomicidad R2/D1 frente a fallos de red. Regresiones API y navegador; validación pendiente.
+
+Entrega 030 publicada: 18ff86fc, Cloudflare 6583dc50, 216/216 pruebas, CI 49453760639.
+
+## Entrega 031 — B03, integridad de fotos
+REBUILD-011: validación de contenedor JPEG/PNG/WebP estático y dimensiones, Base64 y límite binario de 4 MiB, límite HTTP de 6 MiB antes de parsear JSON; prevalidación local compartida. No es decodificación completa ni garantiza eliminación de metadatos. Las imágenes animadas WebP no se admiten en este validador. Reintentos simultáneos convergen mediante índice existente y resolución de conflicto. No cambia clave histórica, bytes de fotos válidas ni filas previas; no elimina objetos huérfanos ni resuelve atomicidad R2/D1. Pruebas sintéticas y navegador; validación pendiente.
