@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { fullImportRequest } from "../shared/import-schema";
+import { importHash, importManifestSchema } from "../shared/import-manifest";
+import { ManifestConflict, reserveManifest } from "./import-manifest";
 import { MAX_PHOTO_REQUEST } from "../shared/progress-photo";
 import { forUser } from "./data";
 import { googleCallback, googleStart } from "./google";
@@ -59,7 +61,7 @@ app.get("/import/:fileSha256", requireUser, async (c) => {
   const fileSha256 = c.req.param("fileSha256");
   if (!/^[0-9a-f]{64}$/.test(fileSha256)) return c.json({ error: "El identificador del respaldo no es válido." }, 400);
   const receipt = await forUser(c.env, c.get("userId")).importReceipt(fileSha256);
-  return c.json({ receipt: receipt ?? null });
+  return c.json({ receipt: receipt ? { counts: receipt.counts, ...(receipt.manifestSha256 === null ? {} : { manifestSha256: receipt.manifestSha256 }) } : null });
 });
 
 app.get("/import/:fileSha256/photos", requireUser, async (c) => {
@@ -68,14 +70,37 @@ app.get("/import/:fileSha256/photos", requireUser, async (c) => {
   return c.json({ progress: await getImportPhotoProgress(c.env.DB, c.get("userId"), fileSha256) });
 });
 
+app.post("/import/:fileSha256/manifest", requireUser,
+  bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => c.json({ error: "El manifiesto es demasiado grande." }, 413) }),
+  async (c) => {
+    const hash = importHash.safeParse(c.req.param("fileSha256"));
+    const parsed = importManifestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!hash.success || !parsed.success) return c.json({ error: "El manifiesto del respaldo no es válido." }, 400);
+    try {
+      return c.json(await reserveManifest(c.env, c.get("userId"), hash.data, parsed.data));
+    } catch (error) {
+      if (error instanceof ManifestConflict) return c.json({ error: error.message, code: "manifest_conflict" }, 409);
+      throw error;
+    }
+  },
+);
+
 app.post(
   "/import",
   requireUser,
   bodyLimit({ maxSize: 20 * 1024 * 1024, onError: (c) => c.json({ error: "El respaldo es demasiado grande." }, 413) }),
   async (c) => {
-    const parsed = fullImportRequest.safeParse(await c.req.json().catch(() => null));
+    const raw = await c.req.json().catch(() => null);
+    const parsed = fullImportRequest.safeParse(raw);
     if (!parsed.success) return c.json({ error: "El contenido del respaldo no es válido.", issues: parsed.error.issues.slice(0, 5) }, 400);
-    return c.json(await forUser(c.env, c.get("userId")).importBackup(parsed.data));
+    const supplied = importHash.optional().safeParse(raw?.manifestSha256);
+    if (!supplied.success) return c.json({ error: "El identificador del manifiesto no es válido." }, 400);
+    try {
+      return c.json(await forUser(c.env, c.get("userId")).importBackup(parsed.data, supplied.data ?? null));
+    } catch (error) {
+      if (error instanceof ManifestConflict) return c.json({ error: error.message, code: "manifest_conflict" }, 409);
+      throw error;
+    }
   },
 );
 

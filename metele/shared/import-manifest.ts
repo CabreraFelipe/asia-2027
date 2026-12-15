@@ -1,9 +1,19 @@
+import { z } from "zod";
 import { sha256Hex } from "./backup-crypto";
 import { canonical } from "./import-comparison";
 import type { FullImportRequest, PhotoUpload } from "./import-schema";
 import { decodePhoto } from "./progress-photo";
 
 export const IMPORT_MANIFEST_VERSION = "metele-mapped-import-v1" as const;
+export const importHash = z.string().regex(/^[0-9a-f]{64}$/);
+export const importManifestSchema = z.object({
+  version: z.literal(IMPORT_MANIFEST_VERSION),
+  recordsSha256: importHash,
+  photoIdentities: z.array(importHash).max(20_000),
+  manifestSha256: importHash,
+});
+export type ImportManifest = z.infer<typeof importManifestSchema>;
+
 type PhotoMeta = Pick<PhotoUpload, "kind" | "date" | "view" | "exerciseName">;
 
 // Preserve the exact slot identity already used by delivery 046.
