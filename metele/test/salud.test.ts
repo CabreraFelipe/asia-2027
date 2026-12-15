@@ -116,6 +116,30 @@ describe("Health Auto Export ingest", () => {
     expect((await daily(api)).rows.find((r) => r.date === "2026-12-01" && r.metric === "step_count")?.value).toBe(11_000);
   });
 
+  it("preserves stored daily totals when incoming groups conflict or dates are impossible", async () => {
+    const { api, userId } = await login("health-conflict");
+    const other = await login("health-conflict-other");
+    const token = await newToken(api);
+    expect((await ingest(token, payload(5000))).status).toBe(200);
+    const before = (await env.DB.prepare("SELECT * FROM health_daily WHERE user_id=? AND date='2026-12-01' AND metric='step_count'").bind(userId).all()).results;
+    const res = await ingest(token, { data: { metrics: [
+      { name: "step_count", units: "count", data: [
+        { date: "2026-12-01 00:00:00 -0300", qty: 3000 },
+        { date: "2026-12-01 00:00:00 -0300", qty: 4000 },
+        { date: "2026-02-30", qty: 200 },
+        { date: "2026-12-03 00:00:00 -0300", qty: 0 },
+        { date: "2026-12-03T03:00:00Z", qty: 0 },
+      ] },
+    ] } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ saved: 1, skipped: 4 });
+    expect((await env.DB.prepare("SELECT * FROM health_daily WHERE user_id=? AND date='2026-12-01' AND metric='step_count'").bind(userId).all()).results).toEqual(before);
+    expect((await daily(api)).rows.find((r) => r.date === "2026-12-03" && r.metric === "step_count")?.value).toBe(0);
+    expect((await daily(other.api)).rows).toEqual([]);
+    expect((await api("/api/salud/body/2026-02-30", { method: "PUT", body: JSON.stringify({ weight: 80 }) })).status).toBe(400);
+    expect((await api("/api/salud/daily?from=2026-02-30&to=2026-03-10")).status).toBe(400);
+  });
+
   it("weight from Health only fills days without a weigh-in", async () => {
     const { api } = await login("ing");
     await api("/api/salud/body/2026-12-01", { method: "PUT", body: JSON.stringify({ weight: 80, fat: 17 }) });
