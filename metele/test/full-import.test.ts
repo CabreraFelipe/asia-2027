@@ -143,3 +143,44 @@ describe("photo upload integrity", () => {
     expect((await (await api("/api/photos")).json<{ photos: unknown[] }>()).photos).toHaveLength(1);
   });
 });
+
+describe("durable import receipts", () => {
+  const payload = async () => {
+    const text = JSON.stringify(edge);
+    const mapped = mapFullPayload(await decryptBackup(text, manifest.fixtures.edge.passphrase));
+    return { format: "asia84-portable-v1", fileSha256: await sha256Hex(text), ...mapped.request };
+  };
+
+  it("returns only the authenticated account's original records receipt", async () => {
+    const a = await login();
+    const b = await login();
+    const body = await payload();
+    const url = `/api/import/${body.fileSha256}`;
+    expect(await (await a(url)).json()).toEqual({ receipt: null });
+    expect((await a("/api/import/not-a-hash")).status).toBe(400);
+    const saved = await a("/api/import", { method: "POST", body: JSON.stringify(body) });
+    expect(saved.status).toBe(200);
+    const report = await saved.json<{ counts: Record<string, number> }>();
+    const found = await a(url);
+    expect(found.headers.get("cache-control")).toBe("no-store");
+    expect(await found.json()).toEqual({ receipt: { counts: report.counts } });
+    expect(await (await b(url)).json()).toEqual({ receipt: null });
+    expect((await app.request(ORIGIN + url, {}, env)).status).toBe(401);
+  });
+
+  it("concurrent imports of the same file return one original receipt and preserve rows", async () => {
+    const a = await login();
+    const email = `full-${n}@test.example`;
+    const body = await payload();
+    const send = () => a("/api/import", { method: "POST", body: JSON.stringify(body) });
+    const responses = await Promise.all([send(), send()]);
+    expect(responses.map((r) => r.status)).toEqual([200, 200]);
+    const reports = await Promise.all(responses.map((r) => r.json<{ already: boolean; counts: Record<string, number> }>()));
+    expect(reports.map((r) => r.already).sort()).toEqual([false, true]);
+    expect(reports[0]!.counts).toEqual(reports[1]!.counts);
+    expect(await count("imports", email)).toBe(1);
+    expect(await count("body_measurements", email)).toBe(body.bodies.length);
+    expect(await count("food_entries", email)).toBe(body.dailyLogs.reduce((sum, day) => sum + day.foods.length, 0));
+    expect(await count("legacy_blobs", email)).toBe(body.blobs.length);
+  });
+});
