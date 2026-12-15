@@ -35,3 +35,25 @@ it("upgrades a populated old database without changing existing records and rema
     expect(db.prepare("SELECT count(*) AS n FROM workout_receipts").get()).toEqual({n:2});
   } finally { db.close(); }
 });
+
+
+it("adds a nullable preferred name without altering existing users, settings or sessions", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = ON");
+    for (const name of ["0000_init.sql", "0001_coach.sql", "0002_workout_receipts.sql", "0003_workout_revision.sql"]) db.exec(migration(name));
+    db.exec("INSERT INTO users(id,email,name) VALUES ('a','a@test.example','Google A'),('b','b@test.example','Google B'); INSERT INTO user_settings(user_id,display_name,steps_goal) VALUES ('a','Importado A',9000);");
+    const snapshot = () => ({
+      users: db.prepare("SELECT id,email,google_sub,name,created_at FROM users ORDER BY id").all(),
+      settings: db.prepare("SELECT * FROM user_settings").all(),
+    });
+    const before = snapshot();
+    db.exec(migration("0004_preferred_name.sql"));
+    expect(snapshot()).toEqual(before);
+    expect(db.prepare("SELECT preferred_name FROM users ORDER BY id").all()).toEqual([{preferred_name:null},{preferred_name:null}]);
+    db.exec("UPDATE users SET preferred_name='Personal A' WHERE id='a'; INSERT INTO users(id,email,name) VALUES ('c','c@test.example','Anterior');");
+    expect(db.prepare("SELECT preferred_name FROM users ORDER BY id").all()).toEqual([{preferred_name:"Personal A"},{preferred_name:null},{preferred_name:null}]);
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expect(db.prepare("SELECT * FROM user_settings").all()).toEqual(before.settings);
+  } finally { db.close(); }
+});

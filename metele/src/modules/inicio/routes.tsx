@@ -51,9 +51,12 @@ function Inicio() {
 
   return (
     <>
-      <header className="min-w-0">
-        <h1 className="break-words text-3xl font-extrabold">{data.displayName ? `Hola, ${data.displayName}` : "Hola"}</h1>
-        <p className="text-soft first-letter:uppercase">{weekday}</p>
+      <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="break-words text-3xl font-extrabold">{data.displayName ? `Hola, ${data.displayName}` : "Hola"}</h1>
+          <p className="text-soft first-letter:uppercase">{weekday}</p>
+        </div>
+        <Link to="/perfil" className={linkCls}>Mi perfil</Link>
       </header>
 
       {data.empty && (

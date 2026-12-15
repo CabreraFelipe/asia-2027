@@ -117,3 +117,31 @@ describe("GET /api/inicio/today", () => {
     expect(before.loggedDays.count).toBe(0);
   });
 });
+
+
+describe("personal display name", () => {
+  it("stores the preferred name per account without blocking later import", async () => {
+    const { api } = await login("profile-a");
+    const other = await login("profile-b");
+    expect(await (await api("/api/perfil")).json()).toEqual({ preferredName: null, inheritedName: null });
+    expect((await api("/api/perfil", { method: "PUT", body: JSON.stringify({ preferredName: "  Nombre propio  " }) })).status).toBe(200);
+    expect((await today(api, "2026-12-11")).displayName).toBe("Nombre propio");
+    expect((await today(other.api, "2026-12-11")).displayName).toBeNull();
+    const legacy = await importFull(api);
+    const inherited = (legacy.settings.profile100 as { displayName: string }).displayName;
+    expect(await (await api("/api/perfil")).json()).toEqual({ preferredName: "Nombre propio", inheritedName: inherited });
+    expect((await today(api, "2027-02-01")).displayName).toBe("Nombre propio");
+    expect((await api("/api/perfil", { method: "PUT", body: JSON.stringify({ preferredName: null }) })).status).toBe(200);
+    expect((await today(api, "2027-02-01")).displayName).toBe(inherited);
+  }, 60_000);
+
+  it("rejects malformed input and stale-account writes", async () => {
+    const a = await login("profile-guard-a"), b = await login("profile-guard-b");
+    expect((await b.api("/api/perfil", { headers: { "x-metele-account": a.userId } })).status).toBe(409);
+    expect((await b.api("/api/perfil", { method: "PUT", headers: { "x-metele-account": a.userId }, body: JSON.stringify({ preferredName: "Otro" }) })).status).toBe(409);
+    for (const body of [{ preferredName: "x".repeat(61) }, { preferredName: 123 }, { preferredName: "Ok", userId: a.userId }, {}]) {
+      expect((await b.api("/api/perfil", { method: "PUT", body: JSON.stringify(body) })).status).toBe(400);
+    }
+    expect(await (await b.api("/api/perfil")).json()).toEqual({ preferredName: null, inheritedName: null });
+  });
+});
