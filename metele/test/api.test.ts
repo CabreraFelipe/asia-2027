@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { FullImportRequest } from "../shared/import-schema";
 import { app } from "../worker/index";
+import { mapFullPayload } from "../shared/legacy-map";
 
 const ORIGIN = "http://localhost";
 
