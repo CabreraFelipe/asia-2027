@@ -6,6 +6,7 @@ export const daysBetween = (from: string, to: string) => Math.round((Date.parse(
 export type InicioToday = {
   date: string;
   displayName: string | null;
+  avatarId: string | null;
   // No weigh-in, diet day, food, workout or goal at all: show the first-run card.
   empty: boolean;
   weight: { date: string; kg: number; deltaKg: number | null; vsDate: string | null } | null;

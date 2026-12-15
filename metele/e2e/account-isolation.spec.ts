@@ -292,3 +292,39 @@ test("a personal step goal is persisted, shown in Inicio and Salud, and can be r
   await expect(page.getByText("Meta de pasos guardada.")).toBeVisible();
   await expect(page.getByText(/Meta actual: 8\.000 pasos/)).toBeVisible();
 });
+
+
+test("avatar gallery persists per account and opens the profile from Inicio", async ({ page, context }, info) => {
+  const suffix = `${info.project.name}-${Date.now()}`;
+  await signIn(page, `avatar-a-${suffix}@test.example`);
+  const avatar = page.getByRole("link", { name: "Cambiar avatar" });
+  await expect(avatar.locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "initials");
+  await avatar.click();
+  await expect(page.getByRole("heading", { name: "Mi perfil" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(16);
+  const gym = page.getByRole("button", { name: "Avatar: Musculación" });
+  await gym.click();
+  await expect(gym).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Guardar avatar" }).click();
+  await expect(page.getByText("Avatar guardado.")).toBeVisible();
+  const size = await page.evaluate(async () => {
+    const image = new Image(); image.src = "/brand/avatars-uy-v1.webp"; await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  expect(size).toEqual([256, 256]);
+  await page.reload();
+  await expect(gym).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("link", { name: "Volver a Inicio" }).click();
+  await expect(avatar.locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "uy-03");
+  const other = await context.newPage();
+  await signIn(other, `avatar-b-${suffix}@test.example`);
+  await expect(other.getByRole("link", { name: "Cambiar avatar" }).locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "initials");
+  await signIn(other, `avatar-a-${suffix}@test.example`);
+  await other.getByRole("link", { name: "Cambiar avatar" }).click();
+  await expect(other.getByRole("button", { name: "Avatar: Musculación" })).toHaveAttribute("aria-pressed", "true");
+  await other.getByRole("button", { name: "Usar iniciales" }).click();
+  await other.getByRole("button", { name: "Guardar avatar" }).click();
+  await expect(other.getByText("Avatar guardado.")).toBeVisible();
+  await other.getByRole("link", { name: "Volver a Inicio" }).click();
+  await expect(other.getByRole("link", { name: "Cambiar avatar" }).locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "initials");
+});

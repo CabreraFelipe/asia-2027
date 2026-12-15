@@ -40,3 +40,8 @@ Entrega 023 publicada: d6effc5b, Cloudflare b8ae52c5, 188/188 pruebas.
 Inicio → Mi perfil → Meta de pasos. Preferencia independiente (0005 aditiva) de la meta importada, usada por Inicio y Salud mediante una única regla. Vacío vuelve a meta heredada o 8000. Enteros de 1 a 200000, sin recomendación clínica ni cambio de registros. API de nombre permanece compatible. Pruebas de migración, aislamiento, respaldo y recorrido de navegador. No se integra galería de avatares sin originales verificables. Validación pendiente.
 
 Adición solicitada por el propietario antes del cierre de 024: logo del encabezado enlaza a Inicio desde todas las secciones autenticadas; mantiene SVG original, navegación React y área táctil accesible. Se agrega prueba de navegación y se revalida el candidato completo. No agrega otra migración ni otra entrega pendiente.
+
+Entrega 024 publicada: fd1d6c04, Cloudflare a8f816e1, 195/195 pruebas.
+
+## Próxima entrega — avatares, etapa 1 (B02)
+Galería de 16 personajes extraídos de la maqueta aprobada por el propietario, sprite WebP 256x256 (64x64 por personaje) SHA Git 99eb12ba108ebd32d700679972d89acd9a87caf8; ID estable por celda, sin camisetas argentinas ni tamboriles. Selector en Mi perfil, iniciales neutras sin usar email, avatar pulsable junto al saludo; logo sigue llevando a Inicio. Campo nullable users.avatar_id (0006), no cambia datos existentes ni bloquea importación. API privada y guardia de cuenta. Validación de migración, aislamiento, selección y retorno a iniciales. Foto propia con recorte, variantes adicionales y mayor resolución quedan pendientes de una entrega separada; no mostrar controles inactivos. Validación pendiente.
