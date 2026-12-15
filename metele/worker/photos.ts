@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { importPhotoContext, photoUpload } from "../shared/import-schema";
-import { sha256Hex } from "../shared/backup-crypto";
+import { photoIdentity } from "../shared/import-manifest";
 import { decodePhoto } from "../shared/progress-photo";
 import { photos } from "./db/schema";
 import { claimImportPhoto, confirmImportPhoto } from "./import-photo-progress";
@@ -39,7 +39,7 @@ export async function uploadPhoto(c: Context<AppEnv>) {
   const uploadKey = [meta.kind, meta.date ?? "", meta.view ?? "", meta.exerciseName ?? "", sha256].join("|");
   const r2Key = `u/${userId}/${sha256}.${type.split("/")[1]}`;
   // Bind a slot to exact metadata and bytes before touching R2. The original upload key is retained.
-  const identity = importContext ? await sha256Hex(JSON.stringify([meta.kind, meta.date, meta.view, meta.exerciseName, sha256, type, bytes.length])) : null;
+  const identity = importContext ? await photoIdentity(meta, sha256, type, bytes.length) : null;
   if (importContext && identity && !await claimImportPhoto(c.env.DB, userId, importContext, identity)) {
     return c.json({ error: "El avance de este respaldo no coincide con la foto. Conservá el archivo original." }, 409);
   }
