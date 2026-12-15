@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { GOAL_KINDS, GOAL_STATES, isClosed } from "../../../shared/progreso";
+import { GOAL_KINDS, GOAL_STATES, isClosed, uniquePrimary } from "../../../shared/progreso";
 import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { fmtDay } from "./charts";
@@ -29,6 +29,7 @@ export function Goals({ today, onChange }: { today: string; onChange: () => void
   if (error) return <Card title="Metas"><Status tone="error">{error}</Status></Card>;
   if (!goals) return <Card title="Metas"><Status>Cargando metas…</Status></Card>;
 
+  const primary = uniquePrimary(goals);
   return (
     <Card title="Metas">
       {editing ? (
@@ -38,11 +39,12 @@ export function Goals({ today, onChange }: { today: string; onChange: () => void
         <Button variant="ghost" onClick={() => setEditing("new")}>Crear meta</Button>
       )}
       {goals.length === 0 && <p className="mt-3 text-soft">Todavía no tenés metas.</p>}
+      {!primary && goals.some((g) => !isClosed(g.status)) && <p className="mt-3 text-soft">Elegí una meta principal.</p>}
       <ul className="mt-4 grid gap-3">
         {goals.map((g) => (
           <li key={g.id} className="min-w-0 rounded-xl border border-line p-3 [overflow-wrap:anywhere]">
             <h3 className="font-bold">{g.title}</h3>
-            <p className="text-sm text-soft">{[g.kind, phase(g, today), g.isPrimary && "Meta principal"].filter(Boolean).join(" · ")}</p>
+            <p className="text-sm text-soft">{[g.kind, phase(g, today), primary?.id === g.id && "Meta principal"].filter(Boolean).join(" · ")}</p>
             {g.target && <p className="mt-1">Objetivo: {g.target}</p>}
             <p className="text-xs text-soft">
               Inicio: {g.startDate ? fmtDay(g.startDate, true) : "—"} · Fecha objetivo: {g.deadline ? fmtDay(g.deadline, true) : "sin fecha"}

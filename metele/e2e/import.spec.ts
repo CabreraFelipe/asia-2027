@@ -188,3 +188,35 @@ test("historical nutrition shows declaration and separate food detail in Dieta a
   await expect(page.getByTestId("home-intake-protein")).toContainText("150");
   await expect(page.getByText("Del respaldo", { exact: true })).toHaveCount(1);
 });
+
+
+test("import keeps the current primary goal and allows choosing another", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-goals-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  const loadBackup = async (title: string) => {
+    await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+    const backup = { body: {}, diet: {}, work: {}, settings: { goals101: { primary: title, items: [{ id: title, title, kind: "Otro", status: "Activa", start: "2026-12-01" }] } } };
+    await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: `${title}.json`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+    await page.getByRole("button", { name: "Revisar contenido" }).click();
+    await page.getByRole("button", { name: "Confirmar e importar" }).click();
+    await expect(page.getByText("Listo, importado")).toBeVisible();
+    await page.goto("/");
+  };
+  await loadBackup("Primera");
+  await expect(page.getByText("Primera", { exact: true })).toBeVisible();
+  await loadBackup("Segunda");
+  await expect(page.getByText("Primera", { exact: true })).toBeVisible();
+  await page.goto("/progreso");
+  const first = page.locator("li").filter({ has: page.getByRole("heading", { name: "Primera", exact: true }) });
+  const second = page.locator("li").filter({ has: page.getByRole("heading", { name: "Segunda", exact: true }) });
+  await expect(first).toContainText("Meta principal");
+  await expect(second).not.toContainText("Meta principal");
+  await second.getByRole("button", { name: "Editar Segunda" }).click();
+  await page.getByLabel("Meta principal", { exact: true }).check();
+  await page.getByRole("button", { name: "Guardar meta" }).click();
+  await expect(second).toContainText("Meta principal");
+  await expect(first).not.toContainText("Meta principal");
+  await page.goto("/");
+  await expect(page.getByText("Segunda", { exact: true })).toBeVisible();
+});

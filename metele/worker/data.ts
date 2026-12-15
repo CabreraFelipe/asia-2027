@@ -1,8 +1,9 @@
 // The only way routes touch personal tables: every query is bound to one userId.
-import { and, asc, desc, eq, getTableColumns, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { FullImportRequest } from "../shared/import-schema";
+import { uniquePrimary } from "../shared/progreso";
 import {
   auditLog, bodyMeasurements, dailyLogs, exercises, foodEntries, goals, imports, journalEntries, legacyBlobs,
   nutritionPlans, routineItems, routines, savedFoods, userSettings, workoutSessions, workoutSets,
@@ -85,7 +86,11 @@ export function forUser(env: Env, userId: string) {
       const simple = <T extends { legacyRef: string }>(rows: T[], have: Set<string>) => rows.filter((r) => !have.has(r.legacyRef)).map((r) => ({ ...r, id: uid(), ...mine }));
       const exerciseRows = simple(req.exercises, haveEx);
       const savedRows = simple(req.savedFoods, haveSaved);
-      const goalRows = simple(req.goals, haveGoal);
+      const requestedPrimary = uniquePrimary(req.goals);
+      // Preserve existing goals, even if an old import left ambiguous flags. Import every new goal
+      // without a primary flag, then optionally promote one inside the same D1 batch.
+      const goalRows = simple(req.goals, haveGoal).map((g) => ({ ...g, isPrimary: false }));
+      const candidate = requestedPrimary && goalRows.find((g) => g.legacyRef === requestedPrimary.legacyRef);
       const planRows = simple(req.nutritionPlans, havePlan);
       const journalRows = req.journal.filter((j) => !haveJournal.has(j.date)).map((j) => ({ ...j, id: uid(), ...mine }));
 
@@ -140,6 +145,11 @@ export function forUser(env: Env, userId: string) {
         ...inserts(d, exercises, exerciseRows),
         ...inserts(d, savedFoods, savedRows),
         ...inserts(d, goals, goalRows),
+        ...(candidate ? [d.update(goals).set({ isPrimary: true }).where(and(
+          eq(goals.userId, userId), eq(goals.id, candidate.id),
+          sql`not exists (select 1 from goals as existing_primary where existing_primary.user_id = ${userId}
+            and existing_primary.is_primary = 1 and existing_primary.status not in ('Alcanzada', 'Cerrada'))`,
+        ))] : []),
         ...inserts(d, nutritionPlans, planRows),
         ...inserts(d, journalEntries, journalRows),
         ...req.blobs.map((b) => d.insert(legacyBlobs).values({ ...b, id: uid(), ...mine })),

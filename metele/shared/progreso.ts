@@ -160,6 +160,11 @@ export function topPRs(sets: SetLike[], limit = 10) {
 export const GOAL_KINDS = ["Peso corporal", "Fuerza", "Hábitos", "Bienestar", "Otro"] as const;
 export const GOAL_STATES = ["Activa", "Pausada", "Alcanzada", "Cerrada"] as const;
 export const isClosed = (status: string) => status === "Alcanzada" || status === "Cerrada";
+// Conflicting historical flags are not a license to select an arbitrary goal.
+export function uniquePrimary<T extends { status: string; isPrimary: boolean }>(rows: T[]): T | null {
+  const eligible = rows.filter((g) => g.isPrimary && !isClosed(g.status));
+  return eligible.length === 1 ? eligible[0]! : null;
+}
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (AAAA-MM-DD).");
 const text = (label: string, max: number) =>
