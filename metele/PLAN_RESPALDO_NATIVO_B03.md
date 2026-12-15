@@ -44,3 +44,7 @@ Lectura de 24 tablas/proyecciones en un batch D1 de solo lectura, columnas expl�
 
 ## 050B.2 — lectura fotográfica verificada
 Módulo interno sin ruta HTTP: cada fila del snapshot se valida por cuenta, ID, ruta canónica derivada, SHA-256, tamaño y MIME. Lee y entrega una imagen por vez; conserva IDs lógicos distintos aunque compartan bytes. Falta de objeto, corrupción, referencia ajena o cambio observable en segunda captura D1 abortan; el consumidor debe descartar cualquier salida parcial. No modifica R2 ni D1. No promete snapshot distribuido ni detección de cambios revertidos; requiere aún transporte acotado, salida atómica a usuario, cifrado y pruebas de límites. Tres pruebas D1/R2 nuevas; CI pendiente. Mantener separado de 049.
+
+
+## 050B.3 — contrato estructural compartido
+050B.2 validada en CI 49675861913 (193+8+88=289; SHA cf66b0857459593f8f7b14d04008bf2d7a3933b1). Extraer el inventario y verificador a shared para reutilización por futuro lector local; la captura usa el mismo contrato. Rechazar versión/tablas/columnas desconocidas, valores no escalares, claves repetidas y referencias huérfanas, sin normalizar texto, null ni precisión. Cuatro pruebas sintéticas nuevas. No es validación de dominio de restauración, todavía no hay formato de archivo, cifrado, límites preventivos de memoria de D1, remapeo ni ruta. Revisar IDs tipados y campos de archivo histórico antes de restaurar. Sin migración ni despliegue; CI pendiente.
