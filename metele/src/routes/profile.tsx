@@ -134,10 +134,15 @@ function StepsGoal() {
 }
 
 
+type AvatarMode = "characters" | "photo" | "initials";
+
 function AvatarPicker({ name }: { name: string | null }) {
   const api = useAccountApi();
   const [saved, setSaved] = useState<AvatarSelection | undefined>(undefined);
   const [selected, setSelected] = useState<AvatarSelection>({ avatarId: null, avatarPhoto: null });
+  const [mode, setMode] = useState<AvatarMode>("characters");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
   const [crop, setCrop] = useState<HTMLImageElement | null>(null);
   const [reading, setReading] = useState(false);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
@@ -153,6 +158,7 @@ function AvatarPicker({ name }: { name: string | null }) {
       const value = { avatarId: result.avatarId, avatarPhoto: result.avatarPhoto ?? null };
       setSaved(value);
       setSelected(value);
+      setMode(value.avatarPhoto ? "photo" : value.avatarId ? "characters" : "initials");
     }, (e: Error) => { if (!controller.signal.aborted) setMessage({ tone: "error", text: e.message }); });
     return () => { mounted.current = false; sequence.current++; controller.abort(); };
   }, [api]);
@@ -204,22 +210,54 @@ function AvatarPicker({ name }: { name: string | null }) {
 
   const choose = (id: string | null) => { setSelected({ avatarId: id, avatarPhoto: null }); setCrop(null); setMessage(null); };
   const disabled = saving || reading || Boolean(crop);
+  const switchMode = (next: AvatarMode) => {
+    setMode(next);
+    setMessage(null);
+    if (next === "initials") choose(null);
+  };
+  // Browsing another mode alone does not replace an existing avatar.
+  const ready = mode === "photo" ? Boolean(selected.avatarPhoto) : mode === "characters" ? Boolean(selected.avatarId) : !selected.avatarId && !selected.avatarPhoto;
   return (
     <Card title="Tu avatar">
       {saved === undefined ? (!message && <Status>Cargando tu avatar…</Status>) : (
         <div className="grid min-w-0 gap-4">
-          <div className="flex items-center gap-3">
-            <Avatar id={selected.avatarId} name={name} photo={selected.avatarPhoto} />
-            <p className="min-w-0 break-words text-soft">Elegí un personaje, tu propia foto o tus iniciales.</p>
+          <div className="flex flex-col items-center gap-2">
+            <Avatar id={selected.avatarId} name={name} photo={selected.avatarPhoto} className="!size-24 text-3xl" />
+            <span className="text-sm font-medium text-soft">{changed ? "Vista previa" : "Tu avatar actual"}</span>
           </div>
-          <fieldset className="grid min-w-0 gap-3" disabled={saving || reading}>
-            <legend className="sr-only">Fotografía personal</legend>
-            <Field id="avatar-file" label="Subir una foto" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void read(file); }} />
-            <Field id="avatar-camera" label="Sacar una foto" type="file" accept="image/*" capture="user" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void read(file); }} />
+          <fieldset className="grid min-w-0 grid-cols-3 gap-2" disabled={disabled}>
+            <legend className="sr-only">Tipo de avatar</legend>
+            {([
+              ["characters", "Personajes"],
+              ["photo", "Foto propia"],
+              ["initials", "Iniciales"],
+            ] as const).map(([key, label]) => (
+              <button key={key} type="button" aria-pressed={mode === key} onClick={() => switchMode(key)}
+                className={`flex min-h-20 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border px-1 py-3 text-xs font-bold sm:text-sm ${mode === key ? "border-accent bg-line text-accent" : "border-line text-ink"}`}>
+                {key === "initials" ? (
+                  <Avatar id={null} name={name} className="!size-7 !text-xs" />
+                ) : key === "characters" ? (
+                  <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+                ) : (
+                  <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-5 4 4 3-3 6 6"/></svg>
+                )}
+                <span>{label}</span>
+              </button>
+            ))}
           </fieldset>
-          {reading && <Status>Preparando tu foto…</Status>}
-          {crop && <AvatarCrop image={crop} onCancel={() => setCrop(null)} onAccept={(avatarPhoto) => { setSelected({ avatarId: null, avatarPhoto }); setCrop(null); setMessage(null); }} />}
-          <Button type="button" variant={!selected.avatarId && !selected.avatarPhoto ? "primary" : "ghost"} aria-pressed={!selected.avatarId && !selected.avatarPhoto} disabled={disabled} onClick={() => choose(null)}>{saved.avatarPhoto ? "Quitar foto y usar iniciales" : "Usar iniciales"}</Button>
+          {mode === "photo" && (
+            <div className="grid min-w-0 gap-2">
+              <input ref={fileInput} id="avatar-file" aria-label="Subir una foto" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" className="hidden" disabled={disabled} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void read(file); }} />
+              <input ref={cameraInput} id="avatar-camera" aria-label="Capturar foto" type="file" accept="image/*" capture="user" className="hidden" disabled={disabled} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void read(file); }} />
+              {!crop && <>
+                <Button type="button" disabled={disabled} onClick={() => fileInput.current?.click()}>{selected.avatarPhoto ? "Cambiar foto" : "Elegir de mi galería"}</Button>
+                <Button type="button" variant="ghost" disabled={disabled} onClick={() => cameraInput.current?.click()}>Sacar una foto</Button>
+              </>}
+              {reading && <Status>Preparando tu foto…</Status>}
+              {crop && <AvatarCrop image={crop} onCancel={() => setCrop(null)} onAccept={(avatarPhoto) => { setSelected({ avatarId: null, avatarPhoto }); setCrop(null); setMessage(null); }} />}
+            </div>
+          )}
+          {mode === "characters" && (
           <fieldset className="grid min-w-0 grid-cols-4 gap-2" disabled={disabled}>
             <legend className="sr-only">Galería de avatares</legend>
             {[...AVATARS, ...AVATAR_GROUPS.flatMap((group) => group.variants.map((variant) => ({ id: variant.id, label: `${group.label} · ${variant.label}` })))].map((a) => (
@@ -229,8 +267,11 @@ function AvatarPicker({ name }: { name: string | null }) {
               </button>
             ))}
           </fieldset>
-          <p className="text-sm text-soft">Solo se guarda el recorte final en tu cuenta. Si elegís otro avatar o tus iniciales, la foto anterior se quita al guardar.</p>
-          <Button type="button" disabled={disabled || !changed} onClick={save}>{saving ? "Guardando…" : "Guardar avatar"}</Button>
+          )}
+          {saved.avatarPhoto && changed && !selected.avatarPhoto && ready && (
+            <p className="text-sm text-soft">Al guardar, se reemplazará tu foto anterior.</p>
+          )}
+          <Button type="button" disabled={disabled || !changed || !ready} onClick={save}>{saving ? "Guardando…" : "Guardar avatar"}</Button>
         </div>
       )}
       {message && <div className="mt-3"><Status tone={message.tone}>{message.text}</Status></div>}

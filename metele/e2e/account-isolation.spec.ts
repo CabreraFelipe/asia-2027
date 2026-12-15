@@ -301,8 +301,9 @@ test("avatar gallery persists per account and opens the profile from Inicio", as
   await expect(avatar.locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "initials");
   await avatar.click();
   await expect(page.getByRole("heading", { name: "Mi perfil" })).toBeVisible();
+  await page.getByRole("button", { name: "Personajes", exact: true }).click();
   await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(48);
-  const gym = page.getByRole("button", { name: "Avatar: Musculación" });
+  const gym = page.getByRole("button", { name: "Avatar: Musculación", exact: true });
   await gym.click();
   await expect(gym).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Guardar avatar" }).click();
@@ -322,8 +323,8 @@ test("avatar gallery persists per account and opens the profile from Inicio", as
   await expect(other.getByRole("link", { name: "Cambiar avatar" }).locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "initials");
   await signIn(other, `avatar-a-${suffix}@test.example`);
   await other.getByRole("link", { name: "Cambiar avatar" }).click();
-  await expect(other.getByRole("button", { name: "Avatar: Musculación" })).toHaveAttribute("aria-pressed", "true");
-  await other.getByRole("button", { name: "Usar iniciales" }).click();
+  await expect(other.getByRole("button", { name: "Avatar: Musculación", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await other.getByRole("button", { name: "Iniciales", exact: true }).click();
   await other.getByRole("button", { name: "Guardar avatar" }).click();
   await expect(other.getByText("Avatar guardado.")).toBeVisible();
   await other.getByRole("link", { name: "Volver a Inicio" }).click();
@@ -336,12 +337,16 @@ test("crop a personal photo, persist it privately, then remove it", async ({ pag
   await signIn(page, `photo-a-${suffix}@test.example`);
   const homeAvatar = page.getByRole("link", { name: "Cambiar avatar" });
   await homeAvatar.click();
+  await page.getByRole("button", { name: "Foto propia", exact: true }).click();
   const png = await page.evaluate(() => {
     const c = document.createElement("canvas"); c.width = 640; c.height = 480;
     const ctx = c.getContext("2d")!; ctx.fillStyle = "#ffb037"; ctx.fillRect(0, 0, 320, 480); ctx.fillStyle = "#162234"; ctx.fillRect(320, 0, 320, 480);
     return c.toDataURL("image/png").split(",")[1]!;
   });
-  await page.getByLabel("Subir una foto", { exact: true }).setInputFiles({ name: "prueba.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Elegir de mi galería", exact: true }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({ name: "prueba.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
   await expect(page.getByLabel("Vista previa del recorte")).toBeVisible();
   await page.getByLabel("Zoom", { exact: true }).fill("1.5");
   await page.getByRole("button", { name: "Usar este recorte" }).click();
@@ -356,7 +361,7 @@ test("crop a personal photo, persist it privately, then remove it", async ({ pag
   await signIn(other, `photo-a-${suffix}@test.example`);
   await expect(other.getByRole("link", { name: "Cambiar avatar" }).locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "photo");
   await other.getByRole("link", { name: "Cambiar avatar" }).click();
-  await other.getByRole("button", { name: "Quitar foto y usar iniciales" }).click();
+  await other.getByRole("button", { name: "Iniciales", exact: true }).click();
   await other.getByRole("button", { name: "Guardar avatar" }).click();
   await expect(other.getByText("Avatar guardado.")).toBeVisible();
   await other.getByRole("link", { name: "Volver a Inicio" }).click();
@@ -368,6 +373,7 @@ test("choose a hair variant directly from the single gallery", async ({ page }, 
   await signIn(page, `variant-${info.project.name}-${Date.now()}@test.example`);
   const homeAvatar = page.getByRole("link", { name: "Cambiar avatar" });
   await homeAvatar.click();
+  await page.getByRole("button", { name: "Personajes", exact: true }).click();
   await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(48);
   const gallery = page.getByRole("group", { name: "Galería de avatares" });
   await expect(page.getByRole("button", { name: /^Variantes:/ })).toHaveCount(0);
@@ -393,6 +399,7 @@ test("choose a diverse portrait directly and retain its selection on reload", as
   await signIn(page, `diversity-${info.project.name}-${Date.now()}@test.example`);
   const home = page.getByRole("link", { name: "Cambiar avatar" });
   await home.click();
+  await page.getByRole("button", { name: "Personajes", exact: true }).click();
   await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(48);
   const gallery = page.getByRole("group", { name: "Galería de avatares" });
   const beard = gallery.getByRole("button", { name: "Avatar: Rugby · Barba larga" });
@@ -417,11 +424,14 @@ test("choose a diverse portrait directly and retain its selection on reload", as
 test("all 48 portraits form twelve rows of four without horizontal overflow", async ({ page }, info) => {
   await signIn(page, `avatar-grid-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("link", { name: "Cambiar avatar" }).click();
+  await page.getByRole("button", { name: "Personajes", exact: true }).click();
   const gallery = page.getByRole("group", { name: "Galería de avatares" });
   const buttons = gallery.getByRole("button");
   await expect(buttons).toHaveCount(48);
   await expect(page.getByRole("button", { name: /^Variantes:/ })).toHaveCount(0);
-  await expect(page.getByLabel("Subir una foto", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Foto propia", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Iniciales", exact: true })).toBeVisible();
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
   for (const width of [320, 375, 390, 412, 1024]) {
     await page.setViewportSize({ width, height: 700 });
     const layout = await buttons.evaluateAll((elements) => {
@@ -442,4 +452,32 @@ test("all 48 portraits form twelve rows of four without horizontal overflow", as
     expect(layout.minHeight).toBeGreaterThanOrEqual(43);
     expect(layout.overflow).toBe(false);
   }
+});
+
+
+test("avatar modes are clear, photo inputs hidden, and browsing does not save changes", async ({ page }, info) => {
+  await signIn(page, `avatar-modes-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("link", { name: "Cambiar avatar" }).click();
+  const modes = page.getByRole("group", { name: "Tipo de avatar" });
+  await expect(modes.getByRole("button")).toHaveCount(3);
+  const initials = modes.getByRole("button", { name: "Iniciales", exact: true });
+  await expect(initials).toHaveAttribute("aria-pressed", "true");
+  await modes.getByRole("button", { name: "Foto propia", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Elegir de mi galería" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sacar una foto" })).toBeVisible();
+  await expect(page.locator("#avatar-file")).toBeHidden();
+  await expect(page.locator("#avatar-camera")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Guardar avatar" })).toBeDisabled();
+  for (const width of [320, 375, 390, 412]) {
+    await page.setViewportSize({ width, height: 700 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  await modes.getByRole("button", { name: "Personajes", exact: true }).click();
+  await page.getByRole("button", { name: "Avatar: Musculación", exact: true }).click();
+  await modes.getByRole("button", { name: "Foto propia", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Guardar avatar" })).toBeDisabled();
+  await modes.getByRole("button", { name: "Personajes", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Avatar: Musculación", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await initials.click();
+  await expect(page.getByRole("button", { name: "Guardar avatar" })).toBeDisabled();
 });
