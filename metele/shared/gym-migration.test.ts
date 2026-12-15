@@ -130,3 +130,23 @@ it("adds a reversible intake source without rewriting historical daily logs or o
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   } finally { db.close(); }
 });
+
+
+it("adds nullable Health provenance without rewriting prior rows or requiring new fields from old writers", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = ON");
+    for (const name of ["0000_init.sql","0001_coach.sql","0002_workout_receipts.sql","0003_workout_revision.sql","0004_preferred_name.sql","0005_preferred_steps_goal.sql","0006_avatar_id.sql","0007_avatar_photo.sql","0008_intake_source.sql"]) db.exec(migration(name));
+    db.exec(`INSERT INTO users(id,email) VALUES ('a','a@test.example'),('b','b@test.example');
+      INSERT INTO body_measurements(id,user_id,date,weight,fat) VALUES ('a1','a','2026-12-01',80,17),('b1','b','2026-12-01',81,NULL);
+      INSERT INTO health_daily(id,user_id,date,metric,value,unit,source,updated_at) VALUES ('h1','a','2026-12-01','weight_body_mass',83,'kg','health-auto-export',1000),('h2','b','2026-12-01','step_count',0,'pasos','health-auto-export',1000);`);
+    const before = { body: db.prepare("SELECT * FROM body_measurements ORDER BY id").all(), health: db.prepare("SELECT * FROM health_daily ORDER BY id").all() };
+    db.exec(migration("0009_health_observation.sql"));
+    expect(db.prepare("SELECT * FROM body_measurements ORDER BY id").all()).toEqual(before.body.map((r) => ({ ...r, health_observed_at: null })));
+    expect(db.prepare("SELECT * FROM health_daily ORDER BY id").all()).toEqual(before.health.map((r) => ({ ...r, observed_at: null })));
+    db.exec("INSERT INTO body_measurements(id,user_id,date,weight) VALUES ('a2','a','2026-12-02',79); INSERT INTO health_daily(id,user_id,date,metric,value,source,updated_at) VALUES ('h3','a','2026-12-02','step_count',1000,'health-auto-export',2000);");
+    expect(db.prepare("SELECT health_observed_at FROM body_measurements WHERE id='a2'").get()).toEqual({ health_observed_at: null });
+    expect(db.prepare("SELECT observed_at FROM health_daily WHERE id='h3'").get()).toEqual({ observed_at: null });
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  } finally { db.close(); }
+});

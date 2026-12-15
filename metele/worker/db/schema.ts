@@ -71,6 +71,8 @@ export const bodyMeasurements = sqliteTable(
     bone: real("bone"),
     bodyAge: real("body_age"),
     bodyScore: real("body_score"),
+    // Non-null only for a timed weigh-in created or updated by health ingest.
+    healthObservedAt: integer("health_observed_at"),
     importId: text("import_id").references(() => imports.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
@@ -376,6 +378,7 @@ export const healthDaily = sqliteTable(
     unit: text("unit"),
     source: text("source").notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    observedAt: integer("observed_at"),
   },
   (t) => [uniqueIndex("health_user_date_metric").on(t.userId, t.date, t.metric)],
 );

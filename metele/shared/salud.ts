@@ -61,7 +61,7 @@ export const haePayload = z.object({
   }),
 });
 
-export type HealthRow = { date: string; metric: string; value: number; unit: string };
+export type HealthRow = { date: string; metric: string; value: number; unit: string; observedAt?: number };
 
 // Metrics we keep, with the label shown on screen. Anything else in the export is ignored.
 export const HEALTH_METRICS: Record<string, string> = {
@@ -180,7 +180,8 @@ export function parseHealthExport(payload: z.infer<typeof haePayload>) {
       continue;
     }
     skipped += group.count - group.points.size;
-    rows.push({ date: group.date, metric: group.metric, value: group.metric === "step_count" ? Math.round(value) : value, unit: group.unit });
+    const observedAt = group.metric === "weight_body_mass" ? points[0]?.[0] : null;
+    rows.push({ date: group.date, metric: group.metric, value: group.metric === "step_count" ? Math.round(value) : value, unit: group.unit, ...(observedAt != null ? { observedAt } : {}) });
   }
   return { rows, skipped };
 }
