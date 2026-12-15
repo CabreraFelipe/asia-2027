@@ -70,7 +70,7 @@ describe("persistent browser sessions", () => {
     await d.update(sessions).set({ expiresAt: new Date(Date.now() + day) }).where(eq(sessions.userId, userId));
     const renewed = await api("/api/me");
     expect(renewed.status).toBe(200);
-    expect(renewed.headers.get("set-cookie")).toContain("Max-Age=5184000");
+    expect(renewed.headers.get("set-cookie")).toBeNull();
     expect(renewed.headers.get("cache-control")).toBe("no-store");
     expect(await expires()).toBeGreaterThan(Date.now() + 59 * day);
     expect((await api("/api/me")).headers.get("set-cookie")).toBeNull();
@@ -92,6 +92,40 @@ describe("persistent browser sessions", () => {
     expect((await me(first)).status).toBe(401);
     expect((await me(otherDevice)).status).toBe(200);
     expect((await me(second)).status).toBe(200);
+  });
+  it("renewal and logout responses cannot overwrite a newer browser cookie", async () => {
+    const sign = (email: string, cookie?: string) => app.request(`${ORIGIN}/api/auth/dev`, {
+      method: "POST", headers: { Origin: ORIGIN, "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify({ email }),
+    }, env);
+    const first = await sign(`late-a-${crypto.randomUUID()}@test.example`);
+    expect(first.headers.get("set-cookie")).toContain("Max-Age=31536000");
+    expect(first.headers.get("set-cookie")).toContain("HttpOnly");
+    expect(first.headers.get("set-cookie")).toContain("Secure");
+    const cookie = first.headers.get("set-cookie")!.split(";")[0]!;
+    const me = (value: string) => app.request(`${ORIGIN}/api/me`, { headers: { cookie: value } }, env);
+    const { userId } = await (await me(cookie)).json<{ userId: string }>();
+    await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE user_id = ?").bind(Date.now() + day, userId).run();
+    const oldRenewal = await me(cookie);
+    const oldLogout = await app.request(`${ORIGIN}/api/auth/logout`, { method: "POST", headers: { Origin: ORIGIN, cookie } }, env);
+    expect(oldRenewal.status).toBe(200);
+    expect(oldLogout.status).toBe(200);
+    const second = await sign(`late-b-${crypto.randomUUID()}@test.example`, cookie);
+    const newCookie = second.headers.get("set-cookie")!.split(";")[0]!;
+    expect(oldRenewal.headers.get("set-cookie")).toBeNull();
+    expect(oldLogout.headers.get("set-cookie")).toBeNull();
+    expect((await me(cookie)).status).toBe(401);
+    expect((await me(newCookie)).status).toBe(200);
+    expect((await (await me(newCookie)).json<{ userId: string }>()).userId).not.toBe(userId);
+  });
+  it("caps server renewal at the absolute session lifetime", async () => {
+    const { api, userId } = await login("absolute");
+    const created = Date.now() - 364 * day;
+    await env.DB.prepare("UPDATE sessions SET created_at = ?, expires_at = ? WHERE user_id = ?").bind(created, Date.now() + day / 2, userId).run();
+    expect((await api("/api/me")).status).toBe(200);
+    const row = await env.DB.prepare("SELECT expires_at FROM sessions WHERE user_id = ?").bind(userId).first<{ expires_at: number }>();
+    expect(row?.expires_at).toBe(created + 365 * day);
+    await env.DB.prepare("UPDATE sessions SET created_at = ?, expires_at = ? WHERE user_id = ?").bind(Date.now() - 366 * day, Date.now() + day, userId).run();
+    expect((await api("/api/me")).status).toBe(401);
   });
   it("missing invitation configuration fails closed", async () => {
     const { emailAllowed } = await import("../worker/session");
