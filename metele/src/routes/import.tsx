@@ -10,9 +10,42 @@ type Preview = ReturnType<typeof mapFullPayload> & { fileSha256: string };
 type ImportState = { busy?: string; error?: string; done?: Record<string, number>; already?: boolean; confirmedPhotos?: number; totalPhotos?: number; interrupted?: boolean };
 const LABELS: Record<string, string> = {
   bodyDays: "Pesajes", dietDays: "Días de dieta", foodEntries: "Alimentos registrados", workoutSessions: "Entrenamientos",
-  gymSessions: "Sesiones PRO", workoutSets: "Series", routines: "Rutinas propias", photos: "Fotos",
+  gymSessions: "Sesiones PRO", workoutSets: "Series", routines: "Rutinas (incluidas originales)", photos: "Fotos",
   recipes: "Recetas", favorites: "Favoritos", journalEntries: "Notas del diario", goals: "Metas",
+  exercises: "Ejercicios del catálogo", routineItems: "Ejercicios en rutinas", nutritionPlans: "Planes nutricionales",
+  settings: "Configuración", legacyBlobs: "Bloques de respaldo",
+
 };
+
+const REPORT_ROWS = [
+  ["bodyDays", "skippedBodyDays"], ["dietDays", "skippedDietDays"], ["foodEntries", "skippedFoodEntries"],
+  ["workoutSessions", "skippedClassicSessions"], ["gymSessions", "skippedGymSessions"], ["workoutSets", "skippedWorkoutSets"],
+  ["routines", "skippedRoutines"], ["routineItems", "skippedRoutineItems"], ["exercises", "skippedExercises"],
+  ["favorites", "skippedFavorites"], ["recipes", "skippedRecipes"], ["journalEntries", "skippedJournalEntries"],
+  ["goals", "skippedGoals"], ["nutritionPlans", "skippedNutritionPlans"], ["settings", "skippedSettings"], ["legacyBlobs", "skippedLegacyBlobs"],
+] as const;
+
+function ImportReport({ counts }: { counts: Record<string, number> }) {
+  return (
+    <>
+      <table data-testid="import-report" className="mb-3 w-full text-left text-sm">
+        <thead><tr className="text-soft"><th scope="col" className="py-2">Registro</th><th scope="col" className="px-1 text-right">Agregados</th><th scope="col" className="text-right">Omitidos</th></tr></thead>
+        <tbody>
+          {REPORT_ROWS.map(([added, skipped]) => (
+            <tr key={added} className="border-t border-line">
+              <th scope="row" className="py-2 pr-1 font-normal">{LABELS[added]}</th>
+              <td data-count={added} className="px-1 text-right tabular-nums">{counts[added] ?? "—"}</td>
+              <td data-count={skipped} className="text-right tabular-nums">{counts[skipped] ?? "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {counts.skippedClassicSessions === undefined && counts.skippedWorkouts !== undefined && <p className="mb-2 text-sm text-soft">Entrenamientos omitidos (sin desglose): {counts.skippedWorkouts}.</p>}
+      {counts.favorites === undefined && counts.savedFoods !== undefined && <p className="mb-2 text-sm text-soft">Favoritos y recetas agregados (sin desglose): {counts.savedFoods}.</p>}
+      <p className="mb-4 text-sm text-soft">Los omitidos tenían una clave ya existente o dependían de un registro existente; no se compararon sus valores. —: no consta en el informe original.</p>
+    </>
+  );
+}
 
 export function Import() {
   const api = useAccountApi();
@@ -72,14 +105,19 @@ export function Import() {
       {preview && !state.done && (
         <Card title="Esto es lo que se va a importar">
           <dl data-testid="preview" className="mb-4 grid grid-cols-2 gap-3">
-            {Object.entries(preview.counts).filter(([k]) => LABELS[k]).map(([k, v]) => (
+            {Object.entries({
+              ...preview.counts, routines: preview.request.routines.length,
+              routineItems: preview.request.routines.reduce((n, r) => n + r.items.length, 0),
+              exercises: preview.request.exercises.length, nutritionPlans: preview.request.nutritionPlans.length,
+              settings: 1, legacyBlobs: preview.request.blobs.length,
+            }).filter(([k]) => LABELS[k]).map(([k, v]) => (
               <div key={k} className="rounded-xl bg-night p-3">
                 <dt className="text-sm text-soft">{LABELS[k] ?? k}</dt>
                 <dd className="text-2xl font-extrabold tabular-nums" data-count={k}>{v}</dd>
               </div>
             ))}
           </dl>
-          <p className="mb-4 text-sm text-soft">Si ya tenés un día o entrenamiento cargado, se conserva el tuyo. Guardá el archivo original hasta comprobar tus datos. Si se corta la conexión, podés volver a elegir el mismo respaldo y reintentar.</p>
+          <p className="mb-4 text-sm text-soft">Si ya existe un registro con la misma fecha o clave, se conserva completo, incluidos sus elementos asociados. La vista previa no descuenta esas coincidencias. Guardá el archivo original hasta comprobar tus datos. Si se corta la conexión, podés volver a elegir el mismo respaldo y reintentar.</p>
           {state.interrupted && (
             <div className="mb-4 rounded-xl bg-night p-3 text-sm">
               <p className="font-bold">Importación interrumpida</p>
@@ -119,8 +157,9 @@ export function Import() {
       {state.done && (
         <Card title={state.already ? "Este respaldo ya estaba importado" : "Listo, importado"}>
           <p className="mb-4 text-soft">
-            {state.already ? "Los registros de este archivo ya estaban importados." : `${state.done.bodyDays} pesajes y ${(state.done.workoutSessions ?? 0) + (state.done.gymSessions ?? 0)} entrenamientos nuevos.`}
+            {state.already ? "No se volvieron a importar los registros de este archivo. Este es el informe de la primera importación, no el estado actual de tus datos." : "Resultado de esta importación de registros."}
           </p>
+          <ImportReport counts={state.done} />
           <p className="mb-4 text-sm text-soft">Fotos confirmadas: {state.confirmedPhotos ?? 0} de {state.totalPhotos ?? 0}. Revisá tu historial y conservá el respaldo original.</p>
           <Button onClick={() => navigate("/historial")}>Ver mi historial</Button>
         </Card>
