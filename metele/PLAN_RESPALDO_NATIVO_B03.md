@@ -1,0 +1,40 @@
+# B03 — Entrega 050A: inventario y contrato de respaldo nativo (borrador técnico)
+Base: 049B.3 de8673b68602fe957c78a4b75ad2d76ff63b8704. Esquema: metele/worker/db/schema.ts, migración 0011. Inventario comprobado contra las 26 declaraciones sqliteTable. No implementación ni aprobación de restauración todavía.
+
+## Cobertura y política propuesta
+| Tabla | Política | Observación |
+|---|---|---|
+| users | Perfil parcial | Exportar preferredName, preferredStepsGoal, avatarId/avatarPhoto; no identidad OAuth, correo, ID de autenticación ni credenciales. Nombre heredado de Google no constituye preferencia explícita. |
+| body_measurements | Datos recuperables | Conservar procedencia y timestamps de observación, no reinterpretar fecha/calendario ni convertir null en cero. |
+| workout_sessions | Datos recuperables | Conservar source, revision, extra y relación con series; remapear ID. |
+| workout_sets | Datos recuperables | Inventario de columnas explícito y versionado; respetar null, precisión y vínculos. |
+| user_settings | Datos recuperables | Inventario de columnas explícito y versionado; respetar null, precisión y vínculos. |
+| goals | Datos recuperables | Inventario de columnas explícito y versionado; respetar null, precisión y vínculos. |
+| nutrition_plans | Datos recuperables | Inventario de columnas explícito y versionado; respetar null, precisión y vínculos. |
+| daily_logs | Datos recuperables | Inventario de columnas explícito y versionado; respetar null, precisión y vínculos. |
+| food_entries | Datos recuperables | Inventario de columnas explícito y versionado; respetar null, precisión y vínculos. |
+| saved_foods | Datos recuperables | Inventario de columnas explícito y versionado; respetar null, precisión y vínculos. |
+| exercises | Datos recuperables | Inventario de columnas explícito y versionado; respetar null, precisión y vínculos. |
+| routines | Datos recuperables | Inventario de columnas explícito y versionado; respetar null, precisión y vínculos. |
+| routine_items | Datos recuperables | Inventario de columnas explícito y versionado; respetar null, precisión y vínculos. |
+| photos | Datos recuperables | Incluir bytes verificados por SHA-256, MIME, tamaño y metadatos; excluir ruta R2 de destino; conservar identidad lógica y multiplicidad. |
+| journal_entries | Datos recuperables | Inventario de columnas explícito y versionado; respetar null, precisión y vínculos. |
+| health_daily | Datos recuperables | Conservar procedencia y timestamps de observación, no reinterpretar fecha/calendario ni convertir null en cero. |
+| imports | Procedencia histórica | Conservar evidencia original sin fingir una nueva confirmación en destino; distinguir estado histórico de estado actual. |
+| legacy_blobs | Procedencia histórica | Conservar texto original, clave y vínculo a importación; no volver a ejecutar como respaldo antiguo. |
+| import_manifests | Procedencia histórica | Conservar evidencia original sin fingir una nueva confirmación en destino; distinguir estado histórico de estado actual. |
+| import_photo_attempts | Procedencia histórica | Conservar evidencia original sin fingir una nueva confirmación en destino; distinguir estado histórico de estado actual. |
+| import_photo_progress | Procedencia histórica | Conservar evidencia original sin fingir una nueva confirmación en destino; distinguir estado histórico de estado actual. |
+| coach_proposals | Archivo histórico | Conservar contexto, estado y valores previos; no reactivar propuestas pendientes ni contabilizar cuota de uso de otra cuenta. |
+| workout_receipts | Archivo histórico | No reusar identificadores de operaciones idempotentes en destino. |
+| audit_log | Archivo histórico, revisión previa | Inventariar acciones y detail antes de definir campos seguros; no trasladar ID autoincremental ni ejecutar acciones del historial. |
+| sessions | Excluir | Nunca exportar hashes de sesiones ni restaurar autenticación. |
+| health_tokens | Excluir | Nunca exportar hashes de tokens. Conexiones nuevas mediante autorización. |
+
+## Diseño y puertas de aceptación
+- Formato nativo versionado independiente de Asia 2027. Esquema cerrado, digest de contenido y cifrado autenticado local, frase nunca al servidor. Identificadores lógicos locales al archivo; todas las referencias resueltas y verificadas por cuenta, sin adoptar ID de usuario ni rutas de objetos externas. Exportar sin escribir ni modificar datos.
+- Leer registros con una instantánea D1 coherente; usar lotes acotados y fallar explícitamente ante límites. No tratar múltiples consultas independientes como snapshot. Validar bytes de R2 frente a metadatos y no declarar respaldo completo si falta un objeto, hay corrupción o cambió la versión durante la captura. No prometer transacción distribuida D1/R2.
+- Restauración en cuenta nueva primero, luego cuenta poblada con vista previa de colisiones y política explícita de conservación. Remapeo de IDs y FKs; no sobrescribir ni recuperar credenciales. No reactivar operaciones/coach histórico. No usar endpoint legacy como sustituto de la restauración nativa: pierde campos y relaciones.
+- Decisiones pendientes antes de implementar: almacenamiento/lectura por partes para respaldos grandes en iOS y Android, política de exportación segura de audit_log.detail y snapshots históricos, relación entre recibos históricos y evidencias del manifiesto restaurado, continuidad de importaciones parciales (no convertirlas en recibos completos), límites de D1/Worker y tratamiento de duplicados posicionales.
+- Gates: comparar valor por valor y vínculo por vínculo tras round-trip, incluye avatar, configuración, observaciones Salud, datos manuales, rutinas archivadas, sesiones app y extras, nutrición de precisión, blobs y fotos reales. Cuenta A/B, archivos corruptos/truncados, referencias cruzadas, reintento, concurrencia, pérdida de respuesta, límites, archivo sin fotos, copia parcial, cuenta poblada, no reactivar tokens/propuestas. Pruebas locales sin datos reales.
+- No promover hasta validar 049B.3 y después la implementación nativa acumulativa. Este documento solo registra diseño, no acredita cobertura de implementación ni pruebas de restauración.
