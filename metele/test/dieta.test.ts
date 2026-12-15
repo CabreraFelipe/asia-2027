@@ -140,7 +140,7 @@ describe("dieta", () => {
     await send(c.api, { [date]: { proteinG: 40.4 } }, "precision-c", (r) => {
       r.blobs.find((x) => x.key === "legacy")!.value = "{malformed";
     });
-    const before = await env.DB.prepare("SELECT * FROM daily_logs WHERE user_id=? ORDER BY date").bind(a.userId).all();
+    const before = (await env.DB.prepare("SELECT * FROM daily_logs WHERE user_id=? ORDER BY date").bind(a.userId).all()).results;
     const original = await read(a.api, date);
     expect(original.log).toMatchObject({ intakeKcal: 2100, proteinG: 150 });
     expect(original.intake.kcal).toMatchObject({ value: 2100.2, declared: 2100.2, subtotal: 800 });
@@ -151,14 +151,14 @@ describe("dieta", () => {
     expect((await read(a.api, "2026-12-05")).intake.protein.value).toBeNull();
     expect((await read(b.api, date)).intake.protein.value).toBe(91.7);
     expect((await read(c.api, date)).intake.protein.value).toBe(40);
-    expect(await env.DB.prepare("SELECT * FROM daily_logs WHERE user_id=? ORDER BY date").bind(a.userId).all()).toEqual(before);
+    expect((await env.DB.prepare("SELECT * FROM daily_logs WHERE user_id=? ORDER BY date").bind(a.userId).all()).results).toEqual(before);
     await send(a.api, { [date]: { intakeKcal: 2100.3, proteinG: 150.1 } }, "precision-conflict");
     expect((await read(a.api, date)).intake.protein.value).toBe(150.4);
     for (const source of ["foods", "declared"]) {
       expect((await a.api(`/api/dieta/day/${date}/intake-source`, { method: "PUT", ...json({ source }) })).status).toBe(200);
       expect((await read(a.api, date)).intake.protein.value).toBe(source === "foods" ? 20 : 150.4);
     }
-    expect(await env.DB.prepare("SELECT * FROM daily_logs WHERE user_id=? ORDER BY date").bind(a.userId).all()).toEqual(before);
+    expect((await env.DB.prepare("SELECT * FROM daily_logs WHERE user_id=? ORDER BY date").bind(a.userId).all()).results).toEqual(before);
   });
 
   it("counts only known nonnegative food values, preserving invalid imported rows", async () => {
