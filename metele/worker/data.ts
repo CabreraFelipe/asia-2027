@@ -10,6 +10,7 @@ import {
   nutritionPlans, routineItems, routines, savedFoods, userSettings, workoutSessions, workoutSets,
 } from "./db/schema";
 import { db } from "./session";
+import { ManifestConflict, manifestGuardFailure, verifyRecordsManifest } from "./import-manifest";
 
 type Db = ReturnType<typeof db>;
 
@@ -52,7 +53,7 @@ const inserts = <T extends object>(d: Db, table: SQLiteTable, rows: T[]) =>
 export function forUser(env: Env, userId: string) {
   const d = db(env);
   const importReceipt = (fileSha256: string) => d
-    .select({ counts: imports.counts })
+    .select({ counts: imports.counts, manifestSha256: imports.manifestSha256 })
     .from(imports)
     .where(and(eq(imports.userId, userId), eq(imports.fileSha256, fileSha256)))
     .get();
@@ -78,10 +79,14 @@ export function forUser(env: Env, userId: string) {
       };
     },
 
-    async importBackup(req: FullImportRequest) {
+    async importBackup(req: FullImportRequest, manifestSha256: string | null = null) {
       const attempt = async (canRetry: boolean): Promise<{ already: boolean; counts: Record<string, number> }> => {
+        await verifyRecordsManifest(env, userId, req, manifestSha256);
         const prior = await importReceipt(req.fileSha256);
-        if (prior) return { already: true, counts: prior.counts };
+        if (prior) {
+          if (prior.manifestSha256 !== manifestSha256) throw new ManifestConflict();
+          return { already: true, counts: prior.counts };
+        }
 
         const importId = crypto.randomUUID();
         const mine = { userId, importId };
@@ -196,7 +201,7 @@ export function forUser(env: Env, userId: string) {
         };
 
         const ops: BatchItem<"sqlite">[] = [
-          d.insert(imports).values({ id: importId, userId, format: req.format, fileSha256: req.fileSha256, counts }),
+          d.insert(imports).values({ id: importId, userId, format: req.format, fileSha256: req.fileSha256, manifestSha256, counts }),
           ...(hasSettings ? [] : [d.insert(userSettings).values({ ...req.settings, userId })]),
           ...inserts(d, bodyMeasurements, bodies),
           ...inserts(d, workoutSessions, sessions.map((s) => s.row)),
@@ -224,7 +229,11 @@ export function forUser(env: Env, userId: string) {
           // A competing identical import may have committed after the initial read.
           // Only its durable receipt proves success; otherwise propagate the failure.
           const winner = await importReceipt(req.fileSha256);
-          if (winner) return { already: true, counts: winner.counts };
+          if (winner) {
+            if (winner.manifestSha256 !== manifestSha256) throw new ManifestConflict();
+            return { already: true, counts: winner.counts };
+          }
+          if (manifestGuardFailure(error)) throw new ManifestConflict();
           if (canRetry) {
             // D1 batch is atomic. Replan only if a key that was going to be inserted
             // now exists for this account. Do not suppress arbitrary constraint or I/O errors.

@@ -3,7 +3,7 @@ export type ImportComparison = "matched" | "conflict" | "unverified";
 
 // Compare JSON values without relying on object property insertion order.
 // Limit depth to avoid treating a malformed or excessively nested value as verified.
-function canonical(value: unknown, depth = 0): string {
+export function canonical(value: unknown, depth = 0): string {
   if (depth > 64) throw new Error("comparison depth");
   if (value === null || typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
   if (typeof value === "number" && Number.isFinite(value)) return JSON.stringify(value);

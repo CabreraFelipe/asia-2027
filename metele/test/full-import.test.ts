@@ -2,6 +2,8 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
 import { mapFullPayload } from "../shared/legacy-map";
+import { fullImportRequest, type PhotoUpload } from "../shared/import-schema";
+import { buildImportManifest } from "../shared/import-manifest";
 import edge from "../tools/backup-fixtures/out/edge.json";
 import full from "../tools/backup-fixtures/out/full.json";
 import manifest from "../tools/backup-fixtures/out/manifest.json";
@@ -231,5 +233,52 @@ describe("durable backup photo progress", () => {
     expect(await (await api(path)).json()).toEqual({ progress: { total: 1, confirmed: 1 } });
     expect((await api(`/api/photos/${id}`)).status).toBe(200);
     expect((await (await api("/api/photos")).json<{ photos: unknown[] }>()).photos).toHaveLength(1);
+  });
+});
+
+describe("bound import manifest API", () => {
+  const photo: PhotoUpload = { kind: "progress", date: "2026-12-01", view: "Frente", exerciseName: null, dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" };
+  const req = (weight = 80) => fullImportRequest.parse({ format: "asia84-portable-v1", fileSha256: "d".repeat(64), ...mapFullPayload({ legacy: { body: { "2026-12-01": { weight } }, diet: {}, work: {}, settings: {} } }).request });
+  const send = (api: Awaited<ReturnType<typeof login>>, path: string, value: unknown) => api(path, { method: "POST", body: JSON.stringify(value) });
+
+  it("binds records and photos; rejects bypasses, altered content and missing slots", async () => {
+    const a = await login(), b = await login();
+    const input = req();
+    const path = `/api/import/${input.fileSha256}/manifest`;
+    const manifest = await buildImportManifest(input, [photo]);
+    expect((await send(a, path, { ...manifest, manifestSha256: "0".repeat(64) })).status).toBe(409);
+    expect(await (await send(a, path, manifest)).json()).toEqual({ mode: "bound", manifestSha256: manifest.manifestSha256 });
+    expect((await send(a, path, await buildImportManifest(req(90), [photo]))).status).toBe(409);
+    expect((await send(a, "/api/import", input)).status).toBe(409);
+    const linked = { ...input, manifestSha256: manifest.manifestSha256 };
+    expect((await send(a, "/api/import", linked)).status).toBe(409);
+    const context = { fileSha256: input.fileSha256, total: 1, position: 0 };
+    expect((await send(a, "/api/photos", { ...photo, view: "Perfil", importContext: context })).status).toBe(409);
+    expect((await send(a, "/api/photos", { ...photo, importContext: { ...context, total: 2 } })).status).toBe(409);
+    expect((await (await a("/api/photos")).json<{ photos: unknown[] }>()).photos).toHaveLength(0);
+    expect((await send(a, "/api/photos", { ...photo, importContext: context })).status).toBe(200);
+    expect((await send(a, "/api/import", { ...req(90), manifestSha256: manifest.manifestSha256 })).status).toBe(409);
+    expect((await send(b, "/api/import", linked)).status).toBe(409);
+    const saved = await send(a, "/api/import", linked);
+    expect(saved.status).toBe(200);
+    const report = await saved.json<{ counts: Record<string, number> }>();
+    expect(await (await a(`/api/import/${input.fileSha256}`)).json()).toEqual({ receipt: { counts: report.counts, manifestSha256: manifest.manifestSha256 } });
+    expect(await (await send(a, "/api/import", linked)).json()).toEqual({ already: true, counts: report.counts });
+    expect((await send(a, "/api/import", input)).status).toBe(409);
+    expect((await send(a, "/api/import", { ...req(90), manifestSha256: manifest.manifestSha256 })).status).toBe(409);
+    expect(await (await a("/api/history")).json()).toMatchObject({ bodies: [{ date: "2026-12-01", weight: 80 }] });
+    expect(await (await b("/api/history")).json()).toEqual({ bodies: [], workouts: [] });
+  });
+
+  it("does not retrofit a manifest onto historical receipts and supports zero photos", async () => {
+    const a = await login(), b = await login();
+    const input = req(), path = `/api/import/${input.fileSha256}/manifest`, manifest = await buildImportManifest(input, []);
+    expect((await send(a, "/api/import", input)).status).toBe(200);
+    expect(await (await send(a, path, manifest)).json()).toEqual({ mode: "historical" });
+    expect((await send(a, "/api/import", { ...input, manifestSha256: manifest.manifestSha256 })).status).toBe(409);
+    const same = await Promise.all([send(b, path, manifest), send(b, path, manifest)]);
+    expect(same.map((r) => r.status)).toEqual([200, 200]);
+    for (const r of same) expect(await r.json()).toEqual({ mode: "bound", manifestSha256: manifest.manifestSha256 });
+    expect((await send(b, "/api/import", { ...input, manifestSha256: manifest.manifestSha256 })).status).toBe(200);
   });
 });

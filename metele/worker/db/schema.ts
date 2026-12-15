@@ -41,6 +41,7 @@ export const imports = sqliteTable(
     userId: owner(),
     format: text("format").notNull(),
     fileSha256: text("file_sha256").notNull(),
+    manifestSha256: text("manifest_sha256"),
     counts: text("counts", { mode: "json" }).$type<Record<string, number>>().notNull(),
     createdAt: createdAt(),
   },
@@ -381,6 +382,21 @@ export const importPhotoProgress = sqliteTable("import_photo_progress", {
   index("import_photo_progress_photo").on(t.userId, t.photoId),
   check("import_photo_position", sql`typeof(${t.position}) = 'integer' AND ${t.position} >= 0 AND ${t.position} < ${t.total}`),
   check("import_photo_identity", sql`length(${t.identitySha256}) = 64 AND ${t.identitySha256} NOT GLOB '*[^0-9a-f]*'`),
+]);
+
+// The immutable manifest binds validated mapped records to ordered photo identities.
+export const importManifests = sqliteTable("import_manifests", {
+  userId: owner(),
+  fileSha256: text("file_sha256").notNull(),
+  recordsSha256: text("records_sha256").notNull(),
+  manifestSha256: text("manifest_sha256").notNull(),
+  photoIdentities: text("photo_identities", { mode: "json" }).$type<string[]>().notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.fileSha256] }),
+  check("manifest_file_hash", sql`length(${t.fileSha256}) = 64 AND ${t.fileSha256} NOT GLOB '*[^0-9a-f]*'`),
+  check("manifest_records_hash", sql`length(${t.recordsSha256}) = 64 AND ${t.recordsSha256} NOT GLOB '*[^0-9a-f]*'`),
+  check("manifest_hash", sql`length(${t.manifestSha256}) = 64 AND ${t.manifestSha256} NOT GLOB '*[^0-9a-f]*'`),
+  check("manifest_photo_array", sql`CASE WHEN json_valid(${t.photoIdentities}) THEN json_type(${t.photoIdentities}) = 'array' AND json_array_length(${t.photoIdentities}) <= 20000 ELSE 0 END`),
 ]);
 
 export const journalEntries = sqliteTable(

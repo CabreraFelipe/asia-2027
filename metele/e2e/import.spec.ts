@@ -267,9 +267,12 @@ test("recover a lost records response from the durable receipt", async ({ page }
   await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
   const backup = { body: { "2026-12-01": { weight: 80 } }, diet: {}, work: {}, settings: {} };
   let writes = 0;
+  let boundHash: string | undefined;
   await page.route("**/api/import", async (route) => {
     if (route.request().method() !== "POST") return route.continue();
     writes++;
+    boundHash = route.request().postDataJSON().manifestSha256;
+    expect(boundHash).toMatch(/^[0-9a-f]{64}$/);
     const saved = await route.fetch();
     expect(saved.status()).toBe(200);
     await route.abort("failed");
@@ -280,6 +283,7 @@ test("recover a lost records response from the durable receipt", async ({ page }
   await expect(page.getByText("Este respaldo ya estaba importado")).toBeVisible();
   await expect(page.getByTestId("import-report").locator('[data-count="bodyDays"]')).toHaveText("1");
   expect(writes).toBe(1);
+  expect(boundHash).toBeDefined();
   await page.getByRole("button", { name: "Ver mi historial" }).click();
   await expect(page.getByTestId("weights").locator("li")).toHaveCount(1);
 });
@@ -351,4 +355,41 @@ test("preflight rejects duplicate mapped keys before uploading photos", async ({
   await expect(page.getByRole("alert")).toContainText("Hay claves repetidas.");
   await expect(page.getByRole("button", { name: "Confirmar e importar" })).toHaveCount(0);
   expect(writes).toEqual([]);
+});
+
+test("manifest reservation is explicit and a rejected write cannot become a successful receipt", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-manifest-reject-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  const backup = { body: { "2026-12-01": { weight: 80 } }, diet: {}, work: {}, settings: {} };
+  let reservations = 0;
+  let receiptReadsAfterWrite = 0;
+  let attempted = false;
+  await page.route("**/api/import/*/manifest", async (route) => {
+    reservations++;
+    expect(route.request().postDataJSON().manifestSha256).toMatch(/^[0-9a-f]{64}$/);
+    await route.continue();
+  });
+  await page.route("**/api/import/*", async (route) => {
+    if (attempted && route.request().method() === "GET") receiptReadsAfterWrite++;
+    await route.continue();
+  });
+  await page.route("**/api/import", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    attempted = true;
+    await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "El contenido no coincide.", code: "manifest_conflict" }) });
+  });
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "manifest.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await expect(page.getByTestId("preview")).toBeVisible();
+  expect(reservations).toBe(0);
+  await page.getByRole("button", { name: "Confirmar e importar" }).click();
+  await expect(page.getByTestId("import-manifest-conflict")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("El contenido no coincide.");
+  await expect(page.getByRole("button", { name: "Confirmar e importar" })).toBeDisabled();
+  expect(reservations).toBe(1);
+  expect(receiptReadsAfterWrite).toBe(0);
+  await expect(page.getByText("Listo, importado")).toHaveCount(0);
+  expect((await (await page.request.get("/api/history")).json()).bodies).toEqual([]);
 });
