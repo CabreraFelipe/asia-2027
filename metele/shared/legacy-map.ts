@@ -203,18 +203,34 @@ export function mapRoutines(legacy: Obj, gym: unknown): RoutineRow[] {
   return [...originals, ...custom, ...pro];
 }
 
-export function mapPhotos(legacy: Obj): PhotoUpload[] {
-  const out: PhotoUpload[] = [];
-  for (const p of Object.values(isObj(legacy.photos) ? legacy.photos : {}))
-    if (isObj(p) && typeof p.img === "string" && DATA_URL.test(p.img))
-      out.push({ kind: "progress", date: DAY.test(String(p.date)) ? String(p.date) : null, view: str(p.view, 30), exerciseName: null, dataUrl: p.img });
+// Count incompatible entries before stripping legacy photo fields. Empty optional photos are normal.
+function collectPhotos(legacy: Obj) {
+  const photos: PhotoUpload[] = [];
+  let omitted = 0;
+  const add = (img: unknown, meta: Omit<PhotoUpload, "dataUrl">) => {
+    if (img === null || img === undefined || img === "") return;
+    if (typeof img === "string" && DATA_URL.test(img)) photos.push({ ...meta, dataUrl: img });
+    else omitted++;
+  };
+  if (isObj(legacy.photos)) {
+    for (const p of Object.values(legacy.photos)) {
+      if (p === null || p === undefined || p === "") continue;
+      if (!isObj(p) || p.img === null || p.img === undefined || p.img === "") { omitted++; continue; }
+      add(p.img, { kind: "progress", date: DAY.test(String(p.date)) ? String(p.date) : null, view: str(p.view, 30), exerciseName: null });
+    }
+  } else if (legacy.photos !== undefined && legacy.photos !== null && legacy.photos !== "") omitted++;
   for (const [date, b] of Object.entries(isObj(legacy.body) ? legacy.body : {}))
-    if (isObj(b) && typeof b.photo === "string" && DATA_URL.test(b.photo))
-      out.push({ kind: "scale", date: DAY.test(date) ? date : null, view: null, exerciseName: null, dataUrl: b.photo });
+    if (isObj(b)) add(b.photo, { kind: "scale", date: DAY.test(date) ? date : null, view: null, exerciseName: null });
   const settings = isObj(legacy.settings) ? legacy.settings : {};
-  for (const [name, img] of Object.entries(isObj(settings.exercisePhotos104) ? settings.exercisePhotos104 : {}))
-    if (typeof img === "string" && DATA_URL.test(img)) out.push({ kind: "exercise", date: null, view: null, exerciseName: name.slice(0, 200), dataUrl: img });
-  return out;
+  if (isObj(settings.exercisePhotos104)) {
+    for (const [name, img] of Object.entries(settings.exercisePhotos104))
+      add(img, { kind: "exercise", date: null, view: null, exerciseName: name.slice(0, 200) });
+  } else if (settings.exercisePhotos104 !== undefined && settings.exercisePhotos104 !== null && settings.exercisePhotos104 !== "") omitted++;
+  return { photos, omitted };
+}
+
+export function mapPhotos(legacy: Obj): PhotoUpload[] {
+  return collectPhotos(legacy).photos;
 }
 
 function stripPhotos(legacy: Obj): Obj {
@@ -296,10 +312,11 @@ export function mapFullPayload(payload: unknown) {
     },
     blobs,
   };
-  const photosList = mapPhotos(legacy);
+  const { photos: photosList, omitted: omittedPhotos } = collectPhotos(legacy);
   return {
     request,
     photos: photosList,
+    omittedPhotos,
     counts: {
       ...base.counts,
       dietDays: dailyLogs.length,

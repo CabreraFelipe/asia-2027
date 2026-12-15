@@ -77,3 +77,8 @@ Entrega 030 publicada: 18ff86fc, Cloudflare 6583dc50, 216/216 pruebas, CI 494537
 
 ## Entrega 031 — B03, integridad de fotos
 REBUILD-011: validación de contenedor JPEG/PNG/WebP estático y dimensiones, Base64 y límite binario de 4 MiB, límite HTTP de 6 MiB antes de parsear JSON; prevalidación local compartida. No es decodificación completa ni garantiza eliminación de metadatos. Las imágenes animadas WebP no se admiten en este validador. Reintentos simultáneos convergen mediante índice existente y resolución de conflicto. No cambia clave histórica, bytes de fotos válidas ni filas previas; no elimina objetos huérfanos ni resuelve atomicidad R2/D1. Pruebas sintéticas y navegador; validación pendiente.
+
+Entrega 031 publicada: d782373c, Cloudflare aeb4becf, 221/221 pruebas, CI 49454819607.
+
+## Entrega 032 — B03, importación interrumpida
+REBUILD-006/011: detecta entradas de fotos incompatibles en las tres fuentes históricas antes de descartarlas; bloquea la importación y pide conservar el original. Distingue fotos confirmadas de escrituras no confirmadas ante interrupciones; reintento del mismo respaldo completo, sin guardar la frase o el archivo en el dispositivo. El contador se reinicia en cada intento y no prueba ausencia de una escritura si se perdió la respuesta. Si se cierra la página, volver a elegir el original. No agrega transacción R2/D1 ni reporte duradero de conflictos, no cambia datos anteriores ni agrega migraciones. Pruebas de mapeo y navegador con respuesta perdida tras escritura real local. Validación pendiente.
