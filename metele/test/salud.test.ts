@@ -149,6 +149,52 @@ describe("Health Auto Export ingest", () => {
     expect(bodies.find((b) => b.date === "2026-12-02")?.weight).toBe(82.1);
   });
 
+  it("updates only proven synchronized weigh-ins and rejects stale or contradictory observations", async () => {
+    const { api, userId } = await login("weight-order");
+    const other = await login("weight-order-other");
+    const token = await newToken(api);
+    const date = "2026-12-03";
+    const send = async (stamp: string, qty: number) => {
+      const res = await ingest(token, { data: { metrics: [{ name: "weight_body_mass", units: "kg", data: [{ date: stamp, qty }] }] } });
+      expect(res.status).toBe(200);
+      return res.json<{ saved: number; skipped: number }>();
+    };
+    const weight = async () => env.DB.prepare("SELECT weight,health_observed_at FROM body_measurements WHERE user_id=? AND date=?").bind(userId,date).first();
+    const sync = async () => (await daily(api)).rows.find((r) => r.date === date && r.metric === "weight_body_mass")?.value;
+    const at = (time: string) => date + " " + time + " -0300";
+    expect(await send(at("08:00:00"), 82)).toMatchObject({ saved: 1 });
+    expect(await send(at("10:00:00"), 81)).toMatchObject({ saved: 1 });
+    const latest = { weight: 81, health_observed_at: Date.parse(date+"T13:00:00Z") };
+    expect(await weight()).toEqual(latest);
+    for (const [stamp, kg] of [[at("09:00:00"), 83], [at("10:00:00"), 85], [date, 90], [at("10:00:00"), 81]] as const) {
+      expect(await send(stamp, kg)).toMatchObject({ saved: 0, skipped: 1 });
+      expect(await weight()).toEqual(latest);
+      expect(await sync()).toBe(81);
+    }
+    expect((await api(`/api/salud/body/${date}`, { method: "PUT", body: JSON.stringify({ weight: 80, fat: 17 }) })).status).toBe(200);
+    expect(await send(at("11:00:00"), 79)).toMatchObject({ saved: 1 });
+    expect(await weight()).toEqual({ weight: 80, health_observed_at: null });
+    expect(await sync()).toBe(79);
+    expect((await api(`/api/salud/body/${date}`, { method: "DELETE" })).status).toBe(200);
+    expect(await send(at("12:00:00"), 78)).toMatchObject({ saved: 1 });
+    expect(await weight()).toBeNull();
+    expect(await sync()).toBe(78);
+    expect((await daily(other.api)).rows).toEqual([]);
+  });
+
+  it("keeps unknown legacy weights and date-only weigh-ins without guessing provenance", async () => {
+    const { api, userId } = await login("weight-legacy");
+    await env.DB.prepare("INSERT INTO body_measurements(id,user_id,date,weight) VALUES (?,?,?,?)").bind(crypto.randomUUID(),userId,"2026-12-01",80).run();
+    const token = await newToken(api);
+    const send = (data: { date: string; qty: number }[]) => ingest(token, { data: { metrics: [{ name: "weight_body_mass", units: "kg", data }] } });
+    expect((await send([{ date: "2026-12-01 08:00:00 -0300", qty: 81 }, { date: "2026-12-02", qty: 82 }])).status).toBe(200);
+    expect((await send([{ date: "2026-12-02 08:00:00 -0300", qty: 83 }])).status).toBe(200);
+    expect((await env.DB.prepare("SELECT date,weight,health_observed_at FROM body_measurements WHERE user_id=? ORDER BY date").bind(userId).all()).results).toEqual([
+      { date: "2026-12-01", weight: 80, health_observed_at: null },
+      { date: "2026-12-02", weight: 82, health_observed_at: null },
+    ]);
+  });
+
   it("returns 401 without or with a bad token", async () => {
     expect((await ingest(null, payload())).status).toBe(401);
     expect((await ingest("not-a-real-token", payload())).status).toBe(401);

@@ -28,7 +28,7 @@ describe("parseHealthExport", () => {
     ] } });
     expect(parsed).toEqual({ rows: [
       { date: "2026-12-01", metric: "step_count", value: 350, unit: "pasos" },
-      { date: "2026-12-01", metric: "weight_body_mass", value: 81, unit: "kg" },
+      { date: "2026-12-01", metric: "weight_body_mass", value: 81, unit: "kg", observedAt: Date.parse("2026-12-01T13:00:00Z") },
     ], skipped: 1 });
   });
 
