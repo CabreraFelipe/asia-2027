@@ -10,6 +10,40 @@ describe("parseHealthExport", () => {
     expect(localDay("1/12/2026")).toBeNull();
   });
 
+  it("rejects impossible dates, clocks and offsets without changing the local day", () => {
+    for (const invalid of ["2026-02-30", "2026-02-29", "2026-12-01 25:00:00 -0300", "2026-12-01 09:00:00 -0360", "2026-12-01 09:00:00", "2026-12-01 garbage"]) {
+      expect(localDay(invalid)).toBeNull();
+    }
+    expect(localDay("2024-02-29")).toBe("2024-02-29");
+    expect(localDay("2026-12-01T23:59:59.123-03:00")).toBe("2026-12-01");
+    expect(bodyInput.safeParse({ date: "2026-02-30", weight: 80 }).success).toBe(false);
+    expect(rangeQuery.safeParse({ from: "2026-02-30", to: "2026-03-10" }).success).toBe(false);
+  });
+
+  it("deduplicates equivalent instants across metric blocks and takes the latest actual reading", () => {
+    const parsed = parseHealthExport({ data: { metrics: [
+      { name: "step_count", units: "count", data: [{ date: "2026-12-01 08:00:00 -0300", qty: 100 }, { date: "2026-12-01 09:00:00 -0300", qty: 250 }] },
+      { name: "step_count", units: "count", data: [{ date: "2026-12-01T11:00:00Z", qty: 100 }] },
+      { name: "weight_body_mass", units: "kg", data: [{ date: "2026-12-01 10:00:00 -0300", qty: 81 }, { date: "2026-12-01 08:00:00 -0300", qty: 82 }] },
+    ] } });
+    expect(parsed).toEqual({ rows: [
+      { date: "2026-12-01", metric: "step_count", value: 350, unit: "pasos" },
+      { date: "2026-12-01", metric: "weight_body_mass", value: 81, unit: "kg" },
+    ], skipped: 1 });
+  });
+
+  it("omits conflicting or ambiguous groups while preserving unrelated valid metrics", () => {
+    const parsed = parseHealthExport({ data: { metrics: [
+      { name: "step_count", units: "count", data: [{ date: "2026-12-01", qty: 100 }, { date: "2026-12-01", qty: 200 }, { date: "2026-12-02", qty: 0 }] },
+      { name: "active_energy", units: "kcal", data: [{ date: "2026-12-01", qty: 500 }, { date: "2026-12-01 08:00:00 -0300", qty: 50 }] },
+      { name: "weight_body_mass", units: "kg", data: [{ date: "2026-12-01", qty: 80 }] },
+    ] } });
+    expect(parsed).toEqual({ rows: [
+      { date: "2026-12-02", metric: "step_count", value: 0, unit: "pasos" },
+      { date: "2026-12-01", metric: "weight_body_mass", value: 80, unit: "kg" },
+    ], skipped: 4 });
+  });
+
   it("normalizes units like V10.6", () => {
     expect(one("walking_running_distance", "m", { date: "2026-12-01 00:00:00 -0300", qty: 2500 }).rows[0]).toMatchObject({ value: 2.5, unit: "km" });
     expect(one("heart_rate_variability", "s", { date: "2026-12-01 00:00:00 -0300", qty: 0.05 }).rows[0]?.value).toBeCloseTo(50);

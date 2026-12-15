@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (AAAA-MM-DD).");
+const validDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
+const day = z.string().refine(validDay, "Fecha inválida (AAAA-MM-DD).");
 
 // V10.6 index.html `fields`: [key, label, unit, step, min, max]. Weight is the only required one.
 export const BODY_FIELDS = [
@@ -110,7 +111,24 @@ function normalize(metric: string, units: string, q: number): [number, string] |
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 
 // Health Auto Export sends the device's local time with its offset: the calendar day is the prefix, never the UTC day.
-export const localDay = (s: unknown) => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}(?:[ T]|$)/.test(s) ? s.slice(0, 10) : null);
+type HealthStamp = { day: string; instant: number | null };
+function healthStamp(s: unknown): HealthStamp | null {
+  if (typeof s !== "string") return null;
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?\s*(Z|[+-]\d{2}:?\d{2}))?$/.exec(s);
+  if (!m || !validDay(m[1]!)) return null;
+  const date = m[1]!;
+  if (!m[2]) return { day: date, instant: null };
+  if (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4]) > 59) return null;
+  let offset = m[6]!;
+  if (offset !== "Z") {
+    offset = offset.replace(":", "");
+    if (Number(offset.slice(1, 3)) > 23 || Number(offset.slice(3)) > 59) return null;
+    offset = offset.slice(0, 3) + ":" + offset.slice(3);
+  }
+  const instant = Date.parse(date + "T" + m[2] + ":" + m[3] + ":" + m[4] + "." + (m[5] ?? "0").padEnd(3, "0") + offset);
+  return Number.isFinite(instant) ? { day: date, instant } : null;
+}
+export const localDay = (s: unknown) => healthStamp(s)?.day ?? null;
 
 // Sleep (aggregated) has no qty: totalSleep (new app versions) or asleep, else core+deep+rem.
 function quantity(metric: string, e: Record<string, unknown>) {
@@ -120,24 +138,49 @@ function quantity(metric: string, e: Record<string, unknown>) {
 }
 
 export function parseHealthExport(payload: z.infer<typeof haePayload>) {
-  const out = new Map<string, HealthRow>();
+  type Group = { date: string; metric: string; unit: string; points: Map<number | null, number>; conflict: boolean; count: number };
+  const groups = new Map<string, Group>();
   let skipped = 0;
   for (const m of payload.data.metrics) {
     if (!Object.hasOwn(HEALTH_METRICS, m.name)) continue;
     for (const e of m.data) {
-      const date = localDay(e.date ?? e.sleepEnd);
+      const stamp = healthStamp(e.date ?? e.sleepEnd);
       const q = quantity(m.name, e);
-      const n = date && q !== null ? normalize(m.name, m.units, q) : null;
-      if (!date || !n) {
+      const n = stamp && q !== null ? normalize(m.name, m.units, q) : null;
+      if (!stamp || !n || !Number.isFinite(n[0])) {
         skipped++;
         continue;
       }
-      const key = `${date}|${m.name}`;
-      const prev = out.get(key);
-      // Non-daily aggregation sends several points per day: add up totals, keep the last reading otherwise.
-      const value = prev && ADDITIVE.has(m.name) ? prev.value + n[0] : n[0];
-      out.set(key, { date, metric: m.name, value: m.name === "step_count" ? Math.round(value) : value, unit: n[1] });
+      const key = `${stamp.day}|${m.name}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = { date: stamp.day, metric: m.name, unit: n[1], points: new Map(), conflict: false, count: 0 };
+        groups.set(key, group);
+      }
+      group.count++;
+      const old = group.points.get(stamp.instant);
+      if (group.unit !== n[1] || (old !== undefined && old !== n[0])) group.conflict = true;
+      else group.points.set(stamp.instant, n[0]);
     }
   }
-  return { rows: [...out.values()], skipped };
+  const rows: HealthRow[] = [];
+  for (const group of groups.values()) {
+    // Same instant + value is a repeated aggregate; contradictory values or mixed
+    // date-only/timed data cannot establish a trustworthy total. Keep the prior DB row.
+    if (group.conflict || (group.points.has(null) && group.points.size > 1)) {
+      skipped += group.count;
+      continue;
+    }
+    const points = [...group.points];
+    const value = ADDITIVE.has(group.metric)
+      ? points.reduce((sum, [, v]) => sum + v, 0)
+      : points.sort(([a], [b]) => (b ?? 0) - (a ?? 0))[0]![1];
+    if (!Number.isFinite(value) || (group.metric === "step_count" && value > 100_000)) {
+      skipped += group.count;
+      continue;
+    }
+    skipped += group.count - group.points.size;
+    rows.push({ date: group.date, metric: group.metric, value: group.metric === "step_count" ? Math.round(value) : value, unit: group.unit });
+  }
+  return { rows, skipped };
 }
