@@ -186,3 +186,26 @@ test("a signed-in browser can reopen metele. and logout invalidates its session"
   await page.goto("/");
   await expect(page).toHaveURL(/\/entrar$/);
 });
+
+
+test("only one tab can edit a workout and a second tab resumes the latest data", async ({ page, context }, info) => {
+  await signIn(page, `draft-lock-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina compartida");
+  const other = await context.newPage();
+  await other.goto("/gym/entrenar");
+  await expect(other.getByRole("heading", { name: "Entrenamiento abierto en otra pestaña" })).toBeVisible();
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toBeDisabled();
+  await expect(other.getByRole("button", { name: "Finalizar y guardar" })).toBeDisabled();
+  await expect(other.getByRole("button", { name: "Descartar", exact: true })).toBeDisabled();
+  await page.bringToFront();
+  await page.getByLabel("S1 · kg", { exact: true }).fill("67");
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("67");
+  await page.close();
+  await other.bringToFront();
+  await other.getByRole("button", { name: "Continuar acá" }).click();
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("67");
+  await other.getByLabel("S1 · kg", { exact: true }).fill("71");
+  await other.reload();
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("71");
+});
