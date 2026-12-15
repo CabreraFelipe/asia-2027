@@ -1,3 +1,4 @@
+import { prepareAvatarPhoto, validAvatarPhoto } from "../shared/avatar-photo";
 import { describe, expect, it } from "vitest";
 import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
 import type { InicioToday } from "../shared/inicio";
@@ -254,4 +255,23 @@ it("persists diversity variants without changing earlier collections or other us
     expect((await today(a.api, "2026-12-11")).avatarId).toBe(id);
     expect((await today(b.api, "2026-12-11")).avatarId).toBe("uy-running-rubio");
   }
+});
+
+
+it("normalizes browser-added JPEG metadata without relaxing the server validator", async () => {
+  const original = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAEAAQADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCuAhVeAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//2Q==";
+  const bytes = atob(original.split(",")[1]!);
+  const app1 = String.fromCharCode(255, 225, 0, 8) + "Exif\0\0";
+  const comment = String.fromCharCode(255, 254, 0, 6) + "test";
+  const browserPhoto = "data:image/jpeg;base64," + btoa(bytes.slice(0, 2) + app1 + comment + bytes.slice(2));
+  expect(validAvatarPhoto(browserPhoto)).toBe(false);
+  expect(prepareAvatarPhoto(browserPhoto)).toBe(original);
+  expect(prepareAvatarPhoto(original)).toBe(original);
+  expect(prepareAvatarPhoto(browserPhoto.slice(0, -8))).toBeNull();
+  const wrongSize = bytes.replace(String.fromCharCode(255,192,0,17,8,1,0,1,0), String.fromCharCode(255,192,0,17,8,2,0,1,0));
+  expect(wrongSize).not.toBe(bytes);
+  expect(prepareAvatarPhoto("data:image/jpeg;base64," + btoa(wrongSize))).toBeNull();
+  const { api } = await login("normalized-photo");
+  expect((await api("/api/perfil/avatar/photo", { method: "PUT", body: JSON.stringify({ avatarPhoto: prepareAvatarPhoto(browserPhoto) }) })).status).toBe(200);
+  expect((await today(api, "2026-12-11")).avatarPhoto).toBe(original);
 });
