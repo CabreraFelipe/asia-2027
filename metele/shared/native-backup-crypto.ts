@@ -16,7 +16,7 @@ const invalid = () => new NativeCryptoError("El respaldo está dañado, incomple
 function checkHeader(header: Uint8Array) {
   if (header.length !== NATIVE_HEADER_BYTES || !MAGIC.every((v, i) => header[i] === v)) throw invalid();
 }
-async function derive(header: Uint8Array<ArrayBuffer>, phrase: string, usage: KeyUsage) {
+async function derive(header: Uint8Array<ArrayBuffer>, phrase: string, usage: "encrypt" | "decrypt") {
   const bytes = new TextEncoder().encode(phrase);
   if (bytes.length === 0 || bytes.length > 1024) throw new NativeCryptoError("La frase del respaldo no es válida.");
   try {
@@ -32,7 +32,7 @@ async function derive(header: Uint8Array<ArrayBuffer>, phrase: string, usage: Ke
 
 // AAD binds the full versioned header, sequence number and frame kind.
 // A unique nonce within this key is prefix || unsigned big-endian sequence number.
-function params(header: Uint8Array<ArrayBuffer>, index: number, kind: number): AesGcmParams {
+function params(header: Uint8Array<ArrayBuffer>, index: number, kind: number) {
   const iv = new Uint8Array(12);
   iv.set(header.subarray(24, 32));
   new DataView(iv.buffer).setUint32(8, index);
