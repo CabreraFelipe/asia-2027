@@ -76,3 +76,20 @@ it("adds a nullable step preference without changing imported goals or names", (
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   } finally { db.close(); }
 });
+
+
+it("adds avatar selection without rewriting previous user preferences", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = ON");
+    for (const name of ["0000_init.sql","0001_coach.sql","0002_workout_receipts.sql","0003_workout_revision.sql","0004_preferred_name.sql","0005_preferred_steps_goal.sql"]) db.exec(migration(name));
+    db.exec("INSERT INTO users(id,email,preferred_name,preferred_steps_goal) VALUES ('a','a@test.example','A',9000),('b','b@test.example','B',12345);");
+    const before = db.prepare("SELECT id,email,name,preferred_name,preferred_steps_goal,created_at FROM users ORDER BY id").all();
+    db.exec(migration("0006_avatar_id.sql"));
+    expect(db.prepare("SELECT id,email,name,preferred_name,preferred_steps_goal,created_at FROM users ORDER BY id").all()).toEqual(before);
+    expect(db.prepare("SELECT avatar_id FROM users ORDER BY id").all()).toEqual([{avatar_id:null},{avatar_id:null}]);
+    db.exec("UPDATE users SET avatar_id='uy-03' WHERE id='a'");
+    expect(db.prepare("SELECT avatar_id FROM users ORDER BY id").all()).toEqual([{avatar_id:"uy-03"},{avatar_id:null}]);
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  } finally { db.close(); }
+});

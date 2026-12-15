@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { avatarInput, validAvatar } from "../../shared/avatars";
 import { profileInput, stepsPreferenceInput, type Profile, type StepsPreference } from "../../shared/profile";
 import { effectiveStepsGoal } from "../../shared/salud";
 import { userSettings, users } from "../db/schema";
@@ -48,4 +49,19 @@ profile.put("/pasos", async (c) => {
   if (!parsed.success) return c.json({ error: "Ingresá una cantidad entera de 1 a 200.000 pasos, o dejá el campo vacío." }, 400);
   await db(c.env).update(users).set(parsed.data).where(eq(users.id, c.get("userId")));
   return c.json(parsed.data);
+});
+
+
+profile.get("/avatar", async (c) => {
+  const row = await db(c.env).select({ avatarId: users.avatarId }).from(users).where(eq(users.id, c.get("userId"))).get();
+  if (!row) return c.json({ error: "No encontramos tu perfil." }, 404);
+  return c.json({ avatarId: validAvatar(row.avatarId) });
+});
+
+profile.put("/avatar", async (c) => {
+  const parsed = avatarInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Elegí un avatar de la galería o usá tus iniciales." }, 400);
+  const avatarId = validAvatar(parsed.data.avatarId);
+  await db(c.env).update(users).set({ avatarId }).where(eq(users.id, c.get("userId")));
+  return c.json({ avatarId });
 });

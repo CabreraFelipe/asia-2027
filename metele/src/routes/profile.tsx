@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { AVATARS, type AvatarId } from "../../shared/avatars";
 import type { Profile as ProfileData, StepsPreference } from "../../shared/profile";
 import { useAccountApi } from "../account";
+import { Avatar } from "../avatar";
 import { Button, Card, Field, Status } from "../ui";
 
 export function Profile() {
@@ -48,6 +50,7 @@ export function Profile() {
   return (
     <>
       <h1 className="text-3xl font-extrabold">Mi perfil</h1>
+      <AvatarPicker name={data?.preferredName || data?.inheritedName || null} />
       <Card title="Tu nombre">
         {!data ? (!message && <Status>Cargando tu perfil…</Status>) : (
           <form onSubmit={save} className="grid gap-4">
@@ -122,6 +125,74 @@ function StepsGoal() {
           <p className="text-sm text-soft">Si lo dejás vacío, se usará tu meta anterior o la predeterminada: {fmt(data.inheritedStepsGoal)} pasos.</p>
           <Button type="submit" disabled={saving || (value.trim() ? Number(value) : null) === data.preferredStepsGoal}>{saving ? "Guardando…" : "Guardar meta de pasos"}</Button>
         </form>
+      )}
+      {message && <div className="mt-3"><Status tone={message.tone}>{message.text}</Status></div>}
+    </Card>
+  );
+}
+
+
+function AvatarPicker({ name }: { name: string | null }) {
+  const api = useAccountApi();
+  const [saved, setSaved] = useState<AvatarId | null | undefined>(undefined);
+  const [selected, setSelected] = useState<AvatarId | null>(null);
+  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    const controller = new AbortController();
+    api<{ avatarId: AvatarId | null }>("/perfil/avatar", { signal: controller.signal }).then((result) => {
+      if (controller.signal.aborted) return;
+      setSaved(result.avatarId);
+      setSelected(result.avatarId);
+    }, (e: Error) => { if (!controller.signal.aborted) setMessage({ tone: "error", text: e.message }); });
+    return () => { mounted.current = false; controller.abort(); };
+  }, [api]);
+
+  async function save() {
+    if (saved === undefined || busy.current || selected === saved) return;
+    busy.current = true;
+    setSaving(true);
+    setMessage(null);
+    try {
+      const result = await api<{ avatarId: AvatarId | null }>("/perfil/avatar", {
+        method: "PUT", body: JSON.stringify({ avatarId: selected }),
+      });
+      if (!mounted.current) return;
+      setSaved(result.avatarId);
+      setSelected(result.avatarId);
+      setMessage({ tone: "info", text: "Avatar guardado." });
+    } catch (e) {
+      if (mounted.current) setMessage({ tone: "error", text: (e as Error).message });
+    } finally {
+      busy.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  }
+
+  const choose = (id: AvatarId | null) => { setSelected(id); setMessage(null); };
+  return (
+    <Card title="Tu avatar">
+      {saved === undefined ? (!message && <Status>Cargando tu avatar…</Status>) : (
+        <div className="grid min-w-0 gap-4">
+          <div className="flex items-center gap-3">
+            <Avatar id={selected} name={name} />
+            <p className="min-w-0 break-words text-soft">Elegí el personaje que más te represente, o usá tus iniciales.</p>
+          </div>
+          <Button type="button" variant={selected === null ? "primary" : "ghost"} aria-pressed={selected === null} disabled={saving} onClick={() => choose(null)}>Usar iniciales</Button>
+          <fieldset className="grid min-w-0 grid-cols-4 gap-2" disabled={saving}>
+            <legend className="sr-only">Galería de avatares</legend>
+            {AVATARS.map((a) => (
+              <button key={a.id} type="button" aria-label={`Avatar: ${a.label}`} aria-pressed={selected === a.id} onClick={() => choose(a.id)}
+                className={`grid min-h-11 min-w-0 place-items-center rounded-xl border p-1 focus-visible:outline-2 focus-visible:outline-accent ${selected === a.id ? "border-accent bg-line" : "border-line"}`}>
+                <Avatar id={a.id} className="max-w-full" />
+              </button>
+            ))}
+          </fieldset>
+          <Button type="button" disabled={saving || selected === saved} onClick={save}>{saving ? "Guardando…" : "Guardar avatar"}</Button>
+        </div>
       )}
       {message && <div className="mt-3"><Status tone={message.tone}>{message.text}</Status></div>}
     </Card>

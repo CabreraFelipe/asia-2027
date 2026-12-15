@@ -30,6 +30,7 @@ describe("GET /api/inicio/today", () => {
     expect(await today(api, "2026-12-11")).toEqual({
       date: "2026-12-11",
       displayName: null,
+      avatarId: null,
       empty: true,
       weight: null,
       nutrition: { kcal: 0, protein: 0, foods: 0, target: null },
@@ -175,5 +176,31 @@ describe("personal step goal", () => {
     expect((await b.api(path,{method:"PUT",headers:{"x-metele-account":a.userId},body:JSON.stringify({preferredStepsGoal:9000})})).status).toBe(409);
     expect((await today(a.api,"2026-12-11")).steps.goal).toBe(8000);
     expect((await today(b.api,"2026-12-11")).steps.goal).toBe(8000);
+  });
+});
+
+
+describe("avatar selection", () => {
+  it("persists the chosen avatar only for its account, allows initials and preserves import", async () => {
+    const a = await login("avatar-a"), b = await login("avatar-b");
+    const path = "/api/perfil/avatar";
+    expect(await (await a.api(path)).json()).toEqual({ avatarId: null });
+    expect((await a.api(path, { method: "PUT", body: JSON.stringify({ avatarId: "uy-03" }) })).status).toBe(200);
+    expect((await today(a.api, "2026-12-11")).avatarId).toBe("uy-03");
+    expect((await today(b.api, "2026-12-11")).avatarId).toBeNull();
+    await importFull(a.api);
+    expect((await today(a.api, "2026-12-11")).avatarId).toBe("uy-03");
+    expect((await a.api(path, { method: "PUT", body: JSON.stringify({ avatarId: null }) })).status).toBe(200);
+    expect((await today(a.api, "2026-12-11")).avatarId).toBeNull();
+  }, 60_000);
+
+  it("rejects unknown, remote and stale-account avatar changes", async () => {
+    const a = await login("avatar-guard-a"), b = await login("avatar-guard-b");
+    const path = "/api/perfil/avatar";
+    for (const body of [{avatarId:"uy-99"},{avatarId:"https://example.com/image"},{avatarId:1},{avatarId:"uy-01",userId:a.userId},{}]) {
+      expect((await b.api(path, { method: "PUT", body: JSON.stringify(body) })).status).toBe(400);
+    }
+    expect((await b.api(path, { method: "PUT", headers: {"x-metele-account":a.userId}, body: JSON.stringify({avatarId:"uy-01"}) })).status).toBe(409);
+    expect(await (await b.api(path)).json()).toEqual({avatarId:null});
   });
 });
