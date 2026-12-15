@@ -227,3 +227,18 @@ describe("private avatar photos", () => {
     expect((await today(a.api, "2026-12-11"))).toMatchObject({ avatarId: "uy-03", avatarPhoto: null });
   });
 });
+
+
+it("persists a hair variant independently of other accounts and original avatars", async () => {
+  const a = await login("variant-a"), b = await login("variant-b");
+  const path = "/api/perfil/avatar";
+  const save = (avatarId: string | null) => ({ method: "PUT", body: JSON.stringify({ avatarId }) });
+  expect((await b.api(path, save("uy-03"))).status).toBe(200);
+  expect((await a.api(path, save("uy-running-rubio"))).status).toBe(200);
+  expect((await today(a.api, "2026-12-11")).avatarId).toBe("uy-running-rubio");
+  expect((await today(b.api, "2026-12-11")).avatarId).toBe("uy-03");
+  expect((await a.api(path, save("uy-running-canoso"))).status).toBe(400);
+  expect((await today(a.api, "2026-12-11")).avatarId).toBe("uy-running-rubio");
+  expect((await a.api(path, save(null))).status).toBe(200);
+  expect((await today(a.api, "2026-12-11")).avatarId).toBeNull();
+});

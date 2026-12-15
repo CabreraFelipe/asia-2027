@@ -362,3 +362,29 @@ test("crop a personal photo, persist it privately, then remove it", async ({ pag
   await other.getByRole("link", { name: "Volver a Inicio" }).click();
   await expect(other.getByRole("link", { name: "Cambiar avatar" }).locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "initials");
 });
+
+
+test("choose a sport and hair variant without changing the original gallery", async ({ page }, info) => {
+  await signIn(page, `variant-${info.project.name}-${Date.now()}@test.example`);
+  const homeAvatar = page.getByRole("link", { name: "Cambiar avatar" });
+  await homeAvatar.click();
+  await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(16);
+  await page.getByRole("button", { name: "Variantes: Running" }).click();
+  const colors = page.getByRole("group", { name: "Color de pelo — Running" });
+  await expect(colors.getByRole("button")).toHaveCount(4);
+  const blonde = colors.getByRole("button", { name: "Avatar: Running · Rubio" });
+  await blonde.click();
+  await expect(blonde).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Guardar avatar" }).click();
+  await expect(page.getByText("Avatar guardado.")).toBeVisible();
+  const size = await page.evaluate(async () => {
+    const image = new Image(); image.src = "/brand/avatars-uy-variantes-v1.webp"; await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  expect(size).toEqual([1024, 1024]);
+  await page.reload();
+  await expect(blonde).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("link", { name: "Volver a Inicio" }).click();
+  await expect(homeAvatar.locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "uy-running-rubio");
+  await expect(homeAvatar.locator("[data-avatar-id]")).toHaveCSS("background-image", /avatars-uy-variantes-v1\.webp/);
+});

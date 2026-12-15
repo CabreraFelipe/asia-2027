@@ -55,3 +55,10 @@ Entrega 026 publicada: 8a6c8b6c, Cloudflare 007a084c, 200/200 pruebas.
 
 ## Entrega 027 — foto personal
 Recorte local JPEG 256×256, zoom y posición, cámara/galería según soporte del navegador, máximo 15 MiB entrada y 64 KiB recorte; no se sube original. Validación acotada de formato/dimensiones en servidor (no decodificador completo). D1 nullable avatar_photo, cambio atómico con avatar_id; reemplazo o eliminación al guardar otro avatar/iniciales. Sin URLs públicas; respuesta privada no-store, no caché PWA, guardia por cuenta. Copias históricas de D1 pueden retener datos según política de Time Travel. HEIC depende de soporte nativo. Pruebas de migración, aislamiento, rechazo y flujo de recorte. Validación pendiente; cámara real iOS/Android no probada. No incluye otras mejoras.
+
+Entrega 027 publicada: b9a2e30b, Cloudflare 00b2fe5a, 204/204 pruebas.
+
+## Entrega 028 — primera ampliación de variantes
+16 ilustraciones nuevas (fútbol, running, musculación, tenis; pelo morocho, castaño, rubio y pelirrojo). WebP 1024×1024, 256 px por celda, 269674 bytes, Git blob 6c3ea2e09c288bcd185bbc345ac231788206223f. Selector por actividad y color, conserva los 16 originales y las fotos personales; IDs nuevos, sin migraciones. Pruebas de mapeo, selección, aislamiento y resolución efectiva. Canas, diversidad de piel, barba y otras actividades quedan pendientes. Validación pendiente.
+
+Primera CI 028: 145/145 internas y 8/8 respaldos; lint falló con un error oculto por límite de diagnósticos. Se elimina un signo $ accidental en el rótulo y se simplifican bucles de pruebas; se amplía el límite de diagnósticos solo en la rama de validación, sin relajar reglas. Revalidación completa pendiente.
