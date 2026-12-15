@@ -87,3 +87,16 @@ describe("V10.6 plain Copia file", () => {
     expect(plainCopy(JSON.stringify({ body: {} }))).toBeNull();
   });
 });
+
+
+it("reports incompatible photo entries in all three legacy areas without counting empty optional photos", () => {
+  const px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const mapped = mapFullPayload({ legacy: {
+    photos: { a: { img: px, date: "2026-12-01" }, b: { img: "data:image/gif;base64,AAAA" }, c: { view: "Frente" } },
+    body: { "2026-12-01": { weight: 80, photo: null }, "2026-12-02": { weight: 80, photo: "broken" }, "2026-12-03": { weight: 80, photo: "" } },
+    settings: { exercisePhotos104: { Press: px, Remo: 123, Otro: "" } },
+  } });
+  expect(mapped.photos).toHaveLength(2);
+  expect(mapped.omittedPhotos).toBe(4);
+  expect(mapped.counts.photos).toBe(2);
+});

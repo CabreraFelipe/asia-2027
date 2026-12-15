@@ -92,3 +92,53 @@ test("preflight rejects a photo with invalid binary content", async ({ page }, i
   await expect(page.getByRole("alert")).toContainText("La foto 1 del respaldo no es válida.");
   await expect(page.getByRole("button", { name: "Confirmar e importar" })).toHaveCount(0);
 });
+
+
+test("incompatible legacy photo stops the import instead of being silently dropped", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-omitted-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  const writes: string[] = [];
+  page.on("request", (r) => { if (r.method() === "POST" && /\/api\/(photos|import)$/.test(r.url())) writes.push(r.url()); });
+  const backup = { body: {}, diet: {}, work: {}, settings: {}, photos: { first: { img: "data:image/gif;base64,AAAA" } } };
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "omitted.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await expect(page.getByRole("alert")).toContainText("No se importó nada.");
+  await expect(page.getByRole("button", { name: "Confirmar e importar" })).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test("retry after a lost photo response confirms both without duplication", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`e2e-retry-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  const px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const backup = { body: { "2026-12-01": { weight: 80 } }, diet: {}, work: {}, settings: {}, photos: {
+    first: { date: "2026-12-01", view: "Frente", img: px }, second: { date: "2026-12-02", view: "Frente", img: px },
+  } };
+  let uploads = 0;
+  let recordWrites = 0;
+  page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/api/import")) recordWrites++; });
+  await page.route("**/api/photos", async (route) => {
+    if (route.request().method() === "POST" && ++uploads === 2) {
+      const saved = await route.fetch();
+      expect(saved.status()).toBe(200);
+      await route.abort("failed");
+    } else await route.continue();
+  });
+  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "retry.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await page.getByRole("button", { name: "Confirmar e importar" }).click();
+  await expect(page.getByText("Importación interrumpida")).toBeVisible();
+  await expect(page.getByText("Fotos confirmadas: 1 de 2.")).toBeVisible();
+  expect(recordWrites).toBe(0);
+  await page.getByRole("button", { name: "Reintentar importación" }).click();
+  await expect(page.getByText("Listo, importado")).toBeVisible();
+  await expect(page.getByText(/Fotos confirmadas: 2 de 2/)).toBeVisible();
+  const photos = await page.request.get("/api/photos");
+  expect(photos.status()).toBe(200);
+  expect((await photos.json()).photos).toHaveLength(2);
+  expect(recordWrites).toBe(1);
+});
