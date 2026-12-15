@@ -23,3 +23,8 @@ Entrega 020 publicada: commit 5c7dc002, Cloudflare c0c10d04, 179/179 pruebas.
 
 ## Próxima entrega — respuestas tardías de autenticación
 La renovación de sesiones en /me deja de escribir cookies; solo el ingreso exitoso emite la cookie de sesión. El cierre revoca el token en D1 sin enviar una eliminación que pueda afectar un ingreso posterior. El token revocado que quede en el navegador no autentica. Ventana de renovación de 60 días, con límite absoluto de 365 días desde el ingreso, y cookie de 365 días en nuevos ingresos; las cookies existentes conservan su vencimiento anterior, por lo que podrían requerir un ingreso adicional. No migra datos ni cambia Google OAuth. Pruebas de revocación, respuestas tardías y límite absoluto. Validación pendiente.
+
+Entrega 021 publicada: 7f411b2c, Cloudflare 452bf068, 181/181 pruebas.
+
+## Próxima entrega — iconos de instalación (B02)
+Cuatro PNG derivados del SVG original aprobado 89db0ac1b6776d244734134151215ca2e808a9d8; no son los PNG originales del propietario. Se conserva el SVG y el manifiesto, scope, start_url y rutas. Rasterización de los tres polígonos originales con antialias 4x; 192/512 transparentes, Apple 180 opaco claro, maskable 512 fondo claro y escala .85 centrada. Playwright compara píxeles con SVG, dimensiones y zona segura; no acredita instalación física iOS/Android. Sin migración. Validación pendiente.
