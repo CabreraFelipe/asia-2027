@@ -8,6 +8,8 @@ import edge from "../tools/backup-fixtures/out/edge.json";
 import full from "../tools/backup-fixtures/out/full.json";
 import manifest from "../tools/backup-fixtures/out/manifest.json";
 import { app } from "../worker/index";
+import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
+import { captureNativePhotos } from "../worker/native-backup-photos";
 
 const ORIGIN = "http://localhost";
 let n = 0;
@@ -280,5 +282,54 @@ describe("bound import manifest API", () => {
     expect(same.map((r) => r.status)).toEqual([200, 200]);
     for (const r of same) expect(await r.json()).toEqual({ mode: "bound", manifestSha256: manifest.manifestSha256 });
     expect((await send(b, "/api/import", { ...input, manifestSha256: manifest.manifestSha256 })).status).toBe(200);
+  });
+});
+
+describe("native backup verified photo capture", () => {
+  const photo = { kind: "progress", date: "2026-12-01", view: "Frente", exerciseName: null, dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" };
+  const seed = async () => {
+    const api = await login();
+    const { userId } = await (await api("/api/me")).json<{ userId: string }>();
+    for (const view of ["Frente", "Perfil"]) {
+      expect((await api("/api/photos", { method: "POST", body: JSON.stringify({ ...photo, view }) })).status).toBe(200);
+    }
+    return { api, userId, snapshot: await captureNativeSnapshot(env.DB, userId) };
+  };
+
+  it("preserves logical multiplicity with exact bytes and no R2 path in the output", async () => {
+    const { userId, snapshot } = await seed();
+    const original = Uint8Array.from(atob(photo.dataUrl.split(",")[1]!), c => c.charCodeAt(0));
+    const ids: string[] = [];
+    const result = await captureNativePhotos(env, userId, snapshot, async (meta, bytes) => {
+      ids.push(meta.id);
+      expect(Object.keys(meta).sort()).toEqual(["bytes", "content_type", "id", "sha256"]);
+      expect(bytes).toEqual(original);
+    });
+    expect(result).toEqual({ photos: 2, totalBytes: 2 * original.length });
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it("rejects missing, corrupt or foreign objects without emitting their bytes", async () => {
+    const { userId, snapshot } = await seed();
+    const other = await login();
+    const { userId: otherId } = await (await other("/api/me")).json<{ userId: string }>();
+    let emitted = 0;
+    const consume = async () => { emitted++; };
+    await expect(captureNativePhotos(env, otherId, snapshot, consume)).rejects.toThrow("no pertenece a esta cuenta");
+    const row = await env.DB.prepare("SELECT r2_key FROM photos WHERE user_id=? LIMIT 1").bind(userId).first<{ r2_key: string }>();
+    await env.PHOTOS.delete(row!.r2_key);
+    await expect(captureNativePhotos(env, userId, snapshot, consume)).rejects.toThrow("Falta un archivo");
+    const damaged = Uint8Array.from(atob(photo.dataUrl.split(",")[1]!), c => c.charCodeAt(0));
+    damaged[damaged.length - 1] = damaged[damaged.length - 1]! ^ 1;
+    await env.PHOTOS.put(row!.r2_key, damaged, { httpMetadata: { contentType: "image/png" } });
+    await expect(captureNativePhotos(env, userId, snapshot, consume)).rejects.toThrow("verificación de integridad");
+    expect(emitted).toBe(0);
+  });
+
+  it("rejects completion if the account changes during extraction", async () => {
+    const { userId, snapshot } = await seed();
+    await expect(captureNativePhotos(env, userId, snapshot, async () => {
+      await env.DB.prepare("UPDATE users SET preferred_name=? WHERE id=?").bind("Cambio concurrente",userId).run();
+    })).rejects.toThrow("Tus datos cambiaron");
   });
 });
