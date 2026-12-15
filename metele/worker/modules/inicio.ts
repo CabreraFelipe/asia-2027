@@ -2,7 +2,7 @@ import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { validAvatar } from "../../shared/avatars";
 import { validAvatarPhoto } from "../../shared/avatar-photo";
-import { day, pickTarget, rnd, totals } from "../../shared/dieta";
+import { day, pickTarget, rnd, intakeSummary } from "../../shared/dieta";
 import { baseTarget } from "../../shared/meta";
 import { daysBetween, type InicioToday } from "../../shared/inicio";
 import { effectiveStepsGoal } from "../../shared/salud";
@@ -74,7 +74,7 @@ inicio.get("/today", async (c) => {
 
   const t = pickTarget(plans, settings, baseTarget(settings, latest?.weight)).target;
   const target = t && { calories: t.calories, protein: t.protein, source: t.source, planName: t.planName };
-  const sum = totals(foods);
+  const intake = intakeSummary(foods, log);
 
   const health = stepRows[0]?.value;
   const from = goal?.startDate && validDay(goal.startDate) ? goal.startDate : null;
@@ -89,7 +89,7 @@ inicio.get("/today", async (c) => {
     weight: latest
       ? { date: latest.date, kg: latest.weight, deltaKg: prior ? rnd(latest.weight - prior.weight) : null, vsDate: prior?.date ?? null }
       : null,
-    nutrition: { kcal: sum.kcal, protein: sum.protein, foods: sum.n, target },
+    nutrition: { kcal: intake.kcal.value ?? 0, protein: intake.protein.value ?? 0, foods: intake.foods, intake, target },
     steps: {
       value: health ?? log?.steps ?? null,
       source: health != null ? "health" : log?.steps != null ? "manual" : null,

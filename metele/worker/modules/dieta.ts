@@ -2,7 +2,7 @@ import { and, asc, desc, eq, max, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { z } from "zod";
 import {
-  checkinInput, day, foodInput, pickTarget, planCarbs, planInput, recipePortion, savedInput, scale, toFood, totals, useSavedInput,
+  checkinInput, day, foodInput, pickTarget, planCarbs, planInput, recipePortion, savedInput, scale, toFood, totals, intakeSummary, useSavedInput,
 } from "../../shared/dieta";
 import { baseTarget } from "../../shared/meta";
 import { bodyMeasurements, dailyLogs, foodEntries, nutritionPlans, savedFoods, userSettings } from "../db/schema";
@@ -49,7 +49,7 @@ dieta.get("/day/:date", async (c) => {
   const log = await db(c.env).select().from(dailyLogs).where(and(eq(dailyLogs.userId, userId), eq(dailyLogs.date, date))).get();
   const foods = await foodsOf(c.env, userId, date);
   const { target } = await plansAndTarget(c.env, userId);
-  return c.json({ date, log: log ?? null, foods, totals: totals(foods), target });
+  return c.json({ date, log: log ?? null, foods, totals: totals(foods), intake: intakeSummary(foods, log), target });
 });
 
 dieta.put("/day/:date", async (c) => {

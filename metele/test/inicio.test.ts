@@ -35,7 +35,7 @@ describe("GET /api/inicio/today", () => {
       avatarPhoto: null,
       empty: true,
       weight: null,
-      nutrition: { kcal: 0, protein: 0, foods: 0, target: null },
+      nutrition: { kcal: 0, protein: 0, foods: 0, intake: { kcal: { value: null, source: "none", declared: null, subtotal: null, known: 0 }, protein: { value: null, source: "none", declared: null, subtotal: null, known: 0 }, foods: 0 }, target: null },
       steps: { value: null, source: null, goal: 8000 },
       checkin: false,
       lastWorkout: null,
@@ -79,7 +79,11 @@ describe("GET /api/inicio/today", () => {
     const t = await today(api, date);
     expect(t.empty).toBe(false);
     expect(t.displayName).toBe((legacy.settings.profile100 as { displayName: string }).displayName);
-    expect(t.nutrition.kcal).toBe(kcal);
+    expect(t.nutrition.intake.kcal.subtotal).toBe(kcal);
+    const raw = legacy.diet[date]!.intakeKcal;
+    const declared = raw == null || raw === "" ? null : Math.round(Number(String(raw).replace(",", ".")));
+    expect(t.nutrition.intake.kcal).toMatchObject({ declared, value: declared ?? kcal, source: declared == null ? "foods" : "declared" });
+    expect(t.nutrition.kcal).toBe(declared ?? kcal);
     expect(t.nutrition.foods).toBe(foods.length);
     expect(t.nutrition.target).toMatchObject({ calories: 2100, protein: 160, source: "plan" });
     expect(t.weight).toMatchObject({ date: lastDay, kg: lastBody.weight, deltaKg: Math.round(((lastBody.weight as number) - (priorBody.weight as number)) * 10) / 10 });

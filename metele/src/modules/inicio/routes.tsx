@@ -9,7 +9,7 @@ import { loadDraft, today } from "../gym/model";
 const primaryCls = "inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4 text-center font-bold text-night hover:bg-accent-hi";
 const linkCls = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 text-center font-bold hover:bg-line";
 
-const fmt = (v: number, digits = 0) => v.toLocaleString("es-UY", { maximumFractionDigits: digits });
+const fmt = (v: number | null, digits = 0) => v == null ? "—" : v.toLocaleString("es-UY", { maximumFractionDigits: digits });
 const shortDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-UY", { day: "numeric", month: "short" });
 const ago = (n: number) => (n === 0 ? "hoy" : n === 1 ? "ayer" : `hace ${n} días`);
 
@@ -85,10 +85,12 @@ function Inicio() {
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Tile to="/dieta" label="Dieta de hoy">
-          <p className="mt-1 text-2xl font-extrabold">{fmt(n.kcal)} <span className="text-base font-bold text-soft">{n.target ? `/ ${fmt(n.target.calories)} kcal` : "kcal"}</span></p>
-          {n.target && <Bar value={n.kcal} goal={n.target.calories} />}
-          <p className="mt-3 font-bold">{fmt(n.protein, 1)} <span className="text-soft">{n.target ? `/ ${fmt(n.target.protein)} g de proteína` : "g de proteína"}</span></p>
-          {n.target && <Bar value={n.protein} goal={n.target.protein} />}
+          <p data-testid="home-intake-kcal" className="mt-1 text-2xl font-extrabold">{fmt(n.intake.kcal.value)} <span className="text-base font-bold text-soft">{n.target ? `/ ${fmt(n.target.calories)} kcal` : "kcal"}</span></p>
+          {n.intake.kcal.source === "declared" ? <p className="text-xs text-soft">Total declarado en el respaldo</p> : n.intake.kcal.source === "foods" && n.intake.kcal.known < n.foods ? <p className="text-xs text-soft">Subtotal parcial ({n.intake.kcal.known}/{n.foods})</p> : null}
+          {n.target && n.intake.kcal.source === "foods" && n.intake.kcal.known === n.foods && n.intake.kcal.value != null && <Bar value={n.intake.kcal.value} goal={n.target.calories} />}
+          <p data-testid="home-intake-protein" className="mt-3 font-bold">{fmt(n.intake.protein.value, 1)} <span className="text-soft">{n.target ? `/ ${fmt(n.target.protein)} g de proteína` : "g de proteína"}</span></p>
+          {n.intake.protein.source === "declared" ? <p className="text-xs text-soft">Total declarado en el respaldo</p> : n.intake.protein.source === "foods" && n.intake.protein.known < n.foods ? <p className="text-xs text-soft">Subtotal parcial ({n.intake.protein.known}/{n.foods})</p> : null}
+          {n.target && n.intake.protein.source === "foods" && n.intake.protein.known === n.foods && n.intake.protein.value != null && <Bar value={n.intake.protein.value} goal={n.target.protein} />}
           <p className="mt-3 text-sm text-soft">
             {n.foods ? `${n.foods} ${n.foods === 1 ? "alimento" : "alimentos"}` : "Sin comidas cargadas"} · {data.checkin ? "check-in hecho" : "falta el check-in"}
             {n.target?.planName ? ` · plan ${n.target.planName}` : n.target ? "" : " · sin meta: completá tu perfil en Dieta → Mi meta"}
