@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { AVATARS, AVATAR_GROUPS, HAIR_AVATAR_GROUPS, avatarGroupFor, type AvatarGroupId } from "../../shared/avatars";
+import { AVATARS, AVATAR_GROUPS } from "../../shared/avatars";
 import type { AvatarSelection } from "../../shared/avatar-photo";
 import type { Profile as ProfileData, StepsPreference } from "../../shared/profile";
 import { useAccountApi } from "../account";
@@ -138,8 +138,6 @@ function AvatarPicker({ name }: { name: string | null }) {
   const api = useAccountApi();
   const [saved, setSaved] = useState<AvatarSelection | undefined>(undefined);
   const [selected, setSelected] = useState<AvatarSelection>({ avatarId: null, avatarPhoto: null });
-  const [variantGroup, setVariantGroup] = useState<AvatarGroupId | null>(null);
-  const group = AVATAR_GROUPS.find((item) => item.id === variantGroup);
   const [crop, setCrop] = useState<HTMLImageElement | null>(null);
   const [reading, setReading] = useState(false);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
@@ -155,7 +153,6 @@ function AvatarPicker({ name }: { name: string | null }) {
       const value = { avatarId: result.avatarId, avatarPhoto: result.avatarPhoto ?? null };
       setSaved(value);
       setSelected(value);
-      setVariantGroup(avatarGroupFor(value.avatarId));
     }, (e: Error) => { if (!controller.signal.aborted) setMessage({ tone: "error", text: e.message }); });
     return () => { mounted.current = false; sequence.current++; controller.abort(); };
   }, [api]);
@@ -205,7 +202,7 @@ function AvatarPicker({ name }: { name: string | null }) {
     }
   }
 
-  const choose = (id: string | null) => { setSelected({ avatarId: id, avatarPhoto: null }); setVariantGroup(avatarGroupFor(id)); setCrop(null); setMessage(null); };
+  const choose = (id: string | null) => { setSelected({ avatarId: id, avatarPhoto: null }); setCrop(null); setMessage(null); };
   const disabled = saving || reading || Boolean(crop);
   return (
     <Card title="Tu avatar">
@@ -225,39 +222,12 @@ function AvatarPicker({ name }: { name: string | null }) {
           <Button type="button" variant={!selected.avatarId && !selected.avatarPhoto ? "primary" : "ghost"} aria-pressed={!selected.avatarId && !selected.avatarPhoto} disabled={disabled} onClick={() => choose(null)}>{saved.avatarPhoto ? "Quitar foto y usar iniciales" : "Usar iniciales"}</Button>
           <fieldset className="grid min-w-0 grid-cols-4 gap-2" disabled={disabled}>
             <legend className="sr-only">Galería de avatares</legend>
-            {AVATARS.map((a) => (
+            {[...AVATARS, ...AVATAR_GROUPS.flatMap((group) => group.variants.map((variant) => ({ id: variant.id, label: `${group.label} · ${variant.label}` })))].map((a) => (
               <button key={a.id} type="button" aria-label={`Avatar: ${a.label}`} aria-pressed={selected.avatarId === a.id} onClick={() => choose(a.id)}
                 className={`grid min-h-11 min-w-0 place-items-center rounded-xl border p-1 focus-visible:outline-2 focus-visible:outline-accent ${selected.avatarId === a.id ? "border-accent bg-line" : "border-line"}`}>
-                <Avatar id={a.id} className="max-w-full" />
+                <Avatar id={a.id} className="aspect-square !h-auto !w-full max-w-14" />
               </button>
             ))}
-          </fieldset>
-          <fieldset className="grid min-w-0 gap-3" disabled={disabled}>
-            <legend className="font-bold">Personajes con variantes</legend>
-            <p className="text-sm text-soft">Elegí un deporte y después el personaje que más te represente.</p>
-            <div className="grid grid-cols-2 gap-2">
-              {AVATAR_GROUPS.map((item) => (
-                <button key={item.id} type="button" aria-label={`Variantes: ${item.label}`} aria-pressed={variantGroup === item.id}
-                  onClick={() => setVariantGroup(variantGroup === item.id ? null : item.id)}
-                  className={`grid min-h-11 min-w-0 place-items-center gap-1 rounded-xl border p-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-accent ${variantGroup === item.id ? "border-accent bg-line" : "border-line"}`}>
-                  <Avatar id={item.variants[0].id} />
-                  <span className="break-words">{item.label}</span>
-                </button>
-              ))}
-            </div>
-            {group && (
-              <fieldset className="grid min-w-0 grid-cols-2 gap-2">
-                <legend className="font-bold">{HAIR_AVATAR_GROUPS.some((item) => item.id === group.id) ? "Color de pelo" : "Personajes"} — {group.label}</legend>
-                {group.variants.map((variant) => (
-                  <button key={variant.id} type="button" aria-label={`Avatar: ${group.label} · ${variant.label}`} aria-pressed={selected.avatarId === variant.id}
-                    onClick={() => choose(variant.id)}
-                    className={`grid min-h-11 min-w-0 place-items-center gap-1 rounded-xl border p-2 text-sm focus-visible:outline-2 focus-visible:outline-accent ${selected.avatarId === variant.id ? "border-accent bg-line" : "border-line"}`}>
-                    <Avatar id={variant.id} />
-                    <span>{variant.label}</span>
-                  </button>
-                ))}
-              </fieldset>
-            )}
           </fieldset>
           <p className="text-sm text-soft">Solo se guarda el recorte final en tu cuenta. Si elegís otro avatar o tus iniciales, la foto anterior se quita al guardar.</p>
           <Button type="button" disabled={disabled || !changed} onClick={save}>{saving ? "Guardando…" : "Guardar avatar"}</Button>

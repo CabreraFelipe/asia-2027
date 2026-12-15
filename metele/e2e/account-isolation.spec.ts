@@ -301,7 +301,7 @@ test("avatar gallery persists per account and opens the profile from Inicio", as
   await expect(avatar.locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "initials");
   await avatar.click();
   await expect(page.getByRole("heading", { name: "Mi perfil" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(16);
+  await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(48);
   const gym = page.getByRole("button", { name: "Avatar: Musculación" });
   await gym.click();
   await expect(gym).toHaveAttribute("aria-pressed", "true");
@@ -364,15 +364,14 @@ test("crop a personal photo, persist it privately, then remove it", async ({ pag
 });
 
 
-test("choose a sport and hair variant without changing the original gallery", async ({ page }, info) => {
+test("choose a hair variant directly from the single gallery", async ({ page }, info) => {
   await signIn(page, `variant-${info.project.name}-${Date.now()}@test.example`);
   const homeAvatar = page.getByRole("link", { name: "Cambiar avatar" });
   await homeAvatar.click();
-  await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(16);
-  await page.getByRole("button", { name: "Variantes: Running" }).click();
-  const colors = page.getByRole("group", { name: "Color de pelo — Running" });
-  await expect(colors.getByRole("button")).toHaveCount(4);
-  const blonde = colors.getByRole("button", { name: "Avatar: Running · Rubio" });
+  await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(48);
+  const gallery = page.getByRole("group", { name: "Galería de avatares" });
+  await expect(page.getByRole("button", { name: /^Variantes:/ })).toHaveCount(0);
+  const blonde = gallery.getByRole("button", { name: "Avatar: Running · Rubio" });
   await blonde.click();
   await expect(blonde).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Guardar avatar" }).click();
@@ -390,15 +389,13 @@ test("choose a sport and hair variant without changing the original gallery", as
 });
 
 
-test("choose a diverse sport portrait and retain its sprite and group on reload", async ({ page }, info) => {
+test("choose a diverse portrait directly and retain its selection on reload", async ({ page }, info) => {
   await signIn(page, `diversity-${info.project.name}-${Date.now()}@test.example`);
   const home = page.getByRole("link", { name: "Cambiar avatar" });
   await home.click();
-  await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(16);
-  await page.getByRole("button", { name: "Variantes: Rugby" }).click();
-  const group = page.getByRole("group", { name: "Personajes — Rugby" });
-  await expect(group.getByRole("button")).toHaveCount(4);
-  const beard = group.getByRole("button", { name: "Avatar: Rugby · Barba larga" });
+  await expect(page.getByRole("group", { name: "Galería de avatares" }).getByRole("button")).toHaveCount(48);
+  const gallery = page.getByRole("group", { name: "Galería de avatares" });
+  const beard = gallery.getByRole("button", { name: "Avatar: Rugby · Barba larga" });
   await beard.click();
   await page.getByRole("button", { name: "Guardar avatar" }).click();
   await expect(page.getByText("Avatar guardado.")).toBeVisible();
@@ -414,4 +411,35 @@ test("choose a diverse sport portrait and retain its sprite and group on reload"
   await page.getByRole("link", { name: "Volver a Inicio" }).click();
   await expect(home.locator("[data-avatar-id]")).toHaveAttribute("data-avatar-id", "uy-rugby-barba-larga");
   await expect(home.locator("[data-avatar-id]")).toHaveCSS("background-image", /avatars-uy-diversidad-v1\.webp/);
+});
+
+
+test("all 48 portraits form twelve rows of four without horizontal overflow", async ({ page }, info) => {
+  await signIn(page, `avatar-grid-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("link", { name: "Cambiar avatar" }).click();
+  const gallery = page.getByRole("group", { name: "Galería de avatares" });
+  const buttons = gallery.getByRole("button");
+  await expect(buttons).toHaveCount(48);
+  await expect(page.getByRole("button", { name: /^Variantes:/ })).toHaveCount(0);
+  await expect(page.getByLabel("Subir una foto", { exact: true })).toBeVisible();
+  for (const width of [320, 375, 390, 412, 1024]) {
+    await page.setViewportSize({ width, height: 700 });
+    const layout = await buttons.evaluateAll((elements) => {
+      const rows = new Map<number, number>();
+      for (const el of elements) {
+        const top = Math.round(el.getBoundingClientRect().top);
+        rows.set(top, (rows.get(top) ?? 0) + 1);
+      }
+      return {
+        rows: [...rows.values()],
+        ids: new Set(elements.map((el) => el.querySelector("[data-avatar-id]")?.getAttribute("data-avatar-id"))).size,
+        minHeight: Math.min(...elements.map((el) => el.getBoundingClientRect().height)),
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+    expect(layout.rows).toEqual(Array(12).fill(4));
+    expect(layout.ids).toBe(48);
+    expect(layout.minHeight).toBeGreaterThanOrEqual(43);
+    expect(layout.overflow).toBe(false);
+  }
 });
