@@ -72,6 +72,66 @@ describe("import", () => {
     expect(r.counts).toMatchObject({ bodyDays: 0, workoutSessions: 0, skippedBodyDays: 2, skippedWorkouts: 1 });
   });
 
+  it("reports all preserved keys and omitted children without replacing their values", async () => {
+    const api = await login("report");
+    const b = await login("report");
+    const make = (value: number, hash: string): FullImportRequest => {
+      const mapped = mapFullPayload({
+        legacy: {
+          body: { "2026-11-20": { weight: value } },
+          diet: { "2026-11-20": { intakeKcal: value * 20, foods52: [{ name: "Arroz", kcal: value }] } },
+          work: { "2026-11-20_0": { ex: { Sentadilla: [{ kg: value, reps: 8, done: true }] } } },
+          journal96: { "2026-11-20": String(value) },
+          settings: {
+            profile100: { displayName: String(value) },
+            favorites52: [{ name: String(value) }], recipes52: [{ name: String(value) }],
+            goals101: { items: [{ id: "g", title: String(value) }] },
+            nutrition103: { plans: [{ id: "p", name: String(value) }] },
+          },
+        },
+        gym: { library: [{ id: "ex", name: String(value) }],
+          routines: [{ id: "r", name: String(value), entries: [{ exerciseId: "ex", sets: 3 }] }],
+          sessions: [{ id: "s", date: "2026-11-20", entries: [{ name: "Press", series: [{ kg: value, reps: 6, done: true }] }] }],
+        },
+      });
+      return { format: "asia84-portable-v1", fileSha256: sha(hash), ...mapped.request };
+    };
+    const send = async (client: typeof api, req: FullImportRequest) => {
+      const res = await client("/api/import", { method: "POST", body: JSON.stringify(req) });
+      expect(res.status).toBe(200);
+      return res.json<{ already: boolean; counts: Record<string, number> }>();
+    };
+    const original = make(80, "a");
+    const first = await send(api, original);
+    expect(first.counts).toMatchObject({ bodyDays: 1, dietDays: 1, foodEntries: 1, workoutSessions: 1, gymSessions: 1, workoutSets: 2, routines: 5, exercises: 1, favorites: 1, recipes: 1, journalEntries: 1, goals: 1, nutritionPlans: 1, settings: 1 });
+    const { userId } = await (await api("/api/me")).json<{ userId: string }>();
+    const tables = ["body_measurements", "daily_logs", "food_entries", "workout_sessions", "workout_sets", "routines", "routine_items", "exercises", "saved_foods", "journal_entries", "goals", "nutrition_plans", "user_settings"];
+    const snapshot = async () => Promise.all(tables.map(async (table) =>
+      (await env.DB.prepare(`SELECT * FROM ${table} WHERE user_id = ? ORDER BY rowid`).bind(userId).all()).results));
+    const before = await snapshot();
+    const changed = make(90, "b");
+    const second = await send(api, changed);
+    expect(second.counts).toMatchObject({
+      bodyDays: 0, skippedBodyDays: 1, skippedDietDays: 1, skippedFoodEntries: 1, skippedClassicSessions: 1,
+      skippedGymSessions: 1, skippedWorkouts: 2, skippedWorkoutSets: 2, skippedRoutines: 5,
+      skippedRoutineItems: original.routines.reduce((n, r) => n + r.items.length, 0), skippedExercises: 1,
+      skippedSavedFoods: 2, skippedFavorites: 1, skippedRecipes: 1, skippedJournalEntries: 1, skippedGoals: 1,
+      skippedNutritionPlans: 1, skippedSettings: 1, settings: 0, legacyBlobs: changed.blobs.length, skippedLegacyBlobs: 0,
+    });
+    expect(await snapshot()).toEqual(before);
+    expect(await send(api, changed)).toEqual({ already: true, counts: second.counts });
+    expect((await send(b, changed)).counts).toMatchObject({ bodyDays: 1, settings: 1, skippedBodyDays: 0, skippedSettings: 0 });
+    expect(await (await api("/api/history")).json()).toMatchObject({ bodies: [{ date: "2026-11-20", weight: 80 }] });
+    expect(await (await b("/api/history")).json()).toMatchObject({ bodies: [{ date: "2026-11-20", weight: 90 }] });
+    const partial = sample(sha("c"));
+    partial.bodies = [partial.bodies[1]!];
+    partial.workouts = [];
+    expect((await send(api, partial)).counts).toMatchObject({ bodyDays: 1, skippedBodyDays: 0, workoutSessions: 0, skippedWorkoutSets: 0, skippedSettings: 1 });
+    const oldCounts = { bodyDays: 1, skippedWorkouts: 2 };
+    await env.DB.prepare("UPDATE imports SET counts = ? WHERE user_id = ? AND file_sha256 = ?").bind(JSON.stringify(oldCounts), userId, original.fileSha256).run();
+    expect(await send(api, original)).toEqual({ already: true, counts: oldCounts });
+  });
+
   it("rejects impossible calendar dates without changing existing history", async () => {
     const api = await login("dates");
     const original = sample(sha("1"));

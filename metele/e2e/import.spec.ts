@@ -27,6 +27,11 @@ test("first slice: sign in, import a V10.6 backup, see the same history", async 
 
   await page.getByRole("button", { name: "Confirmar e importar" }).click();
   await expect(page.getByText("Listo, importado")).toBeVisible();
+  const report = page.getByTestId("import-report");
+  await expect(report.locator('[data-count="bodyDays"]')).toHaveText(String(f.counts.weights));
+  await expect(report.locator('[data-count="skippedBodyDays"]')).toHaveText("0");
+  await expect(report.locator('[data-count="foodEntries"]')).toHaveText(String(f.counts.foodEntries));
+  await expect(report.locator('[data-count="routineItems"]')).not.toHaveText("—");
   await page.getByRole("button", { name: "Ver mi historial" }).click();
 
   await expect(page.getByTestId("weights").locator("li")).toHaveCount(f.counts.weights);
@@ -39,6 +44,8 @@ test("first slice: sign in, import a V10.6 backup, see the same history", async 
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await page.getByRole("button", { name: "Confirmar e importar" }).click();
   await expect(page.getByText("Este respaldo ya estaba importado")).toBeVisible();
+  await expect(page.getByText(/informe de la primera importación/)).toBeVisible();
+  await expect(page.getByTestId("import-report").locator('[data-count="bodyDays"]')).toHaveText(String(f.counts.weights));
 });
 
 test("wrong passphrase shows a clear error and writes nothing", async ({ page }, info) => {

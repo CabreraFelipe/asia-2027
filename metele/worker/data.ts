@@ -63,7 +63,7 @@ export function forUser(env: Env, userId: string) {
       const importId = crypto.randomUUID();
       const mine = { userId, importId };
       const uid = () => crypto.randomUUID();
-      // ponytail: existing rows always win (no overwrite, no merge). Per-field merge when manual entry exists.
+      // Existing keys win: the entire row and its children are preserved, not merged or compared for equality.
       const haveBody = await existing(d, bodyMeasurements, bodyMeasurements.date, userId, req.bodies.map((b) => b.date));
       const haveWork = await existing(d, workoutSessions, workoutSessions.legacyKey, userId, req.workouts.map((w) => w.legacyKey));
       const haveDaily = await existing(d, dailyLogs, dailyLogs.date, userId, req.dailyLogs.map((x) => x.date));
@@ -102,6 +102,26 @@ export function forUser(env: Env, userId: string) {
         goals: goalRows.length,
         nutritionPlans: planRows.length,
         journalEntries: journalRows.length,
+        routineItems: itemRows.length,
+        favorites: savedRows.filter((s) => s.kind === "favorite").length,
+        recipes: savedRows.filter((s) => s.kind === "recipe").length,
+        settings: hasSettings ? 0 : 1,
+        legacyBlobs: req.blobs.length,
+        skippedClassicSessions: req.workouts.filter((s) => s.source === "classic").length - sessions.filter((s) => s.row.source === "classic").length,
+        skippedGymSessions: req.workouts.filter((s) => s.source === "pro").length - sessions.filter((s) => s.row.source === "pro").length,
+        skippedWorkoutSets: req.workouts.reduce((n, s) => n + s.sets.length, 0) - setRows.length,
+        skippedFoodEntries: req.dailyLogs.reduce((n, x) => n + x.foods.length, 0) - foodRows.length,
+        skippedRoutines: req.routines.length - routineRows.length,
+        skippedRoutineItems: req.routines.reduce((n, r) => n + r.items.length, 0) - itemRows.length,
+        skippedExercises: req.exercises.length - exerciseRows.length,
+        skippedSavedFoods: req.savedFoods.length - savedRows.length,
+        skippedFavorites: req.savedFoods.filter((s) => s.kind === "favorite").length - savedRows.filter((s) => s.kind === "favorite").length,
+        skippedRecipes: req.savedFoods.filter((s) => s.kind === "recipe").length - savedRows.filter((s) => s.kind === "recipe").length,
+        skippedGoals: req.goals.length - goalRows.length,
+        skippedNutritionPlans: req.nutritionPlans.length - planRows.length,
+        skippedJournalEntries: req.journal.length - journalRows.length,
+        skippedSettings: hasSettings ? 1 : 0,
+        skippedLegacyBlobs: 0,
         skippedBodyDays: req.bodies.length - bodies.length,
         skippedWorkouts: req.workouts.length - sessions.length,
         skippedDietDays: req.dailyLogs.length - days.length,
