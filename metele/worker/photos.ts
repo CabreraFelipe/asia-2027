@@ -5,6 +5,24 @@ import { decodePhoto } from "../shared/progress-photo";
 import { photos } from "./db/schema";
 import { type AppEnv, db } from "./session";
 
+// A receipt alone does not prove the R2 object exists or still contains the original bytes.
+// Re-upload may repair only the canonical object for the authenticated user's exact photo.
+async function ensureObject(bucket: R2Bucket, key: string, type: string, bytes: Uint8Array) {
+  const head = await bucket.head(key);
+  if (head && head.size === bytes.length && head.httpMetadata?.contentType === type) {
+    const obj = await bucket.get(key);
+    if (obj && obj.size === bytes.length && obj.httpMetadata?.contentType === type) {
+      const current = new Uint8Array(await obj.arrayBuffer());
+      if (current.length === bytes.length && current.every((b, i) => b === bytes[i])) return false;
+    } else if (obj) {
+      await obj.body.cancel();
+    }
+  }
+  const written = await bucket.put(key, bytes, { httpMetadata: { contentType: type } });
+  if (!written || written.size !== bytes.length) throw new Error("No pudimos confirmar el archivo de la foto.");
+  return true;
+}
+
 // Idempotent per (user, upload key): re-uploading the same photo for the same day/view returns the existing row.
 export async function uploadPhoto(c: Context<AppEnv>) {
   const parsed = photoUpload.safeParse(await c.req.json().catch(() => null));
@@ -17,17 +35,27 @@ export async function uploadPhoto(c: Context<AppEnv>) {
   const userId = c.get("userId");
   const d = db(c.env);
   const uploadKey = [meta.kind, meta.date ?? "", meta.view ?? "", meta.exerciseName ?? "", sha256].join("|");
-  const found = await d.select({ id: photos.id }).from(photos).where(and(eq(photos.userId, userId), eq(photos.uploadKey, uploadKey))).get();
-  if (found) return c.json({ id: found.id, already: true });
   const r2Key = `u/${userId}/${sha256}.${type.split("/")[1]}`;
-  await c.env.PHOTOS.put(r2Key, bytes, { httpMetadata: { contentType: type } });
+  const lookup = () => d.select().from(photos).where(and(eq(photos.userId, userId), eq(photos.uploadKey, uploadKey))).get();
+  const confirmExisting = async (row: NonNullable<Awaited<ReturnType<typeof lookup>>>) => {
+    if (row.r2Key !== r2Key || row.sha256 !== sha256 || row.bytes !== bytes.length || row.contentType !== type ||
+      row.kind !== meta.kind || row.date !== meta.date || row.view !== meta.view || row.exerciseName !== meta.exerciseName) {
+      return c.json({ error: "La foto existente no coincide con el respaldo. Conservá el archivo original." }, 409);
+    }
+    const repaired = await ensureObject(c.env.PHOTOS, r2Key, type, bytes);
+    return c.json({ id: row.id, already: true, ...(repaired ? { repaired: true } : {}) });
+  };
+  const found = await lookup();
+  if (found) return confirmExisting(found);
+  // A previous attempt may have written the object without committing the row.
+  await ensureObject(c.env.PHOTOS, r2Key, type, bytes);
   const id = crypto.randomUUID();
   const inserted = await d.insert(photos).values({ id, userId, ...meta, r2Key, contentType: type, bytes: bytes.length, sha256, uploadKey })
     .onConflictDoNothing({ target: [photos.userId, photos.uploadKey] }).returning({ id: photos.id });
   if (inserted.length) return c.json({ id, already: false });
-  const winner = await d.select({ id: photos.id }).from(photos).where(and(eq(photos.userId, userId), eq(photos.uploadKey, uploadKey))).get();
+  const winner = await lookup();
   if (!winner) return c.json({ error: "No pudimos confirmar la foto. Volvé a intentar." }, 409);
-  return c.json({ id: winner.id, already: true });
+  return confirmExisting(winner);
 }
 
 export async function listPhotos(c: Context<AppEnv>) {
