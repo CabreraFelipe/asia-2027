@@ -45,3 +45,8 @@ Entrega 024 publicada: fd1d6c04, Cloudflare a8f816e1, 195/195 pruebas.
 
 ## Próxima entrega — avatares, etapa 1 (B02)
 Galería de 16 personajes extraídos de la maqueta aprobada por el propietario, sprite WebP 256x256 (64x64 por personaje) SHA Git 99eb12ba108ebd32d700679972d89acd9a87caf8; ID estable por celda, sin camisetas argentinas ni tamboriles. Selector en Mi perfil, iniciales neutras sin usar email, avatar pulsable junto al saludo; logo sigue llevando a Inicio. Campo nullable users.avatar_id (0006), no cambia datos existentes ni bloquea importación. API privada y guardia de cuenta. Validación de migración, aislamiento, selección y retorno a iniciales. Foto propia con recorte, variantes adicionales y mayor resolución quedan pendientes de una entrega separada; no mostrar controles inactivos. Validación pendiente.
+
+Entrega 025 publicada: 48350c38, Cloudflare cc1fd9aa, 200/200 pruebas. El propietario observó pixelación en iPhone; se confirma insuficiencia de 64 px por celda.
+
+## Entrega 026 — corrección visual de avatares
+Recurso 896×896 WebP, 224×224 por celda, 191968 bytes, SHA-256 3a7b6cdd263919ab5e2853ab6a87c4cad5cf3a907ffb74a87d17682e861300c3; Git blob 19ab94b744f33966337e12629d4b91e2b26dc354. Recortes de la maqueta aprobada, mismo orden de 16 IDs. Ruta versionada para evitar caché anterior; se conserva v1 para clientes viejos. Prueba Playwright de resolución y uso efectivo del recurso. Sin migraciones. Foto propia y variantes adicionales no incluidas. Validación pendiente.
