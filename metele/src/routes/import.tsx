@@ -108,8 +108,10 @@ export function Import() {
               // Check the complete mapped backup before any photo or record is sent.
               const records = fullImportRequest.safeParse({ format: "asia84-portable-v1", fileSha256, ...mapped.request });
               if (!records.success) {
-                const path = records.error.issues[0]?.path.join(".") || "registros";
-                throw new BackupError(`El contenido del respaldo no es válido (${path}). No se importó nada. Conservá el archivo original.`);
+                const issue = records.error.issues[0];
+                const path = issue?.path.join(".") || "registros";
+                const detail = issue?.message === "El respaldo contiene claves repetidas." ? " Hay claves repetidas." : "";
+                throw new BackupError(`El contenido del respaldo no es válido (${path}).${detail} No se importó nada. Conservá el archivo original.`);
               }
               const invalidPhoto = mapped.photos.findIndex((photo) => !validPhotoUpload.safeParse(photo).success);
               if (invalidPhoto !== -1) {

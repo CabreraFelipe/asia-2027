@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import type { FullImportRequest } from "../shared/import-schema";
+import { fullImportRequest, type FullImportRequest } from "../shared/import-schema";
 import { app } from "../worker/index";
 import { mapFullPayload } from "../shared/legacy-map";
 
@@ -191,5 +191,52 @@ describe("isolation", () => {
     // Same file imported by B is B's own import, not a duplicate of A's.
     const rb = await (await b("/api/import", { method: "POST", body: JSON.stringify(sample(sha("f"))) })).json<{ already: boolean }>();
     expect(rb.already).toBe(false);
+  });
+});
+
+describe("import duplicate keys and concurrent distinct files", () => {
+  it("rejects repeated constrained keys before storing any records", async () => {
+    const api = await login("duplicate");
+    const input = sample(sha("1"));
+    input.bodies.push({ ...input.bodies[0]!, weight: 99 });
+    input.workouts.push({ ...input.workouts[0]! });
+    input.blobs = [{ key: "legacy", value: "{}" }, { key: "legacy", value: "{}" }];
+    const result = fullImportRequest.safeParse(input);
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues.map((i) => i.path)).toEqual([["bodies", 2], ["workouts", 1], ["blobs", 1]]);
+    const res = await api("/api/import", { method: "POST", body: JSON.stringify(input) });
+    expect(res.status).toBe(400);
+    expect(await (await api("/api/history")).json()).toEqual({ bodies: [], workouts: [] });
+    expect(await (await api(`/api/import/${input.fileSha256}`)).json()).toEqual({ receipt: null });
+    expect((await api("/api/import", { method: "POST", body: JSON.stringify(sample(input.fileSha256)) })).status).toBe(200);
+  });
+
+  it("concurrent distinct files preserve the winning overlapping rows and add each disjoint row", async () => {
+    const api = await login("distinct-race");
+    const a = sample(sha("2"));
+    const b = sample(sha("3"));
+    b.bodies[0]!.weight = 91;
+    b.bodies[1] = { ...b.bodies[1]!, date: "2026-11-22", weight: 92 };
+    b.workouts[0]!.sets[1]!.kg = 95;
+    const send = (req: FullImportRequest) => api("/api/import", { method: "POST", body: JSON.stringify(req) });
+    const results = await Promise.all([send(a), send(b)]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const [ra, rb] = await Promise.all(results.map((r) => r.json<{ already: boolean; counts: Record<string, number> }>()));
+    expect([ra!.already, rb!.already]).toEqual([false, false]);
+    expect(ra!.counts.bodyDays! + rb!.counts.bodyDays!).toBe(3);
+    expect(ra!.counts.workoutSets! + rb!.counts.workoutSets!).toBe(2);
+    expect(ra!.counts.skippedBodyDays! + rb!.counts.skippedBodyDays!).toBe(1);
+    expect(ra!.counts.conflictBodyDays! + rb!.counts.conflictBodyDays!).toBe(1);
+    const h = await (await api("/api/history")).json<{ bodies: { date: string; weight: number }[]; workouts: { sets: { kg: number }[] }[] }>();
+    expect(h.bodies).toHaveLength(3);
+    expect(h.workouts).toHaveLength(1);
+    expect(h.workouts[0]!.sets).toHaveLength(2);
+    const aWon = ra!.counts.workoutSessions === 1;
+    expect(h.bodies.find((r) => r.date === "2026-11-20")?.weight).toBe(aWon ? 80.4 : 91);
+    expect(h.workouts[0]!.sets[1]!.kg).toBe(aWon ? 80 : 95);
+    expect(h.bodies.find((r) => r.date === "2026-11-21")?.weight).toBe(80.1);
+    expect(h.bodies.find((r) => r.date === "2026-11-22")?.weight).toBe(92);
+    expect(await (await send(a)).json()).toEqual({ already: true, counts: ra!.counts });
+    expect(await (await send(b)).json()).toEqual({ already: true, counts: rb!.counts });
   });
 });
