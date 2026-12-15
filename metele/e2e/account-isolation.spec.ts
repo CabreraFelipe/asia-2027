@@ -31,6 +31,7 @@ async function startDraft(page: Page, name: string) {
   await expect(check).toBeChecked();
   await page.reload();
   await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
 }
 
 test("a new account in the same browser never sees the previous account's active workout", async ({ page, context }, info) => {
@@ -202,7 +203,7 @@ test("only one tab can edit a workout and a second tab resumes the latest data",
   await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("67");
   await page.close();
   await other.bringToFront();
-  await other.getByRole("button", { name: "Continuar acá" }).click();
+  // A queued editor takes over automatically after the first tab closes.
   await expect(other.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
   await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("67");
   await other.getByLabel("S1 · kg", { exact: true }).fill("71");
@@ -225,4 +226,22 @@ test("a waiting tab cannot resurrect a discarded workout", async ({ page, contex
   await other.reload();
   await expect(other.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
   expect(await other.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("metele-gym-draft:v2:")))).toEqual([]);
+});
+
+
+test("an empty training screen does not block starting a workout in another tab", async ({ page, context }, info) => {
+  await signIn(page, `draft-empty-${info.project.name}-${Date.now()}@test.example`);
+  await page.goto("/gym/entrenar");
+  await expect(page.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
+  const other = await context.newPage();
+  // Close the empty route only after the new draft has been created: it must not own a lock while empty.
+  await other.goto("/gym");
+  await other.getByRole("link", { name: "Crear mi primera rutina" }).click();
+  await other.getByLabel("Nombre", { exact: true }).fill("Rutina desde otra pestaña");
+  await other.getByLabel("Ejercicio (del catálogo o escrito)").fill("Sentadilla");
+  await other.getByRole("button", { name: "Guardar rutina" }).click();
+  await other.getByRole("button", { name: "Empezar entrenamiento" }).click();
+  await expect(other.getByRole("heading", { name: "Rutina desde otra pestaña", exact: true })).toBeVisible();
+  await page.close();
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
 });

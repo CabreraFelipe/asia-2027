@@ -136,7 +136,7 @@ export function Train() {
   const [draft, setDraft] = useState(() => loadDraft(userId));
   const draftRef = useRef(draft);
   const lease = useRef<object | null>(null);
-  const [lock, setLock] = useState<"checking" | "owned" | "busy" | "unsupported">("checking");
+  const [lock, setLock] = useState<"checking" | "owned" | "busy" | "interrupted" | "unsupported">("checking");
   const [attempt, setAttempt] = useState(0);
   const [last, setLast] = useState<Record<string, Last | null> | null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
@@ -160,6 +160,7 @@ export function Train() {
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     const token = {};
     let release: (() => void) | undefined;
     const refresh = () => {
@@ -172,20 +173,25 @@ export function Train() {
       if (lease.current === token && !sameDraft(loadDraft(userId), draftRef.current)) {
         // An older client not participating in the lock may still write. Stop this editor.
         lease.current = null;
-        setLock("busy");
+        setLock("interrupted");
         release?.();
       }
       refresh();
     };
     window.addEventListener("storage", changed);
-    if (!navigator.locks) {
+    if (!hasDraft) {
+      setLock("checking");
+      refresh();
+    } else if (!navigator.locks) {
       setLock("unsupported");
     } else {
-      setLock("checking");
-      void navigator.locks.request(draftLockName(userId), { ifAvailable: true }, async (held) => {
+      // Queue instead of ifAvailable: React's setup/cleanup cycle and a reload
+      // may briefly leave the previous request in the lock manager.
+      setLock("busy");
+      void navigator.locks.request(draftLockName(userId), { signal: controller.signal }, async () => {
         if (cancelled) return;
         refresh();
-        if (!held) { setLock("busy"); return; }
+        if (!draftRef.current) return;
         lease.current = token;
         setLock("owned");
         await new Promise<void>((resolve) => { release = resolve; });
@@ -193,11 +199,12 @@ export function Train() {
     }
     return () => {
       cancelled = true;
+      controller.abort();
       window.removeEventListener("storage", changed);
       if (lease.current === token) lease.current = null;
       release?.();
     };
-  }, [userId, attempt]);
+  }, [userId, attempt, hasDraft]);
 
   function persist(next: Draft | null) {
     if (!lease.current) return false;
@@ -233,10 +240,10 @@ export function Train() {
     }
   }, [rest, now, draft?.pending, lock]);
 
-  const lockNotice = lock !== "owned" && (
-    <Card title={lock === "busy" ? "Entrenamiento abierto en otra pestaña" : lock === "unsupported" ? "No se puede activar la edición segura" : "Preparando entrenamiento…"}>
-      <p className="text-sm text-soft">{lock === "busy" ? "Cerrá el entrenamiento en la otra pestaña y tocá Continuar acá. No vamos a sobrescribir tus datos." : lock === "unsupported" ? "Abrí metele. en un navegador actualizado para editar el entrenamiento." : "Estamos verificando que no haya otra edición en curso."}</p>
-      {lock === "busy" && <Button type="button" onClick={() => setAttempt((n) => n + 1)}>Continuar acá</Button>}
+  const lockNotice = hasDraft && lock !== "owned" && (
+    <Card title={lock === "busy" ? "Entrenamiento abierto en otra pestaña" : lock === "interrupted" ? "El entrenamiento cambió en otra pestaña" : lock === "unsupported" ? "No se puede activar la edición segura" : "Preparando entrenamiento…"}>
+      <p className="text-sm text-soft">{lock === "busy" ? "Cerrá el entrenamiento en la otra pestaña. Esta se habilitará automáticamente con los últimos datos guardados." : lock === "interrupted" ? "Detectamos un cambio externo. Tocá Continuar acá para volver a cargar los datos." : lock === "unsupported" ? "Abrí metele. en un navegador actualizado para editar el entrenamiento." : "Estamos verificando que no haya otra edición en curso."}</p>
+      {lock === "interrupted" && <Button type="button" onClick={() => setAttempt((n) => n + 1)}>Continuar acá</Button>}
     </Card>
   );
 
