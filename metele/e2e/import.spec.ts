@@ -38,7 +38,7 @@ test("first slice: sign in, import a V10.6 backup, see the same history", async 
   await expect(page.getByTestId("workouts").locator("li")).toHaveCount(f.counts.workoutSessions + f.counts.gymSessions);
 
   // Same file again: nothing changes, even after reloading the route.
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(new URL("full.json", dir).pathname);
   await page.getByLabel("Frase del respaldo").fill(f.passphrase);
   await page.reload();
@@ -56,7 +56,7 @@ test("wrong passphrase shows a clear error and writes nothing", async ({ page },
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-bad-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(new URL("small.json", dir).pathname);
   await page.getByLabel("Frase del respaldo").fill("una-frase-equivocada");
   await page.getByRole("button", { name: "Revisar contenido" }).click();
@@ -70,7 +70,7 @@ test("preflight rejects an invalid dated backup before any upload", async ({ pag
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-date-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const writes: string[] = [];
   page.on("request", (request) => {
     if (request.method() === "POST" && /\/api\/(photos|import)$/.test(request.url())) writes.push(request.url());
@@ -94,7 +94,7 @@ test("preflight rejects a photo with invalid binary content", async ({ page }, i
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-photo-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const backup = { body: {}, diet: {}, work: {}, settings: {}, photos: { first: { date: "2026-02-28", view: "Frente", img: "data:image/png;base64,AAAA" } } };
   await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({
     name: "invalid-photo.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)),
@@ -109,7 +109,7 @@ test("incompatible legacy photo stops the import instead of being silently dropp
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-omitted-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const writes: string[] = [];
   page.on("request", (r) => { if (r.method() === "POST" && /\/api\/(photos|import)$/.test(r.url())) writes.push(r.url()); });
   const backup = { body: {}, diet: {}, work: {}, settings: {}, photos: { first: { img: "data:image/gif;base64,AAAA" } } };
@@ -124,7 +124,7 @@ test("retry after a lost photo response confirms both without duplication", asyn
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-retry-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
   const backup = { body: { "2026-12-01": { weight: 80 } }, diet: {}, work: {}, settings: {}, photos: {
     first: { date: "2026-12-01", view: "Frente", img: px }, second: { date: "2026-12-02", view: "Frente", img: px },
@@ -158,7 +158,7 @@ test("historical nutrition shows declaration and separate food detail in Dieta a
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-intake-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const date = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
   const backup = { body: {}, work: {}, settings: {}, diet: {
     [date]: { intakeKcal: 2100, proteinG: "150,4", foods52: [{ name: "Arroz", basis: "1 plato", kcal: 800, protein: 20 }] },
@@ -199,7 +199,7 @@ test("import keeps the current primary goal and allows choosing another", async 
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-goals-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
   const loadBackup = async (title: string) => {
-    await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
     const backup = { body: {}, diet: {}, work: {}, settings: { goals101: { primary: title, items: [{ id: title, title, kind: "Otro", status: "Activa", start: "2026-12-01" }] } } };
     await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: `${title}.json`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
     await page.getByRole("button", { name: "Revisar contenido" }).click();
@@ -230,7 +230,7 @@ test("meal subtotals distinguish missing values, explicit zero and partial detai
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-meal-coverage-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const date = "2026-12-01";
   const backup = { body: {}, work: {}, settings: {}, diet: { [date]: { foods52: [
     { name: "Sin valores", meal830: "Desayuno" },
@@ -264,7 +264,7 @@ test("recover a lost records response from the durable receipt", async ({ page }
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-receipt-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const backup = { body: { "2026-12-01": { weight: 80 } }, diet: {}, work: {}, settings: {} };
   let writes = 0;
   let boundHash: string | undefined;
@@ -292,7 +292,7 @@ test("resume photo progress after a lost response and page reload", async ({ pag
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-progress-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
   const backup = { body: { "2026-12-01": { weight: 80 } }, diet: {}, work: {}, settings: {}, photos: {
     first: { date: "2026-12-01", view: "Frente", img: px }, second: { date: "2026-12-02", view: "Perfil", img: px },
@@ -323,7 +323,7 @@ test("report distinguishes differing mapped values without overwriting existing 
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-compare-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const submit = async (weight: number) => {
     const backup = { body: { "2026-12-01": { weight } }, diet: {}, work: {}, settings: {} };
     await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "compare.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
@@ -344,7 +344,7 @@ test("preflight rejects duplicate mapped keys before uploading photos", async ({
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-duplicate-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const writes: string[] = [];
   page.on("request", (r) => { if (r.method() === "POST" && /\/api\/(photos|import)$/.test(r.url())) writes.push(r.url()); });
   const backup = { body: {}, diet: {}, work: {}, settings: {
@@ -361,7 +361,7 @@ test("manifest reservation is explicit and a rejected write cannot become a succ
   await page.goto("/entrar");
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-manifest-reject-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
-  await page.getByRole("banner").getByRole("link", { name: "Importar" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const backup = { body: { "2026-12-01": { weight: 80 } }, diet: {}, work: {}, settings: {} };
   let reservations = 0;
   let receiptReadsAfterWrite = 0;
@@ -392,4 +392,38 @@ test("manifest reservation is explicit and a rejected write cannot become a succ
   expect(receiptReadsAfterWrite).toBe(0);
   await expect(page.getByText("Listo, importado")).toHaveCount(0);
   expect((await (await page.request.get("/api/history")).json()).bodies).toEqual([]);
+});
+
+test("prepare and download a new encrypted backup without changing existing data", async ({ page }, info) => {
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`native-export-${info.project.name}-${Date.now()}@test.example`);
+  await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
+  await expect(page.getByRole("heading", { name: "Importar mi respaldo" })).toBeVisible();
+  const writes: string[] = [], requests: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/api/backup/native/")) requests.push(request.url());
+    if (request.method() === "POST" && /\/api\/(photos|import|backup)/.test(request.url())) writes.push(request.url());
+  });
+  const phrase = "frase sintética para copia";
+  await page.getByLabel("Frase para proteger la copia").fill(phrase);
+  await page.getByLabel("Repetí la frase").fill("otra frase de prueba");
+  await page.getByRole("button", { name: "Preparar copia" }).click();
+  await expect(page.getByText("Las frases no coinciden.")).toBeVisible();
+  expect(requests).toEqual([]);
+  await page.getByLabel("Repetí la frase").fill(phrase);
+  await page.getByRole("button", { name: "Preparar copia" }).click();
+  await expect(page.getByRole("button", { name: "Descargar copia" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("Frase para proteger la copia")).toHaveValue("");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Descargar copia" }).click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toMatch(/^metele-respaldo-.*\.metele$/);
+  const path = await saved.path();
+  expect(readFileSync(path).subarray(0, 8).toString()).toBe("METELE01");
+  expect(requests).toHaveLength(2);
+  expect(requests.join(" ")).not.toContain(phrase);
+  expect(writes).toEqual([]);
+  await page.getByRole("banner").getByRole("link", { name: "Historial" }).click();
+  await expect(page.getByText("Todavía no hay registros")).toBeVisible();
 });

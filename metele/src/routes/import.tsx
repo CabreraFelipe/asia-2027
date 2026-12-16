@@ -7,6 +7,7 @@ import { mapFullPayload } from "../../shared/legacy-map";
 import { useAccountApi } from "../account";
 import { ApiError } from "../api";
 import { Button, Card, Field, Status } from "../ui";
+import { NativeBackupExport } from "../native-backup-export";
 
 type Receipt = { counts: Record<string, number>; manifestSha256?: string };
 type ManifestReservation = { mode: "historical" } | { mode: "bound"; manifestSha256: string };
@@ -85,8 +86,9 @@ export function Import() {
 
   return (
     <>
-      <h1 className="text-3xl font-extrabold">Importar mi respaldo</h1>
-      <Card>
+      <h1 className="text-3xl font-extrabold">Respaldos</h1>
+      <NativeBackupExport />
+      <Card title="Importar mi respaldo">
         <p className="mb-4 text-soft">
           Usá el <strong className="text-ink">Respaldo integral cifrado</strong> de Asia 2027 con su frase, o la <strong className="text-ink">Copia</strong>{" "}
           simple (esa no lleva frase). El archivo se abre en este dispositivo: la frase no se envía a ningún lado.
