@@ -336,3 +336,37 @@ describe("native backup snapshot (internal, no export endpoint)", () => {
     expect((await captureNativeSnapshot(env.DB, bId)).tables.body_measurements).toHaveLength(2);
   });
 });
+
+describe("native backup snapshot transport", () => {
+  const path = "/api/backup/native/snapshot";
+  it("requires authenticated account and explicit expected-account guard", async () => {
+    expect((await app.request(`${ORIGIN}${path}`, {}, env)).status).toBe(401);
+    const a = await login("backup-transport-a"), b = await login("backup-transport-b");
+    const { userId: aId } = await (await a("/api/me")).json<{ userId: string }>();
+    const { userId: bId } = await (await b("/api/me")).json<{ userId: string }>();
+    expect((await a(path)).status).toBe(409);
+    expect((await a(path, { headers: { "x-metele-account": bId } })).status).toBe(409);
+    const result = await a(path + "?userId=" + encodeURIComponent(bId), { headers: { "x-metele-account": aId } });
+    expect(result.status).toBe(200);
+    expect(result.headers.get("cache-control")).toBe("no-store");
+    expect(await result.json()).toEqual(await captureNativeSnapshot(env.DB, aId));
+    await a("/api/auth/logout", { method: "POST" });
+    expect((await a(path, { headers: { "x-metele-account": aId } })).status).toBe(401);
+  });
+
+  it("returns only the signed-in account and does not write or export credentials", async () => {
+    const a = await login("backup-transport-values-a"), b = await login("backup-transport-values-b");
+    const { userId: aId } = await (await a("/api/me")).json<{ userId: string }>();
+    expect((await a("/api/import", { method: "POST", body: JSON.stringify(sample(sha("a"))) })).status).toBe(200);
+    expect((await b("/api/import", { method: "POST", body: JSON.stringify(sample(sha("b"))) })).status).toBe(200);
+    const before = await captureNativeSnapshot(env.DB, aId);
+    const r = await a(path, { headers: { "x-metele-account": aId } });
+    expect(r.status).toBe(200);
+    const text = await r.text();
+    expect(JSON.parse(text)).toEqual(before);
+    expect(text).not.toContain(sha("b"));
+    expect(JSON.parse(text).tables).not.toHaveProperty("sessions");
+    expect(JSON.parse(text).tables).not.toHaveProperty("health_tokens");
+    expect(await captureNativeSnapshot(env.DB, aId)).toEqual(before);
+  });
+});

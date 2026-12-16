@@ -6,6 +6,7 @@ import { importHash, importManifestSchema } from "../shared/import-manifest";
 import { ManifestConflict, reserveManifest } from "./import-manifest";
 import { MAX_PHOTO_REQUEST } from "../shared/progress-photo";
 import { forUser } from "./data";
+import { getNativeBackupSnapshot } from "./native-backup-export";
 import { googleCallback, googleStart } from "./google";
 import { coach } from "./modules/coach";
 import { dieta } from "./modules/dieta";
@@ -55,6 +56,9 @@ app.post("/auth/logout", requireUser, async (c) => {
 app.get("/me", requireUser, (c) => c.json({ userId: c.get("userId") }));
 
 app.get("/history", requireUser, async (c) => c.json(await forUser(c.env, c.get("userId")).history()));
+
+// Read-only snapshot for the future local encrypted export. No restore route.
+app.get("/backup/native/snapshot", requireUser, getNativeBackupSnapshot);
 
 // A receipt attests only to the original records transaction, not current rows or R2 objects.
 app.get("/import/:fileSha256", requireUser, async (c) => {
