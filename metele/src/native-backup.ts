@@ -1,9 +1,9 @@
 import { ACCOUNT_HEADER } from "../shared/account";
 import { encodeNativeRestoreRequest, type RestoreRequest } from "../shared/native-backup-restore-request";
-import { accountApi } from "./account";
+
 import { buildNativeBackup } from "../shared/native-backup-local-export";
 import { BackupTransportError, nativeExportSource } from "../shared/native-backup-transport";
-import { ACCOUNT_INVALIDATED } from "./account";
+import { ACCOUNT_INVALIDATED, accountApi } from "./account";
 
 // Future profile action: no download or persistent storage here. The caller owns
 // cancellation on account changes, unmount and logout, and must discard stale Blobs.
@@ -50,12 +50,14 @@ function countMap(value:unknown):value is Record<string,number>{
 export async function prepareNativeRecovery(request:RestoreRequest,bytes:ReadonlyMap<string,Uint8Array<ArrayBuffer>>){
   return encodeNativeRestoreRequest(request,bytes);
 }
-export async function confirmNativeRecovery(userId:string,body:Blob,expected:{groups:number;rows:number;profile:boolean},signal?:AbortSignal){
+export async function confirmNativeRecovery(userId:string,body:Blob,expected:{groups:number;rows:number;profile:boolean;history:boolean;historyCounts:Record<string,number>},signal?:AbortSignal){
   const value=await accountApi<NativeRecoveryConfirmation>(userId,"/backup/native/restore",{
     method:"POST",headers:{"content-type":"application/octet-stream"},body,signal,
     cache:"no-store",credentials:"same-origin",redirect:"error",
   });
-  if(value.records!==expected.rows||value.selectedGroups!==expected.groups||value.profile!==expected.profile||!countMap(value.historyPending)||(value.historyArchived!==undefined&&!countMap(value.historyArchived))){
+  const equalCounts=(a:Record<string,number>,b:Record<string,number>)=>Object.keys(a).length===Object.keys(b).length&&Object.entries(b).every(([key,count])=>a[key]===count);
+  const pending=expected.history?Object.fromEntries(Object.keys(expected.historyCounts).map(key=>[key,0])):expected.historyCounts;
+  if(value.records!==expected.rows||value.selectedGroups!==expected.groups||value.profile!==expected.profile||!countMap(value.historyPending)||!equalCounts(value.historyPending,pending)||(expected.history?(!countMap(value.historyArchived)||!equalCounts(value.historyArchived,expected.historyCounts)):value.historyArchived!==undefined)){
     throw new Error("No pudimos comprobar la confirmación. Conservá la copia y reintentá el mismo intento.");
   }
   return value;

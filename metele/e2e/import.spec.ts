@@ -498,4 +498,27 @@ test("select only new native backup groups without changing a populated account"
   await expect(page.getByRole("button",{name:"Revisar selección"})).toBeDisabled();
   expect(writes).toEqual([]);
   expect(validateNativeSnapshot(await (await page.request.get("/api/backup/native/snapshot",{headers})).json())).toEqual(before);
+  await category.check();
+  await page.getByRole("button",{name:"Revisar selección"}).click();
+  // Simulate loss of the first response after the actual server committed.
+  let sends=0;
+  await page.route("**/api/backup/native/restore",async intercepted=>{
+    sends++;
+    if(sends!==1)return intercepted.continue();
+    const response=await intercepted.fetch();
+    expect(response.status()).toBe(200);
+    await intercepted.abort("failed");
+  });
+  await page.getByLabel("Frase para confirmar recuperación").fill(phrase);
+  await page.getByRole("button",{name:"Confirmar recuperación"}).click();
+  await expect(page.getByRole("button",{name:"Reintentar recuperación"})).toBeVisible();
+  await expect(category).toBeDisabled();
+  await expect(page.getByRole("button",{name:"Cerrar revisión"})).toBeDisabled();
+  await page.getByRole("button",{name:"Reintentar recuperación"}).click();
+  await expect(page.getByTestId("native-recovery-result")).toContainText("Recuperación confirmada.");
+  expect(sends).toBe(2);
+  const after=validateNativeSnapshot(await (await page.request.get("/api/backup/native/snapshot",{headers})).json());
+  expect(after.tables.body_measurements.map(row=>[row.date,row.weight]).sort()).toEqual([["2026-12-01",80],["2026-12-02",81]]);
+  await page.getByRole("button",{name:"Cerrar confirmación"}).click();
+  await expect(page.getByTestId("native-backup-preview")).toHaveCount(0);
 });

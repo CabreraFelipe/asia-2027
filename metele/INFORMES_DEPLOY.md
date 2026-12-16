@@ -370,3 +370,7 @@ METREST1, proyecciones origen/revisión, selección y operación UUID, fotos ele
 
 ## 052B.4 — preparación de confirmación y reapertura local (borrador)
 Adaptador cliente prepara solicitud binaria y exige respuesta con cantidades/grupos/perfil coherentes; conserva intento exacto solo en memoria para reintento manual. Reabre copia cifrada tras selección, verifica EOF y proyección idéntica, retiene únicamente fotos elegidas, no persiste frase ni fotos. Aún no conectado a botones ni ejecutado; falta gestión de respuesta incierta, límites y pruebas E2E. Depende de 052B.3 sin validar. Sin despliegue.
+
+
+## 052B.5 — confirmación desde Respaldos (borrador dependiente de 052B.3)
+Conecta selección y reapertura del archivo cifrado original (frase nuevamente, no persistida), preparación y POST explícito. Valida confirmación de cantidad/perfil e historial exactos. Bloquea cambio de selección y sustitución del archivo durante envío o respuesta incierta; reintento manual usa mismo Blob/UUID; cierre explícito tras incertidumbre advierte revisar cuenta. Prueba navegador amplía caso poblado con pérdida de respuesta posterior a commit y reintento, verifica pesaje previo intacto y nuevo único. No validado; falta probar fotos desde UI, límites, accesibilidad, errores y cierre/cambio cuenta; no desplegar. La cancelación de una solicitud no prueba que no se haya guardado.

@@ -4,7 +4,10 @@ import { validateNativeRestoreValues } from "../shared/native-backup-restore-val
 import { previewNativeMerge } from "../shared/native-backup-merge-preview";
 import type { NativeSnapshot } from "../shared/native-backup-snapshot";
 import { ACCOUNT_INVALIDATED, useAccountId } from "./account";
-import { readNativeComparisonAccount } from "./native-backup";
+import { readNativeComparisonAccount,prepareNativeRecovery,confirmNativeRecovery,type NativeRecoveryConfirmation } from "./native-backup";
+import { reopenNativeSelection } from "../shared/native-backup-inspect";
+import { NativeCryptoError } from "../shared/native-backup-crypto";
+import { Field } from "./ui";
 import { Button, Status } from "./ui";
 
 type Comparison=ReturnType<typeof previewNativeMerge>;
@@ -18,14 +21,18 @@ const LABELS:Record<Table,string>={
   users:"Perfil",user_settings:"Configuración",food_entries:"Alimentos de días sin registro",
 };
 const HISTORY=["imports","legacy_blobs","audit_log","coach_proposals","workout_receipts","import_photo_attempts","import_photo_progress","import_manifests"] as const;
-type Planned={groups:number;history:boolean;photos:number;rows:number};
-export function NativeBackupComparison({source,close}:{source:NativeSnapshot;close:()=>void}) {
+type Planned={groups:number;history:boolean;photos:number;rows:number;profile:boolean;historyCounts:Record<string,number>};
+type Attempt={body:Blob;expected:Planned};
+export function NativeBackupComparison({source,file,close,onLock}:{source:NativeSnapshot;file:File;close:()=>void;onLock:(locked:boolean)=>void}) {
   const userId=useAccountId();
   const active=useRef<AbortController|null>(null);
   const [review,setReview]=useState<Review|null>(null);
   const [selected,setSelected]=useState<Table[]>([]);
   const [includeHistory,setIncludeHistory]=useState(false);
   const [planned,setPlanned]=useState<Planned|null>(null);
+  const [attempt,setAttempt]=useState<Attempt|null>(null);
+  const [result,setResult]=useState<NativeRecoveryConfirmation|null>(null);
+  const [sending,setSending]=useState(false);
   const counts=review?.comparison.counts;
   const eligible=review?.comparison.decisions.filter(row=>row.state==="new")??[];
   const groups=Object.entries(LABELS).map(([table,label])=>({table:table as Table,label,count:eligible.filter(row=>row.table===table).length})).filter(row=>row.count>0);
@@ -42,7 +49,7 @@ export function NativeBackupComparison({source,close}:{source:NativeSnapshot;clo
       const plan=selectNativeMerge(source,review.current,chosen,includeHistory);
       const tables=plan.selectedSnapshot.tables;
       const rows=Object.entries(tables).filter(([table])=>table!=="users"&&table!=="imports"&&table!=="legacy_blobs").reduce((sum,[,items])=>sum+items.length,0);
-      setPlanned({groups:plan.selectedGroups,history:includeHistory,photos:tables.photos.length,rows});
+      setPlanned({groups:plan.selectedGroups,history:includeHistory,photos:tables.photos.length,rows,profile:plan.profileSelected,historyCounts:plan.historyCounts});
     } catch {
       setError("No pudimos preparar esa selección. Puede haber metas principales incompatibles u otros datos que requieran revisión. Probá elegir menos categorías. No se guardó nada.");
     }
@@ -83,29 +90,79 @@ export function NativeBackupComparison({source,close}:{source:NativeSnapshot;clo
       if(active.current===controller) {active.current=null;setBusy(false);}
     }
   }
+  async function recover(phrase?:string) {
+    if(active.current||!planned||!review||result)return;
+    const controller=new AbortController();
+    active.current=controller;setSending(true);onLock(true);setError("");
+    let prepared=attempt;
+    try {
+      if(!prepared){
+        const chosen=eligible.filter(row=>selected.includes(row.table)).map(({table,sourceId})=>({table,sourceId}));
+        const plan=selectNativeMerge(source,review.current,chosen,includeHistory);
+        const ids=new Set(plan.selectedSnapshot.tables.photos.map(row=>String(row.id)));
+        const bytes=await reopenNativeSelection(file,phrase??"",source,ids,controller.signal);
+        if(controller.signal.aborted||active.current!==controller)return;
+        const body=await prepareNativeRecovery({version:"metele-native-restore-request-v1",operationId:crypto.randomUUID(),source,reviewed:review.current,selection:chosen,includeHistory},bytes);
+        if(controller.signal.aborted||active.current!==controller)return;
+        prepared={body,expected:planned};setAttempt(prepared);
+      }
+      const confirmed=await confirmNativeRecovery(userId,prepared.body,prepared.expected,controller.signal);
+      if(controller.signal.aborted||active.current!==controller)return;
+      setResult(confirmed);setAttempt(null);
+    }catch(error){
+      if(active.current===controller&&!controller.signal.aborted){
+        setError(prepared?"No pudimos confirmar este intento. Es posible que se haya guardado. Reintentá el mismo intento o cerrá y revisá tu cuenta.":error instanceof NativeCryptoError?error.message:"No pudimos preparar la recuperación. Revisá la frase, el tamaño de la copia y la selección. No se envió la recuperación.");
+        if(!prepared)onLock(false);
+      }
+    }finally{
+      if(active.current===controller){active.current=null;setSending(false);}
+    }
+  }
+  if(result)return <div data-testid="native-recovery-result" className="grid gap-3">
+    <Status>Recuperación confirmada.</Status>
+    <p>Grupos recuperados: {result.selectedGroups}. Registros: {result.records}. Perfil: {result.profile?"recuperado":"sin cambios"}.</p>
+    <p className="text-sm text-soft">El servidor confirmó la operación. Revisá tus datos y conservá el archivo original. El historial archivado no se vuelve a activar.</p>
+    <Button type="button" onClick={close}>Cerrar confirmación</Button>
+  </div>;
   return <div className="mb-3 grid gap-3">
-    <Button type="button" onClick={compare} disabled={busy}>{busy?"Comparando…":"Comparar con mi cuenta"}</Button>
+    <Button type="button" onClick={compare} disabled={busy||sending||Boolean(attempt)}>{busy?"Comparando…":"Comparar con mi cuenta"}</Button>
     {counts&&<div data-testid="native-merge-comparison" className="grid gap-2">
       <dl className="grid grid-cols-2 gap-3">
         {([["Nuevos",counts.new],["Coinciden",counts.matched],["Con diferencias",counts.conflict],["Requieren revisión",counts.review]] as const).map(([label,count])=><div key={label} className="rounded-xl bg-night p-3"><dt className="text-sm text-soft">{label}</dt><dd className="text-2xl font-extrabold tabular-nums">{count}</dd></div>)}
       </dl>
-      <p className="text-sm text-soft">Se cuentan grupos de registros; un entrenamiento incluye sus series. Una coincidencia no acredita identidad histórica. Las fotos coincidentes requieren verificar sus archivos. El historial se revisará aparte. No se guardó nada.</p>
+      <p className="text-sm text-soft">Se cuentan grupos de registros; un entrenamiento incluye sus series. Una coincidencia no acredita identidad histórica. Las fotos coincidentes requieren verificar sus archivos. El historial se revisa aparte. Estos resultados corresponden al momento de la comparación.</p>
     </div>}
     {review&&<div className="grid gap-3 rounded-xl border border-line p-3">
       <h3 className="font-bold">Elegí qué recuperar</h3>
       <p className="text-sm text-soft">Solo podés elegir categorías con registros nuevos. Se incluyen todos los grupos nuevos de cada categoría; los demás se conservan sin cambios.</p>
       {groups.length===0&&<p className="text-sm text-soft">No encontramos grupos nuevos para seleccionar.</p>}
       {groups.map(group=><label key={group.table} className="flex min-h-11 items-center gap-3 text-sm">
-        <input type="checkbox" checked={selected.includes(group.table)} onChange={event=>changeSelection(group.table,event.currentTarget.checked)}/>
+        <input type="checkbox" checked={selected.includes(group.table)} disabled={sending||Boolean(attempt)} onChange={event=>changeSelection(group.table,event.currentTarget.checked)}/>
         <span>{group.label} ({group.count})</span>
       </label>)}
-      {historyCount>0&&<label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={includeHistory} onChange={event=>{setIncludeHistory(event.currentTarget.checked);setPlanned(null);setError("");}}/><span>Archivar historial antiguo ({historyCount} registros)</span></label>}
-      <Button type="button" variant="ghost" onClick={reviewSelection} disabled={!selectedCount&&!includeHistory}>Revisar selección</Button>
+      {historyCount>0&&<label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={includeHistory} disabled={sending||Boolean(attempt)} onChange={event=>{setIncludeHistory(event.currentTarget.checked);setPlanned(null);setError("");}}/><span>Archivar historial antiguo ({historyCount} registros)</span></label>}
+      <Button type="button" variant="ghost" onClick={reviewSelection} disabled={sending||Boolean(attempt)||(!selectedCount&&!includeHistory)}>Revisar selección</Button>
       {planned&&<div data-testid="native-merge-selection" className="grid gap-2 rounded-xl bg-night p-3 text-sm">
         <p className="font-bold">Selección preparada</p>
         <p>Grupos nuevos seleccionados: {planned.groups}. Registros asociados (incluidas fotos y configuración, sin contar perfil ni historial): {planned.rows}. Fotos: {planned.photos}.</p>
         <p>Archivo histórico: {planned.history?"solicitado, requiere comprobación":"no solicitado"}.</p>
-        <p className="text-soft">Todavía no se puede confirmar la recuperación. No se guardó nada.</p>
+        <p className="text-soft">Solo se agregarán los grupos elegidos. Conservá el archivo original. Volvé a ingresar la frase para confirmar; no se enviará al servidor.</p>
+        {!attempt&&<form className="grid gap-3" onSubmit={event=>{
+          event.preventDefault();
+          if(sending)return;
+          const form=event.currentTarget;
+          const phrase=String(new FormData(form).get("recovery-phrase")??"");
+          form.reset();void recover(phrase);
+        }}>
+          <Field id="native-recovery-phrase" name="recovery-phrase" label="Frase para confirmar recuperación" type="password" autoComplete="off" maxLength={1024} required disabled={sending}/>
+          <Button type="submit" disabled={sending}>Confirmar recuperación</Button>
+        </form>}
+        {sending&&<Status>Preparando o recuperando tus datos… No cierres esta pantalla.</Status>}
+        {attempt&&!sending&&<div className="grid gap-2">
+          <Button type="button" onClick={()=>void recover()}>Reintentar recuperación</Button>
+          <Button type="button" variant="ghost" onClick={close}>Cerrar y revisar mi cuenta</Button>
+          <p className="text-soft">Si cerrás, se pierde el intento temporal. Antes de recuperar de nuevo, compará el archivo con tu cuenta.</p>
+        </div>}
       </div>}
     </div>}
     {error&&<Status tone="error">{error}</Status>}

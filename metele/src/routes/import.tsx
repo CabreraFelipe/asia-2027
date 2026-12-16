@@ -85,10 +85,11 @@ export function Import() {
   const api = useAccountApi();
   const [preview, setPreview] = useState<Preview | null>(null);
   const userId=useAccountId();
-  const [nativeSource,setNativeSource]=useState<{userId:string;snapshot:NativeSnapshot}|null>(null);
+  const [nativeSource,setNativeSource]=useState<{userId:string;snapshot:NativeSnapshot;file:File}|null>(null);
   const nativePreview=nativeSource?.userId===userId?nativeBackupCounts(nativeSource.snapshot):null;
   const reviewGeneration=useRef(0);
-  const closeNative=useCallback(()=>{reviewGeneration.current++;setNativeSource(null);},[]);
+  const [nativeLocked,setNativeLocked]=useState(false);
+  const closeNative=useCallback(()=>{reviewGeneration.current++;setNativeSource(null);setNativeLocked(false);},[]);
   useEffect(()=>{
     const invalidate=(event:Event)=>{if((event as CustomEvent<string>).detail===userId) closeNative();};
     const storage=(event:StorageEvent)=>{if(event.key==="metele-active-account"&&event.newValue!==userId) closeNative();};
@@ -106,13 +107,13 @@ export function Import() {
       <NativeBackupExport />
       <Card title="Recuperar datos">
         <p className="mb-4 text-soft">
-          Elegí tu archivo de respaldo. Metele reconoce automáticamente las copias anteriores compatibles (.json) y las copias protegidas (.metele). Si el archivo está cifrado, ingresá su frase. Por ahora, las copias .metele se pueden revisar y comparar con tu cuenta, pero todavía no recuperar. La frase nunca sale de este dispositivo.
+          Elegí tu archivo de respaldo. Metele reconoce automáticamente las copias anteriores compatibles (.json) y las copias protegidas (.metele). Si el archivo está cifrado, ingresá su frase. Revisá la copia y elegí qué recuperar antes de confirmar. La frase nunca sale de este dispositivo.
         </p>
         <form
           className="grid gap-4"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (state.busy) return;
+            if (state.busy||nativeLocked) return;
             const formElement = e.currentTarget;
             const form = new FormData(formElement);
             const file = form.get("file") as File | null;
@@ -127,7 +128,7 @@ export function Import() {
                 formElement.reset();
                 const snapshot = await openNativeBackupForReview(file, pass);
                 if(generation!==reviewGeneration.current) {setState({});return;}
-                setNativeSource({userId,snapshot});
+                setNativeSource({userId,snapshot,file});
                 setState({});
                 return;
               }
@@ -177,9 +178,9 @@ export function Import() {
             }
           }}
         >
-          <Field label="Archivo del respaldo (.json o .metele)" id="file" name="file" type="file" accept=".json,.metele,application/json,application/octet-stream" />
-          <Field label="Frase del respaldo (solo si está cifrado)" id="pass" name="pass" type="password" autoComplete="off" />
-          <Button type="submit" disabled={Boolean(state.busy)}>Revisar contenido</Button>
+          <Field label="Archivo del respaldo (.json o .metele)" id="file" name="file" type="file" accept=".json,.metele,application/json,application/octet-stream" disabled={nativeLocked} />
+          <Field label="Frase del respaldo (solo si está cifrado)" id="pass" name="pass" type="password" autoComplete="off" disabled={nativeLocked} />
+          <Button type="submit" disabled={Boolean(state.busy)||nativeLocked}>Revisar contenido</Button>
         </form>
       </Card>
 
@@ -189,9 +190,9 @@ export function Import() {
           <dl data-testid="native-backup-preview" className="mb-4 grid grid-cols-2 gap-3">
             {nativePreview.map(({ label, count }) => <div key={label} className="rounded-xl bg-night p-3"><dt className="text-sm text-soft">{label}</dt><dd className="text-2xl font-extrabold tabular-nums">{count}</dd></div>)}
           </dl>
-          <p className="mb-3 text-sm text-soft">Estas cantidades corresponden a la copia, no a una comparación con tu cuenta. La recuperación todavía no está disponible.</p>
-          {nativeSource?.userId===userId&&<NativeBackupComparison source={nativeSource.snapshot} close={closeNative}/>}
-          <Button variant="ghost" type="button" onClick={closeNative}>Cerrar revisión</Button>
+          <p className="mb-3 text-sm text-soft">Estas cantidades corresponden a la copia original, no al estado de tu cuenta.</p>
+          {nativeSource?.userId===userId&&<NativeBackupComparison source={nativeSource.snapshot} file={nativeSource.file} close={closeNative} onLock={setNativeLocked}/>}
+          <Button variant="ghost" type="button" onClick={closeNative} disabled={nativeLocked}>Cerrar revisión</Button>
         </Card>
       )}
 
