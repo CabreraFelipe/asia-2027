@@ -3,7 +3,7 @@ import { ACCOUNT_HEADER } from "../shared/account";
 import { decodeNativeRestoreRequest,NATIVE_RESTORE_REQUEST_MAX } from "../shared/native-backup-restore-request";
 import { SnapshotError } from "../shared/native-backup-snapshot";
 import { NativeOpaqueDataError } from "../shared/native-backup-opaque-data";
-import { restoreSelectedNativeRecords } from "./native-backup-initial-restore";
+import { NativeRestoreStaleReview, restoreSelectedNativeRecords } from "./native-backup-initial-restore";
 import type { AppEnv } from "./session";
 
 class RequestLimit extends Error {}
@@ -44,6 +44,7 @@ export async function postNativeRestore(c:Context<AppEnv>){
   }catch(error){
     if(error instanceof RequestLimit)return c.json({error:"La recuperación supera el límite de esta versión."},413);
     if(error instanceof NativeOpaqueDataError)return c.json({error:"Hay datos que requieren revisión antes de recuperar la copia."},409);
+    if(error instanceof NativeRestoreStaleReview)return c.json({error:error.message,code:"restore_review_stale"},409);
     if(error instanceof SnapshotError)return c.json({error:error.message},409);
     // Do not expose or log request bodies, storage keys, or database failures.
     return c.json({error:"No pudimos confirmar la recuperación. Conservá la copia y reintentá el mismo intento.",code:"restore_unconfirmed"},500);

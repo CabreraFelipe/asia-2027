@@ -4,6 +4,7 @@ import { validateNativeRestoreValues } from "../shared/native-backup-restore-val
 import { previewNativeMerge } from "../shared/native-backup-merge-preview";
 import type { NativeSnapshot } from "../shared/native-backup-snapshot";
 import { ACCOUNT_INVALIDATED, useAccountId } from "./account";
+import { ApiError } from "./api";
 import { readNativeComparisonAccount,prepareNativeRecovery,confirmNativeRecovery,type NativeRecoveryConfirmation } from "./native-backup";
 import { reopenNativeSelection } from "../shared/native-backup-inspect";
 import { NativeCryptoError } from "../shared/native-backup-crypto";
@@ -94,6 +95,7 @@ export function NativeBackupComparison({source,file,close,onLock}:{source:Native
     if(active.current||!planned||!review||result)return;
     const controller=new AbortController();
     active.current=controller;setSending(true);onLock(true);setError("");
+    const retrying=attempt!==null;
     let prepared=attempt;
     try {
       if(!prepared){
@@ -111,6 +113,14 @@ export function NativeBackupComparison({source,file,close,onLock}:{source:Native
       setResult(confirmed);setAttempt(null);
     }catch(error){
       if(active.current===controller&&!controller.signal.aborted){
+        // A definitive pre-write rejection can unlock only a first submission.
+        // An earlier uncertain response may still have committed: retain its UUID
+        // and body even if a subsequent request receives a stale-review rejection.
+        if(!retrying&&prepared&&error instanceof ApiError&&error.status===409&&error.code==="restore_review_stale"){
+          setAttempt(null);setReview(null);setSelected([]);setIncludeHistory(false);setPlanned(null);onLock(false);
+          setError("Tu cuenta cambió desde la comparación. No se aplicó esta recuperación. Volvé a comparar con tu cuenta antes de confirmar.");
+          return;
+        }
         setError(prepared?"No pudimos confirmar este intento. Es posible que se haya guardado. Reintentá el mismo intento o cerrá y revisá tu cuenta.":error instanceof NativeCryptoError?error.message:"No pudimos preparar la recuperación. Revisá la frase, el tamaño de la copia y la selección. No se envió la recuperación.");
         if(!prepared)onLock(false);
       }

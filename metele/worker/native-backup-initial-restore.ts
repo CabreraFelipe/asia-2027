@@ -17,6 +17,11 @@ import { nativeRestoreOperation, readNativeRestoreReceipt, nativeRestoreReceiptI
 const ORDER = ["body_measurements", "daily_logs", "exercises", "food_entries", "goals",
   "health_daily", "journal_entries", "nutrition_plans", "routines", "routine_items",
   "saved_foods", "workout_sessions", "workout_sets"] as const;
+// This specific rejection occurs before R2 staging and the data batch.
+// Do not classify general SnapshotError or a failed batch as definitive.
+export class NativeRestoreStaleReview extends SnapshotError {
+  constructor() { super("La cuenta cambió. Volvé a revisar la copia."); }
+}
 const MAX_INITIAL_ROWS = 2000;
 const MAX_INITIAL_STATEMENTS = 600;
 const MAX_INITIAL_DATA_BYTES = 8 * 1024 * 1024;
@@ -140,7 +145,7 @@ async function writeNativeRecords(db: D1Database, userId: string, input: unknown
     guard=nativeRestoreEmptyGuard(db,userId);
   } else {
     const actual=await captureNativeSnapshot(db,userId);
-    if(snapshotSignature(actual)!==snapshotSignature(mode.reviewed)) throw new SnapshotError("La cuenta cambió. Volvé a revisar la copia.");
+    if(snapshotSignature(actual)!==snapshotSignature(mode.reviewed)) throw new NativeRestoreStaleReview();
     guard=nativeRestoreUnchangedGuard(db,userId,mode.reviewed);
   }
   const statements: D1PreparedStatement[] = [guard];

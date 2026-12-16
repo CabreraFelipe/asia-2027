@@ -66,7 +66,9 @@ describe("native selected restore transport",()=>{
     expect(await captureNativeSnapshot(env.DB,account.userId)).toEqual(r.reviewed);
     await env.DB.prepare("UPDATE users SET preferred_name=? WHERE id=?").bind("Cambio",account.userId).run();
     const before=await captureNativeSnapshot(env.DB,account.userId);
-    expect((await send(account.userId)).status).toBe(409);
+    const stale=await send(account.userId);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({code:"restore_review_stale"});
     expect(await captureNativeSnapshot(env.DB,account.userId)).toEqual(before);
     expect((await captureNativeSnapshot(env.DB,other.userId)).tables.body_measurements).toHaveLength(0);
   });

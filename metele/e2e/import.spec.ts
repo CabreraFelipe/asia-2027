@@ -505,6 +505,7 @@ test("select only new native backup groups without changing a populated account"
   let sends=0;
   await page.route("**/api/backup/native/restore",async intercepted=>{
     sends++;
+    if(sends===2)return intercepted.fulfill({status:409,contentType:"application/json",body:JSON.stringify({error:"La cuenta cambió. Volvé a revisar la copia.",code:"restore_review_stale"})});
     if(sends!==1)return intercepted.continue();
     const response=await intercepted.fetch();
     expect(response.status()).toBe(200);
@@ -516,8 +517,12 @@ test("select only new native backup groups without changing a populated account"
   await expect(category).toBeDisabled();
   await expect(page.getByRole("button",{name:"Cerrar revisión"})).toBeDisabled();
   await page.getByRole("button",{name:"Reintentar recuperación"}).click();
+  // A later rejection does not disprove the earlier uncertain commit.
+  await expect(page.getByRole("button",{name:"Reintentar recuperación"})).toBeVisible();
+  await expect(category).toBeDisabled();
+  await page.getByRole("button",{name:"Reintentar recuperación"}).click();
   await expect(page.getByTestId("native-recovery-result")).toContainText("Recuperación confirmada.");
-  expect(sends).toBe(2);
+  expect(sends).toBe(3);
   const after=validateNativeSnapshot(await (await page.request.get("/api/backup/native/snapshot",{headers})).json());
   expect(after.tables.body_measurements.map(row=>[row.date,row.weight]).sort()).toEqual([["2026-12-01",80],["2026-12-02",81]]);
   await page.getByRole("button",{name:"Cerrar confirmación"}).click();
@@ -623,11 +628,15 @@ test("reject a native recovery after the destination changes in another tab",asy
   await page.getByRole("button",{name:"Confirmar recuperación"}).click();
   const rejected=await response;
   expect(rejected.status()).toBe(409);
-  expect((await rejected.json()).error).toContain("La cuenta cambió");
+  expect(await rejected.json()).toMatchObject({code:"restore_review_stale"});
   await expect(page.getByTestId("native-recovery-result")).toHaveCount(0);
-  await expect(page.getByRole("button",{name:"Reintentar recuperación"})).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("No se aplicó esta recuperación.");
+  await expect(page.getByRole("button",{name:"Reintentar recuperación"})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Comparar con mi cuenta"})).toBeEnabled();
   const after=validateNativeSnapshot(await (await page.request.get("/api/backup/native/snapshot",{headers})).json());
   expect(after).toEqual(changed);
-  await page.getByRole("button",{name:"Cerrar y revisar mi cuenta"}).click();
+  await page.getByRole("button",{name:"Comparar con mi cuenta"}).click();
+  await expect(page.getByRole("checkbox",{name:"Pesajes y mediciones (1)",exact:true})).not.toBeChecked();
+  await page.getByRole("button",{name:"Cerrar revisión"}).click();
   await expect(page.getByTestId("native-backup-preview")).toHaveCount(0);
 });
