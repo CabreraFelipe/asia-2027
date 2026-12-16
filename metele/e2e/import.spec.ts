@@ -544,11 +544,13 @@ test("recover a verified photo without sending the phrase or changing other cate
   const fields=NATIVE_SNAPSHOT_TABLES.find(spec=>spec.table==="photos")!.columns;
   const photoId=crypto.randomUUID();
   incoming.tables.photos.push({...Object.fromEntries(fields.map(key=>[key,null])),id:photoId,date:"2026-12-02",view:"Frente",kind:"progress",content_type:"image/png",bytes:png.length,sha256,created_at:1796083200123});
+  const otherPhotoId=crypto.randomUUID();
+  incoming.tables.photos.push({...incoming.tables.photos[0]!,id:otherPhotoId,date:"2026-12-03",view:"Perfil"});
   const measurementFields=NATIVE_SNAPSHOT_TABLES.find(spec=>spec.table==="body_measurements")!.columns;
   incoming.tables.body_measurements.push({...Object.fromEntries(measurementFields.map(key=>[key,null])),id:crypto.randomUUID(),date:"2026-12-02",weight:81,created_at:1796083200123});
   const phrase="frase sintética de fotografía";
   const parts:Buffer[]=[];
-  for await(const part of encodeNativeBackup(incoming,[{id:photoId,bytes:png}],phrase))parts.push(Buffer.from(part));
+  for await(const part of encodeNativeBackup(incoming,[{id:photoId,bytes:png},{id:otherPhotoId,bytes:png}],phrase))parts.push(Buffer.from(part));
   let sends=0;
   await page.route("**/api/backup/native/restore",async route=>{
     sends++;
@@ -556,15 +558,22 @@ test("recover a verified photo without sending the phrase or changing other cate
     expect(body).not.toBeNull();
     expect(body!.includes(Buffer.from(phrase))).toBe(false);
     const decoded=await decodeNativeRestoreRequest(new Blob([new Uint8Array(body!)]));
-    expect(decoded.request.selection).toEqual([{table:"photos",sourceId:photoId}]);
-    expect(decoded.bytes.get(photoId)).toEqual(png);
+    const expectedId=sends===1?photoId:otherPhotoId;
+    expect(decoded.request.selection).toEqual([{table:"photos",sourceId:expectedId}]);
+    expect(decoded.bytes.size).toBe(1);
+    expect(decoded.bytes.get(expectedId)).toEqual(png);
     await route.continue();
   });
   await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({name:"fotos.metele",mimeType:"application/octet-stream",buffer:Buffer.concat(parts)});
   await page.getByLabel("Frase del respaldo").fill(phrase);
   await page.getByRole("button",{name:"Revisar contenido"}).click();
   await page.getByRole("button",{name:"Comparar con mi cuenta"}).click();
-  await page.getByRole("checkbox",{name:"Fotografías (1)",exact:true}).check();
+  const category=page.getByRole("checkbox",{name:"Fotografías (2)",exact:true});
+  await category.check();
+  await page.getByText("Elegir registros de fotografías (2 de 2)",{exact:true}).click();
+  await page.getByRole("checkbox",{name:"Registro 2 · 2026-12-03 · Perfil",exact:true}).uncheck();
+  await expect(category).toHaveJSProperty("indeterminate",true);
+  await expect(page.getByRole("checkbox",{name:"Registro 1 · 2026-12-02 · Frente",exact:true})).toBeChecked();
   await expect(page.getByRole("checkbox",{name:"Pesajes y mediciones (1)",exact:true})).not.toBeChecked();
   await page.getByRole("button",{name:"Revisar selección"}).click();
   await page.getByLabel("Frase para confirmar recuperación").fill("frase incorrecta de prueba");
@@ -583,6 +592,19 @@ test("recover a verified photo without sending the phrase or changing other cate
   const image=await page.request.get("/api/backup/native/photo/"+String(after.tables.photos[0]!.id),{headers});
   expect(image.status()).toBe(200);
   expect(await image.body()).toEqual(Buffer.from(png));
+  await page.getByRole("button",{name:"Continuar con la misma copia"}).click();
+  const remaining=page.getByRole("checkbox",{name:"Fotografías (1)",exact:true});
+  await expect(remaining).not.toBeChecked();
+  await remaining.check();
+  await page.getByRole("button",{name:"Revisar selección"}).click();
+  await page.getByLabel("Frase para confirmar recuperación").fill(phrase);
+  await page.getByRole("button",{name:"Confirmar recuperación"}).click();
+  await expect(page.getByTestId("native-recovery-result")).toContainText("Recuperación confirmada.");
+  expect(sends).toBe(2);
+  const final=validateNativeSnapshot(await (await page.request.get("/api/backup/native/snapshot",{headers})).json());
+  expect(final.tables.body_measurements).toEqual(before.tables.body_measurements);
+  expect(final.tables.photos.map(row=>[row.date,row.view]).sort()).toEqual([["2026-12-02","Frente"],["2026-12-03","Perfil"]]);
+  expect(final.tables.photos).toContainEqual(after.tables.photos[0]);
 });
 
 test("reject a native recovery after the destination changes in another tab",async({page,context},info)=>{

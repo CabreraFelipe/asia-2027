@@ -25,11 +25,46 @@ const LABELS:Record<Table,string>={
 const HISTORY=["imports","legacy_blobs","audit_log","coach_proposals","workout_receipts","import_photo_attempts","import_photo_progress","import_manifests"] as const;
 type Planned={groups:number;history:boolean;photos:number;rows:number;profile:boolean;historyCounts:Record<string,number>};
 type Attempt={body:Blob;expected:Planned};
+type Decision=Comparison["decisions"][number];
+const selectionKey=(row:Pick<Decision,"table"|"sourceId">)=>JSON.stringify([row.table,row.sourceId]);
+const PAGE_SIZE=25;
+
+function NativeGroupPicker({table,label,items,source,selected,locked,onChange}:{table:Table;label:string;items:Decision[];source:NativeSnapshot;selected:ReadonlySet<string>;locked:boolean;onChange:(items:Decision[],checked:boolean)=>void}){
+  const [page,setPage]=useState(0);
+  const count=items.filter(item=>selected.has(selectionKey(item))).length;
+  const pages=Math.ceil(items.length/PAGE_SIZE);
+  const index=Math.min(page,pages-1);
+  function description(item:Decision,position:number){
+    const row=table==="food_entries"?undefined:source.tables[table].find(value=>value.id===item.sourceId);
+    const details=table==="food_entries"?[item.sourceId]:[row?.date,row?.view,row?.exercise_name,row?.name,row?.title].filter((value):value is string=>typeof value==="string"&&value.length>0);
+    return ["Registro "+(position+1),...new Set(details.map(value=>value.slice(0,80)))].join(" · ");
+  }
+  return <div className="grid gap-1">
+    <label className="flex min-h-11 items-center gap-3 text-sm">
+      <input type="checkbox" checked={count===items.length} ref={element=>{if(element)element.indeterminate=count>0&&count<items.length;}} disabled={locked} onChange={event=>onChange(items,event.currentTarget.checked)}/>
+      <span>{label} ({items.length})</span>
+    </label>
+    {items.length>1&&<details className="ml-6 rounded-lg border border-line p-2 text-sm">
+      <summary className="min-h-11 cursor-pointer py-3">Elegir registros de {label.toLowerCase()} ({count} de {items.length})</summary>
+      <div className="grid gap-1">
+        {items.slice(index*PAGE_SIZE,(index+1)*PAGE_SIZE).map((item,i)=><label key={selectionKey(item)} className="flex min-h-11 items-center gap-3 break-words">
+          <input type="checkbox" checked={selected.has(selectionKey(item))} disabled={locked} onChange={event=>onChange([item],event.currentTarget.checked)}/>
+          <span className="min-w-0">{description(item,index*PAGE_SIZE+i)}</span>
+        </label>)}
+      </div>
+      {pages>1&&<div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="ghost" disabled={index===0} onClick={()=>setPage(index-1)}>Anterior</Button>
+        <span>Página {index+1} de {pages}</span>
+        <Button type="button" variant="ghost" disabled={index+1>=pages} onClick={()=>setPage(index+1)}>Siguiente</Button>
+      </div>}
+    </details>}
+  </div>;
+}
 export function NativeBackupComparison({source,file,close,onLock}:{source:NativeSnapshot;file:File;close:()=>void;onLock:(locked:boolean)=>void}) {
   const userId=useAccountId();
   const active=useRef<AbortController|null>(null);
   const [review,setReview]=useState<Review|null>(null);
-  const [selected,setSelected]=useState<Table[]>([]);
+  const [selected,setSelected]=useState<Set<string>>(()=>new Set());
   const [includeHistory,setIncludeHistory]=useState(false);
   const [planned,setPlanned]=useState<Planned|null>(null);
   const [attempt,setAttempt]=useState<Attempt|null>(null);
@@ -37,17 +72,22 @@ export function NativeBackupComparison({source,file,close,onLock}:{source:Native
   const [sending,setSending]=useState(false);
   const counts=review?.comparison.counts;
   const eligible=review?.comparison.decisions.filter(row=>row.state==="new")??[];
-  const groups=Object.entries(LABELS).map(([table,label])=>({table:table as Table,label,count:eligible.filter(row=>row.table===table).length})).filter(row=>row.count>0);
+  const groups=Object.entries(LABELS).map(([table,label])=>({table:table as Table,label,items:eligible.filter(row=>row.table===table)})).filter(row=>row.items.length>0);
   const historyCount=HISTORY.reduce((sum,table)=>sum+source.tables[table].length,0);
-  const selectedCount=eligible.filter(row=>selected.includes(row.table)).length;
-  function changeSelection(table:Table,checked:boolean) {
-    setSelected(old=>checked?[...old,table]:old.filter(item=>item!==table));setPlanned(null);setError("");
+  const selectedCount=eligible.filter(row=>selected.has(selectionKey(row))).length;
+  function changeSelection(items:Decision[],checked:boolean) {
+    setSelected(old=>{
+      const next=new Set(old);
+      for(const item of items){const key=selectionKey(item);if(checked)next.add(key);else next.delete(key);}
+      return next;
+    });
+    setPlanned(null);setError("");
   }
   function reviewSelection() {
     if(!review) return;
     setPlanned(null);setError("");
     try {
-      const chosen=eligible.filter(row=>selected.includes(row.table)).map(({table,sourceId})=>({table,sourceId}));
+      const chosen=eligible.filter(row=>selected.has(selectionKey(row))).map(({table,sourceId})=>({table,sourceId}));
       const plan=selectNativeMerge(source,review.current,chosen,includeHistory);
       nativeRestoreRequestBudget({version:"metele-native-restore-request-v1",operationId:"00000000-0000-4000-8000-000000000000",source,reviewed:review.current,selection:chosen,includeHistory});
       const tables=plan.selectedSnapshot.tables;
@@ -82,7 +122,7 @@ export function NativeBackupComparison({source,file,close,onLock}:{source:Native
   async function compare() {
     if(active.current) return;
     const controller=new AbortController();
-    active.current=controller;setBusy(true);setReview(null);setSelected([]);setIncludeHistory(false);setPlanned(null);setError("");
+    active.current=controller;setBusy(true);setReview(null);setSelected(new Set());setIncludeHistory(false);setPlanned(null);setError("");
     try {
       const current=await readNativeComparisonAccount(userId,controller.signal);
       if(controller.signal.aborted||active.current!==controller) return;
@@ -102,7 +142,7 @@ export function NativeBackupComparison({source,file,close,onLock}:{source:Native
     let prepared=attempt;
     try {
       if(!prepared){
-        const chosen=eligible.filter(row=>selected.includes(row.table)).map(({table,sourceId})=>({table,sourceId}));
+        const chosen=eligible.filter(row=>selected.has(selectionKey(row))).map(({table,sourceId})=>({table,sourceId}));
         const plan=selectNativeMerge(source,review.current,chosen,includeHistory);
         const ids=new Set(plan.selectedSnapshot.tables.photos.map(row=>String(row.id)));
         const bytes=await reopenNativeSelection(file,phrase??"",source,ids,controller.signal);
@@ -120,7 +160,7 @@ export function NativeBackupComparison({source,file,close,onLock}:{source:Native
         // An earlier uncertain response may still have committed: retain its UUID
         // and body even if a subsequent request receives a stale-review rejection.
         if(!retrying&&prepared&&error instanceof ApiError&&error.status===409&&error.code==="restore_review_stale"){
-          setAttempt(null);setReview(null);setSelected([]);setIncludeHistory(false);setPlanned(null);onLock(false);
+          setAttempt(null);setReview(null);setSelected(new Set());setIncludeHistory(false);setPlanned(null);onLock(false);
           setError("Tu cuenta cambió desde la comparación. No se aplicó esta recuperación. Volvé a comparar con tu cuenta antes de confirmar.");
           return;
         }
@@ -135,7 +175,8 @@ export function NativeBackupComparison({source,file,close,onLock}:{source:Native
     <Status>Recuperación confirmada.</Status>
     <p>Grupos recuperados: {result.selectedGroups}. Registros: {result.records}. Perfil: {result.profile?"recuperado":"sin cambios"}.</p>
     <p className="text-sm text-soft">El servidor confirmó la operación. Revisá tus datos y conservá el archivo original. El historial archivado no se vuelve a activar.</p>
-    <Button type="button" onClick={close}>Cerrar confirmación</Button>
+    <Button type="button" onClick={()=>{setResult(null);onLock(false);void compare();}}>Continuar con la misma copia</Button>
+    <Button type="button" variant="ghost" onClick={close}>Cerrar confirmación</Button>
   </div>;
   return <div className="mb-3 grid gap-3">
     <Button type="button" onClick={compare} disabled={busy||sending||Boolean(attempt)}>{busy?"Comparando…":"Comparar con mi cuenta"}</Button>
@@ -147,12 +188,10 @@ export function NativeBackupComparison({source,file,close,onLock}:{source:Native
     </div>}
     {review&&<div className="grid gap-3 rounded-xl border border-line p-3">
       <h3 className="font-bold">Elegí qué recuperar</h3>
-      <p className="text-sm text-soft">Solo podés elegir categorías con registros nuevos. Se incluyen todos los grupos nuevos de cada categoría; los demás se conservan sin cambios.</p>
+      <p className="text-sm text-soft">Podés elegir categorías completas o registros nuevos individuales. Las series, ejercicios de rutina y alimentos asociados se recuperan junto con su grupo. Los demás datos se conservan sin cambios.</p>
       {groups.length===0&&<p className="text-sm text-soft">No encontramos grupos nuevos para seleccionar.</p>}
-      {groups.map(group=><label key={group.table} className="flex min-h-11 items-center gap-3 text-sm">
-        <input type="checkbox" checked={selected.includes(group.table)} disabled={sending||Boolean(attempt)} onChange={event=>changeSelection(group.table,event.currentTarget.checked)}/>
-        <span>{group.label} ({group.count})</span>
-      </label>)}
+      {groups.map(group=><NativeGroupPicker key={group.table} table={group.table} label={group.label} items={group.items} source={source} selected={selected} locked={sending||Boolean(attempt)} onChange={changeSelection}/>)}
+      <p className="text-sm text-soft">Grupos seleccionados: {selectedCount}.</p>
       {historyCount>0&&<label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={includeHistory} disabled={sending||Boolean(attempt)} onChange={event=>{setIncludeHistory(event.currentTarget.checked);setPlanned(null);setError("");}}/><span>Archivar historial antiguo ({historyCount} registros)</span></label>}
       <Button type="button" variant="ghost" onClick={reviewSelection} disabled={sending||Boolean(attempt)||(!selectedCount&&!includeHistory)}>Revisar selección</Button>
       {planned&&<div data-testid="native-merge-selection" className="grid gap-2 rounded-xl bg-night p-3 text-sm">
