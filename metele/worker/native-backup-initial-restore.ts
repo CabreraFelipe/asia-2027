@@ -4,14 +4,14 @@ import { NATIVE_SNAPSHOT_TABLES, SnapshotError, type NativeSnapshot, type Snapsh
 import { isEmptyNativeDestination, nativeRestoreEmptyGuard } from "./native-backup-destination";
 import { prepareNativeRestorePhoto, stageNativeRestorePhoto } from "./native-backup-restore-photos";
 import { NATIVE_LOCAL_EXPORT_MAX } from "../shared/native-backup-local-export";
+import { checkNativeOpaqueData } from "../shared/native-backup-opaque-data";
+import { prepareNativeProvenance } from "../shared/native-backup-provenance";
+import { packageNativeHistory } from "../shared/native-backup-history";
 
-// Internal first-stage writer for relational records and verified photographs.
-// Historical provenance still requires a separate safe persistence contract.
+// Internal first-stage writer for records, verified photos and inert history.
 const ORDER = ["body_measurements", "daily_logs", "exercises", "food_entries", "goals",
   "health_daily", "journal_entries", "nutrition_plans", "routines", "routine_items",
   "saved_foods", "workout_sessions", "workout_sets"] as const;
-const NOT_SUPPORTED = ["imports", "legacy_blobs", "audit_log", "coach_proposals",
-  "workout_receipts", "import_photo_attempts", "import_photo_progress", "import_manifests"] as const;
 const MAX_INITIAL_ROWS = 200;
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
@@ -21,7 +21,7 @@ function columns(table: keyof NativeSnapshot["tables"]): readonly string[] {
   return spec.columns;
 }
 
-function insert(db: D1Database, table: typeof ORDER[number] | "user_settings", userId: string, row: SnapshotRow) {
+function insert(db: D1Database, table: typeof ORDER[number] | "user_settings" | "imports" | "legacy_blobs", userId: string, row: SnapshotRow) {
   const keys = columns(table);
   return db.prepare(`INSERT INTO ${quote(table)} ("user_id",${keys.map(quote).join(",")}) VALUES (${["user_id", ...keys].map(() => "?").join(",")})`)
     .bind(userId, ...keys.map(key => row[key]));
@@ -35,9 +35,7 @@ export async function restoreInitialNativeRecords(db: D1Database, userId: string
   if (!userId) throw new SnapshotError("No se pudo verificar la cuenta.");
   // Detach from mutable caller data before the first asynchronous operation.
   const snapshot = validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
-  if (NOT_SUPPORTED.some(table => snapshot.tables[table].length > 0)) {
-    throw new SnapshotError("Esta etapa todavía no admite historial de importaciones u operaciones.");
-  }
+  checkNativeOpaqueData(snapshot);
   const rowCount = ORDER.reduce((sum, table) => sum + snapshot.tables[table].length, 0) + snapshot.tables.user_settings.length + snapshot.tables.photos.length;
   if (rowCount > MAX_INITIAL_ROWS) throw new SnapshotError("La recuperación supera el límite de esta etapa.");
   const plan = planNativeRestore(snapshot);
@@ -53,6 +51,12 @@ export async function restoreInitialNativeRecords(db: D1Database, userId: string
     if (photoBytes > NATIVE_LOCAL_EXPORT_MAX) throw new SnapshotError("Las fotos superan el límite de esta etapa.");
     staged.push({ row, bytes: bytes.slice(), target: plan.records.photos[i]! });
   }
+  const provenance = await prepareNativeProvenance(snapshot, plan);
+  const archive = await packageNativeHistory(snapshot, provenance);
+  const anchors = [...provenance.anchors, ...archive.anchors];
+  const blobs = [...plan.provenance.legacy_blobs, ...archive.blobs];
+  if (rowCount + anchors.length + blobs.length > MAX_INITIAL_ROWS) throw new SnapshotError("El historial supera el límite de esta etapa.");
+  checkNativeOpaqueData({ ...snapshot, tables: { ...snapshot.tables, legacy_blobs: blobs } });
   // Verify every image before staging any object. No partial visible records.
   for (const p of staged) await prepareNativeRestorePhoto(userId, p.row, p.bytes);
   if (!await isEmptyNativeDestination(db, userId)) throw new SnapshotError("La cuenta ya contiene información.");
@@ -60,6 +64,8 @@ export async function restoreInitialNativeRecords(db: D1Database, userId: string
   const profileKeys = columns("users");
   statements.push(db.prepare(`UPDATE users SET ${profileKeys.map(key => `${quote(key)}=?`).join(",")} WHERE id=?`)
     .bind(...profileKeys.map(key => plan.profile[key]), userId));
+  for (const row of anchors) statements.push(insert(db, "imports", userId, row));
+  for (const row of blobs) statements.push(insert(db, "legacy_blobs", userId, row));
   for (const row of plan.settings) statements.push(insert(db, "user_settings", userId, row));
   for (const table of ORDER) for (const row of plan.records[table]) statements.push(insert(db, table, userId, row));
   for (const p of staged) {

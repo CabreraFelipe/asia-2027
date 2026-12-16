@@ -43,11 +43,34 @@ describe("initial internal native record restore", () => {
     expect((await b.api("/api/me")).status).toBe(200);
     expect(restored.tables.audit_log.map(row=>row.action)).toEqual(["backup.native.restore"]);
   });
-  it("rejects unsupported history before writing anything", async () => {
-    const { snapshot } = await source();
-    const b = await login("native-history-unsupported");
+  it("preserves original history on a second restore without reviving old operations", async () => {
+    const {snapshot} = await source();
+    const b = await login("native-history-destination"), c = await login("native-history-second");
+    const original = {id:"old-import",format:"asia84-portable-v1",file_sha256:"a".repeat(64),counts:'{ "bodies": 1 }',created_at:1796083200123,manifest_sha256:null};
+    snapshot.tables.imports.push(original);
+    snapshot.tables.body_measurements[0]!.import_id=original.id;
+    snapshot.tables.legacy_blobs.push({id:"old-blob",import_id:original.id,key:"legacy",value:'{ "settings": {} }'});
     snapshot.tables.audit_log.push({action:"historical",created_at:1796083200123});
-    await expect(restoreInitialNativeRecords(env.DB,b.userId,snapshot)).rejects.toThrow("todavía no admite");
+    await restoreInitialNativeRecords(env.DB,b.userId,snapshot);
+    const restored = await captureNativeSnapshot(env.DB,b.userId);
+    expect(restored.tables.audit_log.map(row=>row.action)).toEqual(["backup.native.restore"]);
+    expect(restored.tables.imports.every(row=>row.format==="metele-native-provenance-v1")).toBe(true);
+    expect(restored.tables.imports.find(row=>row.id===restored.tables.body_measurements[0]!.import_id)).toBeDefined();
+    const evidence = restored.tables.legacy_blobs.filter(row=>String(row.key).startsWith("native-history-v1:")).map(row=>JSON.parse(String(row.value)));
+    expect(evidence).toContainEqual({version:"metele-native-history-v1",kind:"evidence",record:{table:"imports",position:0,original}});
+    expect(await (await b.api(`/api/import/${original.file_sha256}`)).json()).toEqual({receipt:null});
+    await restoreInitialNativeRecords(env.DB,c.userId,restored);
+    const again=await captureNativeSnapshot(env.DB,c.userId);
+    for (const row of restored.tables.legacy_blobs) expect(again.tables.legacy_blobs.some(candidate=>candidate.key===row.key&&candidate.value===row.value)).toBe(true);
+    expect(again.tables.audit_log.map(row=>row.action)).toEqual(["backup.native.restore"]);
+    expect(again.tables.workout_receipts).toHaveLength(0);
+    expect(again.tables.coach_proposals).toHaveLength(0);
+  });
+  it("rejects opaque credential fields before saving records",async()=>{
+    const {snapshot}=await source();
+    const b=await login("native-unsafe-history");
+    snapshot.tables.workout_sessions[0]!.extra='{"apiKey":"synthetic-test"}';
+    await expect(restoreInitialNativeRecords(env.DB,b.userId,snapshot)).rejects.toThrow("claves de acceso");
     expect(await isEmptyNativeDestination(env.DB,b.userId)).toBe(true);
   });
   it("rejects a populated destination and never overwrites its data", async () => {
