@@ -7,6 +7,7 @@ import { ManifestConflict, reserveManifest } from "./import-manifest";
 import { MAX_PHOTO_REQUEST } from "../shared/progress-photo";
 import { forUser } from "./data";
 import { getNativeBackupSnapshot, getNativeBackupPhoto } from "./native-backup-export";
+import { postNativeRestore } from "./native-backup-restore-route";
 import { googleCallback, googleStart } from "./google";
 import { coach } from "./modules/coach";
 import { dieta } from "./modules/dieta";
@@ -57,9 +58,10 @@ app.get("/me", requireUser, (c) => c.json({ userId: c.get("userId") }));
 
 app.get("/history", requireUser, async (c) => c.json(await forUser(c.env, c.get("userId")).history()));
 
-// Read-only snapshot for the future local encrypted export. No restore route.
+// Authenticated export and explicit selected-record recovery.
 app.get("/backup/native/snapshot", requireUser, getNativeBackupSnapshot);
 app.get("/backup/native/photo/:id", requireUser, getNativeBackupPhoto);
+app.post("/backup/native/restore", requireUser, postNativeRestore);
 
 // A receipt attests only to the original records transaction, not current rows or R2 objects.
 app.get("/import/:fileSha256", requireUser, async (c) => {

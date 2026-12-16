@@ -362,3 +362,7 @@ Al solicitar archivo completo en cuenta existente, después de la comprobación 
 
 ## 052B.2 — selección visual por categorías
 052B.1b validado 383/383 (285+8+90, ejecución 49737431702). Integra el borrador f2c04cf0 sobre la base corregida: selección explícita por categoría, resumen recalculado, historial separado, comprobación con cuenta poblada y respaldo cifrado sintético (un pesaje conflictivo y uno nuevo), sin escrituras. No habilita aplicación definitiva. Pendiente validación y transporte/confirmación segura; sin despliegue.
+
+
+## 052B.3 — transferencia binaria y conexión autenticada (borrador)
+METREST1, proyecciones origen/revisión, selección y operación UUID, fotos elegidas verificadas por longitud/contenedor/SHA-256. Límite provisional 16 MiB total, 8 MiB cabecera, 64 fotos; cuerpo leído con límite antes de materializar; no frase ni destino en envoltorio. Ruta POST exige sesión, mismo origen y cabecera cuenta; escritor comprueba estado y guarda selección en lote, recibo idempotente. Cuatro pruebas de códec, recuperación y reintento, cabecera/estado obsoletos. Solo candidato de validación: falta conectar UI, ensayos de límite/memoria, cancelación y casos de recepción incierta. No despliegue. La capacidad de recuperación puede ser menor que la de exportación hasta verificar límites.

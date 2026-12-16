@@ -1,0 +1,73 @@
+import { env } from "cloudflare:test";
+import { describe,expect,it } from "vitest";
+import { ACCOUNT_HEADER } from "../shared/account";
+import { encodeNativeRestoreRequest,decodeNativeRestoreRequest,type RestoreRequest } from "../shared/native-backup-restore-request";
+import { NATIVE_SNAPSHOT_TABLES,SnapshotError,type SnapshotRow } from "../shared/native-backup-snapshot";
+import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
+import { login } from "./helpers";
+
+const png=Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),c=>c.charCodeAt(0));
+function row(table:string,fields:SnapshotRow):SnapshotRow{
+  const spec=NATIVE_SNAPSHOT_TABLES.find(s=>s.table===table)!;
+  return {...Object.fromEntries(spec.columns.map(key=>[key,null])),...fields};
+}
+async function fixture(){
+  const account=await login("native-request");
+  const reviewed=await captureNativeSnapshot(env.DB,account.userId);
+  const source=structuredClone(reviewed);
+  const id=crypto.randomUUID();
+  source.tables.body_measurements.push(row("body_measurements",{id,date:"2026-12-02",weight:81,created_at:1796083200123}));
+  const r:RestoreRequest={version:"metele-native-restore-request-v1",operationId:crypto.randomUUID(),source,reviewed,selection:[{table:"body_measurements",sourceId:id}],includeHistory:false};
+  return {account,r};
+}
+async function withPhotos(r:RestoreRequest){
+  const sha256=[...new Uint8Array(await crypto.subtle.digest("SHA-256",png))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  const p=row("photos",{id:"a",date:"2026-12-01",view:"Frente",kind:"progress",bytes:png.length,sha256,content_type:"image/png",created_at:1796083200123});
+  r.source.tables.photos.push(p,{...p,id:"b",view:"Perfil"});
+  r.selection=[...r.selection,{table:"photos",sourceId:"b"}];
+  return new Map([["b",png]]);
+}
+describe("native selected restore transport",()=>{
+  it("round trips only the selected photo and rejects missing, extra or changed bytes",async()=>{
+    const {r}=await fixture(),bytes=await withPhotos(r);
+    const blob=await encodeNativeRestoreRequest(r,bytes);
+    const result=await decodeNativeRestoreRequest(blob);
+    expect(result.request).toEqual(r);expect(result.bytes).toEqual(bytes);
+    const corrupt=png.slice();corrupt[corrupt.length-1]=corrupt[corrupt.length-1]!^1;
+    for(const bad of [new Map(),new Map([["a",png],["b",png]]),new Map([["b",corrupt]])])await expect(encodeNativeRestoreRequest(r,bad)).rejects.toThrow(SnapshotError);
+    await expect(decodeNativeRestoreRequest(blob.slice(0,-1))).rejects.toThrow(SnapshotError);
+    await expect(decodeNativeRestoreRequest(new Blob([blob,new Uint8Array([0])]))).rejects.toThrow(SnapshotError);
+    await expect(decodeNativeRestoreRequest(new Blob([blob.slice(0,-1),corrupt.slice(-1)]))).rejects.toThrow(SnapshotError);
+  });
+  it("rejects extra identity or phrase fields and a non-new selection",async()=>{
+    const {r}=await fixture();
+    for(const extra of [{userId:"other"},{phrase:"secret"}])await expect(encodeNativeRestoreRequest({...r,...extra},new Map())).rejects.toThrow(SnapshotError);
+    await expect(encodeNativeRestoreRequest({...r,selection:[{table:"users",sourceId:"profile"}]},new Map())).rejects.toThrow(SnapshotError);
+  });
+  it("commits only selected data for the authenticated account and retries the exact attempt",async()=>{
+    const {account,r}=await fixture(),bytes=await withPhotos(r);
+    const blob=await encodeNativeRestoreRequest(r,bytes);
+    const send=()=>account.api("/api/backup/native/restore",{method:"POST",headers:{[ACCOUNT_HEADER]:account.userId,"content-type":"application/octet-stream"},body:blob});
+    const first=await send();expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({records:2,selectedGroups:2});
+    const after=await captureNativeSnapshot(env.DB,account.userId);
+    expect(after.tables.body_measurements).toHaveLength(1);
+    expect(after.tables.body_measurements[0]!.weight).toBe(81);
+    expect(after.tables.photos).toHaveLength(1);
+    expect(after.tables.photos[0]!.view).toBe("Perfil");
+    const retry=await send();expect(retry.status).toBe(200);
+    expect(await captureNativeSnapshot(env.DB,account.userId)).toEqual(after);
+  });
+  it("rejects stale account header, absent header and changed reviewed state",async()=>{
+    const {account,r}=await fixture(),other=await login("native-other");
+    const blob=await encodeNativeRestoreRequest(r,new Map());
+    const send=(id?:string)=>account.api("/api/backup/native/restore",{method:"POST",headers:{"content-type":"application/octet-stream",...(id?{[ACCOUNT_HEADER]:id}:{})},body:blob});
+    expect((await send(other.userId)).status).toBe(409);expect((await send()).status).toBe(409);
+    expect(await captureNativeSnapshot(env.DB,account.userId)).toEqual(r.reviewed);
+    await env.DB.prepare("UPDATE users SET preferred_name=? WHERE id=?").bind("Cambio",account.userId).run();
+    const before=await captureNativeSnapshot(env.DB,account.userId);
+    expect((await send(account.userId)).status).toBe(409);
+    expect(await captureNativeSnapshot(env.DB,account.userId)).toEqual(before);
+    expect((await captureNativeSnapshot(env.DB,other.userId)).tables.body_measurements).toHaveLength(0);
+  });
+});
