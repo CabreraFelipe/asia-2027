@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { ACCOUNT_HEADER } from "../shared/account";
+import { encodeNativeBackup } from "../shared/native-backup-payload";
+import { validateNativeSnapshot } from "../shared/native-backup-snapshot";
 
 const dir = new URL("../tools/backup-fixtures/out/", import.meta.url);
 const { fixtures } = JSON.parse(readFileSync(new URL("manifest.json", dir), "utf8"));
@@ -445,6 +448,9 @@ test("prepare and download a new encrypted backup without changing existing data
   await expect(comparison.getByText("Coinciden",{exact:true})).toBeVisible();
   await expect(comparison.getByText("Con diferencias",{exact:true})).toBeVisible();
   await expect(comparison.getByText("Requieren revisión",{exact:true})).toBeVisible();
+  await expect(page.getByText("Elegí qué recuperar",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Revisar selección"})).toBeDisabled();
+  await expect(page.getByText("No encontramos grupos nuevos para seleccionar.")).toBeVisible();
   expect(requests).toHaveLength(3);
   expect(requests.join(" ")).not.toContain(phrase);
   expect(writes).toEqual([]);
@@ -453,4 +459,43 @@ test("prepare and download a new encrypted backup without changing existing data
   await expect(comparison).toHaveCount(0);
   await page.getByRole("banner").getByRole("link", { name: "Historial" }).click();
   await expect(page.getByText("Todavía no hay registros")).toBeVisible();
+});
+
+
+test("select only new native backup groups without changing a populated account",async({page},info)=>{
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`native-selection-${info.project.name}-${crypto.randomUUID()}@test.example`);
+  await page.getByRole("button",{name:"Entrar en modo desarrollo"}).click();
+  await page.getByRole("banner").getByRole("link",{name:"Respaldos"}).click();
+  const legacy={body:{"2026-12-01":{weight:80}},diet:{},work:{},settings:{}};
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({name:"previous.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(legacy))});
+  await page.getByRole("button",{name:"Revisar contenido"}).click();
+  await page.getByRole("button",{name:"Confirmar e importar"}).click();
+  await expect(page.getByText("Listo, importado")).toBeVisible();
+  const account=await (await page.request.get("/api/me")).json();
+  const headers={[ACCOUNT_HEADER]:String(account.userId)};
+  const before=validateNativeSnapshot(await (await page.request.get("/api/backup/native/snapshot",{headers})).json());
+  const incoming=structuredClone(before);
+  incoming.tables.body_measurements[0]!.weight=99;
+  incoming.tables.body_measurements.push({...incoming.tables.body_measurements[0]!,id:crypto.randomUUID(),date:"2026-12-02",weight:81});
+  const phrase="frase sintética de selección";
+  const parts:Buffer[]=[];
+  for await(const part of encodeNativeBackup(incoming,[],phrase)) parts.push(Buffer.from(part));
+  const writes:string[]=[];
+  page.on("request",request=>{if(request.method()==="POST"&&/\/api\/(backup|import|photos)/.test(request.url()))writes.push(request.url());});
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({name:"seleccion.metele",mimeType:"application/octet-stream",buffer:Buffer.concat(parts)});
+  await page.getByLabel("Frase del respaldo").fill(phrase);
+  await page.getByRole("button",{name:"Revisar contenido"}).click();
+  await page.getByRole("button",{name:"Comparar con mi cuenta"}).click();
+  const category=page.getByRole("checkbox",{name:"Pesajes y mediciones (1)",exact:true});
+  await expect(category).not.toBeChecked();
+  await expect(page.getByRole("button",{name:"Revisar selección"})).toBeDisabled();
+  await category.check();
+  await page.getByRole("button",{name:"Revisar selección"}).click();
+  await expect(page.getByTestId("native-merge-selection")).toContainText("Grupos nuevos seleccionados: 1.");
+  await category.uncheck();
+  await expect(page.getByTestId("native-merge-selection")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Revisar selección"})).toBeDisabled();
+  expect(writes).toEqual([]);
+  expect(validateNativeSnapshot(await (await page.request.get("/api/backup/native/snapshot",{headers})).json())).toEqual(before);
 });

@@ -205,3 +205,7 @@ Al solicitar archivo completo en cuenta existente, después de la comprobación 
 
 ## 052B.1b — corregir prueba de navegación tras cambio de marca
 052B.1a: ejecución 49717689290, 293/293 internas y 88/90 navegador; dos fallos del mismo escenario por selector de enlace obsoleto «importá tu respaldo». Se ajusta a «recuperá tus datos» sin alterar funcionalidad ni relajar pruebas. Borrador 052B.2 f2c04cf0 pendiente de reaplicar tras validación de esta corrección. Sin despliegue.
+
+
+## 052B.2 — selección visual por categorías
+052B.1b validado 383/383 (285+8+90, ejecución 49737431702). Integra el borrador f2c04cf0 sobre la base corregida: selección explícita por categoría, resumen recalculado, historial separado, comprobación con cuenta poblada y respaldo cifrado sintético (un pesaje conflictivo y uno nuevo), sin escrituras. No habilita aplicación definitiva. Pendiente validación y transporte/confirmación segura; sin despliegue.
