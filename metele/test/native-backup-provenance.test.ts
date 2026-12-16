@@ -58,6 +58,7 @@ describe("native restore historical provenance",()=>{
     const result=await prepareNativeProvenance(s,p);
     expect(result.anchors).toHaveLength(1);
     expect(result.anchors[0]).toMatchObject({id:p.provenance.imports[0]!.id,format:NATIVE_PROVENANCE_FORMAT,counts:"{}",manifest_sha256:null});
+    expect(result.anchors[0]!.file_sha256).toMatch(/^native:[0-9a-f]{64}$/);
     expect(result.anchors[0]!.file_sha256).not.toBe(s.tables.imports[0]!.file_sha256);
     expect(p.records.workout_sessions[0]!.import_id).toBe(result.anchors[0]!.id);
     expect(p.provenance.legacy_blobs[0]!.import_id).toBe(result.anchors[0]!.id);

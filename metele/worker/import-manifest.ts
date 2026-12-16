@@ -1,3 +1,4 @@
+import { LEGACY_IMPORT_FORMAT } from "../shared/native-backup-provenance-marker";
 import { and, eq } from "drizzle-orm";
 import { manifestIdentity, recordsIdentity, type ImportManifest } from "../shared/import-manifest";
 import type { FullImportRequest } from "../shared/import-schema";
@@ -33,7 +34,7 @@ export async function reserveManifest(env: Env, userId: string, fileSha256: stri
       return { mode: "bound" as const, manifestSha256: row.manifestSha256 };
     }
     const prior = await d.select({ manifestSha256: imports.manifestSha256 }).from(imports)
-      .where(and(eq(imports.userId, userId), eq(imports.fileSha256, fileSha256))).get();
+      .where(and(eq(imports.userId, userId), eq(imports.fileSha256, fileSha256), eq(imports.format, LEGACY_IMPORT_FORMAT))).get();
     if (prior) {
       if (prior.manifestSha256 !== null) throw new ManifestConflict();
       return { mode: "historical" as const };

@@ -1,5 +1,6 @@
 import { validateNativeSnapshot, SnapshotError, type NativeSnapshot, type SnapshotRow } from "./native-backup-snapshot";
 import { MAX_PHOTO_BYTES } from "./progress-photo";
+import { NATIVE_PROVENANCE_FORMAT, isNativeProvenanceKey } from "./native-backup-provenance-marker";
 
 type Table = keyof NativeSnapshot["tables"];
 type Rule = { required: readonly string[]; integers?: readonly string[]; reals?: readonly string[]; json?: readonly string[]; enums?: Record<string, readonly (string | number)[]>; unique?: readonly (readonly string[])[] };
@@ -44,7 +45,11 @@ function validateRow(table: Table, row: SnapshotRow, rule: Rule) {
       try { JSON.parse(value as string); } catch { throw fail(table, key); }
     }
   }
-  if (table === "imports" && (!hash(row.file_sha256) || (row.manifest_sha256 !== null && !hash(row.manifest_sha256)))) throw fail(table, "file_sha256");
+  if (table === "imports") {
+    if (row.format === NATIVE_PROVENANCE_FORMAT) {
+      if (!isNativeProvenanceKey(row.file_sha256) || row.manifest_sha256 !== null || row.counts !== "{}") throw fail(table, "file_sha256");
+    } else if (!hash(row.file_sha256) || (row.manifest_sha256 !== null && !hash(row.manifest_sha256))) throw fail(table, "file_sha256");
+  }
   if (table === "photos" && (!hash(row.sha256) || typeof row.bytes !== "number" || row.bytes < 1 || row.bytes > MAX_PHOTO_BYTES)) throw fail(table, "bytes/sha256");
 }
 

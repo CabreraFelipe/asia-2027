@@ -2,7 +2,8 @@ import { planNativeRestore } from "./native-backup-restore-plan";
 import { validateNativeRestoreValues } from "./native-backup-restore-values";
 import { SnapshotError, type SnapshotRow } from "./native-backup-snapshot";
 
-export const NATIVE_PROVENANCE_FORMAT = "metele-native-provenance-v1";
+import { NATIVE_PROVENANCE_FORMAT } from "./native-backup-provenance-marker";
+export { NATIVE_PROVENANCE_FORMAT } from "./native-backup-provenance-marker";
 export const NATIVE_HISTORY_VERSION = "metele-native-history-v1";
 type Plan = ReturnType<typeof planNativeRestore>;
 type HistoryRow = { table: string; position: number; original: SnapshotRow };
@@ -27,7 +28,7 @@ export async function prepareNativeProvenance(input: unknown, plan: Plan) {
         original.id === mapped.id || Object.keys(original).some(key=>key !== "id" && original[key] !== mapped[key])) {
       throw new SnapshotError("Procedencia de respaldo no válida.");
     }
-    const hash = await digest(`metele-native-provenance-v1:${mapped.id}`);
+    const hash = `native:${await digest(`metele-native-provenance-v1:${mapped.id}`)}`;
     if (sourceHashes.has(hash) || newHashes.has(hash)) throw new SnapshotError("Identidad de procedencia repetida.");
     newHashes.add(hash);
     anchors.push({id:mapped.id,format:NATIVE_PROVENANCE_FORMAT,file_sha256:hash,manifest_sha256:null,counts:"{}",created_at:original.created_at!});

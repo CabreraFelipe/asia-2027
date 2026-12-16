@@ -1,4 +1,5 @@
 // The only way routes touch personal tables: every query is bound to one userId.
+import { LEGACY_IMPORT_FORMAT } from "../shared/native-backup-provenance-marker";
 import { and, asc, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
@@ -55,7 +56,7 @@ export function forUser(env: Env, userId: string) {
   const importReceipt = (fileSha256: string) => d
     .select({ counts: imports.counts, manifestSha256: imports.manifestSha256 })
     .from(imports)
-    .where(and(eq(imports.userId, userId), eq(imports.fileSha256, fileSha256)))
+    .where(and(eq(imports.userId, userId), eq(imports.fileSha256, fileSha256), eq(imports.format, LEGACY_IMPORT_FORMAT)))
     .get();
   return {
     importReceipt,
