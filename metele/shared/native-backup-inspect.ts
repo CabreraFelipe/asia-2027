@@ -41,3 +41,20 @@ export function nativeBackupCounts(snapshot:NativeSnapshot) {
     { label: "Ejercicios del catálogo", count: tables.exercises.length },
   ];
 }
+
+
+// Reopen only after the user chooses which data to recover. Authenticate all
+// frames again, keep only selected photo bytes and verify the same projection.
+// No passphrase or decrypted image is kept in browser persistent storage.
+export async function reopenNativeSelection(file:Blob,phrase:string,expected:NativeSnapshot,photoIds:ReadonlySet<string>,signal?:AbortSignal){
+  if(file.size>NATIVE_LOCAL_EXPORT_MAX)throw new SnapshotError("El archivo supera el límite de esta versión.");
+  const photos=new Map<string,Uint8Array<ArrayBuffer>>();
+  const canceled=()=>{if(signal?.aborted)throw new SnapshotError("Se canceló la preparación.");};
+  canceled();
+  const snapshot=await readNativeBackup(file,phrase,async(meta,bytes)=>{
+    canceled();if(photoIds.has(meta.id))photos.set(meta.id,bytes);
+  });
+  canceled();checkNativeOpaqueData(snapshot);
+  if(JSON.stringify(snapshot)!==JSON.stringify(expected)||photos.size!==photoIds.size)throw new SnapshotError("La copia no coincide con la revisión. Volvé a revisarla.");
+  return photos;
+}

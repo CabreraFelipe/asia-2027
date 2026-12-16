@@ -213,3 +213,7 @@ Al solicitar archivo completo en cuenta existente, después de la comprobación 
 
 ## 052B.3 — transferencia binaria y conexión autenticada (borrador)
 METREST1, proyecciones origen/revisión, selección y operación UUID, fotos elegidas verificadas por longitud/contenedor/SHA-256. Límite provisional 16 MiB total, 8 MiB cabecera, 64 fotos; cuerpo leído con límite antes de materializar; no frase ni destino en envoltorio. Ruta POST exige sesión, mismo origen y cabecera cuenta; escritor comprueba estado y guarda selección en lote, recibo idempotente. Cuatro pruebas de códec, recuperación y reintento, cabecera/estado obsoletos. Solo candidato de validación: falta conectar UI, ensayos de límite/memoria, cancelación y casos de recepción incierta. No despliegue. La capacidad de recuperación puede ser menor que la de exportación hasta verificar límites.
+
+
+## 052B.4 — preparación de confirmación y reapertura local (borrador)
+Adaptador cliente prepara solicitud binaria y exige respuesta con cantidades/grupos/perfil coherentes; conserva intento exacto solo en memoria para reintento manual. Reabre copia cifrada tras selección, verifica EOF y proyección idéntica, retiene únicamente fotos elegidas, no persiste frase ni fotos. Aún no conectado a botones ni ejecutado; falta gestión de respuesta incierta, límites y pruebas E2E. Depende de 052B.3 sin validar. Sin despliegue.
