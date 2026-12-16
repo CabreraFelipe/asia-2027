@@ -67,3 +67,57 @@ describe("initial internal native record restore", () => {
     expect(await isEmptyNativeDestination(env.DB,b.userId)).toBe(true);
   });
 });
+
+const imageUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+async function withPhotos() {
+  const {a} = await source();
+  for (const view of ["Frente","Perfil"]) {
+    expect((await a.api("/api/photos",{method:"POST",body:JSON.stringify({kind:"progress",date:"2026-12-01",view,exerciseName:null,dataUrl:imageUrl})})).status).toBe(200);
+  }
+  const snapshot = await captureNativeSnapshot(env.DB,a.userId);
+  const bytes = Uint8Array.from(atob(imageUrl.split(",")[1]!), c=>c.charCodeAt(0));
+  return {a,snapshot,bytes,photoInput:{bucket:env.PHOTOS,bytes:new Map(snapshot.tables.photos.map(row=>[String(row.id),bytes.slice()]))}};
+}
+
+describe("native restore records and photos together", () => {
+  it("restores two separate photo rows with identical image bytes and destination-only access", async () => {
+    const {a,snapshot,bytes,photoInput} = await withPhotos();
+    const b = await login("native-photo-destination");
+    expect(await restoreInitialNativeRecords(env.DB,b.userId,snapshot,photoInput)).toEqual({records:8,profile:true});
+    const after = await captureNativeSnapshot(env.DB,b.userId);
+    expect(after.tables.photos).toHaveLength(2);
+    expect(after.tables.workout_sets[0]!.kg).toBe(12.75);
+    for (const photo of after.tables.photos) {
+      const original = snapshot.tables.photos.find(row=>row.view===photo.view)!;
+      expect(photo.id).not.toBe(original.id);
+      expect(photo).toEqual({...original,id:photo.id});
+      const response = await b.api(`/api/photos/${photo.id}`);
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+      expect((await a.api(`/api/photos/${photo.id}`)).status).toBe(404);
+    }
+    expect(await captureNativeSnapshot(env.DB,a.userId)).toEqual(snapshot);
+  });
+  it("rejects corrupt or missing photo bytes before making any records or objects visible", async () => {
+    const {snapshot,photoInput} = await withPhotos();
+    const b = await login("native-photo-corrupt");
+    const last = String(snapshot.tables.photos[1]!.id);
+    const changed = photoInput.bytes.get(last)!;
+    changed[changed.length-1] = changed[changed.length-1]! ^ 1;
+    await expect(restoreInitialNativeRecords(env.DB,b.userId,snapshot,photoInput)).rejects.toThrow();
+    expect(await isEmptyNativeDestination(env.DB,b.userId)).toBe(true);
+    expect((await env.PHOTOS.list({prefix:`u/${b.userId}/`})).objects).toHaveLength(0);
+    photoInput.bytes.delete(last);
+    await expect(restoreInitialNativeRecords(env.DB,b.userId,snapshot,photoInput)).rejects.toThrow();
+    expect(await isEmptyNativeDestination(env.DB,b.userId)).toBe(true);
+  });
+  it("does not stage photos for a destination that is already populated", async () => {
+    const {snapshot,photoInput} = await withPhotos();
+    const b = await login("native-photo-populated");
+    await env.DB.prepare("INSERT INTO body_measurements (id,user_id,date,weight) VALUES (?,?,?,?)").bind(crypto.randomUUID(),b.userId,"2026-12-02",99).run();
+    const before = await captureNativeSnapshot(env.DB,b.userId);
+    await expect(restoreInitialNativeRecords(env.DB,b.userId,snapshot,photoInput)).rejects.toThrow();
+    expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(before);
+    expect((await env.PHOTOS.list({prefix:`u/${b.userId}/`})).objects).toHaveLength(0);
+  });
+});
