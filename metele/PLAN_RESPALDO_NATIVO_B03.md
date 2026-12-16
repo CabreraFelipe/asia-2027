@@ -221,3 +221,7 @@ Adaptador cliente prepara solicitud binaria y exige respuesta con cantidades/gru
 
 ## 052B.5 — confirmación desde Respaldos (borrador dependiente de 052B.3)
 Conecta selección y reapertura del archivo cifrado original (frase nuevamente, no persistida), preparación y POST explícito. Valida confirmación de cantidad/perfil e historial exactos. Bloquea cambio de selección y sustitución del archivo durante envío o respuesta incierta; reintento manual usa mismo Blob/UUID; cierre explícito tras incertidumbre advierte revisar cuenta. Prueba navegador amplía caso poblado con pérdida de respuesta posterior a commit y reintento, verifica pesaje previo intacto y nuevo único. No validado; falta probar fotos desde UI, límites, accesibilidad, errores y cierre/cambio cuenta; no desplegar. La cancelación de una solicitud no prueba que no se haya guardado.
+
+
+## 052B.6 — prueba integral de recuperación fotográfica (borrador)
+Añade navegación con copia sintética cifrada que contiene foto PNG y pesaje: seleccionar solo fotos, frase incorrecta no genera POST, frase correcta envía una sola foto y no incluye frase en cuerpo, verificación de selección decodificada, identidad nueva, SHA-256 y lectura binaria de foto final, pesajes intactos. Pendiente validación sobre 052B.5; no implica prueba en equipo físico. Sin despliegue.
