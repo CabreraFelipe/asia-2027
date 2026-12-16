@@ -662,3 +662,53 @@ test("reject a native recovery after the destination changes in another tab",asy
   await page.getByRole("button",{name:"Cerrar revisión"}).click();
   await expect(page.getByTestId("native-backup-preview")).toHaveCount(0);
 });
+
+test("discard a prepared native recovery when another tab changes the account",async({page,context},info)=>{
+  const suffix=info.project.name+"-"+crypto.randomUUID();
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill("native-switch-a-"+suffix+"@test.example");
+  await page.getByRole("button",{name:"Entrar en modo desarrollo"}).click();
+  await page.getByRole("banner").getByRole("link",{name:"Respaldos"}).click();
+  const a=await (await page.request.get("/api/me")).json();
+  const headersA={[ACCOUNT_HEADER]:String(a.userId)};
+  const before=validateNativeSnapshot(await (await page.request.get("/api/backup/native/snapshot",{headers:headersA})).json());
+  const incoming=structuredClone(before);
+  const fields=NATIVE_SNAPSHOT_TABLES.find(spec=>spec.table==="body_measurements")!.columns;
+  incoming.tables.body_measurements.push({...Object.fromEntries(fields.map(key=>[key,null])),id:crypto.randomUUID(),date:"2026-12-02",weight:81,created_at:1796083200123});
+  const phrase="frase sintética de cambio de cuenta";
+  const parts:Buffer[]=[];
+  for await(const part of encodeNativeBackup(incoming,[],phrase))parts.push(Buffer.from(part));
+  let sends=0;
+  await page.route("**/api/backup/native/restore",async route=>{sends++;await route.continue();});
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({name:"cuenta-a.metele",mimeType:"application/octet-stream",buffer:Buffer.concat(parts)});
+  await page.getByLabel("Frase del respaldo").fill(phrase);
+  await page.getByRole("button",{name:"Revisar contenido"}).click();
+  await page.getByRole("button",{name:"Comparar con mi cuenta"}).click();
+  await page.getByRole("checkbox",{name:"Pesajes y mediciones (1)",exact:true}).check();
+  await page.getByRole("button",{name:"Revisar selección"}).click();
+  await page.getByLabel("Frase para confirmar recuperación").fill(phrase);
+  await expect(page.getByRole("button",{name:"Confirmar recuperación"})).toBeEnabled();
+
+  const other=await context.newPage();
+  try{
+    await other.goto("/entrar");
+    await other.getByLabel("Email (solo desarrollo)").fill("native-switch-b-"+suffix+"@test.example");
+    await other.getByRole("button",{name:"Entrar en modo desarrollo"}).click();
+    await expect(other.getByRole("navigation",{name:"Secciones"})).toBeVisible();
+    const b=await (await other.request.get("/api/me")).json();
+    expect(b.userId).not.toBe(a.userId);
+    await page.bringToFront();
+    await expect(page.getByTestId("native-backup-preview")).toHaveCount(0);
+    await expect(page.getByRole("button",{name:"Confirmar recuperación"})).toHaveCount(0);
+    await expect(page.getByLabel("Frase para confirmar recuperación")).toHaveCount(0);
+    expect(sends).toBe(0);
+    const snapshotB=validateNativeSnapshot(await (await other.request.get("/api/backup/native/snapshot",{headers:{[ACCOUNT_HEADER]:String(b.userId)}})).json());
+    expect(snapshotB.tables.body_measurements).toEqual([]);
+    await other.goto("/entrar");
+    await other.getByLabel("Email (solo desarrollo)").fill("native-switch-a-"+suffix+"@test.example");
+    await other.getByRole("button",{name:"Entrar en modo desarrollo"}).click();
+    await expect(other.getByRole("navigation",{name:"Secciones"})).toBeVisible();
+    const after=validateNativeSnapshot(await (await other.request.get("/api/backup/native/snapshot",{headers:headersA})).json());
+    expect(after.tables.body_measurements).toEqual(before.tables.body_measurements);
+  }finally{await other.close();}
+});
