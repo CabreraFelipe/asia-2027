@@ -6,7 +6,7 @@ import { Button, Card, Field, Status } from "../../ui";
 import { type DraftExercise, exercisesFromSets, fmtDay, invalid, type Session, setText, toSets } from "./model";
 import { ExerciseEditor, inputCls } from "./train";
 
-const SOURCE = { classic: "Importada de Asia 2027", pro: "Importada de Asia 2027 · PRO", app: null };
+const SOURCE = { classic: "Sesión importada", pro: "Sesión importada · PRO", app: null };
 
 export function GymHistory() {
   const api = useAccountApi();
@@ -108,7 +108,7 @@ function SessionEditor({ id }: { id: string }) {
   }, [id, api]);
 
   if (!s || !form) return msg ? <Status tone="error">{msg}</Status> : <Status>Cargando la sesión…</Status>;
-  if (s.source !== "app") return <Card title="Solo lectura"><p className="text-soft">Las sesiones importadas de Asia 2027 no se pueden cambiar.</p></Card>;
+  if (s.source !== "app") return <Card title="Solo lectura"><p className="text-soft">Las sesiones importadas de respaldos anteriores son de solo lectura.</p></Card>;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();

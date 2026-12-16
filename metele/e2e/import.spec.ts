@@ -399,7 +399,7 @@ test("prepare and download a new encrypted backup without changing existing data
   await page.getByLabel("Email (solo desarrollo)").fill(`native-export-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
   await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
-  await expect(page.getByRole("heading", { name: "Importar mi respaldo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recuperar datos" })).toBeVisible();
   const writes: string[] = [], requests: string[] = [];
   page.on("request", request => {
     if (request.url().includes("/api/backup/native/")) requests.push(request.url());

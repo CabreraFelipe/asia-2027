@@ -64,7 +64,7 @@ function Inicio() {
       {data.empty && (
         <Card title="Arrancá por acá">
           <p className="mb-4 text-soft">
-            Todavía no tenés registros. Si venís de Asia 2027, importá tu respaldo de la V10.6 y vas a ver todo tu historial. Si no, empezá de cero con tu primer pesaje.
+            Todavía no tenés registros. Podés recuperar una copia de seguridad o empezar con tu primer pesaje.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             <Link to="/importar" className={primaryCls}>Importar respaldo</Link>

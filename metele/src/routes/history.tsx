@@ -23,7 +23,7 @@ export function History() {
     return (
       <Card title="Todavía no hay registros">
         <p className="text-soft">
-          Si venís de Asia 2027, <Link className="font-bold text-accent underline" to="/importar">importá tu respaldo</Link> y lo vas a ver acá.
+          Si tenés una copia de seguridad, <Link className="font-bold text-accent underline" to="/importar">recuperá tus datos</Link> y vas a ver tus registros acá.
         </p>
       </Card>
     );

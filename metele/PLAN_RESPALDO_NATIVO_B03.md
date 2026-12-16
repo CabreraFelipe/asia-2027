@@ -197,3 +197,7 @@ Al solicitar archivo completo en cuenta existente, después de la comprobación 
 
 ## 052B.1 — comparación de respaldo con cuenta desde la interfaz
 052A.8 aprobó 383/383 (285+8+90, ejecución 49716277155). Se integra el borrador ec625395: revisión local sin red, comparación explícita con GET autenticado de cuenta; los datos del archivo y la frase no se envían. Cuatro categorías de grupos; cierre e invalidación descartan estado. Amplía la prueba de navegación del respaldo real para comprobar botón, categorías, única consulta adicional, cero escrituras y cierre. Aún no permite aplicar datos; pendiente validación y posterior transporte de confirmación y fotografías. Sin despliegue.
+
+
+## 052B.1a — identidad de Metele y compatibilidad transparente
+052B.1 validó 383/383 (285+8+90; ejecución 49716883804). Decisión explícita del usuario: ningún texto visible debe mencionar Asia 2027; Metele es una marca independiente. Se neutralizan textos de Inicio, Gym, Historial, Respaldos y errores de apertura; apartado único «Recuperar datos», detección automática .json/.metele, mecanismos internos separados, preservar importador anterior y sus identificadores/formato. Prueba de marca ampliada a secciones autenticadas y título actualizado en prueba de importación. Comentarios técnicos y claves de compatibilidad no se cambian. Borrador selección 052B.2 ce82c946 pendiente de reaplicar sobre esta base tras validación. No despliegue.

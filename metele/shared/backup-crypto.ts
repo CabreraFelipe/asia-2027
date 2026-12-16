@@ -30,10 +30,10 @@ export async function decryptBackup(envelopeText: string, passphrase: string): P
   try {
     env = JSON.parse(envelopeText);
   } catch {
-    throw new BackupError("El archivo no es un respaldo de Asia 2027.");
+    throw new BackupError("El archivo no es una copia de seguridad compatible.");
   }
   if (env?.format !== "asia84-encrypted-v1" || typeof env.salt !== "string" || typeof env.iv !== "string" || typeof env.cipher !== "string")
-    throw new BackupError("El archivo no es un respaldo cifrado de Asia 2027.");
+    throw new BackupError("El archivo no es una copia de seguridad cifrada compatible.");
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
   const key = await crypto.subtle.deriveKey(
     { name: "PBKDF2", salt: b64(env.salt), iterations: 600_000, hash: "SHA-256" },

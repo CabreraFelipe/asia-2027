@@ -104,10 +104,9 @@ export function Import() {
     <>
       <h1 className="text-3xl font-extrabold">Respaldos</h1>
       <NativeBackupExport />
-      <Card title="Importar mi respaldo">
+      <Card title="Recuperar datos">
         <p className="mb-4 text-soft">
-          Usá el <strong className="text-ink">Respaldo integral cifrado</strong> de Asia 2027 con su frase, o la <strong className="text-ink">Copia</strong>{" "}
-          simple (esa no lleva frase). También podés revisar una copia de Metele, aunque todavía no se puede recuperar su contenido en la cuenta. El archivo se abre en este dispositivo: la frase no se envía a ningún lado.
+          Elegí tu archivo de respaldo. Metele reconoce automáticamente las copias anteriores compatibles (.json) y las copias protegidas (.metele). Si el archivo está cifrado, ingresá su frase. Por ahora, las copias .metele se pueden revisar y comparar con tu cuenta, pero todavía no recuperar. La frase nunca sale de este dispositivo.
         </p>
         <form
           className="grid gap-4"
