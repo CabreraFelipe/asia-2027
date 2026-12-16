@@ -13,7 +13,7 @@ test("first slice: sign in, import a V10.6 backup, see the same history", async 
   await page.getByRole("banner").getByRole("link", { name: "Historial" }).click();
   await expect(page.getByText("Todavía no hay registros")).toBeVisible();
 
-  await page.getByRole("link", { name: "importá tu respaldo" }).click();
+  await page.getByRole("link", { name: "recuperá tus datos" }).click();
   await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles(new URL("full.json", dir).pathname);
   await page.getByLabel("Frase del respaldo").fill(f.passphrase);
   await page.getByRole("button", { name: "Revisar contenido" }).click();

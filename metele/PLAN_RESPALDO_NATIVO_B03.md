@@ -201,3 +201,7 @@ Al solicitar archivo completo en cuenta existente, después de la comprobación 
 
 ## 052B.1a — identidad de Metele y compatibilidad transparente
 052B.1 validó 383/383 (285+8+90; ejecución 49716883804). Decisión explícita del usuario: ningún texto visible debe mencionar Asia 2027; Metele es una marca independiente. Se neutralizan textos de Inicio, Gym, Historial, Respaldos y errores de apertura; apartado único «Recuperar datos», detección automática .json/.metele, mecanismos internos separados, preservar importador anterior y sus identificadores/formato. Prueba de marca ampliada a secciones autenticadas y título actualizado en prueba de importación. Comentarios técnicos y claves de compatibilidad no se cambian. Borrador selección 052B.2 ce82c946 pendiente de reaplicar sobre esta base tras validación. No despliegue.
+
+
+## 052B.1b — corregir prueba de navegación tras cambio de marca
+052B.1a: ejecución 49717689290, 293/293 internas y 88/90 navegador; dos fallos del mismo escenario por selector de enlace obsoleto «importá tu respaldo». Se ajusta a «recuperá tus datos» sin alterar funcionalidad ni relajar pruebas. Borrador 052B.2 f2c04cf0 pendiente de reaplicar tras validación de esta corrección. Sin despliegue.
