@@ -315,3 +315,34 @@ describe("explicit historical archive in a populated account",()=>{
     expect(after.tables.legacy_blobs.some(row=>String(row.value).includes('"action":"historical"'))).toBe(true);
   });
 });
+
+
+describe("exact historical collection deduplication",()=>{
+  it("blocks archiving the same historical collection in a separate operation while allowing new active records",async()=>{
+    const {snapshot}=await source();
+    const b=await login("native-history-dedup");
+    snapshot.tables.audit_log.push({action:"historical",created_at:1796083200123},{action:"historical",created_at:1796083200123});
+    const reviewed=await captureNativeSnapshot(env.DB,b.userId);
+    await restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,[],undefined,crypto.randomUUID(),true);
+    const after=await captureNativeSnapshot(env.DB,b.userId);
+    const evidence=after.tables.legacy_blobs.filter(row=>String(row.key).startsWith("native-history-v1:evidence:"));
+    expect(evidence).toHaveLength(2);
+    const selection=[{table:"body_measurements",sourceId:String(snapshot.tables.body_measurements[0]!.id)}] as const;
+    await expect(restoreSelectedNativeRecords(env.DB,b.userId,snapshot,after,selection,undefined,crypto.randomUUID(),true)).rejects.toThrow("historial ya está archivado");
+    expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(after);
+    const added=await restoreSelectedNativeRecords(env.DB,b.userId,snapshot,after,selection,undefined,crypto.randomUUID(),false);
+    expect(added.records).toBe(1);
+    expect((await captureNativeSnapshot(env.DB,b.userId)).tables.legacy_blobs).toEqual(after.tables.legacy_blobs);
+  });
+  it("recognizes a collection archived during initial restore, but does not confuse different destination accounts",async()=>{
+    const {snapshot}=await source();
+    snapshot.tables.audit_log.push({action:"historical",created_at:1796083200123});
+    const b=await login("native-history-dedup-initial"),c=await login("native-history-dedup-other");
+    await restoreInitialNativeRecords(env.DB,b.userId,snapshot);
+    const after=await captureNativeSnapshot(env.DB,b.userId);
+    await expect(restoreSelectedNativeRecords(env.DB,b.userId,snapshot,after,[],undefined,crypto.randomUUID(),true)).rejects.toThrow("historial ya está archivado");
+    expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(after);
+    const other=await captureNativeSnapshot(env.DB,c.userId);
+    expect((await restoreSelectedNativeRecords(env.DB,c.userId,snapshot,other,[],undefined,crypto.randomUUID(),true)).historyArchived?.audit_log).toBe(1);
+  });
+});

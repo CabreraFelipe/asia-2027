@@ -6,7 +6,7 @@ import { prepareNativeRestorePhoto, stageNativeRestorePhoto } from "./native-bac
 import { NATIVE_LOCAL_EXPORT_MAX } from "../shared/native-backup-local-export";
 import { checkNativeOpaqueData } from "../shared/native-backup-opaque-data";
 import { prepareNativeProvenance } from "../shared/native-backup-provenance";
-import { packageNativeHistory } from "../shared/native-backup-history";
+import { packageNativeHistory, nativeHistoryKey } from "../shared/native-backup-history";
 import { selectNativeMerge } from "../shared/native-backup-merge-selection";
 import { nativeRestoreUnchangedGuard } from "./native-backup-merge-guard";
 import { captureNativeSnapshot } from "./native-backup-snapshot";
@@ -49,7 +49,7 @@ function inserts(db: D1Database, table: InsertTable, userId: string, rows: Snaps
 // not an ID from the archive. No data may be silently omitted or truncated.
 type PhotoInput = { bucket: R2Bucket; bytes: ReadonlyMap<string, Uint8Array<ArrayBuffer>> };
 
-type RestoreMode = { kind: "empty" } | { kind: "selected"; reviewed: NativeSnapshot; profileSelected: boolean; historicalEvidence: ReturnType<typeof selectNativeMerge>["historicalEvidence"] };
+type RestoreMode = { kind: "empty" } | { kind: "selected"; reviewed: NativeSnapshot; profileSelected: boolean; historicalEvidence: ReturnType<typeof selectNativeMerge>["historicalEvidence"]; collectionKey?:string };
 
 export async function restoreInitialNativeRecords(db: D1Database, userId: string, input: unknown, photoInput?: PhotoInput, operationId?:string) {
   const snapshot=validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
@@ -68,7 +68,8 @@ export async function restoreSelectedNativeRecords(db:D1Database,userId:string,i
   const selected=selectNativeMerge(source,current,selection,includeHistory);
   const selectionSignature=selection.map(row=>JSON.stringify([row.table,row.sourceId])).sort();
   const operation=operationId===undefined?undefined:await nativeRestoreOperation(operationId,JSON.stringify(["selected",snapshotSignature(source),snapshotSignature(current),selectionSignature,...(includeHistory?["archive-history"]:[])]));
-  const result=await writeWithReceipt(db,userId,selected.selectedSnapshot,{kind:"selected",reviewed:current,profileSelected:selected.profileSelected,historicalEvidence:selected.historicalEvidence},photoInput,operation);
+  const collectionKey=includeHistory?await nativeHistoryKey(source):undefined;
+  const result=await writeWithReceipt(db,userId,selected.selectedSnapshot,{kind:"selected",reviewed:current,profileSelected:selected.profileSelected,historicalEvidence:selected.historicalEvidence,collectionKey},photoInput,operation);
   return {...result,selectedGroups:selected.selectedGroups,retained:selected.retained,historyPending:includeHistory?Object.fromEntries(Object.keys(selected.historyCounts).map(key=>[key,0])):selected.historyCounts,historyArchived:includeHistory?selected.historyCounts:undefined};
 }
 
@@ -116,7 +117,11 @@ async function writeNativeRecords(db: D1Database, userId: string, input: unknown
   }
   const provenance = await prepareNativeProvenance(snapshot, plan);
   if(mode.kind==="selected") provenance.evidence.push(...mode.historicalEvidence);
-  const archive = await packageNativeHistory(snapshot, provenance);
+  const collectionKey=mode.kind==="empty"?await nativeHistoryKey(snapshot):mode.collectionKey;
+  if(collectionKey&&mode.kind==="selected"&&mode.reviewed.tables.imports.some(row=>row.file_sha256===collectionKey)) {
+    throw new SnapshotError("Este historial ya está archivado. Podés recuperar los registros nuevos sin volver a archivar el historial.");
+  }
+  const archive = await packageNativeHistory(snapshot, provenance, collectionKey);
   const anchors = [...provenance.anchors, ...archive.anchors];
   const blobs = [...plan.provenance.legacy_blobs, ...archive.blobs];
   if (rowCount + anchors.length + blobs.length > MAX_INITIAL_ROWS) throw new SnapshotError("El historial supera el límite de esta etapa.");

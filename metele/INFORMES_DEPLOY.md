@@ -338,3 +338,7 @@ Ejecución 49713809058: 279/279 pruebas internas y 8/8 auxiliares aprobadas; lin
 
 ## 052A.6a — corrección del tipo de referencia histórica en prueba
 Ejecución 49714550026: 281/281 pruebas internas y 8/8 auxiliares aprobadas; Typecheck falló TS2345 en fixture histórico por referencia con tipo que admite undefined. Se explicita el identificador textual de sesión existente en la prueba. No cambia el escritor ni la política de recuperación. Candidato corregido pendiente de validación; navegador del candidato previo aún en curso al revisar. Sin despliegue.
+
+
+## 052A.7 — evitar repetir una colección histórica exacta (borrador)
+Marca determinista SHA-256 de ocho proyecciones históricas, columnas canónicas, orden y multiplicidad, bajo ancla inerte native: del archivo completo. Se aplica a recuperación inicial y al consentimiento explícito de historial. Si la cuenta revisada ya posee el marcador, se bloquea la operación antes de staging y se informa que puede recuperar registros nuevos sin volver a archivar. La guardia y unicidad de imports impiden duplicación concurrente. Reintento del mismo intento mantiene su confirmación histórica. Dos pruebas nuevas: duplicados legítimos dentro del historial, operación distinta, selección sin historial, recuperación inicial y aislamiento entre cuentas. No deduplica colecciones parcialmente solapadas, archivos regenerados con identidades diferentes, ni marcadores previos no creados por esta versión; no certifica autenticidad de evidencia. Pendiente CI 052A.6a y 052A.7. Sin despliegue.
