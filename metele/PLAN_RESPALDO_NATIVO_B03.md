@@ -225,3 +225,6 @@ Conecta selección y reapertura del archivo cifrado original (frase nuevamente, 
 
 ## 052B.6 — prueba integral de recuperación fotográfica (borrador)
 Añade navegación con copia sintética cifrada que contiene foto PNG y pesaje: seleccionar solo fotos, frase incorrecta no genera POST, frase correcta envía una sola foto y no incluye frase en cuerpo, verificación de selección decodificada, identidad nueva, SHA-256 y lectura binaria de foto final, pesajes intactos. Pendiente validación sobre 052B.5; no implica prueba en equipo físico. Sin despliegue.
+
+## 052B.7 — recuperación con comparación desactualizada (borrador)
+Nueva prueba E2E: comparación y selección de un pesaje nuevo, modificación real de la misma cuenta desde otra pestaña mediante el importador existente, confirmación posterior del archivo original. Exige HTTP 409 de la comprobación de estado, ausencia de éxito, proyección completa idéntica a la existente después de la edición, y cierre explícito de la recuperación. No simula el rechazo del servidor. Mantiene el comportamiento conservador ante una respuesta no confirmada; falta distinguir rechazos definitivos de respuestas inciertas con un contrato seguro y probar la carrera dentro del batch en navegación. No sustituye las pruebas internas de la guardia atómica. Borrador dependiente de 052B.6, sin activar ni publicar.

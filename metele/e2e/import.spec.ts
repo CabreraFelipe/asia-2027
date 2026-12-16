@@ -579,3 +579,55 @@ test("recover a verified photo without sending the phrase or changing other cate
   expect(image.status()).toBe(200);
   expect(await image.body()).toEqual(Buffer.from(png));
 });
+
+test("reject a native recovery after the destination changes in another tab",async({page,context},info)=>{
+  await page.goto("/entrar");
+  await page.getByLabel("Email (solo desarrollo)").fill(`native-stale-${info.project.name}-${crypto.randomUUID()}@test.example`);
+  await page.getByRole("button",{name:"Entrar en modo desarrollo"}).click();
+  await page.getByRole("banner").getByRole("link",{name:"Respaldos"}).click();
+  const account=await (await page.request.get("/api/me")).json();
+  const headers={[ACCOUNT_HEADER]:String(account.userId)};
+  const before=validateNativeSnapshot(await (await page.request.get("/api/backup/native/snapshot",{headers})).json());
+  const incoming=structuredClone(before);
+  const fields=NATIVE_SNAPSHOT_TABLES.find(spec=>spec.table==="body_measurements")!.columns;
+  incoming.tables.body_measurements.push({...Object.fromEntries(fields.map(key=>[key,null])),id:crypto.randomUUID(),date:"2026-12-02",weight:81,created_at:1796083200123});
+  const phrase="frase sintética de revisión obsoleta";
+  const parts:Buffer[]=[];
+  for await(const part of encodeNativeBackup(incoming,[],phrase))parts.push(Buffer.from(part));
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({name:"revision.metele",mimeType:"application/octet-stream",buffer:Buffer.concat(parts)});
+  await page.getByLabel("Frase del respaldo").fill(phrase);
+  await page.getByRole("button",{name:"Revisar contenido"}).click();
+  await page.getByRole("button",{name:"Comparar con mi cuenta"}).click();
+  await page.getByRole("checkbox",{name:"Pesajes y mediciones (1)",exact:true}).check();
+  await page.getByRole("button",{name:"Revisar selección"}).click();
+
+  // Modify the same authenticated account through the existing importer,
+  // rather than simulating a rejection or replacing the server response.
+  const second=await context.newPage();
+  try{
+    await second.goto(page.url());
+    const otherAccount=await (await second.request.get("/api/me")).json();
+    expect(otherAccount.userId).toBe(account.userId);
+    const legacy={body:{"2026-12-03":{weight:82}},diet:{},work:{},settings:{}};
+    await second.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({name:"cambio.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(legacy))});
+    await second.getByRole("button",{name:"Revisar contenido"}).click();
+    await second.getByRole("button",{name:"Confirmar e importar"}).click();
+    await expect(second.getByText("Listo, importado")).toBeVisible();
+  }finally{
+    await second.close();
+  }
+  const changed=validateNativeSnapshot(await (await page.request.get("/api/backup/native/snapshot",{headers})).json());
+  expect(changed.tables.body_measurements.map(row=>[row.date,row.weight])).toEqual([["2026-12-03",82]]);
+  const response=page.waitForResponse(r=>r.url().endsWith("/api/backup/native/restore")&&r.request().method()==="POST");
+  await page.getByLabel("Frase para confirmar recuperación").fill(phrase);
+  await page.getByRole("button",{name:"Confirmar recuperación"}).click();
+  const rejected=await response;
+  expect(rejected.status()).toBe(409);
+  expect((await rejected.json()).error).toContain("La cuenta cambió");
+  await expect(page.getByTestId("native-recovery-result")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Reintentar recuperación"})).toBeVisible();
+  const after=validateNativeSnapshot(await (await page.request.get("/api/backup/native/snapshot",{headers})).json());
+  expect(after).toEqual(changed);
+  await page.getByRole("button",{name:"Cerrar y revisar mi cuenta"}).click();
+  await expect(page.getByTestId("native-backup-preview")).toHaveCount(0);
+});
