@@ -7,6 +7,9 @@ import { NATIVE_LOCAL_EXPORT_MAX } from "../shared/native-backup-local-export";
 import { checkNativeOpaqueData } from "../shared/native-backup-opaque-data";
 import { prepareNativeProvenance } from "../shared/native-backup-provenance";
 import { packageNativeHistory } from "../shared/native-backup-history";
+import { selectNativeMerge } from "../shared/native-backup-merge-selection";
+import { nativeRestoreUnchangedGuard } from "./native-backup-merge-guard";
+import { captureNativeSnapshot } from "./native-backup-snapshot";
 
 // Internal first-stage writer for records, verified photos and inert history.
 const ORDER = ["body_measurements", "daily_logs", "exercises", "food_entries", "goals",
@@ -45,7 +48,29 @@ function inserts(db: D1Database, table: InsertTable, userId: string, rows: Snaps
 // not an ID from the archive. No data may be silently omitted or truncated.
 type PhotoInput = { bucket: R2Bucket; bytes: ReadonlyMap<string, Uint8Array<ArrayBuffer>> };
 
+type RestoreMode = { kind: "empty" } | { kind: "selected"; reviewed: NativeSnapshot; profileSelected: boolean };
+
 export async function restoreInitialNativeRecords(db: D1Database, userId: string, input: unknown, photoInput?: PhotoInput) {
+  return writeNativeRecords(db,userId,input,{kind:"empty"},photoInput);
+}
+
+// Only a trusted internal caller may provide the authenticated account and its
+// reviewed state. An eventual public endpoint must bind these to confirmation.
+// Photos passed here must correspond exactly to the explicitly selected groups.
+// Historical rows outside this selection remain pending, never marked restored.
+export async function restoreSelectedNativeRecords(db:D1Database,userId:string,input:unknown,reviewed:unknown,selection:Parameters<typeof selectNativeMerge>[2],photoInput?:PhotoInput) {
+  if (!userId) throw new SnapshotError("No se pudo verificar la cuenta.");
+  const current=validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(reviewed))));
+  const selected=selectNativeMerge(input,current,selection);
+  const result=await writeNativeRecords(db,userId,selected.selectedSnapshot,{kind:"selected",reviewed:current,profileSelected:selected.profileSelected},photoInput);
+  return {...result,selectedGroups:selected.selectedGroups,retained:selected.retained,historyPending:selected.historyCounts};
+}
+
+function snapshotSignature(snapshot:NativeSnapshot) {
+  return JSON.stringify(NATIVE_SNAPSHOT_TABLES.map(spec=>snapshot.tables[spec.table].map(row=>spec.columns.map(key=>row[key]))));
+}
+
+async function writeNativeRecords(db: D1Database, userId: string, input: unknown, mode:RestoreMode, photoInput?: PhotoInput) {
   if (!userId) throw new SnapshotError("No se pudo verificar la cuenta.");
   // Detach from mutable caller data before the first asynchronous operation.
   const snapshot = validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
@@ -76,11 +101,22 @@ export async function restoreInitialNativeRecords(db: D1Database, userId: string
   if (logicalBytes > MAX_INITIAL_DATA_BYTES) throw new SnapshotError("Los registros superan el límite de esta etapa.");
   // Verify every image before staging any object. No partial visible records.
   for (const p of staged) await prepareNativeRestorePhoto(userId, p.row, p.bytes);
-  if (!await isEmptyNativeDestination(db, userId)) throw new SnapshotError("La cuenta ya contiene información.");
-  const statements: D1PreparedStatement[] = [nativeRestoreEmptyGuard(db, userId)];
-  const profileKeys = columns("users");
-  statements.push(db.prepare(`UPDATE users SET ${profileKeys.map(key => `${quote(key)}=?`).join(",")} WHERE id=?`)
-    .bind(...profileKeys.map(key => plan.profile[key]), userId));
+  let guard:D1PreparedStatement;
+  if(mode.kind==="empty") {
+    if (!await isEmptyNativeDestination(db, userId)) throw new SnapshotError("La cuenta ya contiene información.");
+    guard=nativeRestoreEmptyGuard(db,userId);
+  } else {
+    const actual=await captureNativeSnapshot(db,userId);
+    if(snapshotSignature(actual)!==snapshotSignature(mode.reviewed)) throw new SnapshotError("La cuenta cambió. Volvé a revisar la copia.");
+    guard=nativeRestoreUnchangedGuard(db,userId,mode.reviewed);
+  }
+  const statements: D1PreparedStatement[] = [guard];
+  const profileSelected=mode.kind==="empty"||mode.profileSelected;
+  if(profileSelected) {
+    const profileKeys = columns("users");
+    statements.push(db.prepare(`UPDATE users SET ${profileKeys.map(key => `${quote(key)}=?`).join(",")} WHERE id=?`)
+      .bind(...profileKeys.map(key => plan.profile[key]), userId));
+  }
   statements.push(...inserts(db,"imports",userId,anchors),...inserts(db,"legacy_blobs",userId,blobs),...inserts(db,"user_settings",userId,plan.settings));
   for (const table of ORDER) statements.push(...inserts(db,table,userId,plan.records[table]));
   // Derive all photo row keys and check the statement budget before writing R2.
@@ -99,5 +135,5 @@ export async function restoreInitialNativeRecords(db: D1Database, userId: string
   if (results.length !== statements.length || results.some(result => !result.success)) {
     throw new SnapshotError("No pudimos confirmar la recuperación.");
   }
-  return { records: rowCount, profile: true };
+  return { records: rowCount, profile: profileSelected };
 }

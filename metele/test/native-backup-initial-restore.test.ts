@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
 import { isEmptyNativeDestination } from "../worker/native-backup-destination";
-import { restoreInitialNativeRecords } from "../worker/native-backup-initial-restore";
+import { restoreInitialNativeRecords, restoreSelectedNativeRecords } from "../worker/native-backup-initial-restore";
 import { login } from "./helpers";
 
 async function source() {
@@ -165,5 +165,63 @@ describe("native restore grouped inserts",()=>{
     const b=await login("native-oversized-records");
     await expect(restoreInitialNativeRecords(env.DB,b.userId,snapshot)).rejects.toThrow("límite");
     expect(await isEmptyNativeDestination(env.DB,b.userId)).toBe(true);
+  });
+});
+
+
+describe("native restore explicitly selected groups into a populated account",()=>{
+  it("adds selected records and complete workout children without replacing existing values or preferences",async()=>{
+    const {a,snapshot}=await source();
+    const b=await login("native-selected-destination");
+    await env.DB.prepare("UPDATE users SET preferred_name=? WHERE id=?").bind("Conservar",b.userId).run();
+    await env.DB.prepare("INSERT INTO body_measurements (id,user_id,date,weight) VALUES (?,?,?,?)").bind(crypto.randomUUID(),b.userId,"2026-12-01",99).run();
+    const reviewed=await captureNativeSnapshot(env.DB,b.userId);
+    const incoming=JSON.parse(JSON.stringify(snapshot)) as typeof snapshot;
+    const newBody={...incoming.tables.body_measurements[0]!,id:"new-body",date:"2026-12-02"};
+    incoming.tables.body_measurements.push(newBody);
+    const selection=[{table:"body_measurements",sourceId:"new-body"},{table:"workout_sessions",sourceId:String(incoming.tables.workout_sessions[0]!.id)}] as const;
+    const result=await restoreSelectedNativeRecords(env.DB,b.userId,incoming,reviewed,selection);
+    expect(result.records).toBe(3);
+    expect(result.profile).toBe(false);
+    expect(result.selectedGroups).toBe(2);
+    expect(result.retained).toContainEqual(expect.objectContaining({table:"body_measurements",state:"conflict"}));
+    const after=await captureNativeSnapshot(env.DB,b.userId);
+    expect(after.tables.users).toEqual(reviewed.tables.users);
+    expect(after.tables.body_measurements.find(row=>row.date==="2026-12-01")).toEqual(reviewed.tables.body_measurements[0]);
+    const restored=after.tables.body_measurements.find(row=>row.date==="2026-12-02")!;
+    expect(restored).toEqual({...newBody,id:restored.id});
+    expect(after.tables.workout_sets).toHaveLength(1);
+    expect(after.tables.workout_sets[0]!.session_id).toBe(after.tables.workout_sessions[0]!.id);
+    expect(after.tables.workout_sets[0]!.kg).toBe(12.75);
+    expect(after.tables.routines).toHaveLength(0);
+    expect(after.tables.audit_log.map(row=>row.action)).toEqual(["backup.native.merge"]);
+    expect(await captureNativeSnapshot(env.DB,a.userId)).toEqual(snapshot);
+    await expect(restoreSelectedNativeRecords(env.DB,b.userId,incoming,reviewed,selection)).rejects.toThrow("cuenta cambió");
+    expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(after);
+  });
+  it("rejects selection of a conflicting record without changing the destination",async()=>{
+    const {snapshot}=await source();
+    const b=await login("native-selected-conflict");
+    await env.DB.prepare("INSERT INTO body_measurements (id,user_id,date,weight) VALUES (?,?,?,?)").bind(crypto.randomUUID(),b.userId,"2026-12-01",99).run();
+    const reviewed=await captureNativeSnapshot(env.DB,b.userId);
+    await expect(restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,[{table:"body_measurements",sourceId:String(snapshot.tables.body_measurements[0]!.id)}])).rejects.toThrow("selección");
+    expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(reviewed);
+  });
+  it("adds only an explicitly selected photo to a populated account",async()=>{
+    const {snapshot,bytes}=await withPhotos();
+    const b=await login("native-selected-photo");
+    await env.DB.prepare("UPDATE users SET preferred_name=? WHERE id=?").bind("Conservar",b.userId).run();
+    const reviewed=await captureNativeSnapshot(env.DB,b.userId);
+    const selected=snapshot.tables.photos[0]!;
+    const result=await restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,[{table:"photos",sourceId:String(selected.id)}],{bucket:env.PHOTOS,bytes:new Map([[String(selected.id),bytes]])});
+    expect(result.records).toBe(1);
+    const after=await captureNativeSnapshot(env.DB,b.userId);
+    expect(after.tables.users).toEqual(reviewed.tables.users);
+    expect(after.tables.photos).toHaveLength(1);
+    const photo=after.tables.photos[0]!;
+    expect(photo).toEqual({...selected,id:photo.id});
+    const response=await b.api(`/api/photos/${photo.id}`);
+    expect(response.status).toBe(200);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
   });
 });
