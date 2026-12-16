@@ -326,6 +326,29 @@ describe("native backup verified photo capture", () => {
     expect(emitted).toBe(0);
   });
 
+  it("exports only verified photo bytes for the authenticated expected account", async () => {
+    const { api, userId, snapshot } = await seed();
+    const other = await login();
+    const { userId: otherId } = await (await other("/api/me")).json<{ userId: string }>();
+    const path = "/api/backup/native/photo/" + snapshot.tables.photos[0]!.id;
+    expect((await api(path)).status).toBe(409);
+    expect((await api(path, { headers: { "x-metele-account": otherId } })).status).toBe(409);
+    expect((await other(path, { headers: { "x-metele-account": otherId } })).status).toBe(404);
+    const response = await api(path, { headers: { "x-metele-account": userId } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("content-type")).toBe("image/png");
+    const original = Uint8Array.from(atob(photo.dataUrl.split(",")[1]!), c => c.charCodeAt(0));
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(original);
+    const row = await env.DB.prepare("SELECT r2_key FROM photos WHERE user_id=? LIMIT 1").bind(userId).first<{ r2_key: string }>();
+    const damaged = original.slice();
+    damaged[damaged.length - 1] = damaged[damaged.length - 1]! ^ 1;
+    await env.PHOTOS.put(row!.r2_key, damaged, { httpMetadata: { contentType: "image/png" } });
+    expect((await api(path, { headers: { "x-metele-account": userId } })).status).toBe(409);
+    await env.PHOTOS.delete(row!.r2_key);
+    expect((await api(path, { headers: { "x-metele-account": userId } })).status).toBe(409);
+  });
+
   it("rejects completion if the account changes during extraction", async () => {
     const { userId, snapshot } = await seed();
     await expect(captureNativePhotos(env, userId, snapshot, async () => {
