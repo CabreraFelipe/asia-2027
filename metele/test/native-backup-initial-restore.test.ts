@@ -266,3 +266,52 @@ describe("native restoration commit confirmation",()=>{
     expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(before);
   });
 });
+
+
+describe("explicit historical archive in a populated account",()=>{
+  it("archives original history even when its referenced active records were not selected",async()=>{
+    const {snapshot}=await source();
+    const b=await login("native-selected-history");
+    await env.DB.prepare("UPDATE users SET preferred_name=? WHERE id=?").bind("Conservar",b.userId).run();
+    const reviewed=await captureNativeSnapshot(env.DB,b.userId);
+    const original={id:"old-import",format:"asia84-portable-v1",file_sha256:"a".repeat(64),manifest_sha256:null,counts:"{}",created_at:1796083200123};
+    snapshot.tables.imports.push(original);
+    snapshot.tables.legacy_blobs.push({id:"old-blob",import_id:original.id,key:"legacy",value:'{"settings":{}}'});
+    const receipt={id:"old-receipt",operation_id:"historical-operation",session_id:snapshot.tables.workout_sessions[0]!.id,payload_hash:"b".repeat(64),created_at:1796083200123};
+    snapshot.tables.workout_receipts.push(receipt);
+    const operation=crypto.randomUUID();
+    const chosen=[{table:"body_measurements",sourceId:String(snapshot.tables.body_measurements[0]!.id)}] as const;
+    const result=await restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,chosen,undefined,operation,true);
+    expect(result.records).toBe(1);
+    expect(result.historyArchived?.workout_receipts).toBe(1);
+    expect(result.historyPending.workout_receipts).toBe(0);
+    const after=await captureNativeSnapshot(env.DB,b.userId);
+    expect(after.tables.users).toEqual(reviewed.tables.users);
+    expect(after.tables.workout_sessions).toHaveLength(0);
+    expect(after.tables.workout_receipts).toHaveLength(0);
+    expect(after.tables.legacy_blobs.find(row=>row.key==="legacy")?.value).toBe(snapshot.tables.legacy_blobs[0]!.value);
+    const evidence=after.tables.legacy_blobs.filter(row=>String(row.key).startsWith("native-history-v1:evidence:")).map(row=>JSON.parse(String(row.value)));
+    expect(evidence).toContainEqual({version:"metele-native-history-v1",kind:"evidence",record:{table:"workout_receipts",position:0,original:receipt}});
+    expect(await restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,chosen,undefined,operation,true)).toEqual(result);
+    expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(after);
+    await expect(restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,chosen,undefined,operation,false)).rejects.toThrow("otra recuperación");
+  });
+  it("allows explicit history-only recovery without importing active records or resetting the profile",async()=>{
+    const {snapshot}=await source();
+    const b=await login("native-history-only");
+    snapshot.tables.audit_log.push({action:"historical",created_at:1796083200123});
+    await env.DB.prepare("UPDATE users SET preferred_name=? WHERE id=?").bind("Conservar",b.userId).run();
+    const reviewed=await captureNativeSnapshot(env.DB,b.userId);
+    await expect(restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,[],undefined,undefined,false)).rejects.toThrow("selección");
+    const result=await restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,[],undefined,crypto.randomUUID(),true);
+    expect(result.records).toBe(0);
+    expect(result.profile).toBe(false);
+    expect(result.historyArchived?.audit_log).toBe(1);
+    const after=await captureNativeSnapshot(env.DB,b.userId);
+    expect(after.tables.users).toEqual(reviewed.tables.users);
+    expect(after.tables.body_measurements).toEqual([]);
+    expect(after.tables.workout_sessions).toEqual([]);
+    expect(after.tables.audit_log.some(row=>row.action==="historical")).toBe(false);
+    expect(after.tables.legacy_blobs.some(row=>String(row.value).includes('"action":"historical"'))).toBe(true);
+  });
+});

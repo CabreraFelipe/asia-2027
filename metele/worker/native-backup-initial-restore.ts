@@ -49,7 +49,7 @@ function inserts(db: D1Database, table: InsertTable, userId: string, rows: Snaps
 // not an ID from the archive. No data may be silently omitted or truncated.
 type PhotoInput = { bucket: R2Bucket; bytes: ReadonlyMap<string, Uint8Array<ArrayBuffer>> };
 
-type RestoreMode = { kind: "empty" } | { kind: "selected"; reviewed: NativeSnapshot; profileSelected: boolean };
+type RestoreMode = { kind: "empty" } | { kind: "selected"; reviewed: NativeSnapshot; profileSelected: boolean; historicalEvidence: ReturnType<typeof selectNativeMerge>["historicalEvidence"] };
 
 export async function restoreInitialNativeRecords(db: D1Database, userId: string, input: unknown, photoInput?: PhotoInput, operationId?:string) {
   const snapshot=validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
@@ -61,15 +61,15 @@ export async function restoreInitialNativeRecords(db: D1Database, userId: string
 // reviewed state. An eventual public endpoint must bind these to confirmation.
 // Photos passed here must correspond exactly to the explicitly selected groups.
 // Historical rows outside this selection remain pending, never marked restored.
-export async function restoreSelectedNativeRecords(db:D1Database,userId:string,input:unknown,reviewed:unknown,selection:Parameters<typeof selectNativeMerge>[2],photoInput?:PhotoInput,operationId?:string) {
+export async function restoreSelectedNativeRecords(db:D1Database,userId:string,input:unknown,reviewed:unknown,selection:Parameters<typeof selectNativeMerge>[2],photoInput?:PhotoInput,operationId?:string,includeHistory=false) {
   if (!userId) throw new SnapshotError("No se pudo verificar la cuenta.");
   const current=validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(reviewed))));
   const source=validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
-  const selected=selectNativeMerge(source,current,selection);
+  const selected=selectNativeMerge(source,current,selection,includeHistory);
   const selectionSignature=selection.map(row=>JSON.stringify([row.table,row.sourceId])).sort();
-  const operation=operationId===undefined?undefined:await nativeRestoreOperation(operationId,JSON.stringify(["selected",snapshotSignature(source),snapshotSignature(current),selectionSignature]));
-  const result=await writeWithReceipt(db,userId,selected.selectedSnapshot,{kind:"selected",reviewed:current,profileSelected:selected.profileSelected},photoInput,operation);
-  return {...result,selectedGroups:selected.selectedGroups,retained:selected.retained,historyPending:selected.historyCounts};
+  const operation=operationId===undefined?undefined:await nativeRestoreOperation(operationId,JSON.stringify(["selected",snapshotSignature(source),snapshotSignature(current),selectionSignature,...(includeHistory?["archive-history"]:[])]));
+  const result=await writeWithReceipt(db,userId,selected.selectedSnapshot,{kind:"selected",reviewed:current,profileSelected:selected.profileSelected,historicalEvidence:selected.historicalEvidence},photoInput,operation);
+  return {...result,selectedGroups:selected.selectedGroups,retained:selected.retained,historyPending:includeHistory?Object.fromEntries(Object.keys(selected.historyCounts).map(key=>[key,0])):selected.historyCounts,historyArchived:includeHistory?selected.historyCounts:undefined};
 }
 
 function snapshotSignature(snapshot:NativeSnapshot) {
@@ -115,6 +115,7 @@ async function writeNativeRecords(db: D1Database, userId: string, input: unknown
     staged.push({ row, bytes: bytes.slice(), target: plan.records.photos[i]! });
   }
   const provenance = await prepareNativeProvenance(snapshot, plan);
+  if(mode.kind==="selected") provenance.evidence.push(...mode.historicalEvidence);
   const archive = await packageNativeHistory(snapshot, provenance);
   const anchors = [...provenance.anchors, ...archive.anchors];
   const blobs = [...plan.provenance.legacy_blobs, ...archive.blobs];

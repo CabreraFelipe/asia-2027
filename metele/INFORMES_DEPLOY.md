@@ -330,3 +330,7 @@ Base 051B.9 validada 359/359 (261+8+90, ejecución 49707970750). Nuevo comparado
 
 ## 052A.5a — corrección del control de tipos de confirmaciones
 Ejecución 49713809058: 279/279 pruebas internas y 8/8 auxiliares aprobadas; lint falló por variable implícitamente any (native-backup-receipt.ts:29). Se reemplaza por unknown y comprobación explícita de objeto no nulo/no array y tipos de campos antes de acceder al resultado. Sin modificar la semántica de confirmación, el alcance de cuenta ni las escrituras. Navegación del candidato anterior aún en curso al revisar. Candidato corregido pendiente de validación completa. Sin despliegue.
+
+
+## 052A.6 — archivo histórico explícito en recuperación selectiva
+052A.5a aprobó 377/377 (279+8+90, ejecución 49714028258). Se integra el código del borrador 219d8b8: opción separada de archivar historial (false por defecto), incluso sin elegir registros activos; preserva originales como evidencia inerte y referencias históricas sin reactivar operaciones. La selección y consentimiento quedan ligados a la confirmación idempotente. Dos pruebas nuevas. Pendiente validar este candidato, evitar duplicación histórica entre distintos intentos y conectar la interfaz/servidor. Sin despliegue.

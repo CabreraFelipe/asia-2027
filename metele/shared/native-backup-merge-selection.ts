@@ -12,13 +12,13 @@ const ARCHIVED=["imports","legacy_blobs","audit_log","coach_proposals","workout_
 // Internal plan only. A subsequent writer must persist the selected rows and
 // separately account for the historical evidence, with explicit confirmation.
 // No conflict, match or review item is eligible for insertion in this plan.
-export function selectNativeMerge(input:unknown,current:unknown,selection:readonly Selection[]) {
+export function selectNativeMerge(input:unknown,current:unknown,selection:readonly Selection[],includeHistory=false) {
   const source=validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
   const destination=validateNativeRestoreValues(current);
   checkNativeOpaqueData(source);
   const preview=previewNativeMerge(source,destination);
   const available=new Map(preview.decisions.map(d=>[selectionKey(d.table,d.sourceId),d]));
-  if(!Array.isArray(selection)||selection.length===0||selection.length>preview.decisions.length) throw invalid();
+  if(typeof includeHistory!=="boolean"||!Array.isArray(selection)||(!selection.length&&(!includeHistory||!ARCHIVED.some(table=>source.tables[table].length)))||selection.length>preview.decisions.length) throw invalid();
   const chosen=new Set<string>();
   for(const item of selection) {
     if(!item||typeof item.table!=="string"||typeof item.sourceId!=="string") throw invalid();
@@ -49,7 +49,12 @@ export function selectNativeMerge(input:unknown,current:unknown,selection:readon
   tables.routine_items=source.tables.routine_items.filter(row=>routineIds.has(row.routine_id)).map(row=>({...row}));
   tables.food_entries.push(...source.tables.food_entries.filter(row=>dates.has(row.date)).map(row=>({...row})));
   const importIds=new Set(Object.values(tables).flatMap(rows=>rows.map(row=>row.import_id)).filter(id=>typeof id==="string"));
-  tables.imports=source.tables.imports.filter(row=>importIds.has(String(row.id))).map(row=>({...row}));
+  tables.imports=source.tables.imports.filter(row=>includeHistory||importIds.has(String(row.id))).map(row=>({...row}));
+  if(includeHistory) tables.legacy_blobs=source.tables.legacy_blobs.map(row=>({...row}));
+  // Historical operations are kept outside the selected active snapshot.
+  // Their original references may point to unselected photos or workouts.
+  // Do not rewrite them into live records or strip those references.
+  const historicalEvidence=includeHistory?ARCHIVED.filter(table=>table!=="imports"&&table!=="legacy_blobs").flatMap(table=>source.tables[table].map((original,position)=>({table,position,original:{...original}}))):[];
   const profileSelected=has("users","profile");
   if(!profileSelected) tables.users=[Object.fromEntries(Object.keys(source.tables.users[0]!).map(key=>[key,null]))];
   const selectedSnapshot=validateNativeRestoreValues({version:source.version,tables});
@@ -57,5 +62,5 @@ export function selectNativeMerge(input:unknown,current:unknown,selection:readon
   // Original evidence is not lost or represented as successfully recovered.
   // It must be handled separately from the selected active rows before apply.
   const historyCounts=Object.fromEntries(ARCHIVED.map(table=>[table,source.tables[table].length]));
-  return {selectedSnapshot,profileSelected,retained,historyCounts,selectedGroups:chosen.size};
+  return {selectedSnapshot,profileSelected,retained,historyCounts,historicalEvidence,selectedGroups:chosen.size};
 }
