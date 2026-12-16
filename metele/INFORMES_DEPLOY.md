@@ -346,3 +346,7 @@ Marca determinista SHA-256 de ocho proyecciones históricas, columnas canónicas
 
 ## 052A.8 — detectar solapamiento histórico ambiguo (borrador)
 Al solicitar archivo completo en cuenta existente, después de la comprobación de colección exacta, busca coincidencias de contenido de evidencia histórica original (columnas exactas, sin inferir identidad por posición) y blobs clave/valor bajo anclas nativas de destino. Ante coincidencia parcial bloquea archivo completo y conserva la copia original; no elimina eventos ambiguos ni afirma identidad. Permite recuperación activa sin historial y conserva pendientes. Dos pruebas: colección ampliada parcialmente coincidente sin cambios, colección disjunta. No resuelve aún revisión granular ni todas las coincidencias entre generaciones; evidencia de archivo es no confiable y coincidencia solo indica revisión. Pendiente validar 052A.7 y luego este candidato. Sin despliegue.
+
+
+## 052B.1 — comparación de respaldo con cuenta desde la interfaz
+052A.8 aprobó 383/383 (285+8+90, ejecución 49716277155). Se integra el borrador ec625395: revisión local sin red, comparación explícita con GET autenticado de cuenta; los datos del archivo y la frase no se envían. Cuatro categorías de grupos; cierre e invalidación descartan estado. Amplía la prueba de navegación del respaldo real para comprobar botón, categorías, única consulta adicional, cero escrituras y cierre. Aún no permite aplicar datos; pendiente validación y posterior transporte de confirmación y fotografías. Sin despliegue.

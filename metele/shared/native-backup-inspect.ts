@@ -1,6 +1,6 @@
 import { readNativeBackup } from "./native-backup-payload";
 import { NATIVE_LOCAL_EXPORT_MAX } from "./native-backup-local-export";
-import { SnapshotError } from "./native-backup-snapshot";
+import { SnapshotError, type NativeSnapshot } from "./native-backup-snapshot";
 import { checkNativeOpaqueData } from "./native-backup-opaque-data";
 
 const magic = new TextEncoder().encode("METELE01");
@@ -12,10 +12,18 @@ export async function isNativeBackup(file: Blob): Promise<boolean> {
 
 // Local inspection only. Return counts after verified EOF; discard decrypted photo
 // bytes and all record values. No network or destination-account writes here.
-export async function inspectNativeBackup(file: Blob, phrase: string) {
+export async function openNativeBackupForReview(file: Blob, phrase: string) {
   if (file.size > NATIVE_LOCAL_EXPORT_MAX) throw new SnapshotError("El archivo supera el límite de esta versión.");
   const snapshot = await readNativeBackup(file, phrase, async () => {});
   checkNativeOpaqueData(snapshot);
+  return snapshot;
+}
+
+export async function inspectNativeBackup(file: Blob, phrase: string) {
+  return nativeBackupCounts(await openNativeBackupForReview(file,phrase));
+}
+
+export function nativeBackupCounts(snapshot:NativeSnapshot) {
   const { tables } = snapshot;
   return [
     { label: "Pesajes y mediciones", count: tables.body_measurements.length },

@@ -1,16 +1,17 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { BackupError, decryptBackup, plainCopy, sha256Hex } from "../../shared/backup-crypto";
 import { fullImportRequest, validPhotoUpload, type FullImportRequest } from "../../shared/import-schema";
 import { buildImportManifest, importManifestSchema, type ImportManifest } from "../../shared/import-manifest";
 import { mapFullPayload } from "../../shared/legacy-map";
-import { useAccountApi } from "../account";
+import { useAccountApi, useAccountId, ACCOUNT_INVALIDATED } from "../account";
 import { ApiError } from "../api";
 import { Button, Card, Field, Status } from "../ui";
 import { NativeBackupExport } from "../native-backup-export";
-import { inspectNativeBackup, isNativeBackup } from "../../shared/native-backup-inspect";
+import { openNativeBackupForReview, nativeBackupCounts, isNativeBackup } from "../../shared/native-backup-inspect";
 import { NativeCryptoError } from "../../shared/native-backup-crypto";
-import { SnapshotError } from "../../shared/native-backup-snapshot";
+import { SnapshotError, type NativeSnapshot } from "../../shared/native-backup-snapshot";
+import { NativeBackupComparison } from "../native-backup-comparison";
 
 type Receipt = { counts: Record<string, number>; manifestSha256?: string };
 type ManifestReservation = { mode: "historical" } | { mode: "bound"; manifestSha256: string };
@@ -83,7 +84,18 @@ function ImportReport({ counts }: { counts: Record<string, number> }) {
 export function Import() {
   const api = useAccountApi();
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [nativePreview, setNativePreview] = useState<Awaited<ReturnType<typeof inspectNativeBackup>> | null>(null);
+  const userId=useAccountId();
+  const [nativeSource,setNativeSource]=useState<{userId:string;snapshot:NativeSnapshot}|null>(null);
+  const nativePreview=nativeSource?.userId===userId?nativeBackupCounts(nativeSource.snapshot):null;
+  const reviewGeneration=useRef(0);
+  const closeNative=useCallback(()=>{reviewGeneration.current++;setNativeSource(null);},[]);
+  useEffect(()=>{
+    const invalidate=(event:Event)=>{if((event as CustomEvent<string>).detail===userId) closeNative();};
+    const storage=(event:StorageEvent)=>{if(event.key==="metele-active-account"&&event.newValue!==userId) closeNative();};
+    window.addEventListener(ACCOUNT_INVALIDATED,invalidate);
+    window.addEventListener("storage",storage);
+    return ()=>{reviewGeneration.current++;window.removeEventListener(ACCOUNT_INVALIDATED,invalidate);window.removeEventListener("storage",storage);};
+  },[userId,closeNative]);
   const [state, setState] = useState<ImportState>({});
   const navigate = useNavigate();
   const receiptMismatch = Boolean(preview?.receipt?.manifestSha256 && preview.receipt.manifestSha256 !== preview.manifest.manifestSha256);
@@ -107,14 +119,16 @@ export function Import() {
             const file = form.get("file") as File | null;
             const pass = String(form.get("pass") ?? "");
             setPreview(null);
-            setNativePreview(null);
+            closeNative();
+            const generation=reviewGeneration.current;
             if (!file?.size) return setState({ error: "Elegí el archivo del respaldo." });
             setState({ busy: "Abriendo el respaldo… puede tardar unos segundos." });
             try {
               if (file.name.toLowerCase().endsWith(".metele") || await isNativeBackup(file)) {
                 formElement.reset();
-                const counts = await inspectNativeBackup(file, pass);
-                setNativePreview(counts);
+                const snapshot = await openNativeBackupForReview(file, pass);
+                if(generation!==reviewGeneration.current) {setState({});return;}
+                setNativeSource({userId,snapshot});
                 setState({});
                 return;
               }
@@ -177,7 +191,8 @@ export function Import() {
             {nativePreview.map(({ label, count }) => <div key={label} className="rounded-xl bg-night p-3"><dt className="text-sm text-soft">{label}</dt><dd className="text-2xl font-extrabold tabular-nums">{count}</dd></div>)}
           </dl>
           <p className="mb-3 text-sm text-soft">Estas cantidades corresponden a la copia, no a una comparación con tu cuenta. La recuperación todavía no está disponible.</p>
-          <Button variant="ghost" type="button" onClick={() => setNativePreview(null)}>Cerrar revisión</Button>
+          {nativeSource?.userId===userId&&<NativeBackupComparison source={nativeSource.snapshot} close={closeNative}/>}
+          <Button variant="ghost" type="button" onClick={closeNative}>Cerrar revisión</Button>
         </Card>
       )}
 

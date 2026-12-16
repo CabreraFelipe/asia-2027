@@ -20,3 +20,20 @@ export async function prepareNativeBackup(userId: string, phrase: string, signal
     throw error;
   }
 }
+
+
+// Explicit read-only comparison; the local backup and its phrase are never
+// sent to the server. Fetch the current account projection with the same
+// bounded transport used for export.
+export async function readNativeComparisonAccount(userId:string,signal?:AbortSignal) {
+  if(!userId) throw new Error("No se pudo verificar la cuenta.");
+  const source=nativeExportSource((path,requestSignal)=>fetch("/api"+path,{
+    method:"GET",headers:{[ACCOUNT_HEADER]:userId},credentials:"same-origin",
+    cache:"no-store",redirect:"error",signal:requestSignal,
+  }));
+  try {return await source.snapshot(signal);}
+  catch(error) {
+    if(error instanceof BackupTransportError&&(error.status===401||error.code==="account_changed")) window.dispatchEvent(new CustomEvent(ACCOUNT_INVALIDATED,{detail:userId}));
+    throw error;
+  }
+}
