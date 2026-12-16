@@ -63,7 +63,7 @@ describe("native restore storage compatibility", () => {
     const s = fixture();
     s.tables.workout_sessions.push({ ...s.tables.workout_sessions[0]!, id: "s2" });
     expect(validateNativeRestoreValues(s)).toEqual(s);
-    s.tables.workout_sessions.forEach(r => r.legacy_key = "same");
+    for (const row of s.tables.workout_sessions) row.legacy_key = "same";
     expect(() => validateNativeRestoreValues(s)).toThrow(SnapshotError);
     const t = fixture();
     t.tables.body_measurements.push(row("body_measurements", { id: "a", date: "2026-12-01", weight: 80, created_at: 1796083200123 }), row("body_measurements", { id: "b", date: "2026-12-01", weight: 81, created_at: 1796083200123 }));

@@ -26,7 +26,7 @@ const rules = {
   workout_sets: { required: ["id","session_id","exercise_name","exercise_order","set_order","done","kind"], integers: ["exercise_order","set_order","reps","rir","done"], reals: ["kg"], enums: { done: [0,1], kind: ["effective","warmup"] } },
 } satisfies Partial<Record<Table, Rule>>;
 
-const fail = (table: Table, key: string) => new SnapshotError("El respaldo contiene un valor no válido (" + table + "." + key + "). No se recuperó nada.");
+const fail = (table: Table, key: string) => new SnapshotError(`El respaldo contiene un valor no válido (${table}.${key}). No se recuperó nada.`);
 const hash = (value: unknown) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 function validateRow(table: Table, row: SnapshotRow, rule: Rule) {
   for (const [key, value] of Object.entries(row)) {
