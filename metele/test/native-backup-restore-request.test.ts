@@ -63,6 +63,14 @@ describe("native selected restore transport",()=>{
     const {r}=await fixture();
     expect(()=>checkNativeRestoreRows(2000)).not.toThrow();
     expect(()=>checkNativeRestoreRows(2001)).toThrow(NativeRestoreBudgetError);
+    const large=structuredClone(r);
+    const sample=large.source.tables.body_measurements[0]!;
+    large.source.tables.body_measurements=Array.from({length:2001},(_,i)=>({...sample,id:"body-"+i,date:new Date(Date.UTC(2020,0,i+1)).toISOString().slice(0,10)}));
+    large.selection=large.source.tables.body_measurements.map(item=>({table:"body_measurements",sourceId:String(item.id)}));
+    expect(()=>nativeRestoreRequestBudget(large)).toThrow("límite de 2.000 registros");
+    await expect(encodeNativeRestoreRequest(large,new Map())).rejects.toThrow(NativeRestoreBudgetError);
+    large.selection=large.selection.slice(0,1);
+    expect(()=>nativeRestoreRequestBudget(large)).not.toThrow();
     expect(nativeReviewedProjections(r.reviewed)).toHaveLength(NATIVE_SNAPSHOT_TABLES.length);
     r.reviewed.tables.journal_entries.push(row("journal_entries",{id:"long",date:"2026-11-30",text:"a".repeat(1024*1024)}));
     expect(()=>nativeReviewedProjections(r.reviewed)).toThrow("límite de revisión");

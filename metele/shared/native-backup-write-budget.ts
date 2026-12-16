@@ -5,7 +5,7 @@ const MAX_GUARD_TABLE_BYTES=1024*1024;
 const MAX_GUARD_BYTES=8*1024*1024;
 export class NativeRestoreBudgetError extends SnapshotError {
   constructor(readonly limit:"header"|"photos"|"total"|"rows"|"reviewed"){
-    super(limit==="header"?"Los datos de la copia y de tu cuenta superan juntos el límite de recuperación de esta versión. Elegir menos fotos no reduce ese límite. Conservá tu copia.":limit==="photos"?"La selección supera el máximo de 64 fotos por recuperación. Probá una selección más chica.":limit==="total"?"La selección supera el límite de 16 MiB por recuperación. Probá recuperar menos categorías por vez.":limit==="rows"?"La selección supera el máximo de 2.000 registros por recuperación. Elegí menos registros o conservá la copia si el grupo no se puede dividir.":"Tu cuenta supera el límite de revisión de esta versión. No se puede resolver eligiendo menos registros. Conservá tu copia.");
+    super(limit==="header"?"Los datos de la copia y de tu cuenta superan juntos el límite de recuperación de esta versión. Elegir menos fotos no reduce ese límite. Conservá tu copia.":limit==="photos"?"La selección supera el máximo de 64 fotos por recuperación. Probá una selección más chica.":limit==="total"?"La selección supera el límite de 16 MiB por recuperación. Probá recuperar menos categorías por vez.":limit==="rows"?"La selección supera el límite de 2.000 registros por recuperación. Elegí menos registros o conservá la copia si el grupo no se puede dividir.":"Tu cuenta supera el límite de revisión de esta versión. No se puede resolver eligiendo menos registros. Conservá tu copia.");
   }
 }
 // Canonical projections used by the atomic guard itself. The same size check
