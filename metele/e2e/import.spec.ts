@@ -14,7 +14,7 @@ test("first slice: sign in, import a V10.6 backup, see the same history", async 
   await expect(page.getByText("Todavía no hay registros")).toBeVisible();
 
   await page.getByRole("link", { name: "importá tu respaldo" }).click();
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(new URL("full.json", dir).pathname);
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles(new URL("full.json", dir).pathname);
   await page.getByLabel("Frase del respaldo").fill(f.passphrase);
   await page.getByRole("button", { name: "Revisar contenido" }).click();
 
@@ -39,10 +39,10 @@ test("first slice: sign in, import a V10.6 backup, see the same history", async 
 
   // Same file again: nothing changes, even after reloading the route.
   await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(new URL("full.json", dir).pathname);
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles(new URL("full.json", dir).pathname);
   await page.getByLabel("Frase del respaldo").fill(f.passphrase);
   await page.reload();
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(new URL("full.json", dir).pathname);
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles(new URL("full.json", dir).pathname);
   await page.getByLabel("Frase del respaldo").fill(f.passphrase);
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await expect(page.getByTestId("prior-import-receipt")).toBeVisible();
@@ -57,7 +57,7 @@ test("wrong passphrase shows a clear error and writes nothing", async ({ page },
   await page.getByLabel("Email (solo desarrollo)").fill(`e2e-bad-${info.project.name}-${Date.now()}@test.example`);
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
   await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(new URL("small.json", dir).pathname);
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles(new URL("small.json", dir).pathname);
   await page.getByLabel("Frase del respaldo").fill("una-frase-equivocada");
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await expect(page.getByRole("alert")).toHaveText("La frase no coincide o el archivo está dañado.");
@@ -80,7 +80,7 @@ test("preflight rejects an invalid dated backup before any upload", async ({ pag
     diet: {}, work: {}, settings: {},
     photos: { first: { date: "2026-02-28", view: "Frente", img: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" } },
   };
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({
     name: "invalid-date.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)),
   });
   await page.getByRole("button", { name: "Revisar contenido" }).click();
@@ -96,7 +96,7 @@ test("preflight rejects a photo with invalid binary content", async ({ page }, i
   await page.getByRole("button", { name: "Entrar en modo desarrollo" }).click();
   await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const backup = { body: {}, diet: {}, work: {}, settings: {}, photos: { first: { date: "2026-02-28", view: "Frente", img: "data:image/png;base64,AAAA" } } };
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({
     name: "invalid-photo.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)),
   });
   await page.getByRole("button", { name: "Revisar contenido" }).click();
@@ -113,7 +113,7 @@ test("incompatible legacy photo stops the import instead of being silently dropp
   const writes: string[] = [];
   page.on("request", (r) => { if (r.method() === "POST" && /\/api\/(photos|import)$/.test(r.url())) writes.push(r.url()); });
   const backup = { body: {}, diet: {}, work: {}, settings: {}, photos: { first: { img: "data:image/gif;base64,AAAA" } } };
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "omitted.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({ name: "omitted.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await expect(page.getByRole("alert")).toContainText("No se importó nada.");
   await expect(page.getByRole("button", { name: "Confirmar e importar" })).toHaveCount(0);
@@ -139,7 +139,7 @@ test("retry after a lost photo response confirms both without duplication", asyn
       await route.abort("failed");
     } else await route.continue();
   });
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "retry.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({ name: "retry.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await page.getByRole("button", { name: "Confirmar e importar" }).click();
   await expect(page.getByText("Importación interrumpida")).toBeVisible();
@@ -163,7 +163,7 @@ test("historical nutrition shows declaration and separate food detail in Dieta a
   const backup = { body: {}, work: {}, settings: {}, diet: {
     [date]: { intakeKcal: 2100, proteinG: "150,4", foods52: [{ name: "Arroz", basis: "1 plato", kcal: 800, protein: 20 }] },
   } };
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "historical-intake.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({ name: "historical-intake.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await page.getByRole("button", { name: "Confirmar e importar" }).click();
   await expect(page.getByText("Listo, importado")).toBeVisible();
@@ -201,7 +201,7 @@ test("import keeps the current primary goal and allows choosing another", async 
   const loadBackup = async (title: string) => {
     await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
     const backup = { body: {}, diet: {}, work: {}, settings: { goals101: { primary: title, items: [{ id: title, title, kind: "Otro", status: "Activa", start: "2026-12-01" }] } } };
-    await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: `${title}.json`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+    await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({ name: `${title}.json`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
     await page.getByRole("button", { name: "Revisar contenido" }).click();
     await page.getByRole("button", { name: "Confirmar e importar" }).click();
     await expect(page.getByText("Listo, importado")).toBeVisible();
@@ -238,7 +238,7 @@ test("meal subtotals distinguish missing values, explicit zero and partial detai
     { name: "Parcial", meal830: "Cena", kcal: 80 },
     { name: "Valor inválido", meal830: "Cena", kcal: -20, protein: -10 },
   ] } } };
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "coverage.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({ name: "coverage.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await page.getByRole("button", { name: "Confirmar e importar" }).click();
   await expect(page.getByText("Listo, importado")).toBeVisible();
@@ -277,7 +277,7 @@ test("recover a lost records response from the durable receipt", async ({ page }
     expect(saved.status()).toBe(200);
     await route.abort("failed");
   });
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "receipt.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({ name: "receipt.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await page.getByRole("button", { name: "Confirmar e importar" }).click();
   await expect(page.getByText("Este respaldo ya estaba importado")).toBeVisible();
@@ -303,14 +303,14 @@ test("resume photo progress after a lost response and page reload", async ({ pag
     expect((await route.fetch()).status()).toBe(200);
     await route.abort("failed");
   });
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(file);
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles(file);
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await page.getByRole("button", { name: "Confirmar e importar" }).click();
   await expect(page.getByText("Importación interrumpida")).toBeVisible();
   await expect(page.getByText("Fotos confirmadas: 0 de 2.")).toBeVisible();
   await page.unroute("**/api/photos");
   await page.reload();
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles(file);
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles(file);
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await expect(page.getByTestId("prior-photo-progress")).toContainText("Avance anterior: 1 de 2 fotos confirmadas.");
   await page.getByRole("button", { name: "Confirmar e importar" }).click();
@@ -326,7 +326,7 @@ test("report distinguishes differing mapped values without overwriting existing 
   await page.getByRole("banner").getByRole("link", { name: "Respaldos" }).click();
   const submit = async (weight: number) => {
     const backup = { body: { "2026-12-01": { weight } }, diet: {}, work: {}, settings: {} };
-    await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "compare.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+    await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({ name: "compare.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
     await page.getByRole("button", { name: "Revisar contenido" }).click();
     await page.getByRole("button", { name: "Confirmar e importar" }).click();
     await expect(page.getByText("Listo, importado")).toBeVisible();
@@ -350,7 +350,7 @@ test("preflight rejects duplicate mapped keys before uploading photos", async ({
   const backup = { body: {}, diet: {}, work: {}, settings: {
     goals101: { items: [{ id: "same", title: "Primera" }, { id: "same", title: "Segunda" }] },
   }, photos: { first: { date: "2026-12-01", view: "Frente", img: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" } } };
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "duplicate.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({ name: "duplicate.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await expect(page.getByRole("alert")).toContainText("Hay claves repetidas.");
   await expect(page.getByRole("button", { name: "Confirmar e importar" })).toHaveCount(0);
@@ -380,7 +380,7 @@ test("manifest reservation is explicit and a rejected write cannot become a succ
     attempted = true;
     await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "El contenido no coincide.", code: "manifest_conflict" }) });
   });
-  await page.getByLabel("Archivo del respaldo (.json)").setInputFiles({ name: "manifest.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({ name: "manifest.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
   await page.getByRole("button", { name: "Revisar contenido" }).click();
   await expect(page.getByTestId("preview")).toBeVisible();
   expect(reservations).toBe(0);
@@ -423,6 +423,20 @@ test("prepare and download a new encrypted backup without changing existing data
   expect(readFileSync(path).subarray(0, 8).toString()).toBe("METELE01");
   expect(requests).toHaveLength(2);
   expect(requests.join(" ")).not.toContain(phrase);
+  expect(writes).toEqual([]);
+  // Reopen the exact downloaded bytes, not a separately constructed fixture.
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles(path);
+  await page.getByLabel("Frase del respaldo").fill("frase incorrecta de prueba");
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await expect(page.getByRole("alert")).toContainText("la frase no coincide");
+  await expect(page.getByTestId("native-backup-preview")).toHaveCount(0);
+  await page.getByLabel("Archivo del respaldo (.json o .metele)").setInputFiles({ name: "copia.metele", mimeType: "application/octet-stream", buffer: readFileSync(path) });
+  await page.getByLabel("Frase del respaldo").fill(phrase);
+  await page.getByRole("button", { name: "Revisar contenido" }).click();
+  await expect(page.getByTestId("native-backup-preview")).toBeVisible();
+  await expect(page.getByText("Esta revisión no modificó tu cuenta.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirmar e importar" })).toHaveCount(0);
+  expect(requests).toHaveLength(2);
   expect(writes).toEqual([]);
   await page.getByRole("banner").getByRole("link", { name: "Historial" }).click();
   await expect(page.getByText("Todavía no hay registros")).toBeVisible();

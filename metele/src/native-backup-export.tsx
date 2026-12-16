@@ -105,7 +105,7 @@ export function NativeBackupExport() {
         <Button variant="ghost" type="button" onClick={cancel}>Descartar copia</Button>
       </div>}
       {state.error && <div className="mt-3"><Status tone="error">{state.error}</Status></div>}
-      <p className="mt-4 text-sm text-soft">Por ahora la recuperación de archivos nuevos de Metele todavía no está disponible. La importación de Asia 2027 sigue funcionando abajo.</p>
+      <p className="mt-4 text-sm text-soft">Podés revisar el contenido de la copia abajo. La recuperación de copias de Metele todavía no está disponible.</p>
     </Card>
   );
 }

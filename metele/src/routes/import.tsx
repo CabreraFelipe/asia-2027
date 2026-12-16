@@ -8,6 +8,9 @@ import { useAccountApi } from "../account";
 import { ApiError } from "../api";
 import { Button, Card, Field, Status } from "../ui";
 import { NativeBackupExport } from "../native-backup-export";
+import { inspectNativeBackup, isNativeBackup } from "../../shared/native-backup-inspect";
+import { NativeCryptoError } from "../../shared/native-backup-crypto";
+import { SnapshotError } from "../../shared/native-backup-snapshot";
 
 type Receipt = { counts: Record<string, number>; manifestSha256?: string };
 type ManifestReservation = { mode: "historical" } | { mode: "bound"; manifestSha256: string };
@@ -80,6 +83,7 @@ function ImportReport({ counts }: { counts: Record<string, number> }) {
 export function Import() {
   const api = useAccountApi();
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [nativePreview, setNativePreview] = useState<Awaited<ReturnType<typeof inspectNativeBackup>> | null>(null);
   const [state, setState] = useState<ImportState>({});
   const navigate = useNavigate();
   const receiptMismatch = Boolean(preview?.receipt?.manifestSha256 && preview.receipt.manifestSha256 !== preview.manifest.manifestSha256);
@@ -91,19 +95,29 @@ export function Import() {
       <Card title="Importar mi respaldo">
         <p className="mb-4 text-soft">
           Usá el <strong className="text-ink">Respaldo integral cifrado</strong> de Asia 2027 con su frase, o la <strong className="text-ink">Copia</strong>{" "}
-          simple (esa no lleva frase). El archivo se abre en este dispositivo: la frase no se envía a ningún lado.
+          simple (esa no lleva frase). También podés revisar una copia de Metele, aunque todavía no se puede recuperar su contenido en la cuenta. El archivo se abre en este dispositivo: la frase no se envía a ningún lado.
         </p>
         <form
           className="grid gap-4"
           onSubmit={async (e) => {
             e.preventDefault();
-            const form = new FormData(e.currentTarget);
+            if (state.busy) return;
+            const formElement = e.currentTarget;
+            const form = new FormData(formElement);
             const file = form.get("file") as File | null;
             const pass = String(form.get("pass") ?? "");
-            if (!file?.size) return setState({ error: "Elegí el archivo del respaldo." });
             setPreview(null);
+            setNativePreview(null);
+            if (!file?.size) return setState({ error: "Elegí el archivo del respaldo." });
             setState({ busy: "Abriendo el respaldo… puede tardar unos segundos." });
             try {
+              if (file.name.toLowerCase().endsWith(".metele") || await isNativeBackup(file)) {
+                formElement.reset();
+                const counts = await inspectNativeBackup(file, pass);
+                setNativePreview(counts);
+                setState({});
+                return;
+              }
               const text = await file.text();
               const payload = plainCopy(text) ?? (await decryptBackup(text, pass));
               const mapped = mapFullPayload(payload);
@@ -146,15 +160,26 @@ export function Import() {
               setPreview({ ...mapped, fileSha256, records: records.data, manifest, receipt, photoProgress });
               setState({});
             } catch (err) {
-              setState({ error: err instanceof BackupError ? err.message : "No pudimos leer el respaldo." });
+              setState({ error: err instanceof BackupError || err instanceof NativeCryptoError || err instanceof SnapshotError ? err.message : "No pudimos leer el respaldo." });
             }
           }}
         >
-          <Field label="Archivo del respaldo (.json)" id="file" name="file" type="file" accept=".json,application/json" />
+          <Field label="Archivo del respaldo (.json o .metele)" id="file" name="file" type="file" accept=".json,.metele,application/json,application/octet-stream" />
           <Field label="Frase del respaldo (solo si está cifrado)" id="pass" name="pass" type="password" autoComplete="off" />
           <Button type="submit" disabled={Boolean(state.busy)}>Revisar contenido</Button>
         </form>
       </Card>
+
+      {nativePreview && (
+        <Card title="Contenido de la copia de Metele">
+          <p className="mb-3 text-soft">Pudimos abrir y comprobar el archivo completo. Esta revisión no modificó tu cuenta.</p>
+          <dl data-testid="native-backup-preview" className="mb-4 grid grid-cols-2 gap-3">
+            {nativePreview.map(({ label, count }) => <div key={label} className="rounded-xl bg-night p-3"><dt className="text-sm text-soft">{label}</dt><dd className="text-2xl font-extrabold tabular-nums">{count}</dd></div>)}
+          </dl>
+          <p className="mb-3 text-sm text-soft">Estas cantidades corresponden a la copia, no a una comparación con tu cuenta. La recuperación todavía no está disponible.</p>
+          <Button variant="ghost" type="button" onClick={() => setNativePreview(null)}>Cerrar revisión</Button>
+        </Card>
+      )}
 
       {preview && !state.done && (
         <Card title="Esto es lo que se va a importar">
