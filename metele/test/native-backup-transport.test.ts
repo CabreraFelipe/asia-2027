@@ -13,7 +13,7 @@ describe("native backup transport", () => {
     expect((await a.api("/api/photos", { method: "POST", body: JSON.stringify(photo) })).status).toBe(200);
     expect((await b.api("/api/photos", { method: "POST", body: JSON.stringify({ ...photo, view: "Perfil" }) })).status).toBe(200);
     const paths: string[] = [];
-    const source = nativeExportSource((path, signal) => {
+    const source = nativeExportSource(async (path, signal) => {
       paths.push(path);
       return a.api("/api" + path, { headers: { "x-metele-account": a.userId }, signal });
     });
@@ -31,7 +31,7 @@ describe("native backup transport", () => {
 
   it("rejects mismatched accounts and expired sessions", async () => {
     const a = await login("native-session-a"), b = await login("native-session-b");
-    const wrong = nativeExportSource(path => a.api("/api" + path, { headers: { "x-metele-account": b.userId } }));
+    const wrong = nativeExportSource(async path => a.api("/api" + path, { headers: { "x-metele-account": b.userId } }));
     await expect(wrong.snapshot()).rejects.toMatchObject({ status: 409, code: "account_changed" });
     await a.api("/api/auth/logout", { method: "POST" });
     await expect(wrong.snapshot()).rejects.toMatchObject({ status: 401 });
