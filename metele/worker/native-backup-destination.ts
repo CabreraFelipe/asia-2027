@@ -23,3 +23,14 @@ export async function isEmptyNativeDestination(db: D1Database, userId: string) {
   if (!result || (result.empty !== 0 && result.empty !== 1)) throw new SnapshotError("No se pudo comprobar el estado de la cuenta.");
   return result.empty === 1;
 }
+
+ 
+// Use only as the FIRST statement in the same D1 batch as the final restore
+// writes. A false predicate violates audit_log.action NOT NULL, rolling the
+// entire batch back. The event is visible only if the complete batch commits.
+// This is not a standalone reservation, and does not cover R2 or retries.
+export function nativeRestoreEmptyGuard(db: D1Database, userId: string): D1PreparedStatement {
+  if (!userId) throw new SnapshotError("No se pudo verificar la cuenta.");
+  return db.prepare(`INSERT INTO audit_log (user_id,action) VALUES (?1, CASE WHEN ${emptyNativeDestinationPredicate()} THEN 'backup.native.restore' ELSE NULL END)`)
+    .bind(userId);
+}
