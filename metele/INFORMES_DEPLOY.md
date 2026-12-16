@@ -334,3 +334,7 @@ Ejecución 49713809058: 279/279 pruebas internas y 8/8 auxiliares aprobadas; lin
 
 ## 052A.6 — archivo histórico explícito en recuperación selectiva
 052A.5a aprobó 377/377 (279+8+90, ejecución 49714028258). Se integra el código del borrador 219d8b8: opción separada de archivar historial (false por defecto), incluso sin elegir registros activos; preserva originales como evidencia inerte y referencias históricas sin reactivar operaciones. La selección y consentimiento quedan ligados a la confirmación idempotente. Dos pruebas nuevas. Pendiente validar este candidato, evitar duplicación histórica entre distintos intentos y conectar la interfaz/servidor. Sin despliegue.
+
+
+## 052A.6a — corrección del tipo de referencia histórica en prueba
+Ejecución 49714550026: 281/281 pruebas internas y 8/8 auxiliares aprobadas; Typecheck falló TS2345 en fixture histórico por referencia con tipo que admite undefined. Se explicita el identificador textual de sesión existente en la prueba. No cambia el escritor ni la política de recuperación. Candidato corregido pendiente de validación; navegador del candidato previo aún en curso al revisar. Sin despliegue.

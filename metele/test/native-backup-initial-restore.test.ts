@@ -277,7 +277,7 @@ describe("explicit historical archive in a populated account",()=>{
     const original={id:"old-import",format:"asia84-portable-v1",file_sha256:"a".repeat(64),manifest_sha256:null,counts:"{}",created_at:1796083200123};
     snapshot.tables.imports.push(original);
     snapshot.tables.legacy_blobs.push({id:"old-blob",import_id:original.id,key:"legacy",value:'{"settings":{}}'});
-    const receipt={id:"old-receipt",operation_id:"historical-operation",session_id:snapshot.tables.workout_sessions[0]!.id,payload_hash:"b".repeat(64),created_at:1796083200123};
+    const receipt={id:"old-receipt",operation_id:"historical-operation",session_id:String(snapshot.tables.workout_sessions[0]!.id),payload_hash:"b".repeat(64),created_at:1796083200123};
     snapshot.tables.workout_receipts.push(receipt);
     const operation=crypto.randomUUID();
     const chosen=[{table:"body_measurements",sourceId:String(snapshot.tables.body_measurements[0]!.id)}] as const;
