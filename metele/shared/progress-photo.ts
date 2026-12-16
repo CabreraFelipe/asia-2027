@@ -66,6 +66,12 @@ function validContainer(bytes: Uint8Array, type: PhotoType): boolean {
   return image;
 }
 
+// Binary backup readers use the same bounded container validation as uploads.
+export function validNativePhotoBytes(bytes: Uint8Array, type: unknown): boolean {
+  return (type === "image/jpeg" || type === "image/png" || type === "image/webp") &&
+    bytes.length > 0 && bytes.length <= MAX_PHOTO_BYTES && validContainer(bytes, type);
+}
+
 // Uint8Array.from allocates a new ArrayBuffer, as required by browser WebCrypto.
 export function decodePhoto(value: string): { type: PhotoType; bytes: Uint8Array<ArrayBuffer> } | null {
   if (value.length > MAX_PHOTO_URL) return null;
@@ -74,6 +80,6 @@ export function decodePhoto(value: string): { type: PhotoType; bytes: Uint8Array
   try {
     const type = match[1] as PhotoType;
     const bytes = Uint8Array.from(atob(match[2]!), (ch) => ch.charCodeAt(0));
-    return bytes.length <= MAX_PHOTO_BYTES && validContainer(bytes, type) ? { type, bytes } : null;
+    return validNativePhotoBytes(bytes, type) ? { type, bytes } : null;
   } catch { return null; }
 }
