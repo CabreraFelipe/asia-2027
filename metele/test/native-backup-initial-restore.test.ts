@@ -346,3 +346,33 @@ describe("exact historical collection deduplication",()=>{
     expect((await restoreSelectedNativeRecords(env.DB,c.userId,snapshot,other,[],undefined,crypto.randomUUID(),true)).historyArchived?.audit_log).toBe(1);
   });
 });
+
+
+describe("partially overlapping historical collections",()=>{
+  it("blocks ambiguous overlap instead of silently discarding or duplicating historical events",async()=>{
+    const {snapshot}=await source();
+    const b=await login("native-history-overlap");
+    snapshot.tables.audit_log.push({action:"historical",created_at:1796083200123});
+    const reviewed=await captureNativeSnapshot(env.DB,b.userId);
+    await restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,[],undefined,crypto.randomUUID(),true);
+    const after=await captureNativeSnapshot(env.DB,b.userId);
+    const expanded=JSON.parse(JSON.stringify(snapshot)) as typeof snapshot;
+    expanded.tables.audit_log.push({action:"new-history",created_at:1796083200124});
+    await expect(restoreSelectedNativeRecords(env.DB,b.userId,expanded,after,[],undefined,crypto.randomUUID(),true)).rejects.toThrow("Parte del historial coincide");
+    expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(after);
+    const added=await restoreSelectedNativeRecords(env.DB,b.userId,expanded,after,[{table:"body_measurements",sourceId:String(expanded.tables.body_measurements[0]!.id)}],undefined,crypto.randomUUID(),false);
+    expect(added.historyPending.audit_log).toBe(2);
+    expect((await captureNativeSnapshot(env.DB,b.userId)).tables.legacy_blobs).toEqual(after.tables.legacy_blobs);
+  });
+  it("allows a different collection without detected overlap",async()=>{
+    const {snapshot}=await source();
+    const b=await login("native-history-disjoint");
+    snapshot.tables.audit_log.push({action:"historical",created_at:1796083200123});
+    await restoreSelectedNativeRecords(env.DB,b.userId,snapshot,await captureNativeSnapshot(env.DB,b.userId),[],undefined,crypto.randomUUID(),true);
+    const after=await captureNativeSnapshot(env.DB,b.userId);
+    snapshot.tables.audit_log=[{action:"different",created_at:1796083200124}];
+    const result=await restoreSelectedNativeRecords(env.DB,b.userId,snapshot,after,[],undefined,crypto.randomUUID(),true);
+    expect(result.historyArchived?.audit_log).toBe(1);
+    expect((await captureNativeSnapshot(env.DB,b.userId)).tables.legacy_blobs.filter(row=>String(row.key).startsWith("native-history-v1:evidence:"))).toHaveLength(2);
+  });
+});

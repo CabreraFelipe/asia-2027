@@ -7,6 +7,7 @@ import { NATIVE_LOCAL_EXPORT_MAX } from "../shared/native-backup-local-export";
 import { checkNativeOpaqueData } from "../shared/native-backup-opaque-data";
 import { prepareNativeProvenance } from "../shared/native-backup-provenance";
 import { packageNativeHistory, nativeHistoryKey } from "../shared/native-backup-history";
+import { possibleNativeHistoryOverlap } from "../shared/native-backup-history-overlap";
 import { selectNativeMerge } from "../shared/native-backup-merge-selection";
 import { nativeRestoreUnchangedGuard } from "./native-backup-merge-guard";
 import { captureNativeSnapshot } from "./native-backup-snapshot";
@@ -120,6 +121,9 @@ async function writeNativeRecords(db: D1Database, userId: string, input: unknown
   const collectionKey=mode.kind==="empty"?await nativeHistoryKey(snapshot):mode.collectionKey;
   if(collectionKey&&mode.kind==="selected"&&mode.reviewed.tables.imports.some(row=>row.file_sha256===collectionKey)) {
     throw new SnapshotError("Este historial ya está archivado. Podés recuperar los registros nuevos sin volver a archivar el historial.");
+  }
+  if(collectionKey&&mode.kind==="selected"&&possibleNativeHistoryOverlap(provenance.evidence,snapshot.tables.legacy_blobs,mode.reviewed).length) {
+    throw new SnapshotError("Parte del historial coincide con información archivada. Conservá la copia original y recuperá los registros nuevos sin archivar el historial hasta revisarlo.");
   }
   const archive = await packageNativeHistory(snapshot, provenance, collectionKey);
   const anchors = [...provenance.anchors, ...archive.anchors];
