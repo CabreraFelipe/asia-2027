@@ -302,3 +302,7 @@ Agrupa filas de misma tabla con máximo 100 parámetros por sentencia, conserva 
 
 ## 051B.9 — revisión de datos opacos también al crear y abrir una copia (borrador)
 Integra comprobación de datos opacos del 051B.5 en endpoint de snapshot antes de devolver contenido, exportador local y lector de revisión del archivo; mensaje seguro y código backup_data_review con respuesta 409, sin detalles sensibles ni modificar datos originales. Nueva prueba de transporte con dos cuentas, rechazo de campo de credencial y datos intactos. No es detección exhaustiva de secretos; revisión de falsos positivos y archivos históricos anidados pendiente. No activar hasta validar candidatos 051B.5–8. No publicación.
+
+
+## 052A.1 — comparación previa a recuperación en cuenta existente
+Base 051B.9 validada 359/359 (261+8+90, ejecución 49707970750). Nuevo comparador de solo lectura clasifica por identificadores exactos y claves únicas reales; si identificador y clave apuntan a filas distintas, conflicto. Conserva multiplicidad de series, ejercicios de rutina y alimentos agrupados; valores JSON sin normalización, marcas temporales exactas, procedencia separada. Sin clave natural y destino poblado: revisión, no asumir duplicado ni añadir. Fotos coincidentes requieren comprobar bytes actuales; metadatos no bastan. Perfil/configuración no se sobrescriben. Cuatro pruebas. No persiste ni autoriza merge; falta guardia atómica contra cambios, historial, verificación de fotos, recuperación explícita y UI. Sin despliegue.
