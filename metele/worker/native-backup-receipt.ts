@@ -26,9 +26,11 @@ export async function readNativeRestoreReceipt(db:D1Database,userId:string,op:Na
   const {results}=await db.prepare(`SELECT detail FROM audit_log WHERE ${where} LIMIT 2`).bind(userId,ACTION,op.operationId).all<{detail:string}>();
   if(!results.length) return null;
   if(results.length!==1) throw invalid();
-  let row;
-  try {row=JSON.parse(results[0]!.detail);} catch {throw invalid();}
-  if(row?.version!==VERSION||row.operationId!==op.operationId||!validHash(row.requestHash)||!Number.isSafeInteger(row.records)||row.records<0||typeof row.profile!=="boolean") throw invalid();
+  let parsed:unknown;
+  try {parsed=JSON.parse(results[0]!.detail);} catch {throw invalid();}
+  if(parsed===null||typeof parsed!=="object"||Array.isArray(parsed)) throw invalid();
+  const row=parsed as Record<string,unknown>;
+  if(row.version!==VERSION||row.operationId!==op.operationId||!validHash(row.requestHash)||typeof row.records!=="number"||!Number.isSafeInteger(row.records)||row.records<0||typeof row.profile!=="boolean") throw invalid();
   if(row.requestHash!==op.requestHash) throw new SnapshotError("Este intento corresponde a otra recuperación. Revisá la copia de nuevo.");
   return {records:row.records,profile:row.profile};
 }
