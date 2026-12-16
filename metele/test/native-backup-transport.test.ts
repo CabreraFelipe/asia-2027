@@ -1,3 +1,4 @@
+import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { nativeExportSource, BackupTransportError } from "../shared/native-backup-transport";
 import { buildNativeBackup } from "../shared/native-backup-local-export";
@@ -47,5 +48,23 @@ describe("native backup transport", () => {
       source(new Uint8Array(4), "image/png", "5"),
     ]) await expect(s.photo("id", 4, "image/png")).rejects.toThrow(BackupTransportError);
     await expect(source(new Uint8Array([255]), "application/json").snapshot()).rejects.toThrow(BackupTransportError);
+  });
+});
+
+describe("native backup sensitive-data review", () => {
+  it("blocks opaque credential fields before returning any snapshot and does not alter either account", async () => {
+    const a = await login("native-review-a"), b = await login("native-review-b");
+    const extra = '{"apiKey":"synthetic-test"}';
+    await env.DB.prepare("INSERT INTO workout_sessions (id,user_id,date,source,extra) VALUES (?,?,?,?,?)")
+      .bind(crypto.randomUUID(),a.userId,"2026-12-01","app",extra).run();
+    const source = nativeExportSource(async (path,signal)=>a.api("/api"+path,{headers:{"x-metele-account":a.userId},signal}));
+    await expect(buildNativeBackup(source,phrase)).rejects.toMatchObject({status:409,code:"backup_data_review"});
+    const raw = await a.api("/api/backup/native/snapshot",{headers:{"x-metele-account":a.userId}});
+    expect(raw.status).toBe(409);
+    expect(await raw.text()).not.toContain("synthetic-test");
+    const after = await env.DB.prepare("SELECT extra FROM workout_sessions WHERE user_id=?").bind(a.userId).first<{extra:string}>();
+    expect(after?.extra).toBe(extra);
+    const safe = await b.api("/api/backup/native/snapshot",{headers:{"x-metele-account":b.userId}});
+    expect(safe.status).toBe(200);
   });
 });

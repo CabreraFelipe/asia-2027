@@ -145,3 +145,7 @@ Conserva evidencia y mapas como registros planos versionados en legacy_blobs baj
 
 ## 051B.8 — agrupación de inserciones y límites explícitos (borrador)
 Agrupa filas de misma tabla con máximo 100 parámetros por sentencia, conserva orden padres/hijos y un único batch guardado. Eleva límite provisional de 200 a 2000 filas totales incluyendo archivo; limita 600 sentencias, 8 MiB de JSON lógico y 64 fotos (además de límite de bytes previo). Presupuesto de sentencias antes de staging R2. No son límites certificados de Cloudflare ni garantías de memoria/dispositivos; se requiere prueba realista y revisar crecimiento del historial. Dos pruebas: 250 mediciones con relaciones intactas, rechazo anticipado 2001 filas. Candidato posterior 051B.7, sin publicar ni activar hasta CI de predecesores.
+
+
+## 051B.9 — revisión de datos opacos también al crear y abrir una copia (borrador)
+Integra comprobación de datos opacos del 051B.5 en endpoint de snapshot antes de devolver contenido, exportador local y lector de revisión del archivo; mensaje seguro y código backup_data_review con respuesta 409, sin detalles sensibles ni modificar datos originales. Nueva prueba de transporte con dos cuentas, rechazo de campo de credencial y datos intactos. No es detección exhaustiva de secretos; revisión de falsos positivos y archivos históricos anidados pendiente. No activar hasta validar candidatos 051B.5–8. No publicación.

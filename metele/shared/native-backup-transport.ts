@@ -49,6 +49,7 @@ async function checked(request: RequestBackup, path: string, signal?: AbortSigna
   } catch { /* Do not trust or display arbitrary server response text. */ }
   const message = response.status === 401 ? "Tu sesión venció. Volvé a entrar." :
     code === "account_changed" ? "La cuenta cambió. Volvé a abrir metele." :
+    code === "backup_data_review" ? "Hay datos antiguos que requieren revisión antes de crear la copia. Tus registros originales siguen intactos." :
     response.status === 413 ? "El respaldo supera el límite de esta versión." :
     response.status === 404 ? "Falta información del respaldo. No se descargó ningún archivo." :
     "No pudimos preparar el respaldo. Volvé a intentar.";

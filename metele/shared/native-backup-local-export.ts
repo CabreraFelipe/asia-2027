@@ -1,6 +1,7 @@
 import { encodeNativeBackup, NATIVE_SNAPSHOT_FILE_MAX } from "./native-backup-payload";
 import { NATIVE_SNAPSHOT_TABLES, validateNativeSnapshot, SnapshotError, type NativeSnapshot } from "./native-backup-snapshot";
 import { NATIVE_FRAME_MAX } from "./native-backup-crypto";
+import { checkNativeOpaqueData } from "./native-backup-opaque-data";
 import { MAX_PHOTO_BYTES } from "./progress-photo";
 
 // Initial in-memory export budget; not a device memory guarantee. The archive format
@@ -38,6 +39,7 @@ export async function buildNativeBackup(
   if (length > NATIVE_SNAPSHOT_FILE_MAX) throw new SnapshotError("El respaldo supera el límite de datos de esta versión.");
   // Independent copy: subsequent calls may not mutate our baseline in place.
   const snapshot = validateNativeSnapshot(JSON.parse(json));
+  checkNativeOpaqueData(snapshot);
   const specs = snapshot.tables.photos.map(({ id, bytes, content_type }) => {
     if (typeof id !== "string" || !id || typeof bytes !== "number" || !Number.isInteger(bytes) ||
         bytes < 1 || bytes > MAX_PHOTO_BYTES || typeof content_type !== "string" ||

@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { ACCOUNT_HEADER } from "../shared/account";
+import { checkNativeOpaqueData, NativeOpaqueDataError } from "../shared/native-backup-opaque-data";
 import { NATIVE_SNAPSHOT_FILE_MAX } from "../shared/native-backup-payload";
 import { captureNativeSnapshot, SnapshotError } from "./native-backup-snapshot";
 import type { AppEnv } from "./session";
@@ -14,6 +15,7 @@ export async function getNativeBackupSnapshot(c: Context<AppEnv>) {
   }
   try {
     const snapshot = await captureNativeSnapshot(c.env.DB, userId);
+    checkNativeOpaqueData(snapshot);
     const text = JSON.stringify(snapshot);
     if (new TextEncoder().encode(text).length > NATIVE_SNAPSHOT_FILE_MAX) {
       return c.json({ error: "El respaldo supera el límite de datos de esta versión." }, 413);
@@ -21,6 +23,7 @@ export async function getNativeBackupSnapshot(c: Context<AppEnv>) {
     return c.body(text, 200, { "Content-Type": "application/json; charset=UTF-8", "Cache-Control": "no-store" });
   } catch (error) {
     // No snapshot data or database exception details in logs or the response.
+    if (error instanceof NativeOpaqueDataError) return c.json({ error: error.message, code: "backup_data_review" }, 409);
     if (error instanceof SnapshotError) return c.json({ error: error.message }, 409);
     return c.json({ error: "No pudimos preparar el respaldo. Volvé a intentar." }, 500);
   }

@@ -6,7 +6,8 @@ import { SnapshotError, type NativeSnapshot } from "./native-backup-snapshot";
 const forbiddenKey = /token|secret|password|passphrase|api.?key|authorization|vapid|credential|private.?key/i;
 const unsafeKey = (key: string) => ["__proto__", "constructor", "prototype"].includes(key) || forbiddenKey.test(key);
 const knownCoach = new Set(["asia-coach-v50","asia-coach-memory-v55","asia-chat-v4","asia-weekly-ai-v4"]);
-const invalid = () => new SnapshotError("Hay datos antiguos que podrían contener claves de acceso o no se pueden revisar. No se completó el respaldo. Conservá tus datos originales.");
+export class NativeOpaqueDataError extends SnapshotError {}
+const invalid = () => new NativeOpaqueDataError("Hay datos antiguos que podrían contener claves de acceso o no se pueden revisar. No se completó el respaldo. Conservá tus datos originales.");
 
 export function checkNativeOpaqueData(snapshot: NativeSnapshot) {
   let visited = 0;
