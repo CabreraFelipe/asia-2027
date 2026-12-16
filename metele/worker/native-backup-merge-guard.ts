@@ -1,8 +1,7 @@
 import { NATIVE_SNAPSHOT_TABLES, SnapshotError, validateNativeSnapshot } from "../shared/native-backup-snapshot";
+import { nativeReviewedProjections } from "../shared/native-backup-write-budget";
 
 const quote=(name:string)=>'"'+name.replaceAll('"','""')+'"';
-const MAX_GUARD_TABLE_BYTES=1024*1024;
-const MAX_GUARD_BYTES=8*1024*1024;
 
 // D1 limits expression-tree depth to 100. A flat AND chain is parsed as
 // left-deep, including the depth of every correlated subquery. Balance both
@@ -24,14 +23,9 @@ export function nativeRestoreUnchangedGuard(db:D1Database,userId:string,input:un
   const snapshot=validateNativeSnapshot(input);
   const args:string[]=[userId];
   const checks:string[]=[];
-  const encoder=new TextEncoder();
-  let total=0;
-  for(const spec of NATIVE_SNAPSHOT_TABLES) {
-    const serialized=JSON.stringify(snapshot.tables[spec.table].map(row=>spec.columns.map(key=>row[key])));
-    const size=encoder.encode(serialized).byteLength;
-    total+=size;
-    if(size>MAX_GUARD_TABLE_BYTES||total>MAX_GUARD_BYTES) throw new SnapshotError("La cuenta supera el límite de revisión de esta etapa.");
-    args.push(serialized);
+  const projections=nativeReviewedProjections(snapshot);
+  for(const [index,spec] of NATIVE_SNAPSHOT_TABLES.entries()) {
+    args.push(projections[index]!);
     const parameter="?"+args.length;
     const owner=quote(spec.owner), table=quote(spec.table);
     const fields=spec.columns.map(quote).join(",");

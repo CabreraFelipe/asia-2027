@@ -3,6 +3,8 @@ import { SnapshotError, type NativeSnapshot, type SnapshotRow } from "./native-b
 import { validateNativeRestoreValues } from "./native-backup-restore-values";
 import { checkNativeOpaqueData } from "./native-backup-opaque-data";
 import { validNativePhotoBytes } from "./progress-photo";
+import { NativeRestoreBudgetError,nativeReviewedProjections,checkNativeRestoreRows } from "./native-backup-write-budget";
+export { NativeRestoreBudgetError } from "./native-backup-write-budget";
 
 const MAGIC=new TextEncoder().encode("METREST1");
 const PREFIX=12;
@@ -11,11 +13,6 @@ const PREFIX=12;
 export const NATIVE_RESTORE_REQUEST_MAX=16*1024*1024;
 const HEADER_MAX=8*1024*1024;
 const PHOTO_COUNT_MAX=64;
-export class NativeRestoreBudgetError extends SnapshotError {
-  constructor(readonly limit:"header"|"photos"|"total") {
-    super(limit==="header"?"Los datos de la copia y de tu cuenta superan juntos el límite de recuperación de esta versión. Elegir menos fotos no reduce ese límite. Conservá tu copia.":limit==="photos"?"La selección supera el máximo de 64 fotos por recuperación. Probá una selección más chica.":"La selección supera el límite de 16 MiB por recuperación. Probá recuperar menos categorías por vez.");
-  }
-}
 type Selection=Parameters<typeof selectNativeMerge>[2];
 export type RestoreRequest={version:"metele-native-restore-request-v1";operationId:string;source:NativeSnapshot;reviewed:NativeSnapshot;selection:Selection;includeHistory:boolean};
 type PhotoBytes=ReadonlyMap<string,Uint8Array<ArrayBuffer>>;
@@ -31,7 +28,7 @@ function validateRequest(value:unknown){
   const plan=selectNativeMerge(source,reviewed,request.selection,request.includeHistory);
   const photos=plan.selectedSnapshot.tables.photos;
   if(photos.length>PHOTO_COUNT_MAX)throw new NativeRestoreBudgetError("photos");
-  return {request,photos};
+  return {request,photos,selectedSnapshot:plan.selectedSnapshot};
 }
 async function verify(bytes:Uint8Array<ArrayBuffer>,row:SnapshotRow){
   if(bytes.length!==row.bytes||!validNativePhotoBytes(bytes,row.content_type))throw invalid();
@@ -46,9 +43,12 @@ function measureRequest(input:RestoreRequest){
   const header=new TextEncoder().encode(JSON.stringify(input));
   if(header.length<1)throw invalid();
   if(header.length>HEADER_MAX)throw new NativeRestoreBudgetError("header");
-  const {photos}=validateRequest(JSON.parse(new TextDecoder().decode(header)));
+  const {photos,request,selectedSnapshot}=validateRequest(JSON.parse(new TextDecoder().decode(header)));
   const total=PREFIX+header.length+photos.reduce((sum,row)=>sum+Number(row.bytes),0);
   if(total>NATIVE_RESTORE_REQUEST_MAX)throw new NativeRestoreBudgetError("total");
+  nativeReviewedProjections(request.reviewed);
+  const activeRows=Object.entries(selectedSnapshot.tables).filter(([table])=>table!=="users"&&table!=="imports"&&table!=="legacy_blobs").reduce((sum,[,rows])=>sum+rows.length,0);
+  checkNativeRestoreRows(activeRows);
   return {header,photos,total};
 }
 // The same calculation is used by the UI and encoder, before reading selected

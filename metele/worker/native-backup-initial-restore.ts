@@ -10,6 +10,7 @@ import { packageNativeHistory, nativeHistoryKey } from "../shared/native-backup-
 import { possibleNativeHistoryOverlap } from "../shared/native-backup-history-overlap";
 import { selectNativeMerge } from "../shared/native-backup-merge-selection";
 import { nativeRestoreUnchangedGuard } from "./native-backup-merge-guard";
+import { NATIVE_RESTORE_ROW_MAX,checkNativeRestoreRows } from "../shared/native-backup-write-budget";
 import { captureNativeSnapshot } from "./native-backup-snapshot";
 import { nativeRestoreOperation, readNativeRestoreReceipt, nativeRestoreReceiptInsert, type NativeRestoreOperation } from "./native-backup-receipt";
 
@@ -22,7 +23,6 @@ const ORDER = ["body_measurements", "daily_logs", "exercises", "food_entries", "
 export class NativeRestoreStaleReview extends SnapshotError {
   constructor() { super("La cuenta cambió. Volvé a revisar la copia."); }
 }
-const MAX_INITIAL_ROWS = 2000;
 const MAX_INITIAL_STATEMENTS = 600;
 const MAX_INITIAL_DATA_BYTES = 8 * 1024 * 1024;
 const MAX_INITIAL_PHOTOS = 64;
@@ -106,7 +106,7 @@ async function writeNativeRecords(db: D1Database, userId: string, input: unknown
   const snapshot = validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
   checkNativeOpaqueData(snapshot);
   const rowCount = ORDER.reduce((sum, table) => sum + snapshot.tables[table].length, 0) + snapshot.tables.user_settings.length + snapshot.tables.photos.length;
-  if (rowCount > MAX_INITIAL_ROWS) throw new SnapshotError("La recuperación supera el límite de esta etapa.");
+  checkNativeRestoreRows(rowCount);
   const plan = planNativeRestore(snapshot);
   const photoRows = snapshot.tables.photos;
   if (photoRows.length > MAX_INITIAL_PHOTOS) throw new SnapshotError("Las fotos superan el límite de esta etapa.");
@@ -133,7 +133,7 @@ async function writeNativeRecords(db: D1Database, userId: string, input: unknown
   const archive = await packageNativeHistory(snapshot, provenance, collectionKey);
   const anchors = [...provenance.anchors, ...archive.anchors];
   const blobs = [...plan.provenance.legacy_blobs, ...archive.blobs];
-  if (rowCount + anchors.length + blobs.length > MAX_INITIAL_ROWS) throw new SnapshotError("El historial supera el límite de esta etapa.");
+  if (rowCount + anchors.length + blobs.length > NATIVE_RESTORE_ROW_MAX) throw new SnapshotError("El historial supera el límite de esta etapa.");
   checkNativeOpaqueData({ ...snapshot, tables: { ...snapshot.tables, legacy_blobs: blobs } });
   const logicalBytes = new TextEncoder().encode(JSON.stringify({profile:plan.profile,settings:plan.settings,records:plan.records,anchors,blobs})).byteLength;
   if (logicalBytes > MAX_INITIAL_DATA_BYTES) throw new SnapshotError("Los registros superan el límite de esta etapa.");

@@ -4,6 +4,7 @@ import { ACCOUNT_HEADER } from "../shared/account";
 import { encodeNativeRestoreRequest,decodeNativeRestoreRequest,nativeRestoreRequestBudget,NativeRestoreBudgetError,type RestoreRequest } from "../shared/native-backup-restore-request";
 import { NATIVE_SNAPSHOT_TABLES,SnapshotError,type SnapshotRow } from "../shared/native-backup-snapshot";
 import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
+import { nativeReviewedProjections,checkNativeRestoreRows } from "../shared/native-backup-write-budget";
 import { login } from "./helpers";
 
 const png=Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),c=>c.charCodeAt(0));
@@ -57,6 +58,16 @@ describe("native selected restore transport",()=>{
     await expect(encodeNativeRestoreRequest(r,new Map())).rejects.toThrow("16 MiB");
     r.selection=r.selection.filter(item=>item.table!=="photos");
     expect(nativeRestoreRequestBudget(r).photoCount).toBe(0);
+  });
+  it("rejects known database limits before encoding a recovery",async()=>{
+    const {r}=await fixture();
+    expect(()=>checkNativeRestoreRows(2000)).not.toThrow();
+    expect(()=>checkNativeRestoreRows(2001)).toThrow(NativeRestoreBudgetError);
+    expect(nativeReviewedProjections(r.reviewed)).toHaveLength(NATIVE_SNAPSHOT_TABLES.length);
+    r.reviewed.tables.journal_entries.push(row("journal_entries",{id:"long",date:"2026-11-30",text:"a".repeat(1024*1024)}));
+    expect(()=>nativeReviewedProjections(r.reviewed)).toThrow("límite de revisión");
+    expect(()=>nativeRestoreRequestBudget(r)).toThrow("límite de revisión");
+    await expect(encodeNativeRestoreRequest(r,new Map())).rejects.toThrow(NativeRestoreBudgetError);
   });
   it("rejects extra identity or phrase fields and a non-new selection",async()=>{
     const {r}=await fixture();
