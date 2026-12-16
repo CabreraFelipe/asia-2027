@@ -23,7 +23,7 @@ describe("native merge unchanged destination guard",()=>{
     const s=await captureNativeSnapshot(env.DB,a.userId);
     await env.DB.prepare("UPDATE body_measurements SET weight=? WHERE user_id=?").bind(85,a.userId).run();
     const after=await captureNativeSnapshot(env.DB,a.userId);
-    await expect(env.DB.batch([nativeRestoreUnchangedGuard(env.DB,a.userId,s),insert(a.userId,"2026-12-02",81)])).rejects.toThrow();
+    await expect(env.DB.batch([nativeRestoreUnchangedGuard(env.DB,a.userId,s),insert(a.userId,"2026-12-02",81)])).rejects.toThrow(/NOT NULL constraint failed: audit_log.action/i);
     expect(await captureNativeSnapshot(env.DB,a.userId)).toEqual(after);
     expect(await count(a.userId)).toBe(0);
   });
@@ -33,7 +33,7 @@ describe("native merge unchanged destination guard",()=>{
     await put(); await put();
     const s=await captureNativeSnapshot(env.DB,a.userId);
     await put();
-    await expect(env.DB.batch([nativeRestoreUnchangedGuard(env.DB,a.userId,s),insert(a.userId,"2026-12-02",81)])).rejects.toThrow();
+    await expect(env.DB.batch([nativeRestoreUnchangedGuard(env.DB,a.userId,s),insert(a.userId,"2026-12-02",81)])).rejects.toThrow(/NOT NULL constraint failed: audit_log.action/i);
     await env.DB.prepare("DELETE FROM audit_log WHERE id=(SELECT MIN(id) FROM audit_log WHERE user_id=?)").bind(a.userId).run();
     // Identical projected multiplicity and content, even if physical IDs differ.
     await env.DB.batch([nativeRestoreUnchangedGuard(env.DB,a.userId,s),insert(a.userId,"2026-12-02",81)]);
@@ -42,7 +42,7 @@ describe("native merge unchanged destination guard",()=>{
   it("does not leave a success event when a later insert fails",async()=>{
     const a=await login("merge-guard-failure");
     const s=await captureNativeSnapshot(env.DB,a.userId);
-    await expect(env.DB.batch([nativeRestoreUnchangedGuard(env.DB,a.userId,s),insert(a.userId,"2026-12-02",81),insert(a.userId,"2026-12-02",82)])).rejects.toThrow();
+    await expect(env.DB.batch([nativeRestoreUnchangedGuard(env.DB,a.userId,s),insert(a.userId,"2026-12-02",81),insert(a.userId,"2026-12-02",82)])).rejects.toThrow(/UNIQUE constraint failed: body_measurements.user_id, body_measurements.date/i);
     expect(await captureNativeSnapshot(env.DB,a.userId)).toEqual(s);
   });
 });

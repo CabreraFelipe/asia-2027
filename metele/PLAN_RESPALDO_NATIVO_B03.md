@@ -157,3 +157,7 @@ Base 051B.9 validada 359/359 (261+8+90, ejecución 49707970750). Nuevo comparado
 
 ## 052A.2 — guardia de estado revisado para recuperación no destructiva
 052A.1 aprobó 363/363 (265+8+90; ejecución 49708636785). Nueva guardia compara en el mismo batch las 24 proyecciones ordenadas de la cuenta destino, cardinalidad y valores exactos (incluye duplicados históricos). Si difiere, viola NOT NULL y revierte todo el batch; no confirma sola. Límite provisional 1 MiB por proyección y 8 MiB total; no compara credenciales, contenido R2 ni columnas excluidas; identidad y bytes se verifican aparte. Cuatro pruebas: cambios de otra cuenta, edición después de revisión, multiplicidad histórica, rollback. Aún no es endpoint ni escritor de merge. Pendiente CI exacta, límites de D1 real y costo de consulta. Sin despliegue.
+
+
+## 052A.2a — corrección de profundidad de consulta D1
+052A.2 falló en ejecución 49709620856: 2 pruebas de aceptación rechazadas por límite de profundidad 100 de expresiones SQL (267/269 internas; 8/8 auxiliares; 90/90 navegador). Las pruebas negativas genéricas podían pasar por error de consulta, no por la guardia. Corrección: árbol AND balanceado en las comparaciones por columna y por tabla, misma única guardia y mismo batch, sin reducir cobertura; pruebas negativas ahora exigen NOT NULL audit_log.action para cambio de estado y UNIQUE body_measurements para rollback tardío. Selección 052A.3 (493274d) queda sin activar hasta validar esta corrección; se deberá reaplicar sobre la base corregida. Sin despliegue.
