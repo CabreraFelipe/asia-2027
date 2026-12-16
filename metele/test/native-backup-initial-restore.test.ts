@@ -225,3 +225,44 @@ describe("native restore explicitly selected groups into a populated account",()
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
   });
 });
+
+
+describe("native restoration commit confirmation",()=>{
+  it("returns the same initial restore confirmation after a lost response without repeating any writes",async()=>{
+    const {snapshot}=await source();
+    const b=await login("native-receipt-initial"),c=await login("native-receipt-other");
+    const operation=crypto.randomUUID();
+    const first=await restoreInitialNativeRecords(env.DB,b.userId,snapshot,undefined,operation);
+    const after=await captureNativeSnapshot(env.DB,b.userId);
+    expect(await restoreInitialNativeRecords(env.DB,b.userId,snapshot,undefined,operation)).toEqual(first);
+    expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(after);
+    expect(after.tables.audit_log.filter(row=>row.action==="backup.native.receipt")).toHaveLength(1);
+    const changed=JSON.parse(JSON.stringify(snapshot)) as typeof snapshot;
+    changed.tables.body_measurements[0]!.weight=99;
+    await expect(restoreInitialNativeRecords(env.DB,b.userId,changed,undefined,operation)).rejects.toThrow("otra recuperación");
+    expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(after);
+    expect(await restoreInitialNativeRecords(env.DB,c.userId,snapshot,undefined,operation)).toEqual(first);
+  });
+  it("returns the original selected restore confirmation and rejects reuse for a different selection",async()=>{
+    const {snapshot}=await source();
+    const b=await login("native-receipt-selected");
+    await env.DB.prepare("UPDATE users SET preferred_name=? WHERE id=?").bind("Conservar",b.userId).run();
+    const reviewed=await captureNativeSnapshot(env.DB,b.userId);
+    const selected=[{table:"body_measurements",sourceId:String(snapshot.tables.body_measurements[0]!.id)}] as const;
+    const op=crypto.randomUUID();
+    const first=await restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,selected,undefined,op);
+    const after=await captureNativeSnapshot(env.DB,b.userId);
+    expect(await restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,selected,undefined,op)).toEqual(first);
+    await expect(restoreSelectedNativeRecords(env.DB,b.userId,snapshot,reviewed,[{table:"workout_sessions",sourceId:String(snapshot.tables.workout_sessions[0]!.id)}],undefined,op)).rejects.toThrow("otra recuperación");
+    expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(after);
+  });
+  it("never acknowledges an unsuccessful restore",async()=>{
+    const {snapshot}=await source();
+    const b=await login("native-receipt-failure");
+    await env.DB.prepare("UPDATE users SET preferred_name=? WHERE id=?").bind("Conservar",b.userId).run();
+    const before=await captureNativeSnapshot(env.DB,b.userId);
+    const op=crypto.randomUUID();
+    for(let i=0;i<2;i++) await expect(restoreInitialNativeRecords(env.DB,b.userId,snapshot,undefined,op)).rejects.toThrow("cuenta ya contiene");
+    expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(before);
+  });
+});

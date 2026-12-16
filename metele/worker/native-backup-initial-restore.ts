@@ -10,6 +10,7 @@ import { packageNativeHistory } from "../shared/native-backup-history";
 import { selectNativeMerge } from "../shared/native-backup-merge-selection";
 import { nativeRestoreUnchangedGuard } from "./native-backup-merge-guard";
 import { captureNativeSnapshot } from "./native-backup-snapshot";
+import { nativeRestoreOperation, readNativeRestoreReceipt, nativeRestoreReceiptInsert, type NativeRestoreOperation } from "./native-backup-receipt";
 
 // Internal first-stage writer for records, verified photos and inert history.
 const ORDER = ["body_measurements", "daily_logs", "exercises", "food_entries", "goals",
@@ -50,19 +51,24 @@ type PhotoInput = { bucket: R2Bucket; bytes: ReadonlyMap<string, Uint8Array<Arra
 
 type RestoreMode = { kind: "empty" } | { kind: "selected"; reviewed: NativeSnapshot; profileSelected: boolean };
 
-export async function restoreInitialNativeRecords(db: D1Database, userId: string, input: unknown, photoInput?: PhotoInput) {
-  return writeNativeRecords(db,userId,input,{kind:"empty"},photoInput);
+export async function restoreInitialNativeRecords(db: D1Database, userId: string, input: unknown, photoInput?: PhotoInput, operationId?:string) {
+  const snapshot=validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
+  const operation=operationId===undefined?undefined:await nativeRestoreOperation(operationId,JSON.stringify(["empty",snapshotSignature(snapshot)]));
+  return writeWithReceipt(db,userId,snapshot,{kind:"empty"},photoInput,operation);
 }
 
 // Only a trusted internal caller may provide the authenticated account and its
 // reviewed state. An eventual public endpoint must bind these to confirmation.
 // Photos passed here must correspond exactly to the explicitly selected groups.
 // Historical rows outside this selection remain pending, never marked restored.
-export async function restoreSelectedNativeRecords(db:D1Database,userId:string,input:unknown,reviewed:unknown,selection:Parameters<typeof selectNativeMerge>[2],photoInput?:PhotoInput) {
+export async function restoreSelectedNativeRecords(db:D1Database,userId:string,input:unknown,reviewed:unknown,selection:Parameters<typeof selectNativeMerge>[2],photoInput?:PhotoInput,operationId?:string) {
   if (!userId) throw new SnapshotError("No se pudo verificar la cuenta.");
   const current=validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(reviewed))));
-  const selected=selectNativeMerge(input,current,selection);
-  const result=await writeNativeRecords(db,userId,selected.selectedSnapshot,{kind:"selected",reviewed:current,profileSelected:selected.profileSelected},photoInput);
+  const source=validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
+  const selected=selectNativeMerge(source,current,selection);
+  const selectionSignature=selection.map(row=>JSON.stringify([row.table,row.sourceId])).sort();
+  const operation=operationId===undefined?undefined:await nativeRestoreOperation(operationId,JSON.stringify(["selected",snapshotSignature(source),snapshotSignature(current),selectionSignature]));
+  const result=await writeWithReceipt(db,userId,selected.selectedSnapshot,{kind:"selected",reviewed:current,profileSelected:selected.profileSelected},photoInput,operation);
   return {...result,selectedGroups:selected.selectedGroups,retained:selected.retained,historyPending:selected.historyCounts};
 }
 
@@ -70,7 +76,24 @@ function snapshotSignature(snapshot:NativeSnapshot) {
   return JSON.stringify(NATIVE_SNAPSHOT_TABLES.map(spec=>snapshot.tables[spec.table].map(row=>spec.columns.map(key=>row[key]))));
 }
 
-async function writeNativeRecords(db: D1Database, userId: string, input: unknown, mode:RestoreMode, photoInput?: PhotoInput) {
+async function writeWithReceipt(db:D1Database,userId:string,input:unknown,mode:RestoreMode,photoInput?:PhotoInput,operation?:NativeRestoreOperation) {
+  if(operation) {
+    const prior=await readNativeRestoreReceipt(db,userId,operation);
+    if(prior) return prior;
+  }
+  try { return await writeNativeRecords(db,userId,input,mode,photoInput,operation); }
+  catch(error) {
+    // A failed response or concurrent request may follow a successful commit.
+    // Never retry the writes after finding the exact account/request receipt.
+    if(operation) {
+      const prior=await readNativeRestoreReceipt(db,userId,operation);
+      if(prior) return prior;
+    }
+    throw error;
+  }
+}
+
+async function writeNativeRecords(db: D1Database, userId: string, input: unknown, mode:RestoreMode, photoInput?: PhotoInput, operation?:NativeRestoreOperation) {
   if (!userId) throw new SnapshotError("No se pudo verificar la cuenta.");
   // Detach from mutable caller data before the first asynchronous operation.
   const snapshot = validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
@@ -127,6 +150,7 @@ async function writeNativeRecords(db: D1Database, userId: string, input: unknown
       upload_key:[p.target.kind,p.target.date??"",p.target.view??"",p.target.exercise_name??"",p.target.sha256].join("|")});
   }
   statements.push(...inserts(db,"photos",userId,targets));
+  if(operation) statements.push(nativeRestoreReceiptInsert(db,userId,operation,{records:rowCount,profile:profileSelected}));
   if (statements.length > MAX_INITIAL_STATEMENTS) throw new SnapshotError("La recuperación supera el límite de operaciones de esta etapa.");
   for (const p of staged) await stageNativeRestorePhoto(photoInput!.bucket,userId,p.row,p.bytes);
   // All statements must run in a single batch; no OR IGNORE, partial success or
