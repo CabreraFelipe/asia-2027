@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe,expect,it } from "vitest";
 import { ACCOUNT_HEADER } from "../shared/account";
-import { encodeNativeRestoreRequest,decodeNativeRestoreRequest,type RestoreRequest } from "../shared/native-backup-restore-request";
+import { encodeNativeRestoreRequest,decodeNativeRestoreRequest,nativeRestoreRequestBudget,NativeRestoreBudgetError,type RestoreRequest } from "../shared/native-backup-restore-request";
 import { NATIVE_SNAPSHOT_TABLES,SnapshotError,type SnapshotRow } from "../shared/native-backup-snapshot";
 import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
 import { login } from "./helpers";
@@ -38,6 +38,25 @@ describe("native selected restore transport",()=>{
     await expect(decodeNativeRestoreRequest(blob.slice(0,-1))).rejects.toThrow(SnapshotError);
     await expect(decodeNativeRestoreRequest(new Blob([blob,new Uint8Array([0])]))).rejects.toThrow(SnapshotError);
     await expect(decodeNativeRestoreRequest(new Blob([blob.slice(0,-1),corrupt.slice(-1)]))).rejects.toThrow(SnapshotError);
+  });
+  it("measures the exact request before photo reads and blocks oversized selections",async()=>{
+    const {r}=await fixture(),bytes=await withPhotos(r);
+    const budget=nativeRestoreRequestBudget(r);
+    expect(budget.totalBytes).toBe((await encodeNativeRestoreRequest(r,bytes)).size);
+    expect(budget.photoCount).toBe(1);
+    const original=r.source.tables.photos[0]!;
+    r.source.tables.photos=[];
+    r.selection=r.selection.filter(item=>item.table!=="photos");
+    for(let i=0;i<4;i++){
+      const id=crypto.randomUUID();
+      r.source.tables.photos.push({...original,id,view:"Frente",date:"2026-12-0"+(i+1),bytes:4*1024*1024});
+      r.selection=[...r.selection,{table:"photos",sourceId:id}];
+    }
+    expect(()=>nativeRestoreRequestBudget(r)).toThrow(NativeRestoreBudgetError);
+    expect(()=>nativeRestoreRequestBudget(r)).toThrow("16 MiB");
+    await expect(encodeNativeRestoreRequest(r,new Map())).rejects.toThrow("16 MiB");
+    r.selection=r.selection.filter(item=>item.table!=="photos");
+    expect(nativeRestoreRequestBudget(r).photoCount).toBe(0);
   });
   it("rejects extra identity or phrase fields and a non-new selection",async()=>{
     const {r}=await fixture();

@@ -11,6 +11,11 @@ const PREFIX=12;
 export const NATIVE_RESTORE_REQUEST_MAX=16*1024*1024;
 const HEADER_MAX=8*1024*1024;
 const PHOTO_COUNT_MAX=64;
+export class NativeRestoreBudgetError extends SnapshotError {
+  constructor(readonly limit:"header"|"photos"|"total") {
+    super(limit==="header"?"Los datos de la copia y de tu cuenta superan juntos el límite de recuperación de esta versión. Elegir menos fotos no reduce ese límite. Conservá tu copia.":limit==="photos"?"La selección supera el máximo de 64 fotos por recuperación. Probá una selección más chica.":"La selección supera el límite de 16 MiB por recuperación. Probá recuperar menos categorías por vez.");
+  }
+}
 type Selection=Parameters<typeof selectNativeMerge>[2];
 export type RestoreRequest={version:"metele-native-restore-request-v1";operationId:string;source:NativeSnapshot;reviewed:NativeSnapshot;selection:Selection;includeHistory:boolean};
 type PhotoBytes=ReadonlyMap<string,Uint8Array<ArrayBuffer>>;
@@ -25,7 +30,7 @@ function validateRequest(value:unknown){
   const request:RestoreRequest={version:value.version,operationId:value.operationId,source,reviewed,selection:value.selection as Selection,includeHistory:value.includeHistory};
   const plan=selectNativeMerge(source,reviewed,request.selection,request.includeHistory);
   const photos=plan.selectedSnapshot.tables.photos;
-  if(photos.length>PHOTO_COUNT_MAX)throw invalid();
+  if(photos.length>PHOTO_COUNT_MAX)throw new NativeRestoreBudgetError("photos");
   return {request,photos};
 }
 async function verify(bytes:Uint8Array<ArrayBuffer>,row:SnapshotRow){
@@ -37,10 +42,23 @@ async function verify(bytes:Uint8Array<ArrayBuffer>,row:SnapshotRow){
 // Plaintext only in memory and for future authenticated same-origin HTTPS POST.
 // Not a backup file. Never persist or log the payload. No phrase, credentials,
 // destination identity or storage keys accepted in the request envelope.
-export async function encodeNativeRestoreRequest(input:RestoreRequest,bytes:PhotoBytes){
+function measureRequest(input:RestoreRequest){
   const header=new TextEncoder().encode(JSON.stringify(input));
-  if(header.length<1||header.length>HEADER_MAX)throw invalid();
+  if(header.length<1)throw invalid();
+  if(header.length>HEADER_MAX)throw new NativeRestoreBudgetError("header");
   const {photos}=validateRequest(JSON.parse(new TextDecoder().decode(header)));
+  const total=PREFIX+header.length+photos.reduce((sum,row)=>sum+Number(row.bytes),0);
+  if(total>NATIVE_RESTORE_REQUEST_MAX)throw new NativeRestoreBudgetError("total");
+  return {header,photos,total};
+}
+// The same calculation is used by the UI and encoder, before reading selected
+// photo bytes. This is a transport budget, not a guarantee of D1 or device capacity.
+export function nativeRestoreRequestBudget(input:RestoreRequest){
+  const {header,photos,total}=measureRequest(input);
+  return {headerBytes:header.length,photoCount:photos.length,totalBytes:total};
+}
+export async function encodeNativeRestoreRequest(input:RestoreRequest,bytes:PhotoBytes){
+  const {header,photos}=measureRequest(input);
   if(bytes.size!==photos.length)throw invalid();
   const prefix=new Uint8Array(PREFIX);
   prefix.set(MAGIC);new DataView(prefix.buffer).setUint32(8,header.length);

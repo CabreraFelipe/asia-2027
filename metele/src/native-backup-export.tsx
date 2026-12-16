@@ -105,7 +105,7 @@ export function NativeBackupExport() {
         <Button variant="ghost" type="button" onClick={cancel}>Descartar copia</Button>
       </div>}
       {state.error && <div className="mt-3"><Status tone="error">{state.error}</Status></div>}
-      <p className="mt-4 text-sm text-soft">Podés revisar y recuperar el contenido de una copia desde el apartado de abajo.</p>
+      <p className="mt-4 text-sm text-soft">Podés revisar el contenido de una copia desde el apartado de abajo. Las copias grandes pueden requerir varias recuperaciones; algunas todavía pueden superar los límites de esta versión. Conservá siempre el archivo original.</p>
     </Card>
   );
 }

@@ -5,6 +5,7 @@ import { previewNativeMerge } from "../shared/native-backup-merge-preview";
 import type { NativeSnapshot } from "../shared/native-backup-snapshot";
 import { ACCOUNT_INVALIDATED, useAccountId } from "./account";
 import { ApiError } from "./api";
+import { nativeRestoreRequestBudget, NativeRestoreBudgetError } from "../shared/native-backup-restore-request";
 import { readNativeComparisonAccount,prepareNativeRecovery,confirmNativeRecovery,type NativeRecoveryConfirmation } from "./native-backup";
 import { reopenNativeSelection } from "../shared/native-backup-inspect";
 import { NativeCryptoError } from "../shared/native-backup-crypto";
@@ -48,10 +49,12 @@ export function NativeBackupComparison({source,file,close,onLock}:{source:Native
     try {
       const chosen=eligible.filter(row=>selected.includes(row.table)).map(({table,sourceId})=>({table,sourceId}));
       const plan=selectNativeMerge(source,review.current,chosen,includeHistory);
+      nativeRestoreRequestBudget({version:"metele-native-restore-request-v1",operationId:"00000000-0000-4000-8000-000000000000",source,reviewed:review.current,selection:chosen,includeHistory});
       const tables=plan.selectedSnapshot.tables;
       const rows=Object.entries(tables).filter(([table])=>table!=="users"&&table!=="imports"&&table!=="legacy_blobs").reduce((sum,[,items])=>sum+items.length,0);
       setPlanned({groups:plan.selectedGroups,history:includeHistory,photos:tables.photos.length,rows,profile:plan.profileSelected,historyCounts:plan.historyCounts});
-    } catch {
+    } catch(error) {
+      if(error instanceof NativeRestoreBudgetError){setError(error.message);return;}
       setError("No pudimos preparar esa selección. Puede haber metas principales incompatibles u otros datos que requieran revisión. Probá elegir menos categorías. No se guardó nada.");
     }
   }
