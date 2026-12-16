@@ -79,7 +79,7 @@ export function Shell() {
         </div>
         <div className="flex shrink-0 items-center gap-1">
         <NavLink to="/historial" className={({ isActive }) => `min-h-11 px-2 py-3 text-sm ${isActive ? "text-accent" : "text-soft hover:text-ink"}`}>Historial</NavLink>
-        <NavLink to="/importar" className={({ isActive }) => `min-h-11 px-2 py-3 text-sm ${isActive ? "text-accent" : "text-soft hover:text-ink"}`}>Importar</NavLink>
+        <NavLink to="/importar" className={({ isActive }) => `min-h-11 px-2 py-3 text-sm ${isActive ? "text-accent" : "text-soft hover:text-ink"}`}>Respaldos</NavLink>
         <button
           type="button"
           className="min-h-11 px-2 text-sm text-soft hover:text-ink"

@@ -91,6 +91,7 @@ test("the header wordmark returns to Inicio from every main section and profile"
     await page.goto(path);
     await expect(logo).toBeVisible();
     await expect(logo).toHaveAttribute("href", "/");
+    await expect(page.locator("body")).not.toContainText(/Asia\s*2027|V10\.6/i);
     await logo.getByRole("img", { name: "metele.", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole("heading", { name: "Hola", exact: true })).toBeVisible();

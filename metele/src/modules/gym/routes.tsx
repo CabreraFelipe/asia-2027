@@ -50,7 +50,7 @@ function RoutineList() {
       {!data && !error && <Status>Cargando tus rutinas…</Status>}
       {data && data.routines.length === 0 && (
         <Card title="Todavía no tenés rutinas">
-          <p className="mb-4 text-soft">Armá tu primera rutina con tus ejercicios. Si venís de Asia 2027, importá tu respaldo y aparecen las tuyas.</p>
+          <p className="mb-4 text-soft">Armá tu primera rutina con tus ejercicios o recuperá las que tengas guardadas en una copia de seguridad.</p>
           <Link to="/gym/rutina/nueva" className={linkCls}>Crear mi primera rutina</Link>
         </Card>
       )}
@@ -267,7 +267,7 @@ function Catalog() {
       </Card>
       {error && <Status tone="error">{error}</Status>}
       {!data && !error && <Status>Cargando el catálogo…</Status>}
-      {data && !data.exercises.length && <Card><p className="text-soft">Tu catálogo está vacío. Si venís de Asia 2027, <Link className="font-bold text-accent underline" to="/importar">importá tu respaldo</Link> o agregá ejercicios acá abajo.</p></Card>}
+      {data && !data.exercises.length && <Card><p className="text-soft">Tu catálogo está vacío. <Link className="font-bold text-accent underline" to="/importar">Recuperá tus datos</Link> desde una copia de seguridad o agregá ejercicios acá abajo.</p></Card>}
       {data && data.exercises.length > 0 && (
         <Card title={`${list.length} ejercicios`}>
           <ul className="divide-y divide-line">

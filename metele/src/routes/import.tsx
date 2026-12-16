@@ -1,12 +1,17 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { BackupError, decryptBackup, plainCopy, sha256Hex } from "../../shared/backup-crypto";
 import { fullImportRequest, validPhotoUpload, type FullImportRequest } from "../../shared/import-schema";
 import { buildImportManifest, importManifestSchema, type ImportManifest } from "../../shared/import-manifest";
 import { mapFullPayload } from "../../shared/legacy-map";
-import { useAccountApi } from "../account";
+import { useAccountApi, useAccountId, ACCOUNT_INVALIDATED } from "../account";
 import { ApiError } from "../api";
 import { Button, Card, Field, Status } from "../ui";
+import { NativeBackupExport } from "../native-backup-export";
+import { openNativeBackupForReview, nativeBackupCounts, isNativeBackup } from "../../shared/native-backup-inspect";
+import { NativeCryptoError } from "../../shared/native-backup-crypto";
+import { SnapshotError, type NativeSnapshot } from "../../shared/native-backup-snapshot";
+import { NativeBackupComparison } from "../native-backup-comparison";
 
 type Receipt = { counts: Record<string, number>; manifestSha256?: string };
 type ManifestReservation = { mode: "historical" } | { mode: "bound"; manifestSha256: string };
@@ -79,29 +84,54 @@ function ImportReport({ counts }: { counts: Record<string, number> }) {
 export function Import() {
   const api = useAccountApi();
   const [preview, setPreview] = useState<Preview | null>(null);
+  const userId=useAccountId();
+  const [nativeSource,setNativeSource]=useState<{userId:string;snapshot:NativeSnapshot;file:File}|null>(null);
+  const nativePreview=nativeSource?.userId===userId?nativeBackupCounts(nativeSource.snapshot):null;
+  const reviewGeneration=useRef(0);
+  const [nativeLocked,setNativeLocked]=useState(false);
+  const closeNative=useCallback(()=>{reviewGeneration.current++;setNativeSource(null);setNativeLocked(false);},[]);
+  useEffect(()=>{
+    const invalidate=(event:Event)=>{if((event as CustomEvent<string>).detail===userId) closeNative();};
+    const storage=(event:StorageEvent)=>{if(event.key==="metele-active-account"&&event.newValue!==userId) closeNative();};
+    window.addEventListener(ACCOUNT_INVALIDATED,invalidate);
+    window.addEventListener("storage",storage);
+    return ()=>{reviewGeneration.current++;window.removeEventListener(ACCOUNT_INVALIDATED,invalidate);window.removeEventListener("storage",storage);};
+  },[userId,closeNative]);
   const [state, setState] = useState<ImportState>({});
   const navigate = useNavigate();
   const receiptMismatch = Boolean(preview?.receipt?.manifestSha256 && preview.receipt.manifestSha256 !== preview.manifest.manifestSha256);
 
   return (
     <>
-      <h1 className="text-3xl font-extrabold">Importar mi respaldo</h1>
-      <Card>
+      <h1 className="text-3xl font-extrabold">Respaldos</h1>
+      <NativeBackupExport />
+      <Card title="Recuperar datos">
         <p className="mb-4 text-soft">
-          Usá el <strong className="text-ink">Respaldo integral cifrado</strong> de Asia 2027 con su frase, o la <strong className="text-ink">Copia</strong>{" "}
-          simple (esa no lleva frase). El archivo se abre en este dispositivo: la frase no se envía a ningún lado.
+          Elegí tu archivo de respaldo. Metele reconoce automáticamente las copias anteriores compatibles (.json) y las copias protegidas (.metele). Si el archivo está cifrado, ingresá su frase. Revisá la copia y elegí qué recuperar antes de confirmar. La frase nunca sale de este dispositivo.
         </p>
         <form
           className="grid gap-4"
           onSubmit={async (e) => {
             e.preventDefault();
-            const form = new FormData(e.currentTarget);
+            if (state.busy||nativeLocked) return;
+            const formElement = e.currentTarget;
+            const form = new FormData(formElement);
             const file = form.get("file") as File | null;
             const pass = String(form.get("pass") ?? "");
-            if (!file?.size) return setState({ error: "Elegí el archivo del respaldo." });
             setPreview(null);
+            closeNative();
+            const generation=reviewGeneration.current;
+            if (!file?.size) return setState({ error: "Elegí el archivo del respaldo." });
             setState({ busy: "Abriendo el respaldo… puede tardar unos segundos." });
             try {
+              if (file.name.toLowerCase().endsWith(".metele") || await isNativeBackup(file)) {
+                formElement.reset();
+                const snapshot = await openNativeBackupForReview(file, pass);
+                if(generation!==reviewGeneration.current) {setState({});return;}
+                setNativeSource({userId,snapshot,file});
+                setState({});
+                return;
+              }
               const text = await file.text();
               const payload = plainCopy(text) ?? (await decryptBackup(text, pass));
               const mapped = mapFullPayload(payload);
@@ -144,15 +174,27 @@ export function Import() {
               setPreview({ ...mapped, fileSha256, records: records.data, manifest, receipt, photoProgress });
               setState({});
             } catch (err) {
-              setState({ error: err instanceof BackupError ? err.message : "No pudimos leer el respaldo." });
+              setState({ error: err instanceof BackupError || err instanceof NativeCryptoError || err instanceof SnapshotError ? err.message : "No pudimos leer el respaldo." });
             }
           }}
         >
-          <Field label="Archivo del respaldo (.json)" id="file" name="file" type="file" accept=".json,application/json" />
-          <Field label="Frase del respaldo (solo si está cifrado)" id="pass" name="pass" type="password" autoComplete="off" />
-          <Button type="submit" disabled={Boolean(state.busy)}>Revisar contenido</Button>
+          <Field label="Archivo del respaldo (.json o .metele)" id="file" name="file" type="file" accept=".json,.metele,application/json,application/octet-stream" disabled={nativeLocked} />
+          <Field label="Frase del respaldo (solo si está cifrado)" id="pass" name="pass" type="password" autoComplete="off" disabled={nativeLocked} />
+          <Button type="submit" disabled={Boolean(state.busy)||nativeLocked}>Revisar contenido</Button>
         </form>
       </Card>
+
+      {nativePreview && (
+        <Card title="Contenido de la copia de Metele">
+          <p className="mb-3 text-soft">Pudimos abrir y comprobar el archivo completo. Esta revisión no modificó tu cuenta.</p>
+          <dl data-testid="native-backup-preview" className="mb-4 grid grid-cols-2 gap-3">
+            {nativePreview.map(({ label, count }) => <div key={label} className="rounded-xl bg-night p-3"><dt className="text-sm text-soft">{label}</dt><dd className="text-2xl font-extrabold tabular-nums">{count}</dd></div>)}
+          </dl>
+          <p className="mb-3 text-sm text-soft">Estas cantidades corresponden a la copia original, no al estado de tu cuenta.</p>
+          {nativeSource?.userId===userId&&<NativeBackupComparison source={nativeSource.snapshot} file={nativeSource.file} close={closeNative} onLock={setNativeLocked}/>}
+          <Button variant="ghost" type="button" onClick={closeNative} disabled={nativeLocked}>Cerrar revisión</Button>
+        </Card>
+      )}
 
       {preview && !state.done && (
         <Card title="Esto es lo que se va a importar">

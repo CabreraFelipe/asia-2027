@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { NATIVE_SNAPSHOT_TABLES, NATIVE_SNAPSHOT_VERSION, SnapshotError, validateNativeSnapshot, type NativeSnapshot, type SnapshotRow } from "../shared/native-backup-snapshot";
+
+function row(table: keyof NativeSnapshot["tables"], fields: SnapshotRow = {}): SnapshotRow {
+  const spec = NATIVE_SNAPSHOT_TABLES.find((item) => item.table === table)!;
+  return { ...Object.fromEntries(spec.columns.map((key) => [key, null])), ...fields };
+}
+
+function fixture(): NativeSnapshot {
+  const tables: NativeSnapshot["tables"] = {
+    audit_log: [],
+    body_measurements: [],
+    coach_proposals: [],
+    daily_logs: [],
+    exercises: [],
+    food_entries: [],
+    goals: [],
+    health_daily: [],
+    imports: [],
+    journal_entries: [],
+    legacy_blobs: [],
+    nutrition_plans: [],
+    photos: [],
+    routine_items: [],
+    routines: [],
+    saved_foods: [],
+    user_settings: [],
+    users: [],
+    workout_sessions: [],
+    workout_sets: [],
+    workout_receipts: [],
+    import_photo_attempts: [],
+    import_photo_progress: [],
+    import_manifests: [],
+  };
+  tables.users.push(row("users", { preferred_name: "Prueba" }));
+  tables.workout_sessions.push(row("workout_sessions", { id: "s1", duration_sec: 0, extra: '{"test": 1.25}' }));
+  tables.workout_sets.push(row("workout_sets", { id: "set1", session_id: "s1", kg: 12.75, rir: null }));
+  return { version: NATIVE_SNAPSHOT_VERSION, tables };
+}
+
+describe("native snapshot structure", () => {
+  it("preserves exact values, text, null and zero without normalization", () => {
+    const input = fixture();
+    expect(validateNativeSnapshot(JSON.parse(JSON.stringify(input)))).toEqual(input);
+  });
+  it("rejects unknown version, tables and fields rather than silently stripping them", () => {
+    const input = fixture();
+    expect(() => validateNativeSnapshot({ ...input, version: "other" })).toThrow(SnapshotError);
+    expect(() => validateNativeSnapshot({ ...input, tables: { ...input.tables, sessions: [] } })).toThrow(SnapshotError);
+    input.tables.users[0]!.email = "fake@example.invalid";
+    expect(() => validateNativeSnapshot(input)).toThrow(SnapshotError);
+  });
+  it("rejects missing fields, non-scalar values and excessive rows", () => {
+    const input = fixture();
+    delete input.tables.workout_sets[0]!.rir;
+    expect(() => validateNativeSnapshot(input)).toThrow(SnapshotError);
+    const other = fixture();
+    expect(() => validateNativeSnapshot({ ...other, tables: { ...other.tables, workout_sets: [{ ...other.tables.workout_sets[0], kg: [] }] } })).toThrow(SnapshotError);
+    other.tables.audit_log = Array.from({ length: 20001 }, () => row("audit_log"));
+    expect(() => validateNativeSnapshot(other)).toThrow(SnapshotError);
+  });
+  it("rejects duplicate identities, dangling links and multiple profiles", () => {
+    const input = fixture();
+    input.tables.workout_sets.push({ ...input.tables.workout_sets[0]! });
+    expect(() => validateNativeSnapshot(input)).toThrow(SnapshotError);
+    const orphan = fixture();
+    orphan.tables.workout_sets[0]!.session_id = "missing";
+    expect(() => validateNativeSnapshot(orphan)).toThrow(SnapshotError);
+    const other = fixture();
+    other.tables.users.push(row("users"));
+    expect(() => validateNativeSnapshot(other)).toThrow(SnapshotError);
+  });
+});
