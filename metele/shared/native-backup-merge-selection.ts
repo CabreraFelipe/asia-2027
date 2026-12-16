@@ -1,0 +1,61 @@
+import { previewNativeMerge } from "./native-backup-merge-preview";
+import { checkNativeOpaqueData } from "./native-backup-opaque-data";
+import { validateNativeRestoreValues } from "./native-backup-restore-values";
+import { NATIVE_SNAPSHOT_TABLES, SnapshotError, type NativeSnapshot, type SnapshotRow } from "./native-backup-snapshot";
+
+type Decision = ReturnType<typeof previewNativeMerge>["decisions"][number];
+type Selection = Pick<Decision,"table"|"sourceId">;
+const selectionKey=(table:string,id:string)=>JSON.stringify([table,id]);
+const invalid=()=>new SnapshotError("La selección cambió o incluye registros que requieren revisión.");
+const ARCHIVED=["imports","legacy_blobs","audit_log","coach_proposals","workout_receipts","import_photo_attempts","import_photo_progress","import_manifests"] as const;
+
+// Internal plan only. A subsequent writer must persist the selected rows and
+// separately account for the historical evidence, with explicit confirmation.
+// No conflict, match or review item is eligible for insertion in this plan.
+export function selectNativeMerge(input:unknown,current:unknown,selection:readonly Selection[]) {
+  const source=validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
+  const destination=validateNativeRestoreValues(current);
+  checkNativeOpaqueData(source);
+  const preview=previewNativeMerge(source,destination);
+  const available=new Map(preview.decisions.map(d=>[selectionKey(d.table,d.sourceId),d]));
+  if(!Array.isArray(selection)||selection.length===0||selection.length>preview.decisions.length) throw invalid();
+  const chosen=new Set<string>();
+  for(const item of selection) {
+    if(!item||typeof item.table!=="string"||typeof item.sourceId!=="string") throw invalid();
+    const key=selectionKey(item.table,item.sourceId);
+    if(chosen.has(key)||available.get(key)?.state!=="new") throw invalid();
+    chosen.add(key);
+  }
+  const has=(table:string,id:unknown)=>chosen.has(selectionKey(table,String(id)));
+  // Do not introduce a second primary goal by silently changing the account's
+  // priorities. Multiple primary goals in the incoming selection also block.
+  const primary=source.tables.goals.filter(row=>has("goals",row.id)&&row.is_primary===1);
+  if(primary.length>1||(primary.length&&destination.tables.goals.some(row=>row.is_primary===1))) throw invalid();
+  const tables=Object.fromEntries(NATIVE_SNAPSHOT_TABLES.map(s=>[s.table,[] as SnapshotRow[]])) as NativeSnapshot["tables"];
+  for(const decision of preview.decisions) {
+    if(!has(decision.table,decision.sourceId)) continue;
+    if(decision.table==="users"||decision.table==="user_settings") {
+      tables[decision.table]=source.tables[decision.table].map(row=>({...row}));
+    } else if(decision.table==="food_entries") {
+      tables.food_entries.push(...source.tables.food_entries.filter(row=>row.date===decision.sourceId).map(row=>({...row})));
+    } else {
+      const row=source.tables[decision.table].find(row=>row.id===decision.sourceId);
+      if(!row) throw invalid();
+      tables[decision.table].push({...row});
+    }
+  }
+  const sessionIds=new Set(tables.workout_sessions.map(row=>row.id)),routineIds=new Set(tables.routines.map(row=>row.id)),dates=new Set(tables.daily_logs.map(row=>row.date));
+  tables.workout_sets=source.tables.workout_sets.filter(row=>sessionIds.has(row.session_id)).map(row=>({...row}));
+  tables.routine_items=source.tables.routine_items.filter(row=>routineIds.has(row.routine_id)).map(row=>({...row}));
+  tables.food_entries.push(...source.tables.food_entries.filter(row=>dates.has(row.date)).map(row=>({...row})));
+  const importIds=new Set(Object.values(tables).flatMap(rows=>rows.map(row=>row.import_id)).filter(id=>typeof id==="string"));
+  tables.imports=source.tables.imports.filter(row=>importIds.has(String(row.id))).map(row=>({...row}));
+  const profileSelected=has("users","profile");
+  if(!profileSelected) tables.users=[Object.fromEntries(Object.keys(source.tables.users[0]!).map(key=>[key,null]))];
+  const selectedSnapshot=validateNativeRestoreValues({version:source.version,tables});
+  const retained=preview.decisions.filter(d=>!has(d.table,d.sourceId));
+  // Original evidence is not lost or represented as successfully recovered.
+  // It must be handled separately from the selected active rows before apply.
+  const historyCounts=Object.fromEntries(ARCHIVED.map(table=>[table,source.tables[table].length]));
+  return {selectedSnapshot,profileSelected,retained,historyCounts,selectedGroups:chosen.size};
+}

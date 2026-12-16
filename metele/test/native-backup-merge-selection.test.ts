@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { NATIVE_SNAPSHOT_TABLES, NATIVE_SNAPSHOT_VERSION, type NativeSnapshot, type SnapshotRow } from "../shared/native-backup-snapshot";
+import { selectNativeMerge } from "../shared/native-backup-merge-selection";
+function row(table: keyof NativeSnapshot["tables"], fields: SnapshotRow = {}): SnapshotRow {
+  const spec = NATIVE_SNAPSHOT_TABLES.find((item) => item.table === table)!;
+  return { ...Object.fromEntries(spec.columns.map((key) => [key, null])), ...fields };
+}
+
+function fixture(): NativeSnapshot {
+  const tables: NativeSnapshot["tables"] = {
+    audit_log: [],
+    body_measurements: [],
+    coach_proposals: [],
+    daily_logs: [],
+    exercises: [],
+    food_entries: [],
+    goals: [],
+    health_daily: [],
+    imports: [],
+    journal_entries: [],
+    legacy_blobs: [],
+    nutrition_plans: [],
+    photos: [],
+    routine_items: [],
+    routines: [],
+    saved_foods: [],
+    user_settings: [],
+    users: [],
+    workout_sessions: [],
+    workout_sets: [],
+    workout_receipts: [],
+    import_photo_attempts: [],
+    import_photo_progress: [],
+    import_manifests: [],
+  };
+  tables.users.push(row("users", { preferred_name: "Prueba" }));
+  tables.workout_sessions.push(row("workout_sessions", { id: "s1", date: "2026-12-01", source: "app", revision: "initial", created_at: 1796083200123, duration_sec: 0, extra: '{"test": 1.25}' }));
+  tables.workout_sets.push(row("workout_sets", { id: "set1", session_id: "s1", exercise_name: "Sentadilla", exercise_order: 0, set_order: 0, done: 1, kind: "effective", kg: 12.75, rir: null }));
+  return { version: NATIVE_SNAPSHOT_VERSION, tables };
+}
+
+
+
+
+const measurement=(id:string,date:string,weight:number)=>row("body_measurements",{id,date,weight,created_at:1796083200123});
+
+describe("native merge selection",()=>{
+  it("selects only new rows and keeps a conflicting measurement and profile out of the write plan",()=>{
+    const a=fixture(),b=fixture();
+    a.tables.body_measurements.push(measurement("a","2026-12-01",80),measurement("b","2026-12-02",81));
+    b.tables.body_measurements.push(measurement("x","2026-12-01",99));
+    b.tables.users[0]!.preferred_name="Otro";
+    const before=JSON.stringify([a,b]);
+    const result=selectNativeMerge(a,b,[{table:"body_measurements",sourceId:"b"}]);
+    expect(result.selectedSnapshot.tables.body_measurements).toEqual([a.tables.body_measurements[1]]);
+    expect(result.profileSelected).toBe(false);
+    expect(result.retained).toContainEqual(expect.objectContaining({table:"body_measurements",sourceId:"a",state:"conflict"}));
+    expect(result.retained).toContainEqual(expect.objectContaining({table:"users",state:"conflict"}));
+    expect(JSON.stringify([a,b])).toBe(before);
+  });
+  it("includes all workout children and referenced import provenance, but reports historical rows separately",()=>{
+    const a=fixture(),b=fixture();
+    b.tables.workout_sessions=[];b.tables.workout_sets=[];
+    a.tables.imports.push(row("imports",{id:"imp",format:"asia84-portable-v1",file_sha256:"a".repeat(64),counts:"{}",created_at:1796083200123}));
+    a.tables.workout_sessions[0]!.import_id="imp";
+    a.tables.workout_sets.push({...a.tables.workout_sets[0]!,id:"set2",set_order:1});
+    a.tables.audit_log.push(row("audit_log",{action:"history",created_at:1796083200123}));
+    const result=selectNativeMerge(a,b,[{table:"workout_sessions",sourceId:"s1"}]);
+    expect(result.selectedSnapshot.tables.workout_sets).toEqual(a.tables.workout_sets);
+    expect(result.selectedSnapshot.tables.imports).toEqual(a.tables.imports);
+    expect(result.historyCounts.audit_log).toBe(1);
+    expect(result.selectedSnapshot.tables.audit_log).toEqual([]);
+  });
+  it("rejects matching, duplicate, missing and conflicting selections",()=>{
+    const a=fixture(),b=fixture();
+    a.tables.body_measurements.push(measurement("new","2026-12-02",81),measurement("conflict","2026-12-01",80));
+    b.tables.body_measurements.push(measurement("other","2026-12-01",99));
+    for(const selection of [
+      [{table:"workout_sessions",sourceId:"s1"}] as const,
+      [{table:"body_measurements",sourceId:"conflict"}] as const,
+      [{table:"body_measurements",sourceId:"missing"}] as const,
+      [{table:"body_measurements",sourceId:"new"},{table:"body_measurements",sourceId:"new"}] as const,
+    ]) expect(()=>selectNativeMerge(a,b,selection)).toThrow("selección");
+  });
+  it("prevents a new primary goal from displacing the current primary goal",()=>{
+    const a=fixture(),b=fixture();
+    const goal=row("goals",{id:"new",legacy_ref:"new-goal",title:"Nueva",status:"active",is_primary:1,created_at:1796083200123});
+    a.tables.goals.push(goal);
+    b.tables.goals.push({...goal,id:"old",legacy_ref:"old-goal"});
+    expect(()=>selectNativeMerge(a,b,[{table:"goals",sourceId:"new"}])).toThrow("selección");
+  });
+});

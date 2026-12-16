@@ -161,3 +161,7 @@ Base 051B.9 validada 359/359 (261+8+90, ejecución 49707970750). Nuevo comparado
 
 ## 052A.2a — corrección de profundidad de consulta D1
 052A.2 falló en ejecución 49709620856: 2 pruebas de aceptación rechazadas por límite de profundidad 100 de expresiones SQL (267/269 internas; 8/8 auxiliares; 90/90 navegador). Las pruebas negativas genéricas podían pasar por error de consulta, no por la guardia. Corrección: árbol AND balanceado en las comparaciones por columna y por tabla, misma única guardia y mismo batch, sin reducir cobertura; pruebas negativas ahora exigen NOT NULL audit_log.action para cambio de estado y UNIQUE body_measurements para rollback tardío. Selección 052A.3 (493274d) queda sin activar hasta validar esta corrección; se deberá reaplicar sobre la base corregida. Sin despliegue.
+
+
+## 052A.3 — selección explícita de grupos nuevos sobre base corregida
+052A.2a aprobó 367/367 (269+8+90, ejecución 49710228033). Se reaplican los dos archivos de selección del borrador 493274d sin modificar la guardia corregida. Plan interno sin escrituras: selección explícita de grupos nuevos, inclusión de hijos de sesiones/rutinas/días, procedencia indispensable y reporte separado del historial pendiente. Rechaza coincidencias, conflictos, ambiguos, selecciones repetidas y una segunda meta primaria. Cuatro pruebas pendientes de validación; falta escritor y confirmación final. Sin despliegue.
