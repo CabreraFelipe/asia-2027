@@ -12,7 +12,10 @@ import { packageNativeHistory } from "../shared/native-backup-history";
 const ORDER = ["body_measurements", "daily_logs", "exercises", "food_entries", "goals",
   "health_daily", "journal_entries", "nutrition_plans", "routines", "routine_items",
   "saved_foods", "workout_sessions", "workout_sets"] as const;
-const MAX_INITIAL_ROWS = 200;
+const MAX_INITIAL_ROWS = 2000;
+const MAX_INITIAL_STATEMENTS = 600;
+const MAX_INITIAL_DATA_BYTES = 8 * 1024 * 1024;
+const MAX_INITIAL_PHOTOS = 64;
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 function columns(table: keyof NativeSnapshot["tables"]): readonly string[] {
@@ -21,10 +24,21 @@ function columns(table: keyof NativeSnapshot["tables"]): readonly string[] {
   return spec.columns;
 }
 
-function insert(db: D1Database, table: typeof ORDER[number] | "user_settings" | "imports" | "legacy_blobs", userId: string, row: SnapshotRow) {
-  const keys = columns(table);
-  return db.prepare(`INSERT INTO ${quote(table)} ("user_id",${keys.map(quote).join(",")}) VALUES (${["user_id", ...keys].map(() => "?").join(",")})`)
-    .bind(userId, ...keys.map(key => row[key]));
+// Bound all parameters per SQL statement; preserve parent-before-child order.
+type InsertTable = typeof ORDER[number] | "user_settings" | "imports" | "legacy_blobs" | "photos";
+function inserts(db: D1Database, table: InsertTable, userId: string, rows: SnapshotRow[]) {
+  const keys = table === "photos" ? [...columns(table), "r2_key", "upload_key"] : columns(table);
+  const width = keys.length + 1;
+  const size = Math.floor(100 / width);
+  if (size < 1) throw new SnapshotError("No pudimos preparar los registros.");
+  const group = `(${Array.from({length:width},()=>"?").join(",")})`;
+  const statements: D1PreparedStatement[] = [];
+  for (let i=0; i<rows.length; i+=size) {
+    const part=rows.slice(i,i+size);
+    statements.push(db.prepare(`INSERT INTO ${quote(table)} ("user_id",${keys.map(quote).join(",")}) VALUES ${part.map(()=>group).join(",")}`)
+      .bind(...part.flatMap(row=>[userId,...keys.map(key=>row[key])])));
+  }
+  return statements;
 }
 
 // Not a public endpoint. The caller supplies the already authenticated destination,
@@ -40,6 +54,7 @@ export async function restoreInitialNativeRecords(db: D1Database, userId: string
   if (rowCount > MAX_INITIAL_ROWS) throw new SnapshotError("La recuperación supera el límite de esta etapa.");
   const plan = planNativeRestore(snapshot);
   const photoRows = snapshot.tables.photos;
+  if (photoRows.length > MAX_INITIAL_PHOTOS) throw new SnapshotError("Las fotos superan el límite de esta etapa.");
   if (photoRows.length !== (photoInput?.bytes.size ?? 0)) throw new SnapshotError("Faltan o sobran archivos de fotos.");
   let photoBytes = 0;
   const staged = [];
@@ -57,6 +72,8 @@ export async function restoreInitialNativeRecords(db: D1Database, userId: string
   const blobs = [...plan.provenance.legacy_blobs, ...archive.blobs];
   if (rowCount + anchors.length + blobs.length > MAX_INITIAL_ROWS) throw new SnapshotError("El historial supera el límite de esta etapa.");
   checkNativeOpaqueData({ ...snapshot, tables: { ...snapshot.tables, legacy_blobs: blobs } });
+  const logicalBytes = new TextEncoder().encode(JSON.stringify({profile:plan.profile,settings:plan.settings,records:plan.records,anchors,blobs})).byteLength;
+  if (logicalBytes > MAX_INITIAL_DATA_BYTES) throw new SnapshotError("Los registros superan el límite de esta etapa.");
   // Verify every image before staging any object. No partial visible records.
   for (const p of staged) await prepareNativeRestorePhoto(userId, p.row, p.bytes);
   if (!await isEmptyNativeDestination(db, userId)) throw new SnapshotError("La cuenta ya contiene información.");
@@ -64,18 +81,18 @@ export async function restoreInitialNativeRecords(db: D1Database, userId: string
   const profileKeys = columns("users");
   statements.push(db.prepare(`UPDATE users SET ${profileKeys.map(key => `${quote(key)}=?`).join(",")} WHERE id=?`)
     .bind(...profileKeys.map(key => plan.profile[key]), userId));
-  for (const row of anchors) statements.push(insert(db, "imports", userId, row));
-  for (const row of blobs) statements.push(insert(db, "legacy_blobs", userId, row));
-  for (const row of plan.settings) statements.push(insert(db, "user_settings", userId, row));
-  for (const table of ORDER) for (const row of plan.records[table]) statements.push(insert(db, table, userId, row));
+  statements.push(...inserts(db,"imports",userId,anchors),...inserts(db,"legacy_blobs",userId,blobs),...inserts(db,"user_settings",userId,plan.settings));
+  for (const table of ORDER) statements.push(...inserts(db,table,userId,plan.records[table]));
+  // Derive all photo row keys and check the statement budget before writing R2.
+  const targets: SnapshotRow[] = [];
   for (const p of staged) {
-    const stored = await stageNativeRestorePhoto(photoInput!.bucket, userId, p.row, p.bytes);
-    const keys = [...columns("photos"), "r2_key", "upload_key"];
-    const row = { ...p.target, r2_key: stored.key,
-      upload_key: [p.target.kind, p.target.date ?? "", p.target.view ?? "", p.target.exercise_name ?? "", p.target.sha256].join("|") } as SnapshotRow;
-    statements.push(db.prepare(`INSERT INTO "photos" ("user_id",${keys.map(quote).join(",")}) VALUES (${["user_id", ...keys].map(() => "?").join(",")})`)
-      .bind(userId, ...keys.map(key => row[key])));
+    const expected=await prepareNativeRestorePhoto(userId,p.row,p.bytes);
+    targets.push({...p.target,r2_key:expected.key,
+      upload_key:[p.target.kind,p.target.date??"",p.target.view??"",p.target.exercise_name??"",p.target.sha256].join("|")});
   }
+  statements.push(...inserts(db,"photos",userId,targets));
+  if (statements.length > MAX_INITIAL_STATEMENTS) throw new SnapshotError("La recuperación supera el límite de operaciones de esta etapa.");
+  for (const p of staged) await stageNativeRestorePhoto(photoInput!.bucket,userId,p.row,p.bytes);
   // All statements must run in a single batch; no OR IGNORE, partial success or
   // overwrite. The first statement rejects a destination that changed meanwhile.
   const results = await db.batch(statements);

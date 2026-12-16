@@ -144,3 +144,26 @@ describe("native restore records and photos together", () => {
     expect((await env.PHOTOS.list({prefix:`u/${b.userId}/`})).objects).toHaveLength(0);
   });
 });
+
+describe("native restore grouped inserts",()=>{
+  it("restores more than the old 200 row ceiling in one guarded batch",async()=>{
+    const {snapshot}=await source();
+    const sample=snapshot.tables.body_measurements[0]!;
+    snapshot.tables.body_measurements=Array.from({length:250},(_,i)=>({...sample,id:`body-${i}`,date:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),weight:70+i/100}));
+    const b=await login("native-grouped-records");
+    const result=await restoreInitialNativeRecords(env.DB,b.userId,snapshot);
+    expect(result.records).toBe(255);
+    const restored=await captureNativeSnapshot(env.DB,b.userId);
+    const values=(rows:typeof snapshot.tables.body_measurements)=>rows.map(({id,...row})=>row).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    expect(values(restored.tables.body_measurements)).toEqual(values(snapshot.tables.body_measurements));
+    expect(restored.tables.workout_sets).toHaveLength(1);
+  });
+  it("rejects an oversized row collection before writing anything",async()=>{
+    const {snapshot}=await source();
+    const sample=snapshot.tables.body_measurements[0]!;
+    snapshot.tables.body_measurements=Array.from({length:2001},(_,i)=>({...sample,id:`body-${i}`,date:new Date(Date.UTC(2020,0,i+1)).toISOString().slice(0,10)}));
+    const b=await login("native-oversized-records");
+    await expect(restoreInitialNativeRecords(env.DB,b.userId,snapshot)).rejects.toThrow("límite");
+    expect(await isEmptyNativeDestination(env.DB,b.userId)).toBe(true);
+  });
+});

@@ -294,3 +294,7 @@ Auditoría de data.ts, import-manifest.ts, index.ts, import-photo-progress.ts y 
 
 ## 051B.7 — persistencia inicial del historial inerte (borrador)
 Conserva evidencia y mapas como registros planos versionados en legacy_blobs bajo ancla exclusiva de procedencia. Copia archivos históricos previos verbatim, nunca los anida ni activa. Valida datos opacos, guarda anclas y blobs en el mismo batch D1 que registros activos, límite provisional 200 filas incluyendo archivo y 1 MiB por evidencia. Pruebas de dos restauraciones sucesivas, evidencia original y rechazo de credenciales. Pendiente validar toda la cadena 051B.4–7, resolución de vínculos históricos, límites realistas, protección de reintentos, integración y cuenta poblada. Sin migración o despliegue.
+
+
+## 051B.8 — agrupación de inserciones y límites explícitos (borrador)
+Agrupa filas de misma tabla con máximo 100 parámetros por sentencia, conserva orden padres/hijos y un único batch guardado. Eleva límite provisional de 200 a 2000 filas totales incluyendo archivo; limita 600 sentencias, 8 MiB de JSON lógico y 64 fotos (además de límite de bytes previo). Presupuesto de sentencias antes de staging R2. No son límites certificados de Cloudflare ni garantías de memoria/dispositivos; se requiere prueba realista y revisar crecimiento del historial. Dos pruebas: 250 mediciones con relaciones intactas, rechazo anticipado 2001 filas. Candidato posterior 051B.7, sin publicar ni activar hasta CI de predecesores.
