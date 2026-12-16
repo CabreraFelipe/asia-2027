@@ -1,0 +1,71 @@
+import { validateNativeSnapshot, SnapshotError, type NativeSnapshot, type SnapshotRow } from "./native-backup-snapshot";
+
+// Intermediate logical plan only. No database writes, no account credentials.
+// Source IDs are never adopted as destination IDs; historical receipts stay inert.
+const ACTIVE = [
+  "body_measurements", "daily_logs", "exercises", "food_entries", "goals", "health_daily",
+  "journal_entries", "nutrition_plans", "photos", "routines", "routine_items", "saved_foods",
+  "workout_sessions", "workout_sets",
+] as const;
+const PROVENANCE = ["imports", "legacy_blobs"] as const;
+const HISTORY = ["audit_log", "coach_proposals", "workout_receipts", "import_photo_attempts", "import_photo_progress", "import_manifests"] as const;
+type ActiveTable = typeof ACTIVE[number];
+type ProvenanceTable = typeof PROVENANCE[number];
+type IdTable = ActiveTable | ProvenanceTable;
+type HistoryTable = typeof HISTORY[number];
+const ID_TABLES = [...ACTIVE, ...PROVENANCE] as const;
+const invalid = () => new SnapshotError("El respaldo contiene identidades o referencias no válidas.");
+function id(value: unknown): string {
+  if (typeof value !== "string" || !value.length || value.length > 1024 || value.includes("\u0000")) throw invalid();
+  return value;
+}
+
+export function planNativeRestore(input: unknown, allocate: () => string = () => crypto.randomUUID()) {
+  const source = validateNativeSnapshot(input);
+  const maps = new Map<IdTable, Map<string, string>>();
+  // Reject destination ID reuse even across tables. Source IDs are table-scoped.
+  const originals = new Set<string>();
+  for (const table of ID_TABLES) for (const row of source.tables[table]) originals.add(id(row.id));
+  const allocated = new Set<string>();
+  for (const table of ID_TABLES) {
+    const map = new Map<string, string>();
+    maps.set(table, map);
+    for (const row of source.tables[table]) {
+      const old = id(row.id);
+      const fresh = id(allocate());
+      if (allocated.has(fresh) || originals.has(fresh)) throw invalid();
+      allocated.add(fresh);
+      map.set(old, fresh);
+    }
+  }
+  const mapped = (table: IdTable, value: unknown): string => {
+    const result = maps.get(table)?.get(id(value));
+    if (!result) throw invalid();
+    return result;
+  };
+  function remap(table: IdTable, row: SnapshotRow): SnapshotRow {
+    const copy: SnapshotRow = { ...row, id: mapped(table, row.id) };
+    if (Object.hasOwn(row, "import_id")) {
+      // Logical provenance link only: must resolve to an inert provenance record
+      // or another explicitly designed FK target before persistence is possible.
+      copy.import_id = row.import_id === null ? null : mapped("imports", row.import_id);
+    }
+    if (table === "legacy_blobs" && copy.import_id === null) throw invalid();
+    if (table === "workout_sets") copy.session_id = mapped("workout_sessions", row.session_id);
+    if (table === "routine_items") copy.routine_id = mapped("routines", row.routine_id);
+    return copy;
+  }
+  const records = Object.fromEntries(ACTIVE.map(table => [table, source.tables[table].map(row => remap(table, row))])) as Record<ActiveTable, SnapshotRow[]>;
+  const provenance = Object.fromEntries(PROVENANCE.map(table => [table, source.tables[table].map(row => remap(table, row))])) as Record<ProvenanceTable, SnapshotRow[]>;
+  const history = Object.fromEntries(HISTORY.map(table => [table, source.tables[table].map(row => ({ ...row }))])) as Record<HistoryTable, SnapshotRow[]>;
+  // Keep original historical evidence separately; never insert it into live
+  // receipt, coach, audit or progress tables. Source-to-new maps are internal.
+  const photoLinks = source.tables.photos.map(row => ({ sourceId: id(row.id), destinationId: mapped("photos", row.id) }));
+  return {
+    records, provenance, history, photoLinks,
+    profile: { ...source.tables.users[0]! },
+    settings: source.tables.user_settings.map(row => ({ ...row })),
+    // Explicit: intermediate result is not authorization to apply or a complete
+    // domain validation. The database writer must enforce collisions and scope.
+  };
+}
