@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { canReviewNutrition, type CoachPermissions } from "../../../shared/coach-consent";
 import { targetLabel, type NutritionTarget } from "../../../shared/dieta";
 import { type weightGoalView } from "../../../shared/progreso";
-import { ACTIVITY_LABEL, ADULT_REQUIRED, GOAL_LABEL } from "../../../shared/meta";
+import { ACTIVITY_LABEL, ADULT_REQUIRED, GOAL_LABEL, proposalWithinBounds, proposalExplanation, evidenceText, type ReviewEvidenceSummary } from "../../../shared/meta";
 import { useAccountApi } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
@@ -19,11 +19,46 @@ type State = {
   pendingAllowed: boolean;
   base: { calories: number; protein: number; bmr: number; maintenance: number } | null;
   target: Target;
-  pending: { id: string; kcal: number; protein: number; reason: string; adjusted: boolean } | null;
+  pending: { id: string; kcal: number; protein: number; reason: string; adjusted: boolean; comparison?:{before:{calories:number;protein:number};bounds:Parameters<typeof proposalWithinBounds>[1];evidence:ReviewEvidenceSummary|null}|null } | null;
   canUndo: boolean;
   undoId: string | null;
   reviewsLeft: number;
 };
+
+function ProposalReview({pending,busy,onApprove,onDismiss}:{pending:NonNullable<State["pending"]>;busy:boolean;onApprove:(numbers:{kcal:number;protein:number})=>void;onDismiss:()=>void}){
+  const [editing,setEditing]=useState(false);
+  const [kcal,setKcal]=useState(String(pending.kcal)),[protein,setProtein]=useState(String(pending.protein));
+  const next={kcal:Number(kcal),protein:Number(protein)};
+  const comparison=pending.comparison;
+  const edited=next.kcal!==pending.kcal||next.protein!==pending.protein;
+  const valid=Boolean(comparison&&kcal.trim()&&protein.trim()&&proposalWithinBounds(next,comparison.bounds));
+  return <div className="grid gap-3">
+    <p className="text-xl font-extrabold tabular-nums">Propone {fmt(pending.kcal)} kcal · {fmt(pending.protein)} g de proteína</p>
+    {comparison&&<>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-xl border border-line p-3"><p className="text-xs text-soft">Tu meta actual</p><p className="font-bold tabular-nums">{fmt(comparison.before.calories)} kcal</p><p>{fmt(comparison.before.protein)} g proteína</p></div>
+        <div className="rounded-xl border border-accent p-3"><p className="text-xs text-soft">{edited?"Tu edición":"Propuesta final"}</p><p className="font-bold tabular-nums">{valid?fmt(next.kcal):"—"} kcal</p><p>{valid?fmt(next.protein):"—"} g proteína</p></div>
+      </div>
+      {editing&&<div className="grid gap-2">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Calorías de la propuesta" id="proposal-kcal" type="number" step={1} value={kcal} min={comparison.bounds.kcalMin} max={comparison.bounds.kcalMax} onChange={e=>setKcal(e.target.value)} disabled={busy}/>
+          <Field label="Proteína de la propuesta (g)" id="proposal-protein" type="number" step={1} value={protein} min={comparison.bounds.proteinMin} max={comparison.bounds.proteinMax} onChange={e=>setProtein(e.target.value)} disabled={busy}/>
+        </div>
+        {!valid&&<Status tone="error">Revisá los números. Tienen que respetar los límites de esta propuesta.</Status>}
+        <Button variant="ghost" disabled={busy} onClick={()=>{setKcal(String(pending.kcal));setProtein(String(pending.protein));setEditing(false);}}>Volver a la propuesta original</Button>
+      </div>}
+      {valid&&<p>{proposalExplanation(comparison.before,next,pending.adjusted,edited)}</p>}
+      {comparison.evidence&&<details className="rounded-xl border border-line p-3"><summary className="cursor-pointer font-bold">Qué datos usé y cuáles faltan</summary><p className="mt-2 text-sm text-soft">{evidenceText(comparison.evidence)}</p></details>}
+    </>}
+    {!comparison&&<p className="text-soft">Volvé a abrir Mi meta antes de aprobar.</p>}
+    <p className="text-xs text-soft">Vos decidís. No cambio tu meta hasta que apruebes.</p>
+    <div className="flex flex-wrap gap-2">
+      <Button disabled={busy||!valid} onClick={()=>onApprove(next)}>Aprobar</Button>
+      {!editing&&<Button variant="ghost" disabled={busy||!comparison} onClick={()=>setEditing(true)}>Editar propuesta</Button>}
+      <Button variant="ghost" disabled={busy} onClick={onDismiss}>Descartar</Button>
+    </div>
+  </div>;
+}
 
 export function Meta() {
   const api = useAccountApi();
@@ -181,15 +216,7 @@ export function Meta() {
             <Button disabled={busy || !consentReady || s.reviewsLeft === 0} variant="ghost" onClick={() => run(requestReview, "El coach te dejó una propuesta.")}>Pedir revisión al coach</Button>
           </div>
         ) : s.pending ? (
-          <div className="grid gap-3">
-            <p className="text-xl font-extrabold tabular-nums">Propone {fmt(s.pending.kcal)} kcal · {fmt(s.pending.protein)} g de proteína</p>
-            <p>{s.pending.reason}</p>
-            {s.pending.adjusted && <p className="text-sm text-soft">Ajusté los números para respetar los límites de esta revisión. Son estimaciones, no una garantía de que la meta sea adecuada para vos.</p>}
-            <div className="flex flex-wrap gap-2">
-              <Button disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/apply`, { method: "POST" }), "Propuesta aprobada. Revisá tu meta vigente.")}>Aprobar</Button>
-              <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar</Button>
-            </div>
-          </div>
+          <ProposalReview key={s.pending.id} pending={s.pending} busy={busy} onApprove={numbers=>run(()=>api(`/coach/proposals/${s.pending!.id}/apply`,{method:"POST",body:JSON.stringify(numbers)}),"Propuesta aprobada. Revisá tu meta vigente.")} onDismiss={()=>run(()=>api(`/coach/proposals/${s.pending!.id}/dismiss`,{method:"POST"}),"Propuesta descartada.")}/>
         ) : (
           <div className="grid gap-3">
             <p className="text-soft">

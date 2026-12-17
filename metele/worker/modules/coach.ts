@@ -8,7 +8,7 @@ import { existingAttempt, finishAttempt, quotaDay, quotaRemaining, REQUEST_HEADE
 import { canReviewNutrition, coachConsentInput, COACH_PERMISSION_ERROR } from "../../shared/coach-consent";
 import { readCoachConsent, saveCoachConsent } from "../coach/consent";
 import { applyVersion, beginContext, contextRevision, proposalVersion, saveAuthorizedProposal, undoableId, undoVersion } from "../coach/version";
-import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds } from "../../shared/meta";
+import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds, proposalApprovalInput, proposalExplanation, evidenceSummary, evidenceText } from "../../shared/meta";
 import { bodyMeasurements, coachProposals, goals, nutritionPlans, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
@@ -53,16 +53,23 @@ coach.get("/", async (c) => {
   const version=p?await proposalVersion(c.env.DB,userId,p.id):null;
   const revision=await contextRevision(c.env.DB,userId);
   const undoId=await undoableId(c.env.DB,userId);
+  const current=target??base;
+  const bounds=complete(settings)&&weightKg!=null&&base&&current ? boundsFor(settings,weightKg,current,base):null;
+  const initiallyAllowed=Boolean(p && version && revision===version.context_revision && version.context_day===coachDay() && version.consent_revision===consent.revision && consent.proposalId===p.id && canReviewNutrition(consent.permissions) && consent.permissions.nutrition && adultEligible(settings?.birthYear) && bounds && proposalWithinBounds(p,bounds));
+  // Only read evidence for a current, authorized proposal. Recheck after async reads.
+  const evidence=initiallyAllowed?evidenceSummary(await nutritionContext(c.env,userId,consent.permissions,version!.context_day),consent.permissions.activity):null;
+  const afterConsent=initiallyAllowed?await readCoachConsent(c.env.DB,userId):null;
+  const allowed=initiallyAllowed && revision===await contextRevision(c.env.DB,userId) && version!.context_day===coachDay() && afterConsent?.revision===consent.revision && afterConsent?.proposalId===p!.id;
   return c.json({
     consent: { revision: consent.revision, permissions: consent.permissions },
-    pendingAllowed: Boolean(p && version && revision===version.context_revision && version.context_day===coachDay() && version.consent_revision===consent.revision && consent.proposalId===p.id && canReviewNutrition(consent.permissions) && consent.permissions.nutrition),
+    pendingAllowed: allowed,
     profile: { sex: settings?.sex ?? null, birthYear: settings?.birthYear ?? null, heightM: settings?.heightM ?? null, activity: settings?.activity ?? null, goalDirection: settings?.goalDirection ?? null },
     weightKg,
     weightGoal: weightGoalView(goalRows,settings,weightKg,coachDay()),
     base,
     target,
     adultEligible: adultEligible(settings?.birthYear),
-    pending: p ? { id: p.id, kcal: p.kcal, protein: p.protein, reason: p.reason, adjusted: p.adjusted } : null,
+    pending: p ? { id: p.id, kcal: p.kcal, protein: p.protein, reason: allowed&&current ? proposalExplanation(current,p,p.adjusted) : "Esta propuesta necesita una nueva revisión.", adjusted: p.adjusted, comparison: allowed&&current&&bounds ? {before:{calories:current.calories,protein:current.protein},bounds,evidence}:null } : null,
     canUndo: Boolean(undoId),
     undoId,
     reviewsLeft: await quotaRemaining(c.env.DB,userId),
@@ -206,10 +213,12 @@ coach.post("/review", async (c) => {
   const proposal = clampProposal(reply.data, bounds);
   if (!proposal) return c.json({ error: "No pude armar una propuesta que respete todos los límites. Tu meta sigue igual." }, 422);
   const { kcal, protein, adjusted } = proposal;
-  if (!await saveAuthorizedProposal(c.env.DB, userId, consent.revision, revision, reviewDay, { id, day: today, kcal, protein, reason: reply.data.reason, adjusted })) {
+  const evidence=evidenceSummary(context,consent.permissions.activity);
+  const reason=proposalExplanation(current,proposal,adjusted)+" "+evidenceText(evidence);
+  if (!await saveAuthorizedProposal(c.env.DB, userId, consent.revision, revision, reviewDay, { id, day: today, kcal, protein, reason, adjusted })) {
     return c.json({ error: "Tus datos o permisos cambiaron, o hay una revisión más nueva. No guardé esta propuesta." }, 409);
   }
-  return c.json({ id, kcal, protein, reason: reply.data.reason, adjusted }, 201);
+  return c.json({ id, kcal, protein, reason, adjusted, comparison:{before:{calories:current.calories,protein:current.protein},bounds,evidence} }, 201);
   } finally {
     // Even malformed responses, provider errors and revoked consent consume the reserved attempt.
     await finishAttempt(c.env.DB,userId,id);
@@ -228,7 +237,17 @@ coach.post("/proposals/:id/apply", async (c) => {
   if (!p || (p.status!=="pending" && p.status!=="applied")) return c.json({error:"Esa propuesta ya no está disponible."},404);
   const version=await proposalVersion(c.env.DB,userId,id);
   if (!version) return c.json({error:staleProposal},409);
-  if (p.status==="applied") return c.json({ok:true,alreadyApplied:true});
+  const raw=await c.req.text();
+  let requested: {kcal:number;protein:number}|null=null;
+  if(raw.trim()) {
+    if(raw.length>512)return c.json({error:"Datos de aprobación inválidos."},400);
+    let input:unknown;try{input=JSON.parse(raw);}catch{return c.json({error:"Datos de aprobación inválidos."},400);}
+    const parsed=proposalApprovalInput.safeParse(input);
+    if(!parsed.success)return c.json({error:"Ingresá números enteros válidos para aprobar."},400);
+    requested=parsed.data;
+  }
+  const same=(row:{kcal:number;protein:number})=>!requested||(requested.kcal===row.kcal&&requested.protein===row.protein);
+  if (p.status==="applied") return same(p)?c.json({ok:true,alreadyApplied:true}):c.json({error:"Ya se aprobó esta propuesta con otros números. Revisá tu meta vigente."},409);
   const {settings:s,base,weightKg,target}=await state(c.env,userId);
   if (!adultEligible(s?.birthYear)) return c.json({error:ADULT_REQUIRED},403);
   if (!complete(s)) return c.json({error:"Completá tu perfil antes de aprobar una propuesta."},400);
@@ -237,8 +256,14 @@ coach.post("/proposals/:id/apply", async (c) => {
     return c.json({error:"Esta propuesta no tiene permisos vigentes. Pedí una nueva revisión."},403);
   if (version.context_day!==coachDay() || version.context_revision!==await contextRevision(c.env.DB,userId) || !base || weightKg==null || !proposalWithinBounds(p,boundsFor(s,weightKg,target??base,base)))
     return c.json({error:staleProposal},409);
-  if (!await applyVersion(c.env.DB,userId,id,version,{kcal:s.kcalTarget??null,protein:s.proteinTarget??null,prefs:s.prefs??null},{kcal:p.kcal,protein:p.protein,prefs:prefsWith(s.prefs,"coach")})) {
-    if ((await ownedProposal(c.env,userId,id))?.status==="applied") return c.json({ok:true,alreadyApplied:true});
+  const next=requested??{kcal:p.kcal,protein:p.protein};
+  const current=target??base;
+  if(!proposalWithinBounds(next,boundsFor(s,weightKg,current,base)))return c.json({error:"Estos números quedan fuera de los límites de esta revisión. No cambié tu meta."},422);
+  const edited=next.kcal!==p.kcal||next.protein!==p.protein;
+  const reason=proposalExplanation(current,next,p.adjusted,edited)+(edited?` Propuesta antes de tu edición: ${p.kcal} kcal y ${p.protein} g.`:"");
+  if (!await applyVersion(c.env.DB,userId,id,version,{kcal:s.kcalTarget??null,protein:s.proteinTarget??null,prefs:s.prefs??null},{...next,prefs:prefsWith(s.prefs,"coach"),reason})) {
+    const saved=await ownedProposal(c.env,userId,id);
+    if (saved?.status==="applied") return same(saved)?c.json({ok:true,alreadyApplied:true}):c.json({error:"Ya se aprobó esta propuesta con otros números. Revisá tu meta vigente."},409);
     return c.json({error:staleProposal},409);
   }
   return c.json({ok:true});

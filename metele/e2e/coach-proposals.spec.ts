@@ -81,3 +81,20 @@ test("Coach approval from a stale tab preserves a newer profile edit",async({pag
   await expect(page.getByRole("button",{name:"Pedir revisión al coach"})).toBeEnabled();
   expect((await f.state()).target).toEqual(edited);
 });
+
+test("editing a Coach proposal is local until approval and a competing tab cannot overwrite it",async({page,context})=>{
+  const f=await seed(page);
+  await page.goto("/dieta/meta");
+  await page.getByRole("button",{name:"Editar propuesta"}).click();
+  await page.getByLabel("Calorías de la propuesta").fill(String(f.proposal.kcal+1));
+  await expect(page.getByRole("button",{name:"Aprobar",exact:true})).toBeEnabled();
+  expect((await f.state()).target).toEqual(f.before.target);
+  const second=await context.newPage();
+  await second.goto("/dieta/meta");
+  await expect(second.getByRole("button",{name:"Aprobar",exact:true})).toBeEnabled();
+  await page.getByRole("button",{name:"Aprobar",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Deshacer el último ajuste"})).toBeEnabled();
+  await second.getByRole("button",{name:"Aprobar",exact:true}).click();
+  await expect(second.getByText(/Ya se aprobó esta propuesta con otros números/)).toBeVisible();
+  expect((await f.state()).target).toMatchObject({calories:f.proposal.kcal+1,protein:f.proposal.protein});
+});

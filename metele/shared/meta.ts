@@ -109,3 +109,18 @@ export const coachReply = z.object({
 // Provisional development ceilings, shared by all future Coach capabilities.
 // These cap requests, not tokens or expenditure. Reassess with measured usage before scaling.
 export const COACH_LIMITS = { perUserPerDay: 50, allUsersPerDay: 1000 } as const;
+
+export const proposalApprovalInput=z.object({kcal:z.number().int().positive(),protein:z.number().int().positive()}).strict();
+export type ProposalNumbersInput=z.infer<typeof proposalApprovalInput>;
+export type ReviewEvidenceSummary={intakeDays:number;weightDays:number;incomplete:number;zero:number;missing:number;activityAllowed:boolean;stepDays:number;start:string;end:string};
+// Never relay free-form provider claims as verified explanations.
+export function proposalExplanation(before:{calories:number;protein:number},after:ProposalNumbers,adjusted:boolean,edited=false){
+  const delta=(n:number,unit:string)=>n===0?"sin cambio":`${n>0?"+":""}${n} ${unit}`;
+  return `${edited?"Elegiste estos números al editar la propuesta.":"La revisión del Coach propone estos números."} Energía: ${delta(after.kcal-before.calories,"kcal")}. Proteína: ${delta(after.protein-before.protein,"g")}. ${adjusted?"La propuesta original se ajustó a los límites de la revisión. ":""}Son estimaciones, no una garantía de que sean adecuadas para vos.`;
+}
+export function evidenceSummary(context:{coverage:{intakeDays:number;weightDays:number};incomplete:number;zero:number;steps:unknown[];start:string;end:string},activityAllowed:boolean):ReviewEvidenceSummary{
+  return {intakeDays:context.coverage.intakeDays,weightDays:context.coverage.weightDays,incomplete:context.incomplete,zero:context.zero,missing:Math.max(0,28-context.coverage.intakeDays-context.incomplete-context.zero),activityAllowed,stepDays:activityAllowed?context.steps.length:0,start:context.start,end:context.end};
+}
+export function evidenceText(e:ReviewEvidenceSummary){
+  return `Datos de la revisión: ${e.intakeDays}/28 días con totales utilizables, ${e.weightDays} pesajes; ${e.missing} días sin totales, ${e.incomplete} incompletos y ${e.zero} con energía cero. ${e.activityAllowed?`${e.stepDays}/14 días con pasos.`:"Pasos no autorizados."} Registrar totales no prueba que se haya registrado todo lo consumido.`;
+}
