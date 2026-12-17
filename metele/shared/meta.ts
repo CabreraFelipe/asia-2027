@@ -106,4 +106,6 @@ export const coachReply = z.object({
   reason: z.string().trim().min(10).max(600),
 });
 
-export const COACH_LIMITS = { perUserPerDay: 3, allUsersPerDay: 50 } as const;
+// Provisional development ceilings, shared by all future Coach capabilities.
+// These cap requests, not tokens or expenditure. Reassess with measured usage before scaling.
+export const COACH_LIMITS = { perUserPerDay: 50, allUsersPerDay: 1000 } as const;
