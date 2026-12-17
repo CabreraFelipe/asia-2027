@@ -5,7 +5,7 @@ import { Button, Card, Field, Status } from "../../ui";
 import { fmtDay } from "./charts";
 
 type Goal = {
-  id: string; title: string; kind: string | null; target: string | null; motivation: string | null; startDate: string | null;
+  id: string; title: string; kind: string | null; target: string | null; targetWeightKg: number | null; motivation: string | null; startDate: string | null;
   deadline: string | null; status: string; closedOn: string | null; result: string | null; isPrimary: boolean;
 };
 const control = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-night px-3 text-base text-ink";
@@ -46,6 +46,7 @@ export function Goals({ today, onChange }: { today: string; onChange: () => void
             <h3 className="font-bold">{g.title}</h3>
             <p className="text-sm text-soft">{[g.kind, phase(g, today), primary?.id === g.id && "Meta principal"].filter(Boolean).join(" · ")}</p>
             {g.target && <p className="mt-1">Objetivo: {g.target}</p>}
+            {g.targetWeightKg!=null && <p className="mt-1 font-bold">Peso objetivo: {g.targetWeightKg.toLocaleString("es-UY")} kg</p>}
             <p className="text-xs text-soft">
               Inicio: {g.startDate ? fmtDay(g.startDate, true) : "—"} · Fecha objetivo: {g.deadline ? fmtDay(g.deadline, true) : "sin fecha"}
               {g.closedOn && ` · Cierre: ${fmtDay(g.closedOn, true)}`}
@@ -64,6 +65,7 @@ export function Goals({ today, onChange }: { today: string; onChange: () => void
 function GoalForm({ goal, today, onCancel, onSaved }: { goal: Goal | null; today: string; onCancel: () => void; onSaved: () => void }) {
   const api = useAccountApi();
   const [status, setStatus] = useState(goal?.status ?? "Activa");
+  const [kind,setKind]=useState(goal?.kind??"Otro");
   const [error, setError] = useState<string | null>(null);
   const closing = isClosed(status);
 
@@ -72,7 +74,7 @@ function GoalForm({ goal, today, onCancel, onSaved }: { goal: Goal | null; today
     const f = new FormData(e.currentTarget);
     const s = (k: string) => String(f.get(k) ?? "");
     const body = {
-      title: s("title"), kind: s("kind"), target: s("target"), motivation: s("motivation"), startDate: s("startDate"),
+      title: s("title"), kind: s("kind"), target: s("target"), targetWeightKg: kind==="Peso corporal"&&s("targetWeightKg")!==""?Number(s("targetWeightKg")):null, motivation: s("motivation"), startDate: s("startDate"),
       deadline: s("deadline") || null, status, closedOn: closing ? s("closedOn") : null, result: closing ? s("result") : null,
       isPrimary: !closing && f.get("isPrimary") === "on",
     };
@@ -90,9 +92,10 @@ function GoalForm({ goal, today, onCancel, onSaved }: { goal: Goal | null; today
       <h3 id="goal-form-title" className="font-bold">{goal ? "Editar meta" : "Nueva meta"}</h3>
       <Field label="Nombre" id="g-title" name="title" defaultValue={goal?.title} maxLength={200} required />
       <label htmlFor="g-kind" className="grid gap-1.5 text-sm text-soft">Tipo de meta
-        <select id="g-kind" name="kind" className={control} defaultValue={goal?.kind ?? "Otro"}>{GOAL_KINDS.map((k) => <option key={k}>{k}</option>)}</select>
+        <select id="g-kind" name="kind" className={control} value={kind} onChange={e=>setKind(e.target.value)}>{GOAL_KINDS.map((k) => <option key={k}>{k}</option>)}</select>
       </label>
-      <Field label="Objetivo concreto (opcional, ej. 72 kg)" id="g-target" name="target" defaultValue={goal?.target ?? ""} maxLength={200} />
+      <Field label="Objetivo concreto (texto opcional)" id="g-target" name="target" defaultValue={goal?.target ?? ""} maxLength={200} />
+      {kind==="Peso corporal" && <><Field label="Peso objetivo (kg, opcional)" id="g-target-weight" name="targetWeightKg" type="number" min={20} max={300} step={0.1} defaultValue={goal?.targetWeightKg??""}/><p className="text-xs text-soft">Ingresalo solo si querés fijar un peso final. No lo deducimos de tu texto ni de tus pesajes.</p></>}
       <label htmlFor="g-motivation" className="grid gap-1.5 text-sm text-soft">¿Por qué es importante? (opcional)
         <textarea id="g-motivation" name="motivation" rows={3} maxLength={1000} className={`${control} py-2`} defaultValue={goal?.motivation ?? ""} />
       </label>

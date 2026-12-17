@@ -1,5 +1,6 @@
 // Progreso maths. Pure: no worker, no DOM. Parity reference: V10.6 progress818.js (rollingWeight90, trajectory887).
 import { z } from "zod";
+import { adultEligible } from "./meta";
 
 const DAY_MS = 86_400_000;
 export const shift = (d: string, n: number) => new Date(Date.parse(d) + DAY_MS * n).toISOString().slice(0, 10);
@@ -103,12 +104,32 @@ export function project(points: WeightPoint[], asOf: string, deadline: string, t
   };
 }
 
-// Target in kg from a goal's free-text target ("72 kg", "72,5"). Only weight goals.
-export function targetKg(goal: { kind: string | null; target: string | null }) {
-  if (goal.kind !== "Peso corporal" || !goal.target) return null;
-  const m = /(\d{2,3}(?:[.,]\d+)?)/.exec(goal.target);
-  const v = m ? Number(m[1]!.replace(",", ".")) : Number.NaN;
-  return v >= 20 && v <= 300 ? v : null;
+// A numeric target must be explicitly supplied; never parse legacy free text.
+export const validTargetWeight = (v: unknown): v is number => typeof v==="number" && Number.isFinite(v) && v>=20 && v<=300 && Math.abs(v*10-Math.round(v*10))<1e-8;
+export function targetKg(goal: { kind: string | null; targetWeightKg?: number | null }) {
+  return goal.kind==="Peso corporal" && validTargetWeight(goal.targetWeightKg) ? goal.targetWeightKg : null;
+}
+type WeightProfile = { birthYear?:number|null; heightM?:number|null; goalDirection?:string|null } | null | undefined;
+// Conservative product gate, not a diagnosis or an ideal-weight formula.
+export function weightGoalIssue(kg:number, profile:WeightProfile):string|null {
+  if(!adultEligible(profile?.birthYear)) return "Para fijar un peso objetivo, primero confirmá tu edad en Mi meta.";
+  if(profile?.heightM==null || !Number.isFinite(profile.heightM) || profile.heightM<1.2 || profile.heightM>2.3) return "Completá tu altura en Mi meta antes de fijar un peso objetivo.";
+  if(kg/profile.heightM**2<18.5) return "Ese peso queda por debajo del límite de seguridad de esta función. Revisalo con un profesional de salud.";
+  return null;
+}
+export function weightDirectionNotice(kg:number, current:number|null|undefined, profile:WeightProfile):string|null {
+  if(current==null || !Number.isFinite(current)) return null;
+  if((profile?.goalDirection==="lose" && kg>current+0.1)||(profile?.goalDirection==="gain" && kg<current-0.1))
+    return "Tu peso objetivo y la dirección de tu meta nutricional podrían no coincidir. Revisá ambos; ganar músculo o bajar grasa no siempre implica cambiar el peso.";
+  return null;
+}
+export function weightGoalView<T extends {id:string;title:string;kind:string|null;targetWeightKg?:number|null;status:string;isPrimary:boolean;startDate:string|null;deadline:string|null}>(rows:T[], profile:WeightProfile, current:number|null|undefined,today:string) {
+  const g=uniquePrimary(rows);
+  if(!g||g.kind!=="Peso corporal") return null;
+  const kg=targetKg(g);
+  const issue=kg==null?null:weightGoalIssue(kg,profile);
+  const active=g.status==="Activa"&&(!g.startDate||g.startDate<=today);
+  return {id:g.id,title:g.title,kg,unit:"kg" as const,status:g.status,deadline:g.deadline,active,issue,notice:kg==null?null:weightDirectionNotice(kg,current,profile)};
 }
 
 // Monday weeks: share of days rated "yes" among the days rated yes/partial/no. "vacation" and unrated days do not count.
@@ -175,6 +196,7 @@ export const goalInput = z
     title: z.string("Poné un nombre.").trim().min(1, "Poné un nombre.").max(200, "Nombre: máximo 200 caracteres."),
     kind: z.enum(GOAL_KINDS, "Elegí un tipo de meta."),
     target: text("Objetivo", 200),
+    targetWeightKg: z.number().refine(validTargetWeight, "Peso objetivo de 20 a 300 kg, con un decimal como máximo.").nullable().optional(),
     motivation: text("Motivación", 1000),
     startDate: day,
     deadline: day.nullish().transform((v) => v ?? null),
@@ -184,6 +206,7 @@ export const goalInput = z
     isPrimary: z.boolean().default(false),
   })
   .superRefine((g, ctx) => {
+    if(g.targetWeightKg!=null&&g.kind!=="Peso corporal") ctx.addIssue({code:"custom",path:["targetWeightKg"],message:"El peso objetivo corresponde a una meta de peso corporal."});
     if (g.deadline && g.deadline < g.startDate) ctx.addIssue({ code: "custom", message: "La fecha objetivo no puede ser anterior al inicio.", path: ["deadline"] });
     if (isClosed(g.status) && !g.closedOn) ctx.addIssue({ code: "custom", message: "Para cerrar la meta poné la fecha de cierre.", path: ["closedOn"] });
     if (isClosed(g.status) && g.closedOn && g.closedOn < g.startDate)

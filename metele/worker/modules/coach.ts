@@ -1,6 +1,7 @@
 import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { pickTarget, targetChoiceInput } from "../../shared/dieta";
+import { weightGoalView } from "../../shared/progreso";
 import { coachDay, MIN_REVIEW_DAYS } from "../../shared/coach-context";
 import { nutritionContext } from "../coach/context";
 import { existingAttempt, finishAttempt, quotaDay, quotaRemaining, REQUEST_HEADER, reserveAttempt, validRequestKey } from "../coach/quota";
@@ -8,7 +9,7 @@ import { canReviewNutrition, coachConsentInput, COACH_PERMISSION_ERROR } from ".
 import { readCoachConsent, saveCoachConsent } from "../coach/consent";
 import { applyVersion, beginContext, contextRevision, proposalVersion, saveAuthorizedProposal, undoableId, undoVersion } from "../coach/version";
 import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds } from "../../shared/meta";
-import { bodyMeasurements, coachProposals, nutritionPlans, userSettings } from "../db/schema";
+import { bodyMeasurements, coachProposals, goals, nutritionPlans, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
 // Mounted at /api/coach behind requireUser: c.get("userId") is always set. Every query must filter by it.
@@ -45,6 +46,7 @@ coach.get("/", async (c) => {
   const userId = c.get("userId");
   const { settings, weightKg, base, target } = await state(c.env, userId);
   const d = db(c.env);
+  const goalRows=await d.select().from(goals).where(and(eq(goals.userId,userId),eq(goals.isPrimary,true)));
   const pending = await d.select().from(coachProposals).where(and(eq(coachProposals.userId,userId),eq(coachProposals.status,"pending"))).orderBy(desc(coachProposals.createdAt)).get();
   const p=pending;
   const consent=await readCoachConsent(c.env.DB,userId);
@@ -56,6 +58,7 @@ coach.get("/", async (c) => {
     pendingAllowed: Boolean(p && version && revision===version.context_revision && version.context_day===coachDay() && version.consent_revision===consent.revision && consent.proposalId===p.id && canReviewNutrition(consent.permissions) && consent.permissions.nutrition),
     profile: { sex: settings?.sex ?? null, birthYear: settings?.birthYear ?? null, heightM: settings?.heightM ?? null, activity: settings?.activity ?? null, goalDirection: settings?.goalDirection ?? null },
     weightKg,
+    weightGoal: weightGoalView(goalRows,settings,weightKg,coachDay()),
     base,
     target,
     adultEligible: adultEligible(settings?.birthYear),

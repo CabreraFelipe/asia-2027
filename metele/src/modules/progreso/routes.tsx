@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { RouteObject } from "react-router";
-import { type Projection, shift } from "../../../shared/progreso";
+import { type Projection, type weightGoalView, shift } from "../../../shared/progreso";
 import { useAccountApi } from "../../account";
 import { Card, Status } from "../../ui";
 import { fmt, fmtDay, WeekBars, WeightChart } from "./charts";
@@ -14,6 +14,7 @@ type Summary = {
   heightM: number | null;
   bmi: number | null;
   primaryGoal: { title: string; deadline: string | null; targetKg: number | null } | null;
+  weightGoal: ReturnType<typeof weightGoalView>;
   projection: Projection | null;
   composition: { key: "fat" | "fatMass" | "muscle" | "waist"; last: { date: string; value: number } | null; delta: number | null }[];
   adherence: { week: string; yes: number; rated: number; pct: number }[];
@@ -44,7 +45,7 @@ function Tile({ label, value, detail }: { label: string; value: string; detail?:
 function Weight({ s }: { s: Summary }) {
   const [all, setAll] = useState(false);
   const p = s.projection;
-  const target = s.primaryGoal?.targetKg ?? null;
+  const target = s.weightGoal?.active && !s.weightGoal.issue ? s.weightGoal.kg : null;
   const deadline = s.primaryGoal?.deadline ?? null;
   const shown = all ? s.weights : s.weights.filter((w) => w.date >= shift(s.today, -89));
   const latest = s.weights.at(-1);
@@ -65,6 +66,9 @@ function Weight({ s }: { s: Summary }) {
         <Tile label="Desde el inicio" value={latest && s.baselineKg !== null ? `${signed(latest.weight - s.baselineKg)} kg` : "—"} detail={s.baselineKg !== null ? `peso inicial ${fmt(s.baselineKg)} kg` : "Sin peso inicial"} />
         <Tile label="IMC" value={fmt(s.bmi)} detail={s.heightM ? `altura ${fmt(s.heightM, 2)} m` : "Cargá tu altura en el perfil"} />
       </dl>
+      {s.weightGoal?.kg!=null && <p className="mb-2 text-sm text-soft">Peso objetivo: {fmt(s.weightGoal.kg)} kg · {s.weightGoal.status}{!s.weightGoal.deadline&&" · Sin plazo"}</p>}
+      {s.weightGoal?.issue && <p className="mb-2 text-sm text-soft">{s.weightGoal.issue}</p>}
+      {s.weightGoal?.notice && <p className="mb-2 text-sm text-soft">{s.weightGoal.notice}</p>}
       {shown.length ? (
         <WeightChart weights={shown} targetKg={target} projection={line} label={label} />
       ) : (
@@ -90,7 +94,7 @@ function Forecast({ s }: { s: Summary }) {
   const p = s.projection;
   const g = s.primaryGoal;
   if (!g) return <p className="mt-4 text-soft">Elegí una meta principal para ver la proyección.</p>;
-  if (!p) return <p className="mt-4 text-soft">La proyección necesita una meta principal de peso corporal con un objetivo en kg (ej. «72 kg») y una fecha objetivo.</p>;
+  if (!p) return <p className="mt-4 text-soft">La proyección es opcional. Requiere una meta de peso activa, un peso objetivo numérico y una fecha. No tenés que fijar un plazo.</p>;
   return (
     <div className="mt-4 grid gap-2 rounded-xl border border-line p-3" aria-live="polite">
       <h3 className="font-bold">Proyección · {g.title}</h3>
@@ -100,7 +104,7 @@ function Forecast({ s }: { s: Summary }) {
           <Tile label="Ritmo" value={`${signed(p.slope * 7, 2)} kg/sem`} detail={`${p.n} pesajes, 6 semanas`} />
           <Tile label={`Al ${fmtDay(g.deadline!, true)}`} value={`${fmt(p.scenario)} kg`} detail={p.vacDays ? `sin pausa: ${fmt(p.projected)} kg` : "a este ritmo"} />
           {p.reachDate !== undefined && (
-            <Tile label="Llegás a la meta" value={p.reachDate ? fmtDay(p.reachDate, true) : "—"} detail={p.reachDate ? "a este ritmo" : "con este ritmo, no"} />
+            <Tile label="Fecha estimada de cruce" value={p.reachDate ? fmtDay(p.reachDate, true) : "—"} detail={p.reachDate ? "a este ritmo" : "con este ritmo, no"} />
           )}
         </dl>
       )}
