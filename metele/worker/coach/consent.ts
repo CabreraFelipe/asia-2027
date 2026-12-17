@@ -15,7 +15,7 @@ export async function saveCoachConsent(db: D1Database, userId: string, expected:
       .bind(userId, revision, Number(permissions.profile), Number(permissions.weight), Number(permissions.nutrition), Number(permissions.activity), expected, userId, expected, expected),
     db.prepare("UPDATE coach_proposals SET status='dismissed' WHERE user_id=? AND status='pending' AND EXISTS (SELECT 1 FROM coach_consent WHERE user_id=? AND revision=?)").bind(userId,userId,revision),
   ]);
-  return updated.meta.changes === 1;
+  return updated?.meta.changes === 1;
 }
 
 // One transaction: a revoked or replaced authorization cannot publish a response.

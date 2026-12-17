@@ -5,10 +5,10 @@ import { login } from "./helpers";
 import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
 import { restoreInitialNativeRecords } from "../worker/native-backup-initial-restore";
 
-type Fake = { calls: unknown[]; reply: unknown };
+type Fake = { calls: unknown[]; reply: unknown; beforeReply?: () => Promise<void> };
 const fakeAI = (reply: unknown): Fake & { e: typeof env } => {
   const f: Fake = { calls: [], reply };
-  const AI = { run: async (_model: string, input: unknown) => { f.calls.push(input); return { response: f.reply }; } };
+  const AI = { run: async (_model: string, input: unknown) => { f.calls.push(input); await f.beforeReply?.(); return { response: f.reply }; } };
   return Object.assign(f, { e: { ...env, AI } as unknown as typeof env });
 };
 const profile = { sex: "m", birthYear: 1996, heightM: 1.78, activity: "moderate", goalDirection: "lose" };
@@ -144,6 +144,29 @@ describe("Coach permissions", () => {
     expect((await api("/api/coach/review", { method: "POST" })).status).toBe(403);
     expect(ai.calls).toHaveLength(1);
     expect((await (await api("/api/coach")).json<State>()).target).toEqual(before);
+  });
+  it("does not persist an AI response after permissions are revoked during the call", async () => {
+    const { api, ai, userId } = await ready({ kcal: 2100, protein: 150, reason: "Revisión sintética." });
+    const before = (await (await api("/api/coach")).json<State>()).target;
+    ai.beforeReply = async () => {
+      expect((await setConsent(api, denied)).status).toBe(200);
+    };
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(409);
+    expect(ai.calls).toHaveLength(1);
+    const state = await (await api("/api/coach")).json<State>();
+    expect(state.pending).toBeNull();
+    expect(state.target).toEqual(before);
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM coach_proposals WHERE user_id=?").bind(userId).first<number>("n")).toBe(0);
+  });
+  it("keeps consent isolated between accounts", async () => {
+    const a = await ready({ kcal: 2100, protein: 150, reason: "Revisión sintética." });
+    const b = await ready({ kcal: 2100, protein: 150, reason: "Revisión sintética." }, false);
+    const stateA = await (await a.api("/api/coach")).json<{ consent: { revision: string } }>();
+    expect((await b.api("/api/coach/consent", { method: "PUT", body: JSON.stringify({ expectedRevision: stateA.consent.revision, permissions: denied }) })).status).toBe(409);
+    expect((await b.api("/api/coach/review", { method: "POST" })).status).toBe(403);
+    expect(b.ai.calls).toHaveLength(0);
+    expect((await a.api("/api/coach/review", { method: "POST" })).status).toBe(201);
+    expect(a.ai.calls).toHaveLength(1);
   });
   it("does not export or restore active permissions; a restored account must consent itself", async () => {
     const { userId } = await ready({ kcal: 2100, protein: 150, reason: "Revisión sintética." });
