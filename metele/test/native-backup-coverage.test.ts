@@ -10,6 +10,7 @@ const omitted: Record<string, readonly string[]> = {
   photos: ["user_id", "r2_key", "upload_key"], // destination-owned paths and derived keys
 };
 const excluded: Record<string, readonly string[]> = {
+  coach_events: ["proposal_id","user_id","domain","event","actor","created_at"], // source-account operational transitions, no transferable authority; proposals and their final values remain in snapshot
   sessions: ["token_hash", "user_id", "expires_at", "created_at"],
   health_tokens: ["user_id", "token_hash", "created_at"],
   coach_context_revisions: ["user_id","revision"], // operational freshness token, not transferable

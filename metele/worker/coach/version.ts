@@ -1,8 +1,10 @@
 // Operational revisions are not exportable authority. An old proposal without
 // this metadata remains history, never a write authorization.
-export const COACH_PROPOSAL_VERSION = 1;
-export const COACH_DOMAIN = "nutrition";
-export const COACH_ORIGIN = "workers-ai";
+import { NUTRITION_POLICY } from "../../shared/coach-policy";
+export const COACH_PROPOSAL_VERSION = NUTRITION_POLICY.version;
+export const COACH_DOMAIN = NUTRITION_POLICY.domain;
+export const COACH_ORIGIN = NUTRITION_POLICY.origin;
+const requiredPermissions=NUTRITION_POLICY.required.map(key=>key+"=1").join(" AND ");
 
 export async function contextRevision(db: D1Database,userId: string) {
   return db.prepare("SELECT revision FROM coach_context_revisions WHERE user_id=?").bind(userId).first<string>("revision");
@@ -31,7 +33,7 @@ export async function undoableId(db: D1Database,userId: string) {
 // All three permissions are necessary. An older concurrent response must not
 // replace a newer review; the reservation's rowid provides DB ordering.
 export async function saveAuthorizedProposal(db: D1Database,userId: string,consent: string,revision: string,contextDay: string,proposal: {id:string;day:string;kcal:number;protein:number;reason:string;adjusted:boolean}) {
-  const guard = "EXISTS (SELECT 1 FROM coach_consent WHERE user_id=? AND revision=? AND profile=1 AND weight=1 AND nutrition=1) AND EXISTS (SELECT 1 FROM coach_context_revisions WHERE user_id=? AND revision=?) AND ?=date('now','-3 hours') AND ?=(SELECT id FROM coach_attempts WHERE user_id=? ORDER BY rowid DESC LIMIT 1)";
+  const guard = "EXISTS (SELECT 1 FROM coach_consent WHERE user_id=? AND revision=? AND "+requiredPermissions+") AND EXISTS (SELECT 1 FROM coach_context_revisions WHERE user_id=? AND revision=?) AND ?=date('now','-3 hours') AND ?=(SELECT id FROM coach_attempts WHERE user_id=? ORDER BY rowid DESC LIMIT 1)";
   const exists = "EXISTS (SELECT 1 FROM coach_proposal_versions WHERE id=? AND user_id=?)";
   const result=await db.batch<{id:string}>([
     db.prepare("INSERT INTO coach_proposals(id,user_id,day,kcal,protein,reason,adjusted,status) SELECT ?,?,?,?,?,?,?,'pending' WHERE "+guard+" RETURNING id")
@@ -51,7 +53,7 @@ export async function applyVersion(db:D1Database,userId:string,id:string,version
   // The first statement claims this transition only if the exact inputs still
   // match. Every following write is gated by that unique claim in the SAME batch.
   const results=await db.batch<{id:string}>([
-    db.prepare("UPDATE coach_proposal_versions SET operation_id=?,previous_source=?,previous_prefs_null=? WHERE id=? AND user_id=? AND version=? AND domain=? AND origin=? AND context_revision=? AND context_day=date('now','-3 hours') AND consent_revision=? AND EXISTS (SELECT 1 FROM coach_context_revisions WHERE user_id=? AND revision=?) AND EXISTS (SELECT 1 FROM coach_consent WHERE user_id=? AND revision=? AND proposal_id=? AND profile=1 AND weight=1 AND nutrition=1) AND EXISTS (SELECT 1 FROM coach_proposals WHERE id=? AND user_id=? AND status='pending') AND EXISTS (SELECT 1 FROM user_settings WHERE user_id=?) RETURNING id")
+    db.prepare("UPDATE coach_proposal_versions SET operation_id=?,previous_source=?,previous_prefs_null=? WHERE id=? AND user_id=? AND version=? AND domain=? AND origin=? AND context_revision=? AND context_day=date('now','-3 hours') AND consent_revision=? AND EXISTS (SELECT 1 FROM coach_context_revisions WHERE user_id=? AND revision=?) AND EXISTS (SELECT 1 FROM coach_consent WHERE user_id=? AND revision=? AND proposal_id=? AND "+requiredPermissions+") AND EXISTS (SELECT 1 FROM coach_proposals WHERE id=? AND user_id=? AND status='pending') AND EXISTS (SELECT 1 FROM user_settings WHERE user_id=?) RETURNING id")
       .bind(operation,JSON.stringify(before.prefs?.targetSource)??null,Number(before.prefs===null),id,userId,COACH_PROPOSAL_VERSION,COACH_DOMAIN,COACH_ORIGIN,version.context_revision,version.consent_revision,userId,version.context_revision,userId,version.consent_revision,id,id,userId,userId),
     db.prepare("UPDATE coach_proposals SET status='applied',prev_kcal=?,prev_protein=?,kcal=?,protein=?,reason=coalesce(?,reason) WHERE id=? AND user_id=? AND "+operationGuard).bind(before.kcal,before.protein,next.kcal,next.protein,next.reason??null,id,userId,id,userId,operation),
     db.prepare("UPDATE user_settings SET kcal_target=?,protein_target=?,prefs=? WHERE user_id=? AND "+operationGuard).bind(next.kcal,next.protein,JSON.stringify(next.prefs),userId,id,userId,operation),
