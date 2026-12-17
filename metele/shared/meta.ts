@@ -58,8 +58,10 @@ export function boundsFor(p: Profile, weightKg: number, current: { calories: num
 
 export function clampProposal(raw: { kcal: number; protein: number }, b: ReturnType<typeof boundsFor>) {
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-  const kcal = round(clamp(raw.kcal, b.kcalMin, b.kcalMax), 10);
-  const protein = Math.min(round(clamp(raw.protein, b.proteinMin, b.proteinMax), 5), Math.floor((kcal * 0.35) / 4));
+  // Rounding can cross a non-multiple boundary; enforce the limits again.
+  const kcal = clamp(round(clamp(raw.kcal, b.kcalMin, b.kcalMax), 10), b.kcalMin, b.kcalMax);
+  const roundedProtein = clamp(round(clamp(raw.protein, b.proteinMin, b.proteinMax), 5), b.proteinMin, b.proteinMax);
+  const protein = Math.min(roundedProtein, Math.floor((kcal * 0.35) / 4));
   return { kcal, protein, adjusted: kcal !== raw.kcal || protein !== raw.protein };
 }
 

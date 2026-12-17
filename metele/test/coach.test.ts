@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { COACH_LIMITS } from "../shared/meta";
+import { clampProposal, COACH_LIMITS } from "../shared/meta";
 import { login } from "./helpers";
 
 type Fake = { calls: unknown[]; reply: unknown };
@@ -31,6 +31,23 @@ describe("target from the person's profile", () => {
     expect(s.target).toMatchObject({ calories: s.base!.calories, protein: s.base!.protein, source: "profile" });
     const day = await (await api(`/api/dieta/day/${new Date().toISOString().slice(0, 10)}`)).json<{ target: { source: string } }>();
     expect(day.target.source).toBe("profile");
+  });
+});
+
+describe("deterministic proposal bounds", () => {
+  const bounds = { kcalMin: 1503, kcalMax: 1707, proteinMin: 112, proteinMax: 128 };
+
+  it("does not round below a non-multiple lower limit", () => {
+    expect(clampProposal({ kcal: 1503, protein: 112 }, bounds)).toEqual({ kcal: 1503, protein: 112, adjusted: false });
+  });
+
+  it("does not round above a non-multiple upper limit", () => {
+    expect(clampProposal({ kcal: 2000, protein: 160 }, bounds)).toEqual({ kcal: 1707, protein: 128, adjusted: true });
+  });
+
+  it("preserves ordinary rounding and the energy-based protein ceiling", () => {
+    expect(clampProposal({ kcal: 1604, protein: 123 }, bounds)).toEqual({ kcal: 1600, protein: 125, adjusted: true });
+    expect(clampProposal({ kcal: 1503, protein: 200 }, { ...bounds, proteinMax: 200 }).protein).toBe(131);
   });
 });
 
