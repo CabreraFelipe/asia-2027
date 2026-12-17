@@ -48,7 +48,7 @@ function ProposalReview({pending,busy,onApprove,onDismiss}:{pending:NonNullable<
         <Button variant="ghost" disabled={busy} onClick={()=>{setKcal(String(pending.kcal));setProtein(String(pending.protein));setEditing(false);}}>Volver a la propuesta original</Button>
       </div>}
       {valid&&<p>{proposalExplanation(comparison.before,next,pending.adjusted,edited)}</p>}
-      {comparison.evidence&&<details className="rounded-xl border border-line p-3"><summary className="cursor-pointer font-bold">Qué datos usé y cuáles faltan</summary><p className="mt-2 text-sm text-soft">{evidenceText(comparison.evidence)}</p></details>}
+      {comparison.evidence&&<details className="rounded-xl border border-line p-3"><summary className="cursor-pointer font-bold">Datos disponibles y qué falta</summary><p className="mt-2 text-sm text-soft">{evidenceText(comparison.evidence)}</p></details>}
     </>}
     {!comparison&&<p className="text-soft">Volvé a abrir Mi meta antes de aprobar.</p>}
     <p className="text-xs text-soft">Vos decidís. No cambio tu meta hasta que apruebes.</p>

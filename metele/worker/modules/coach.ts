@@ -44,6 +44,7 @@ const prefsWith = (prefs: Record<string, unknown> | null | undefined, targetSour
 
 coach.get("/", async (c) => {
   const userId = c.get("userId");
+  const beforeRevision=await contextRevision(c.env.DB,userId);
   const { settings, weightKg, base, target } = await state(c.env, userId);
   const d = db(c.env);
   const goalRows=await d.select().from(goals).where(and(eq(goals.userId,userId),eq(goals.isPrimary,true)));
@@ -55,7 +56,7 @@ coach.get("/", async (c) => {
   const undoId=await undoableId(c.env.DB,userId);
   const current=target??base;
   const bounds=complete(settings)&&weightKg!=null&&base&&current ? boundsFor(settings,weightKg,current,base):null;
-  const initiallyAllowed=Boolean(p && version && revision===version.context_revision && version.context_day===coachDay() && version.consent_revision===consent.revision && consent.proposalId===p.id && canReviewNutrition(consent.permissions) && consent.permissions.nutrition && adultEligible(settings?.birthYear) && bounds && proposalWithinBounds(p,bounds));
+  const initiallyAllowed=Boolean(p && version && beforeRevision===revision && revision===version.context_revision && version.context_day===coachDay() && version.consent_revision===consent.revision && consent.proposalId===p.id && canReviewNutrition(consent.permissions) && consent.permissions.nutrition && adultEligible(settings?.birthYear) && bounds && proposalWithinBounds(p,bounds));
   // Only read evidence for a current, authorized proposal. Recheck after async reads.
   const evidence=initiallyAllowed?evidenceSummary(await nutritionContext(c.env,userId,consent.permissions,version!.context_day),consent.permissions.activity):null;
   const afterConsent=initiallyAllowed?await readCoachConsent(c.env.DB,userId):null;
@@ -260,7 +261,8 @@ coach.post("/proposals/:id/apply", async (c) => {
   const current=target??base;
   if(!proposalWithinBounds(next,boundsFor(s,weightKg,current,base)))return c.json({error:"Estos números quedan fuera de los límites de esta revisión. No cambié tu meta."},422);
   const edited=next.kcal!==p.kcal||next.protein!==p.protein;
-  const reason=proposalExplanation(current,next,p.adjusted,edited)+(edited?` Propuesta antes de tu edición: ${p.kcal} kcal y ${p.protein} g.`:"");
+  const evidence=evidenceSummary(await nutritionContext(c.env,userId,consent.permissions,version.context_day),consent.permissions.activity);
+  const reason=proposalExplanation(current,next,p.adjusted,edited)+(edited?` Propuesta antes de tu edición: ${p.kcal} kcal y ${p.protein} g.`:"")+" "+evidenceText(evidence);
   if (!await applyVersion(c.env.DB,userId,id,version,{kcal:s.kcalTarget??null,protein:s.proteinTarget??null,prefs:s.prefs??null},{...next,prefs:prefsWith(s.prefs,"coach"),reason})) {
     const saved=await ownedProposal(c.env,userId,id);
     if (saved?.status==="applied") return same(saved)?c.json({ok:true,alreadyApplied:true}):c.json({error:"Ya se aprobó esta propuesta con otros números. Revisá tu meta vigente."},409);
