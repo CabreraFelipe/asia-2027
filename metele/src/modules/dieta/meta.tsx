@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
+import { canReviewNutrition, type CoachPermissions } from "../../../shared/coach-consent";
 import { ACTIVITY_LABEL, ADULT_REQUIRED, GOAL_LABEL } from "../../../shared/meta";
 import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
@@ -10,6 +11,8 @@ type State = {
   profile: { sex: "m" | "f" | null; birthYear: number | null; heightM: number | null; activity: keyof typeof ACTIVITY_LABEL | null; goalDirection: keyof typeof GOAL_LABEL | null };
   weightKg: number | null;
   adultEligible: boolean;
+  consent: { revision: string | null; permissions: CoachPermissions };
+  pendingAllowed: boolean;
   base: { calories: number; protein: number; bmr: number; maintenance: number } | null;
   target: Target;
   pending: { id: string; kcal: number; protein: number; reason: string; adjusted: boolean } | null;
@@ -60,6 +63,7 @@ export function Meta() {
   const p = s.profile;
   const ageBlocked = p.birthYear != null && s.adultEligible === false;
   const ready = Boolean(s.base) && !ageBlocked;
+  const consentReady = canReviewNutrition(s.consent.permissions);
   const hasProfileAndWeight = Object.values(p).every((value) => value != null) && s.weightKg != null;
 
   return (
@@ -90,6 +94,29 @@ export function Meta() {
         )}
       </Card>
 
+      <Card title="Permisos del Coach">
+        <p className="mb-3 text-sm text-soft">Elegí qué datos puedo enviar a la IA de Cloudflare para revisar tu meta. No necesitás habilitar el Coach para usar metele. Cambiar permisos descarta propuestas pendientes, no tus metas guardadas.</p>
+        <form key={s.consent.revision ?? "none"} className="grid gap-3" onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const permissions = { profile: form.has("profile"), weight: form.has("weight"), nutrition: form.has("nutrition"), activity: form.has("activity") };
+          run(() => api("/coach/consent", { method: "PUT", body: JSON.stringify({ expectedRevision: s.consent.revision, permissions }) }), "Permisos guardados.");
+        }}>
+          {([
+            ["profile", "Perfil y metas (necesario para revisar tu meta)"],
+            ["weight", "Pesajes (necesario para revisar tu meta)"],
+            ["nutrition", "Comidas y cumplimiento de la dieta"],
+            ["activity", "Pasos registrados"],
+          ] as const).map(([key, label]) => (
+            <label key={key} className="flex min-h-11 items-center gap-3 text-sm">
+              <input type="checkbox" name={key} defaultChecked={s.consent.permissions[key]} disabled={busy} className="size-5 shrink-0 accent-accent" />
+              {label}
+            </label>
+          ))}
+          <Button type="submit" disabled={busy}>Guardar permisos</Button>
+        </form>
+      </Card>
+
       <Card title="Coach">
         {ageBlocked ? (
           <div className="grid gap-2">
@@ -100,6 +127,12 @@ export function Meta() {
           <div className="grid gap-2">
             <p className="text-soft">{hasProfileAndWeight ? "Con estos datos no puedo calcular una meta orientativa. Revisá tu perfil y tu pesaje." : "El Coach revisa tu meta cuando tengas perfil completo y al menos un pesaje."}</p>
             {s.pending && <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar propuesta anterior</Button>}
+          </div>
+        ) : !consentReady || (s.pending && !s.pendingAllowed) ? (
+          <div className="grid gap-2">
+            <p className="text-soft">{consentReady ? "Esta propuesta necesita una nueva revisión." : "Para revisar tu meta necesito permiso para usar tu perfil y tus pesajes."}</p>
+            {s.pending && <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar propuesta anterior</Button>}
+            <Button disabled variant="ghost">Pedir revisión al coach</Button>
           </div>
         ) : s.pending ? (
           <div className="grid gap-3">
@@ -114,13 +147,13 @@ export function Meta() {
         ) : (
           <div className="grid gap-3">
             <p className="text-soft">
-              El coach mira tus últimas 4 semanas (peso, comidas, cumplimiento y pasos) y te propone una meta. No cambia nada hasta que la apruebes.
+              Puedo revisar tus últimas 4 semanas con los datos que autorizaste. No cambio nada hasta que apruebes la propuesta.
             </p>
             <Button disabled={busy || s.reviewsLeft === 0} onClick={() => run(() => api("/coach/review", { method: "POST" }), "El coach te dejó una propuesta.")}>
               {busy ? "El coach está mirando tus datos…" : "Pedir revisión al coach"}
             </Button>
             <p className="text-sm text-soft">
-              {s.reviewsLeft ? `Te quedan ${s.reviewsLeft} revisiones hoy.` : "Ya usaste las revisiones de hoy."} La IA corre en Cloudflare, donde ya se guardan tus datos: no salen de ahí.
+              {s.reviewsLeft ? `Te quedan ${s.reviewsLeft} revisiones hoy.` : "Ya usaste las revisiones de hoy."} La revisión se procesa con Workers AI de Cloudflare.
             </p>
           </div>
         )}

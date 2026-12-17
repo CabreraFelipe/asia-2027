@@ -79,7 +79,14 @@ test("a new account gets its target from its own profile, never a made-up one", 
   await page.goto("/dieta/meta");
   await expect(page.getByText(/kcal · \d+ g de proteína/).first()).toBeVisible();
   await expect(page.getByText("Meta calculada con tu perfil.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pedir revisión al coach" })).toBeDisabled();
+  await page.getByLabel("Perfil y metas (necesario para revisar tu meta)").check();
+  await page.getByLabel("Pesajes (necesario para revisar tu meta)").check();
+  await page.getByRole("button", { name: "Guardar permisos" }).click();
   await expect(page.getByRole("button", { name: "Pedir revisión al coach" })).toBeEnabled();
+  await page.getByLabel("Pesajes (necesario para revisar tu meta)").uncheck();
+  await page.getByRole("button", { name: "Guardar permisos" }).click();
+  await expect(page.getByRole("button", { name: "Pedir revisión al coach" })).toBeDisabled();
   await page.goto("/");
   await expect(page.locator("main")).not.toContainText("2.000");
   expect(await noOverflow(page)).toBe(true);

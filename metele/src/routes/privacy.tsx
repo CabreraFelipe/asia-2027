@@ -10,7 +10,7 @@ export function Privacy() {
       </Link>
       <Card title="Política de privacidad">
         <div className="grid gap-4 text-soft [&_h3]:font-bold [&_h3]:text-ink">
-          <p>Última actualización: 14 de diciembre de 2026 (coach con IA).</p>
+          <p>Última actualización: 17 de diciembre de 2026 (permisos del Coach).</p>
           <p>
             Metele es una app personal para registrar alimentación, entrenamiento, salud y progreso. Esta página explica qué datos guarda, para qué y cómo
             pedir que se borren.
@@ -23,7 +23,7 @@ export function Privacy() {
             <li>Si conectás Apple Health con Health Auto Export: los datos diarios que esa app envíe (pasos, sueño, frecuencia cardíaca, peso y similares).</li>
           </ul>
           <h3>Para qué los usamos</h3>
-          <p>Solo para mostrártelos a vos dentro de la app. No los vendemos, no los compartimos con terceros y no los usamos para publicidad.</p>
+          <p>Para mostrarte tus registros y, si lo autorizás, generar recomendaciones del Coach. No los usamos para publicidad.</p>
           <h3>Dónde se guardan</h3>
           <p>
             En Cloudflare (base de datos D1 y almacenamiento R2), cifrados en tránsito y en reposo. Cada cuenta ve únicamente sus propios datos. Las fotos
@@ -31,9 +31,7 @@ export function Privacy() {
           </p>
           <h3>Coach con inteligencia artificial</h3>
           <p>
-            Cuando pedís una revisión al coach, un resumen de tus últimas 4 semanas (perfil, pesajes, lo que comiste, cumplimiento y pasos) se procesa con
-            Workers AI, el servicio de inteligencia artificial de Cloudflare, el mismo proveedor donde ya se guardan tus datos. No se envía a nadie más y
-            Cloudflare no lo usa para entrenar modelos. La propuesta solo cambia tu meta si la aprobás.
+            Cuando pedís una revisión, solo los datos autorizados se procesan con Workers AI de Cloudflare. Podés elegir perfil y metas, pesajes, comidas y cumplimiento, y pasos en Mi meta. Los permisos empiezan desactivados y podés retirarlos. Retirarlos impide nuevas revisiones con esos datos y descarta propuestas pendientes; no elimina datos de la app ni cancela una solicitud que ya se envió al proveedor. La propuesta solo cambia tu meta si la aprobás. Los respaldos no transfieren estos permisos.
           </p>
           <h3>Borrar tus datos</h3>
           <p>
