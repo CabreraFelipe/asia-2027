@@ -14,7 +14,7 @@ async function seed(page:Page) {
   await page.getByLabel("Email").fill("coach-e2e-"+randomUUID()+"@test.example");
   await page.getByRole("button",{name:"Entrar en modo desarrollo"}).click();
   await expect(page.getByRole("navigation",{name:"Secciones"})).toBeVisible();
-  const me=await (await page.request.get("/api/me")).json<{userId:string}>();
+  const me=await (await page.request.get("/api/me")).json() as {userId:string};
   const headers={Origin:origin,"x-metele-account":me.userId};
   expect((await page.request.put("/api/coach/profile",{headers,data:profile})).status()).toBe(200);
   expect((await page.request.put("/api/salud/body/"+coachDay(),{headers,data:{weight:80}})).status()).toBe(200);

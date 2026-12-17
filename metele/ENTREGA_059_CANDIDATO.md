@@ -9,3 +9,5 @@ La CI inicial pasó typecheck, lint, build, pruebas internas y fixtures; al prep
 
 ## Puerta de aceptación de interfaz y migración
 El correctivo 8e179455db69cec74afce9f0f4a4033a4724a2be aprobó CI 50155373864: 334 pruebas internas, 8 fixtures y 98 de navegador (440). No se promueve todavía: los recorridos nuevos necesitan cobertura propia. Se incorporan pruebas de migración sobre base preexistente, restauración entre cuentas y edición de alimentación por API real. Dos recorridos Playwright (móvil y escritorio) preparan una propuesta sintética en D1 estrictamente local y ejercitan el Worker real: aprobación con respuesta perdida, segunda pestaña, undo exacto e idempotente; modificación de perfil desde otra pestaña y aprobación obsoleta. No se habilita endpoint de pruebas ni se llama IA real. Nueva CI completa obligatoria.
+
+CI 50156915323: 337 pruebas internas y 8 fixtures aprobados; typecheck TS2558 en la prueba Playwright, APIResponse.json no admite argumento genérico. Corregir con tipo explícito, sin modificar código productivo. No promover candidato fallido.
