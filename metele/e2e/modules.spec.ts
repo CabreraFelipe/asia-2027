@@ -177,7 +177,7 @@ test("manual target, plan and calculation keep the same origin on every screen",
   await expect(page.getByText("Meta manual guardada.")).toBeVisible();
   await expect(page.getByText("Meta ingresada por vos.",{exact:true})).toBeVisible();
   await page.goto("/dieta");
-  await expect(page.getByText("Meta ingresada por vos",{exact:true})).toBeVisible();
+  await expect(page.getByText("Meta ingresada por vos.",{exact:true})).toBeVisible();
   await page.goto("/");
   await expect(page.locator("main")).toContainText("Meta ingresada por vos");
   await page.goto("/dieta/planes");

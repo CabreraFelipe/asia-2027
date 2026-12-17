@@ -519,12 +519,18 @@ describe("explicit nutritional target origin",()=>{
     expect(JSON.parse((await env.DB.prepare("SELECT prefs FROM user_settings WHERE user_id=?").bind(userId).first<string>("prefs"))!).other).toBe(7);
   });
   it("manual selection invalidates pending Coach proposal and a later Coach undo restores manual origin",async()=>{
-    const {api}=await ready({kcal:2200,protein:150,reason:"Prueba."});
+    const {api}=await ready({kcal:2200,protein:150,reason:"Revisión sintética de la meta."});
     const choose=()=>api("/api/coach/target",{method:"PUT",body:JSON.stringify({origin:"manual",calories:2200,protein:150})});
-    const first=await (await api("/api/coach/review",{method:"POST"})).json<{id:string}>();
+    const review=await api("/api/coach/review",{method:"POST"});
+    expect(review.status).toBe(201);
+    const first=await review.json<{id:string}>();
+    expect(first.id).toBeTruthy();
     expect((await choose()).status).toBe(200);
     expect((await api(`/api/coach/proposals/${first.id}/apply`,{method:"POST"})).status).toBe(409);
-    const next=await (await api("/api/coach/review",{method:"POST"})).json<{id:string}>();
+    const nextReview=await api("/api/coach/review",{method:"POST"});
+    expect(nextReview.status).toBe(201);
+    const next=await nextReview.json<{id:string}>();
+    expect(next.id).toBeTruthy();
     expect((await api(`/api/coach/proposals/${next.id}/apply`,{method:"POST"})).status).toBe(200);
     expect((await (await api("/api/coach")).json<State>()).target).toMatchObject({origin:"coach"});
     expect((await api(`/api/coach/proposals/${next.id}/undo`,{method:"POST"})).status).toBe(200);

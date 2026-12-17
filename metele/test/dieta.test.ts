@@ -5,6 +5,8 @@ import { mapFullPayload } from "../shared/legacy-map";
 import full from "../tools/backup-fixtures/out/full.json";
 import manifest from "../tools/backup-fixtures/out/manifest.json";
 import { login } from "./helpers";
+import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
+import { restoreInitialNativeRecords } from "../worker/native-backup-initial-restore";
 import type { IntakeSummary } from "../shared/dieta";
 import type { InicioToday } from "../shared/inicio";
 
@@ -284,5 +286,29 @@ describe("dieta", () => {
     expect((await b.api(`/api/dieta/day/${DAY}/saved/${saved.id}`, { method: "POST", ...json({}) })).status).toBe(404);
     expect((await (await b.api("/api/dieta/saved")).json<{ saved: unknown[] }>()).saved).toEqual([]);
     expect((await (await a.api(`/api/dieta/day/${DAY}`)).json<{ foods: Food[] }>()).foods[0]).toMatchObject({ kcal: 70 });
+  });
+});
+
+describe("origin of an imported nutritional target",()=>{
+  it("preserves a real legacy import without attributing it to Coach and retains origin on restore",async()=>{
+    const a=await login("legacy-target-origin");
+    const mapped=mapFullPayload({legacy:{diet:{},body:{},work:{},settings:{coachKcal50:2350,coachProtein50:145}}});
+    const response=await a.api("/api/import",{method:"POST",...json({format:"asia84-portable-v1",fileSha256:"c".repeat(64),...mapped.request})});
+    expect(response.status).toBe(200);
+    const read=async(client:typeof a.api)=> (await (await client("/api/coach")).json<{target:unknown;canUndo:boolean}>());
+    expect((await read(a.api)).target).toMatchObject({origin:"legacy",source:"settings",calories:2350,protein:145});
+    const daily=(await (await a.api(`/api/dieta/day/${DAY}`)).json<{target:unknown}>()).target;
+    expect(daily).toEqual((await read(a.api)).target);
+    const snapshot=await captureNativeSnapshot(env.DB,a.userId);
+    const b=await login("legacy-target-restore");
+    await restoreInitialNativeRecords(env.DB,b.userId,snapshot);
+    expect((await read(b.api)).target).toEqual(daily);
+    expect((await read(b.api)).canUndo).toBe(false);
+    expect((await a.api("/api/coach/target",{method:"PUT",...json({origin:"manual",calories:2300,protein:150})})).status).toBe(200);
+    const manual=await captureNativeSnapshot(env.DB,a.userId);
+    const c=await login("manual-target-restore");
+    await restoreInitialNativeRecords(env.DB,c.userId,manual);
+    expect((await read(c.api)).target).toMatchObject({origin:"manual",calories:2300,protein:150});
+    expect((await read(b.api)).target).toEqual(daily);
   });
 });
