@@ -126,10 +126,12 @@ export const saludIngest = new Hono<AppEnv>().post(
         source=excluded.source,updated_at=excluded.updated_at,observed_at=excluded.observed_at
       WHERE health_daily.metric <> 'weight_body_mass'
         OR (excluded.observed_at IS NOT NULL AND (health_daily.observed_at IS NULL OR excluded.observed_at > health_daily.observed_at))
+      RETURNING id
       `).bind(...part.flatMap((r) => [crypto.randomUUID(), userId, r.date, r.metric, r.value, r.unit, "health-auto-export", now, r.observedAt ?? null])));
     const ops = [...bodyOps, ...healthOps];
     const result = ops.length ? await c.env.DB.batch(ops) : [];
-    const saved = result.slice(bodyOps.length).reduce((n, r) => n + r.meta.changes, 0);
+    // Revision triggers can add to D1's meta.changes. Count only returned health rows.
+    const saved = result.slice(bodyOps.length).reduce((n, r) => n + r.results.length, 0);
     return c.json({ ok: true, saved, skipped: skipped + rows.length - saved });
   },
 );

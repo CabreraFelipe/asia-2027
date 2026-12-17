@@ -17,15 +17,3 @@ export async function saveCoachConsent(db: D1Database, userId: string, expected:
   ]);
   return updated?.meta.changes === 1;
 }
-
-// One transaction: a revoked or replaced authorization cannot publish a response.
-export async function saveAuthorizedProposal(db: D1Database, userId: string, revision: string, proposal: { id: string; day: string; kcal: number; protein: number; reason: string; adjusted: boolean }) {
-  const guard = "EXISTS (SELECT 1 FROM coach_consent WHERE user_id=? AND revision=? AND profile=1 AND weight=1)";
-  const result = await db.batch([
-    db.prepare("UPDATE coach_proposals SET status='dismissed' WHERE user_id=? AND status='pending' AND "+guard).bind(userId,userId,revision),
-    db.prepare("INSERT INTO coach_proposals (id,user_id,day,kcal,protein,reason,adjusted,status) SELECT ?,?,?,?,?,?,?,'pending' WHERE "+guard)
-      .bind(proposal.id,userId,proposal.day,proposal.kcal,proposal.protein,proposal.reason,Number(proposal.adjusted),userId,revision),
-    db.prepare("UPDATE coach_consent SET proposal_id=? WHERE user_id=? AND revision=? AND profile=1 AND weight=1").bind(proposal.id,userId,revision),
-  ]);
-  return result[1]?.meta.changes === 1 && result[2]?.meta.changes === 1;
-}

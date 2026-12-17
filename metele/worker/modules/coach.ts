@@ -5,7 +5,8 @@ import { coachDay, MIN_REVIEW_DAYS } from "../../shared/coach-context";
 import { nutritionContext } from "../coach/context";
 import { existingAttempt, finishAttempt, quotaDay, quotaRemaining, REQUEST_HEADER, reserveAttempt, validRequestKey } from "../coach/quota";
 import { canReviewNutrition, coachConsentInput, COACH_PERMISSION_ERROR } from "../../shared/coach-consent";
-import { readCoachConsent, saveAuthorizedProposal, saveCoachConsent } from "../coach/consent";
+import { readCoachConsent, saveCoachConsent } from "../coach/consent";
+import { applyVersion, beginContext, contextRevision, proposalVersion, saveAuthorizedProposal, undoableId, undoVersion } from "../coach/version";
 import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds } from "../../shared/meta";
 import { bodyMeasurements, coachProposals, nutritionPlans, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
@@ -18,12 +19,12 @@ export const COACH_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
  const r1 = (v: number) => Math.round(v * 10) / 10;
 
-async function state(env: Env, userId: string) {
+async function state(env: Env, userId: string, today = coachDay()) {
   const d = db(env);
   const [settingsRows, plans, latest] = await d.batch([
     d.select().from(userSettings).where(eq(userSettings.userId, userId)).limit(1),
     d.select().from(nutritionPlans).where(eq(nutritionPlans.userId, userId)).orderBy(desc(nutritionPlans.created), desc(sql`rowid`)),
-    d.select({ weight: bodyMeasurements.weight }).from(bodyMeasurements).where(and(eq(bodyMeasurements.userId, userId), lte(bodyMeasurements.date, coachDay()))).orderBy(desc(bodyMeasurements.date)).limit(1),
+    d.select({ weight: bodyMeasurements.weight }).from(bodyMeasurements).where(and(eq(bodyMeasurements.userId, userId), lte(bodyMeasurements.date, today))).orderBy(desc(bodyMeasurements.date)).limit(1),
   ]);
   const settings = settingsRows[0];
   const weightKg = latest[0]?.weight ?? null;
@@ -44,22 +45,23 @@ coach.get("/", async (c) => {
   const userId = c.get("userId");
   const { settings, weightKg, base, target } = await state(c.env, userId);
   const d = db(c.env);
-  const [pending, applied] = await d.batch([
-    d.select().from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "pending"))).orderBy(desc(coachProposals.createdAt)).limit(1),
-    d.select({ id: coachProposals.id }).from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "applied"))).orderBy(desc(coachProposals.createdAt)).limit(1),
-   ]);
-  const p = pending[0];
-  const consent = await readCoachConsent(c.env.DB, userId);
+  const pending = await d.select().from(coachProposals).where(and(eq(coachProposals.userId,userId),eq(coachProposals.status,"pending"))).orderBy(desc(coachProposals.createdAt)).get();
+  const p=pending;
+  const consent=await readCoachConsent(c.env.DB,userId);
+  const version=p?await proposalVersion(c.env.DB,userId,p.id):null;
+  const revision=await contextRevision(c.env.DB,userId);
+  const undoId=await undoableId(c.env.DB,userId);
   return c.json({
     consent: { revision: consent.revision, permissions: consent.permissions },
-    pendingAllowed: Boolean(p && consent.proposalId === p.id && canReviewNutrition(consent.permissions)),
+    pendingAllowed: Boolean(p && version && revision===version.context_revision && version.context_day===coachDay() && version.consent_revision===consent.revision && consent.proposalId===p.id && canReviewNutrition(consent.permissions) && consent.permissions.nutrition),
     profile: { sex: settings?.sex ?? null, birthYear: settings?.birthYear ?? null, heightM: settings?.heightM ?? null, activity: settings?.activity ?? null, goalDirection: settings?.goalDirection ?? null },
     weightKg,
     base,
     target,
     adultEligible: adultEligible(settings?.birthYear),
     pending: p ? { id: p.id, kcal: p.kcal, protein: p.protein, reason: p.reason, adjusted: p.adjusted } : null,
-    canUndo: Boolean(applied[0]),
+    canUndo: Boolean(undoId),
+    undoId,
     reviewsLeft: await quotaRemaining(c.env.DB,userId),
   });
 });
@@ -94,7 +96,10 @@ coach.post("/review", async (c) => {
   };
   const previous=await duplicate();
   if (previous) return previous;
-  const { settings, weightKg, base, target } = await state(c.env, userId);
+  const reviewDay=coachDay();
+  const revision=await beginContext(c.env.DB,userId);
+  if (!revision) return c.json({error:"No pude confirmar tus datos. Probá de nuevo."},409);
+  const { settings, weightKg, base, target } = await state(c.env, userId,reviewDay);
   if (settings?.birthYear != null && !adultEligible(settings.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
   if (!complete(settings) || weightKg == null) return c.json({ error: "Completá tu perfil y registrá un pesaje antes de pedir una revisión." }, 400);
   if (!base) return c.json({ error: "Con estos datos no puedo calcular una meta orientativa. Revisá tu perfil y tu pesaje." }, 422);
@@ -107,7 +112,7 @@ coach.post("/review", async (c) => {
   const bounds = boundsFor(settings, weightKg, current, base);
   if (!feasibleBounds(bounds)) return c.json({ error: "Con tu meta actual no encuentro un ajuste que respete todos los límites. No voy a cambiarla." }, 422);
   if (!consent.permissions.nutrition) return c.json({ error: "Para revisar una meta con tu historial necesito permiso para usar tu alimentación. Podés seguir usando tu meta sin habilitarlo." }, 403);
-  const context = await nutritionContext(c.env,userId,consent.permissions);
+  const context = await nutritionContext(c.env,userId,consent.permissions,reviewDay);
   if (!context.coverage.sufficient) return c.json({
     error: `Todavía no tengo suficientes datos: ${context.coverage.intakeDays}/${MIN_REVIEW_DAYS} días cerrados con datos de alimentación y ${context.coverage.weightDays} pesajes en las últimas 4 semanas. Necesito al menos dos pesajes separados por 7 días, uno en las últimas 2 semanas. Seguí registrando tu alimentación y tus pesajes. Tu meta sigue igual.`,
     coverage: context.coverage,
@@ -146,6 +151,7 @@ coach.post("/review", async (c) => {
 
   const beforeAI = await readCoachConsent(c.env.DB, userId);
   if (beforeAI.revision !== consent.revision || !canReviewNutrition(beforeAI.permissions) || !beforeAI.permissions.nutrition) return c.json({ error: COACH_PERMISSION_ERROR }, 403);
+  if (reviewDay!==coachDay() || revision!==await contextRevision(c.env.DB,userId)) return c.json({error:"Tus datos cambiaron durante la revisión. Pedí una nueva."},409);
   const today=quotaDay();
   const id=await reserveAttempt(c.env.DB,userId,requestKey,consent.revision,today);
   if (!id) {
@@ -156,6 +162,7 @@ coach.post("/review", async (c) => {
     return c.json({ error: "Por hoy llegamos al límite de revisiones disponibles. Probá cuando se renueve el límite diario." },429);
   }
   try {
+  if (reviewDay!==coachDay() || revision!==await contextRevision(c.env.DB,userId)) return c.json({error:"Tus datos cambiaron durante la revisión. Pedí una nueva."},409);
   let raw: unknown;
   try {
     const out = (await c.env.AI.run(COACH_MODEL, {
@@ -181,8 +188,8 @@ coach.post("/review", async (c) => {
   const proposal = clampProposal(reply.data, bounds);
   if (!proposal) return c.json({ error: "No pude armar una propuesta que respete todos los límites. Tu meta sigue igual." }, 422);
   const { kcal, protein, adjusted } = proposal;
-  if (!await saveAuthorizedProposal(c.env.DB, userId, consent.revision, { id, day: today, kcal, protein, reason: reply.data.reason, adjusted })) {
-    return c.json({ error: "Cambiaste tus permisos durante la revisión. No guardé la propuesta." }, 409);
+  if (!await saveAuthorizedProposal(c.env.DB, userId, consent.revision, revision, reviewDay, { id, day: today, kcal, protein, reason: reply.data.reason, adjusted })) {
+    return c.json({ error: "Tus datos o permisos cambiaron, o hay una revisión más nueva. No guardé esta propuesta." }, 409);
   }
   return c.json({ id, kcal, protein, reason: reply.data.reason, adjusted }, 201);
   } finally {
@@ -191,55 +198,57 @@ coach.post("/review", async (c) => {
   }
 });
 
+const staleProposal = "Tus datos cambiaron desde esta propuesta. Tu meta sigue igual. Pedí una nueva revisión.";
+const staleUndo = "Tu meta o tus datos cambiaron después de ese ajuste. No los voy a sobrescribir.";
+async function ownedProposal(env:Env,userId:string,id:string) {
+  return db(env).select().from(coachProposals).where(and(eq(coachProposals.userId,userId),eq(coachProposals.id,id))).get();
+}
+
 coach.post("/proposals/:id/apply", async (c) => {
-  const userId = c.get("userId");
-  const d = db(c.env);
-  const p = await d.select().from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.id, c.req.param("id")))).get();
-  if (p?.status !== "pending") return c.json({ error: "Esa propuesta ya no está disponible." }, 404);
-  const { settings: s, base, weightKg, target } = await state(c.env, userId);
-  if (!adultEligible(s?.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
-  if (!complete(s)) return c.json({ error: "Completá tu perfil antes de aprobar una propuesta." }, 400);
-  if (!base || weightKg == null || !proposalWithinBounds(p, boundsFor(s, weightKg, target ?? base, base))) {
-    return c.json({ error: "Esta propuesta ya no encaja con tu meta actual. Descartala y pedí una nueva revisión." }, 409);
+  const userId=c.get("userId"), id=c.req.param("id");
+  const p=await ownedProposal(c.env,userId,id);
+  if (!p || (p.status!=="pending" && p.status!=="applied")) return c.json({error:"Esa propuesta ya no está disponible."},404);
+  const version=await proposalVersion(c.env.DB,userId,id);
+  if (!version) return c.json({error:staleProposal},409);
+  if (p.status==="applied") return c.json({ok:true,alreadyApplied:true});
+  const {settings:s,base,weightKg,target}=await state(c.env,userId);
+  if (!adultEligible(s?.birthYear)) return c.json({error:ADULT_REQUIRED},403);
+  if (!complete(s)) return c.json({error:"Completá tu perfil antes de aprobar una propuesta."},400);
+  const consent=await readCoachConsent(c.env.DB,userId);
+  if (!consent.revision || consent.revision!==version.consent_revision || !canReviewNutrition(consent.permissions) || !consent.permissions.nutrition || consent.proposalId!==id)
+    return c.json({error:"Esta propuesta no tiene permisos vigentes. Pedí una nueva revisión."},403);
+  if (version.context_day!==coachDay() || version.context_revision!==await contextRevision(c.env.DB,userId) || !base || weightKg==null || !proposalWithinBounds(p,boundsFor(s,weightKg,target??base,base)))
+    return c.json({error:staleProposal},409);
+  if (!await applyVersion(c.env.DB,userId,id,version,{kcal:s.kcalTarget??null,protein:s.proteinTarget??null,prefs:s.prefs??null},{kcal:p.kcal,protein:p.protein,prefs:prefsWith(s.prefs,"coach")})) {
+    if ((await ownedProposal(c.env,userId,id))?.status==="applied") return c.json({ok:true,alreadyApplied:true});
+    return c.json({error:staleProposal},409);
   }
-  const consent = await readCoachConsent(c.env.DB, userId);
-  if (!consent.revision || !canReviewNutrition(consent.permissions) || consent.proposalId !== p.id) {
-    return c.json({ error: "Esta propuesta no tiene permisos vigentes. Descartala y pedí una nueva revisión." }, 403);
-  }
-  const consentGuard = sql`exists (select 1 from coach_consent where user_id=${userId} and revision=${consent.revision} and proposal_id=${p.id} and profile=1 and weight=1)`;
-  // Both writes are in one D1 batch and require the same unchanged eligible profile and permission.
-  const profileGuard = and(eq(userSettings.userId, userId), eq(userSettings.birthYear, s.birthYear),
-    eq(userSettings.sex, s.sex), eq(userSettings.heightM, s.heightM),
-    eq(userSettings.activity, s.activity), eq(userSettings.goalDirection, s.goalDirection), consentGuard);
-  const pendingGuard = and(eq(coachProposals.userId, userId), eq(coachProposals.id, p.id), eq(coachProposals.status, "pending"));
-  const [written, applied] = await d.batch([
-    d.update(userSettings).set({ kcalTarget: p.kcal, proteinTarget: p.protein, prefs: prefsWith(s.prefs, "coach") })
-      .where(and(profileGuard, sql`exists (select 1 from ${coachProposals} where ${pendingGuard})`)),
-    d.update(coachProposals).set({ status: "applied", prevKcal: s.kcalTarget ?? null, prevProtein: s.proteinTarget ?? null })
-      .where(and(pendingGuard, sql`exists (select 1 from ${userSettings} where ${profileGuard})`)),
-  ]);
-  if (!written.meta.changes || !applied.meta.changes) return c.json({ error: "Cambió tu perfil o la propuesta. Volvé a revisar tu meta." }, 409);
-  return c.json({ ok: true });
+  return c.json({ok:true});
 });
 
 coach.post("/proposals/:id/dismiss", async (c) => {
-  const res = await db(c.env).update(coachProposals).set({ status: "dismissed" })
-    .where(and(eq(coachProposals.userId, c.get("userId")), eq(coachProposals.id, c.req.param("id")), eq(coachProposals.status, "pending")));
-  return res.meta.changes ? c.json({ ok: true }) : c.json({ error: "Esa propuesta ya no está disponible." }, 404);
+  const userId=c.get("userId"),id=c.req.param("id");
+  const res=await db(c.env).update(coachProposals).set({status:"dismissed"}).where(and(eq(coachProposals.userId,userId),eq(coachProposals.id,id),eq(coachProposals.status,"pending")));
+  return res.meta.changes || (await ownedProposal(c.env,userId,id))?.status==="dismissed" ? c.json({ok:true}) : c.json({error:"Esa propuesta ya no está disponible."},404);
 });
 
-// Back to the target in force before the last applied proposal.
-coach.post("/undo", async (c) => {
-  const userId = c.get("userId");
-  const d = db(c.env);
-  const p = await d.select().from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "applied"))).orderBy(desc(coachProposals.createdAt)).get();
-  if (!p) return c.json({ error: "No hay ningún ajuste del coach para deshacer." }, 404);
-  const s = await d.select({ prefs: userSettings.prefs }).from(userSettings).where(eq(userSettings.userId, userId)).get();
-  const back = p.prevKcal != null && p.prevProtein != null;
-  await d.batch([
-    d.update(coachProposals).set({ status: "undone" }).where(eq(coachProposals.id, p.id)),
-    d.update(userSettings).set({ kcalTarget: p.prevKcal, proteinTarget: p.prevProtein, prefs: prefsWith(s?.prefs, back ? "coach" : null) }).where(eq(userSettings.userId, userId)),
-  ]);
-  return c.json({ ok: true });
-});
+// Cached clients must not undo an unspecified, possibly newer adjustment.
+coach.post("/undo", (c) => c.json({error:"Volvé a abrir Mi meta para elegir el ajuste que querés deshacer."},409));
 
+coach.post("/proposals/:id/undo", async (c) => {
+  const userId=c.get("userId"),id=c.req.param("id");
+  const p=await ownedProposal(c.env,userId,id);
+  if (!p || (p.status!=="applied" && p.status!=="undone")) return c.json({error:"No hay ningún ajuste del Coach para deshacer."},404);
+  const version=await proposalVersion(c.env.DB,userId,id);
+  if (!version || !version.applied_revision) return c.json({error:staleUndo},409);
+  if (p.status==="undone") return c.json({ok:true,alreadyUndone:true});
+  const s=await db(c.env).select({prefs:userSettings.prefs}).from(userSettings).where(eq(userSettings.userId,userId)).get();
+  if (!s || version.applied_revision!==await contextRevision(c.env.DB,userId)) return c.json({error:staleUndo},409);
+  const prefs=version.previous_prefs_null===1?null:prefsWith(s.prefs,null);
+  if (prefs && version.previous_source!==null) prefs.targetSource=JSON.parse(version.previous_source) as unknown;
+  if (!await undoVersion(c.env.DB,userId,id,version,{kcal:p.prevKcal,protein:p.prevProtein,prefs})) {
+    if ((await ownedProposal(c.env,userId,id))?.status==="undone") return c.json({ok:true,alreadyUndone:true});
+    return c.json({error:staleUndo},409);
+  }
+  return c.json({ok:true});
+});
