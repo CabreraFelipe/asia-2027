@@ -1,6 +1,6 @@
 import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { pickTarget } from "../../shared/dieta";
+import { pickTarget, targetChoiceInput } from "../../shared/dieta";
 import { coachDay, MIN_REVIEW_DAYS } from "../../shared/coach-context";
 import { nutritionContext } from "../coach/context";
 import { existingAttempt, finishAttempt, quotaDay, quotaRemaining, REQUEST_HEADER, reserveAttempt, validRequestKey } from "../coach/quota";
@@ -73,6 +73,21 @@ coach.put("/profile", async (c) => {
   return c.json({ ok: true });
 });
 
+// Deliberate user selection, independent of AI consent and quota. Stored
+// values and plans are retained when switching to the calculated target.
+coach.put("/target", async (c) => {
+  const parsed = targetChoiceInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? "Meta inválida." }, 400);
+  const userId = c.get("userId"), choice = parsed.data;
+  if (choice.origin === "calculated" && !(await state(c.env, userId)).base) return c.json({ error: "Completá tu perfil y registrá un pesaje para usar la meta calculada." }, 422);
+  const numbers = choice.origin === "manual" ? { kcalTarget: choice.calories, proteinTarget: choice.protein } : {};
+  await db(c.env).insert(userSettings).values({ userId, ...numbers, prefs: { targetSource: choice.origin } }).onConflictDoUpdate({
+    target: userSettings.userId,
+    set: { ...numbers, prefs: sql`json_set(case when json_type(${userSettings.prefs}) = 'object' then ${userSettings.prefs} else '{}' end, '$.targetSource', ${choice.origin})` },
+  });
+  return c.json({ ok: true });
+});
+
 coach.put("/consent", async (c) => {
   const parsed = coachConsentInput.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Los permisos no son válidos." }, 400);
@@ -124,7 +139,7 @@ coach.post("/review", async (c) => {
       peso_actual_kg: weightKg, objetivo: GOAL_LABEL[settings.goalDirection], actividad_declarada: settings.activity,
     },
     calculo: { metabolismo_basal_kcal: base.bmr, mantenimiento_kcal: base.maintenance, meta_base: { kcal: base.calories, proteina_g: base.protein } },
-    meta_vigente: { kcal: current.calories, proteina_g: current.protein },
+    meta_vigente: { kcal: current.calories, proteina_g: current.protein, origen: target?.origin ?? "calculated" },
     limites: { kcal_min: bounds.kcalMin, kcal_max: bounds.kcalMax, proteina_min_g: bounds.proteinMin, proteina_max_g: bounds.proteinMax },
     ultimas_4_semanas: {
       desde: context.start, hasta: context.end,

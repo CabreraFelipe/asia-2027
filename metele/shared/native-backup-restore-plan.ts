@@ -64,7 +64,20 @@ export function planNativeRestore(input: unknown, allocate: () => string = () =>
   return {
     records, provenance, history, photoLinks,
     profile: { ...source.tables.users[0]! },
-    settings: source.tables.user_settings.map(row => ({ ...row })),
+    settings: source.tables.user_settings.map(row => {
+      const copy={...row};
+      // dietaPlanId is a logical reference, not a portable destination ID.
+      // Preserve unrelated JSON and legacy dangling references; remap only
+      // when the exact source plan is part of this restore.
+      if(typeof copy.prefs==="string") {
+        const prefs:unknown=JSON.parse(copy.prefs);
+        if(prefs && typeof prefs==="object" && !Array.isArray(prefs) && "dietaPlanId" in prefs && typeof prefs.dietaPlanId==="string") {
+          const fresh=maps.get("nutrition_plans")?.get(prefs.dietaPlanId);
+          if(fresh) copy.prefs=JSON.stringify({...prefs,dietaPlanId:fresh});
+        }
+      }
+      return copy;
+    }),
     // Explicit: intermediate result is not authorization to apply or a complete
     // domain validation. The database writer must enforce collisions and scope.
   };

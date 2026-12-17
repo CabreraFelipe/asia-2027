@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, max, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { z } from "zod";
 import {
   checkinInput, day, foodInput, pickTarget, planCarbs, planInput, recipePortion, savedInput, scale, toFood, totals, intakeSummary, intakeSourceInput, useSavedInput,
 } from "../../shared/dieta";
 import { baseTarget } from "../../shared/meta";
+import { coachDay } from "../../shared/coach-context";
 import { bodyMeasurements, dailyLogs, foodEntries, nutritionPlans, savedFoods, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
 import { withVerifiedDeclaration } from "../intake-history";
@@ -24,10 +25,13 @@ const validDay = (d: string) => day.safeParse(d).success && !Number.isNaN(Date.p
 
 async function plansAndTarget(env: Env, userId: string) {
   const d = db(env);
-  const plans = await d.select().from(nutritionPlans).where(eq(nutritionPlans.userId, userId)).orderBy(desc(nutritionPlans.created), desc(sql`rowid`));
-  const settings = await d.select().from(userSettings).where(eq(userSettings.userId, userId)).get();
-  const latest = await d.select({ weight: bodyMeasurements.weight }).from(bodyMeasurements).where(eq(bodyMeasurements.userId, userId)).orderBy(desc(bodyMeasurements.date)).get();
-  return { plans, ...pickTarget(plans, settings, baseTarget(settings, latest?.weight)), settings };
+  const [plans, settingsRows, latestRows] = await d.batch([
+    d.select().from(nutritionPlans).where(eq(nutritionPlans.userId, userId)).orderBy(desc(nutritionPlans.created), desc(sql`rowid`)),
+    d.select().from(userSettings).where(eq(userSettings.userId, userId)).limit(1),
+    d.select({ weight: bodyMeasurements.weight }).from(bodyMeasurements).where(and(eq(bodyMeasurements.userId, userId), lte(bodyMeasurements.date, coachDay()))).orderBy(desc(bodyMeasurements.date)).limit(1),
+  ]);
+  const settings = settingsRows[0];
+  return { plans, ...pickTarget(plans, settings, baseTarget(settings, latestRows[0]?.weight)), settings };
 }
 
 const foodsOf = (env: Env, userId: string, date: string) =>
@@ -203,23 +207,29 @@ dieta.post("/plans", async (c) => {
   if (!p.ok) return c.json({ error: p.error }, 400);
   const id = crypto.randomUUID();
   const userId = c.get("userId");
-  await db(c.env).insert(nutritionPlans).values({ id, userId, ...p.data, created: new Date().toISOString().slice(0, 10) });
-  await setActive(c.env, userId, id); // a new plan becomes the active one, like "most recent created wins"
+  const d = db(c.env);
+  await d.batch([
+    d.insert(nutritionPlans).values({ id, userId, ...p.data, created: coachDay() }),
+    activePlanWrite(c.env, userId, id),
+  ]);
   return c.json({ id }, 201);
 });
 
 // V10.6 applyPlan: the chosen plan becomes the current target until another one is applied.
 dieta.post("/plans/:id/activate", async (c) => {
   const userId = c.get("userId");
-  const plan = await db(c.env).select({ id: nutritionPlans.id }).from(nutritionPlans).where(and(eq(nutritionPlans.userId, userId), eq(nutritionPlans.id, c.req.param("id")))).get();
+  const plan = await db(c.env).select({ id: nutritionPlans.id, calories: nutritionPlans.calories, protein: nutritionPlans.protein }).from(nutritionPlans).where(and(eq(nutritionPlans.userId, userId), eq(nutritionPlans.id, c.req.param("id")))).get();
   if (!plan) return c.json({ error: "Ese plan no existe." }, 404);
-  await setActive(c.env, userId, plan.id);
+  if (plan.calories == null || plan.protein == null) return c.json({ error: "Ese plan no tiene calorías y proteína completas." }, 409);
+  await activePlanWrite(c.env, userId, plan.id);
   return c.json({ ok: true });
 });
 
-async function setActive(env: Env, userId: string, planId: string) {
-  const d = db(env);
-  const s = await d.select({ prefs: userSettings.prefs }).from(userSettings).where(eq(userSettings.userId, userId)).get();
-  const prefs = { ...(s?.prefs ?? {}), dietaPlanId: planId, targetSource: "plan" }; // a plan applied now wins over an earlier coach target
-  await d.insert(userSettings).values({ userId, prefs }).onConflictDoUpdate({ target: userSettings.userId, set: { prefs } });
+function activePlanWrite(env: Env, userId: string, planId: string) {
+  // Update only these preference keys in SQL. Don't overwrite a concurrent
+  // change to other preferences. Plan creation and selection share a batch.
+  return db(env).insert(userSettings).values({ userId, prefs: { dietaPlanId: planId, targetSource: "plan" } }).onConflictDoUpdate({
+    target: userSettings.userId,
+    set: { prefs: sql`json_set(case when json_type(${userSettings.prefs}) = 'object' then ${userSettings.prefs} else '{}' end, '$.dietaPlanId', ${planId}, '$.targetSource', 'plan')` },
+  });
 }

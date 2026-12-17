@@ -1,13 +1,14 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { canReviewNutrition, type CoachPermissions } from "../../../shared/coach-consent";
+import { targetLabel, type NutritionTarget } from "../../../shared/dieta";
 import { ACTIVITY_LABEL, ADULT_REQUIRED, GOAL_LABEL } from "../../../shared/meta";
 import { useAccountApi } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
 import { fmt, Select } from "./parts";
 
-type Target = { calories: number; protein: number; source: "plan" | "settings" | "profile"; planName: string | null } | null;
+type Target = NutritionTarget | null;
 type State = {
   profile: { sex: "m" | "f" | null; birthYear: number | null; heightM: number | null; activity: keyof typeof ACTIVITY_LABEL | null; goalDirection: keyof typeof GOAL_LABEL | null };
   weightKg: number | null;
@@ -20,12 +21,6 @@ type State = {
   canUndo: boolean;
   undoId: string | null;
   reviewsLeft: number;
-};
-
-const SOURCE: Record<NonNullable<Target>["source"], string> = {
-  plan: "de tu plan de nutrición",
-  settings: "ajustada por el coach",
-  profile: "calculada con tu perfil",
 };
 
 export function Meta() {
@@ -95,7 +90,7 @@ export function Meta() {
           <>
             <p className="text-2xl font-extrabold tabular-nums">{fmt(s.target.calories)} kcal · {fmt(s.target.protein)} g de proteína</p>
             <p className="mt-1 text-soft">
-              Meta {s.target.source === "plan" ? `de tu plan ${s.target.planName}` : SOURCE[s.target.source]}.
+              {targetLabel(s.target)}.
             </p>
           </>
         ) : ageBlocked ? (
@@ -111,6 +106,26 @@ export function Meta() {
             Estimación con tu perfil: metabolismo en reposo {fmt(s.base.bmr)} kcal, mantenimiento {fmt(s.base.maintenance)} kcal → meta base {fmt(s.base.calories)} kcal y {fmt(s.base.protein)} g de proteína.
           </p>
         )}
+      </Card>
+
+      <Card title="Elegir mi meta">
+        <p className="mb-3 text-sm text-soft">Podés elegir qué meta usar. Cambiarla no elimina tus planes ni tus registros. Las propuestas anteriores dejan de ser aplicables si cambia tu meta.</p>
+        <div className="grid gap-2">
+          {s.target?.origin !== "calculated" && <Button variant="ghost" disabled={busy || !ready} onClick={() => run(() => api("/coach/target", { method: "PUT", body: JSON.stringify({ origin: "calculated" }) }), "Meta calculada aplicada.")}>Usar meta calculada</Button>}
+          <Link to="/dieta/planes" className="min-h-11 rounded-xl border border-line px-4 py-2.5 text-center font-bold">Elegir un plan de nutrición</Link>
+        </div>
+        <form key={s.target ? `${s.target.origin}-${s.target.calories}-${s.target.protein}` : "none"} className="mt-3 grid gap-3" onSubmit={event => {
+          event.preventDefault();
+          const f = new FormData(event.currentTarget);
+          run(() => api("/coach/target", { method: "PUT", body: JSON.stringify({ origin: "manual", calories: Number(f.get("calories")), protein: Number(f.get("protein")) }) }), "Meta manual guardada.");
+        }}>
+          <p className="text-sm text-soft">Si ya tenés una meta definida, podés ingresarla vos. No es una recomendación del Coach.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Meta manual (kcal)" id="manual-kcal" name="calories" type="number" required min={1000} max={6000} step={1} defaultValue={s.target?.calories} />
+            <Field label="Meta manual (g proteína)" id="manual-protein" name="protein" type="number" required min={30} max={400} step={1} defaultValue={s.target?.protein} />
+          </div>
+          <Button type="submit" disabled={busy}>Guardar meta manual</Button>
+        </form>
       </Card>
 
       <Card title="Permisos del Coach">

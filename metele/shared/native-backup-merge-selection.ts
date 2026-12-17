@@ -44,6 +44,24 @@ export function selectNativeMerge(input:unknown,current:unknown,selection:readon
       tables[decision.table].push({...row});
     }
   }
+  // If settings refer to a specific plan, restore that exact plan or use
+  // its verified match. Never silently substitute a different active plan.
+  for(const settings of tables.user_settings) {
+    if(typeof settings.prefs!=="string") continue;
+    const prefs:unknown=JSON.parse(settings.prefs);
+    if(!prefs||typeof prefs!=="object"||Array.isArray(prefs)||!("dietaPlanId" in prefs)||typeof prefs.dietaPlanId!=="string") continue;
+    const planId=prefs.dietaPlanId;
+    if(!source.tables.nutrition_plans.some(row=>row.id===planId)||has("nutrition_plans",planId)) continue;
+    const match=available.get(selectionKey("nutrition_plans",planId));
+    if(match?.state==="matched"&&match.destinationId) {
+      settings.prefs=JSON.stringify({...prefs,dietaPlanId:match.destinationId});
+      continue;
+    }
+    const choice="targetSource" in prefs?prefs.targetSource:null;
+    if(choice!=="calculated"&&choice!=="manual"&&!(choice==="coach"&&settings.kcal_target!==null&&settings.protein_target!==null)) {
+      throw new SnapshotError("Para recuperar la meta de este plan, incluí también el plan de nutrición elegido.");
+    }
+  }
   const sessionIds=new Set(tables.workout_sessions.map(row=>row.id)),routineIds=new Set(tables.routines.map(row=>row.id)),dates=new Set(tables.daily_logs.map(row=>row.date));
   tables.workout_sets=source.tables.workout_sets.filter(row=>sessionIds.has(row.session_id)).map(row=>({...row}));
   tables.routine_items=source.tables.routine_items.filter(row=>routineIds.has(row.routine_id)).map(row=>({...row}));

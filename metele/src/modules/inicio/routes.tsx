@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, type RouteObject } from "react-router";
+import { targetLabel } from "../../../shared/dieta";
 import type { InicioToday } from "../../../shared/inicio";
 import { useAccountApi, useAccountId } from "../../account";
 import { Avatar } from "../../avatar";
@@ -94,7 +95,7 @@ function Inicio() {
           {n.target && n.intake.protein.source === "foods" && n.intake.protein.known === n.foods && n.intake.protein.value != null && <Bar value={n.intake.protein.value} goal={n.target.protein} />}
           <p className="mt-3 text-sm text-soft">
             {n.foods ? `${n.foods} ${n.foods === 1 ? "alimento" : "alimentos"}` : "Sin comidas cargadas"} · {data.checkin ? "check-in hecho" : "falta el check-in"}
-            {n.target?.planName ? ` · plan ${n.target.planName}` : n.target ? "" : " · sin meta: completá tu perfil en Dieta → Mi meta"}
+            {n.target ? ` · ${targetLabel(n.target)}` : " · sin meta: completá tu perfil en Dieta → Mi meta"}
           </p>
         </Tile>
 
