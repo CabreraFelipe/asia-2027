@@ -47,7 +47,7 @@ describe("deterministic proposal bounds", () => {
 
   it("preserves ordinary rounding and the energy-based protein ceiling", () => {
     expect(clampProposal({ kcal: 1604, protein: 123 }, bounds)).toEqual({ kcal: 1600, protein: 125, adjusted: true });
-    expect(clampProposal({ kcal: 1503, protein: 200 }, { ...bounds, proteinMax: 200 }).protein).toBe(131);
+    expect(clampProposal({ kcal: 1503, protein: 200 }, { ...bounds, proteinMax: 200 })?.protein).toBe(131);
   });
 });
 
@@ -79,6 +79,26 @@ describe("adult-only Coach", () => {
     expect(ai.calls).toHaveLength(1);
     expect((await api(`/api/coach/proposals/${p.id}/dismiss`, { method: "POST" })).status).toBe(200);
     expect((await (await api("/api/coach")).json<State>()).target).toBeNull();
+  });
+});
+
+describe("infeasible recommendations", () => {
+  it("does not call AI or modify a saved target when the allowed interval is empty", async () => {
+    const { api, ai, userId } = await ready({ kcal: 2000, protein: 150, reason: "No debería llamarse nunca." });
+    await env.DB.prepare("update user_settings set kcal_target = 1000, protein_target = 80 where user_id = ?").bind(userId).run();
+    const before = (await (await api("/api/coach")).json<State>()).target;
+    expect(before).toMatchObject({ calories: 1000, protein: 80 });
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(422);
+    expect(ai.calls).toHaveLength(0);
+    expect((await (await api("/api/coach")).json<State>()).target).toEqual(before);
+  });
+  it("blocks applying a proposal whose numerical bounds no longer hold", async () => {
+    const { api, userId } = await ready({ kcal: 2100, protein: 150, reason: "Propuesta de prueba para un perfil adulto." });
+    const p = await (await api("/api/coach/review", { method: "POST" })).json<{ id: string }>();
+    await env.DB.prepare("update user_settings set kcal_target = 3500, protein_target = 160 where user_id = ?").bind(userId).run();
+    const before = (await (await api("/api/coach")).json<State>()).target;
+    expect((await api(`/api/coach/proposals/${p.id}/apply`, { method: "POST" })).status).toBe(409);
+    expect((await (await api("/api/coach")).json<State>()).target).toEqual(before);
   });
 });
 

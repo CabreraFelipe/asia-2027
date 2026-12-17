@@ -41,33 +41,61 @@ const round = (v: number, step: number) => Math.round(v / step) * step;
 
 export type BaseTarget = { calories: number; protein: number; bmr: number; maintenance: number };
 
-// Mifflin-St Jeor × activity, then the goal: −20 % to lose (never under the BMR or a safe floor), +10 % to gain.
+// Mifflin-St Jeor estimates resting expenditure. Activity/goal factors and floors are
+// existing product heuristics, not guarantees of clinical appropriateness.
 export function baseTarget(p: MaybeProfile | null | undefined, weightKg: number | null | undefined, year = thisYear()): BaseTarget | null {
   if (!complete(p) || !adultEligible(p.birthYear, year) || weightKg == null || !Number.isFinite(weightKg) || weightKg <= 0) return null;
   const age = year - p.birthYear;
   const bmr = 10 * weightKg + 625 * p.heightM - 5 * age + (p.sex === "m" ? 5 : -161);
   const maintenance = bmr * ACTIVITY[p.activity];
-  const kcal = Math.max(maintenance * GOAL_FACTOR[p.goalDirection], p.goalDirection === "lose" ? Math.max(bmr, floorKcal(p.sex)) : 0);
-  const calories = round(kcal, 50);
+  if (!Number.isFinite(maintenance) || bmr <= 0) return null;
+  const lower = Math.max(bmr, floorKcal(p.sex));
+  const intended = maintenance * GOAL_FACTOR[p.goalDirection];
+  // Do not silently invent a higher maintenance/gain target or offer a deficit
+  // when even estimated maintenance is below the product's lower bound.
+  if ((p.goalDirection === "lose" && maintenance <= lower) ||
+      (p.goalDirection !== "lose" && intended < lower)) return null;
+  const kcal = Math.max(intended, lower);
+  const calories = Math.max(round(kcal, 50), Math.ceil(lower));
   const protein = Math.min(round(refWeight(weightKg, p.heightM) * PROTEIN_PER_KG[p.goalDirection], 5), Math.floor((calories * 0.35) / 4));
-  return { calories, protein, bmr: Math.round(bmr), maintenance: Math.round(maintenance) };
+  if (![calories, protein].every(Number.isSafeInteger) || protein <= 0 ||
+      (p.goalDirection === "lose" && calories >= maintenance)) return null;
+  return { calories, protein, bmr: Math.ceil(bmr), maintenance: Math.round(maintenance) };
 }
 
 // What a coach proposal may be: one step of at most ±250 kcal from today's target, never under the BMR or the floor,
 // protein 1.4–2.4 g/kg of reference weight and at most 35 % of the energy.
 export function boundsFor(p: Profile, weightKg: number, current: { calories: number }, base: BaseTarget) {
   const ref = refWeight(weightKg, p.heightM);
-  const kcalMin = Math.max(current.calories - 250, base.bmr, floorKcal(p.sex));
-  const kcalMax = Math.max(current.calories + 250, kcalMin);
-  return { kcalMin, kcalMax, proteinMin: Math.round(ref * 1.4), proteinMax: Math.round(ref * 2.4) };
+  const kcalMin = Math.ceil(Math.max(current.calories - 250, base.bmr, floorKcal(p.sex)));
+  const kcalMax = Math.floor(current.calories + 250);
+  return { kcalMin, kcalMax, proteinMin: Math.ceil(ref * 1.4), proteinMax: Math.floor(ref * 2.4) };
 }
 
-export function clampProposal(raw: { kcal: number; protein: number }, b: ReturnType<typeof boundsFor>) {
+type ProposalBounds = ReturnType<typeof boundsFor>;
+type ProposalNumbers = { kcal: number; protein: number };
+const proteinCeiling = (kcal: number) => Math.floor(kcal * 35 / 400);
+export function feasibleBounds(b: ProposalBounds): boolean {
+  return [b.kcalMin, b.kcalMax, b.proteinMin, b.proteinMax].every(Number.isSafeInteger) &&
+    b.kcalMin > 0 && b.proteinMin > 0 && b.kcalMin <= b.kcalMax &&
+    b.proteinMin <= b.proteinMax && proteinCeiling(b.kcalMax) >= b.proteinMin;
+}
+
+export function proposalWithinBounds(p: ProposalNumbers, b: ProposalBounds): boolean {
+  return feasibleBounds(b) && Number.isSafeInteger(p.kcal) && Number.isSafeInteger(p.protein) &&
+    p.kcal >= b.kcalMin && p.kcal <= b.kcalMax &&
+    p.protein >= b.proteinMin && p.protein <= b.proteinMax && p.protein <= proteinCeiling(p.kcal);
+}
+
+export function clampProposal(raw: ProposalNumbers, b: ProposalBounds) {
+  if (!feasibleBounds(b) || !Number.isFinite(raw.kcal) || !Number.isFinite(raw.protein)) return null;
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-  // Rounding can cross a non-multiple boundary; enforce the limits again.
-  const kcal = clamp(round(clamp(raw.kcal, b.kcalMin, b.kcalMax), 10), b.kcalMin, b.kcalMax);
+  const lower = Math.max(b.kcalMin, Math.ceil(b.proteinMin * 400 / 35));
+  // Rounding can cross a non-multiple boundary; enforce all limits again.
+  const kcal = clamp(round(clamp(raw.kcal, lower, b.kcalMax), 10), lower, b.kcalMax);
   const roundedProtein = clamp(round(clamp(raw.protein, b.proteinMin, b.proteinMax), 5), b.proteinMin, b.proteinMax);
-  const protein = Math.min(roundedProtein, Math.floor((kcal * 0.35) / 4));
+  const protein = Math.min(roundedProtein, proteinCeiling(kcal));
+  if (!proposalWithinBounds({ kcal, protein }, b)) return null;
   return { kcal, protein, adjusted: kcal !== raw.kcal || protein !== raw.protein };
 }
 
