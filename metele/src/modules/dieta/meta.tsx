@@ -33,7 +33,7 @@ function ProposalReview({pending,busy,onApprove,onDismiss}:{pending:NonNullable<
   const edited=next.kcal!==pending.kcal||next.protein!==pending.protein;
   const valid=Boolean(comparison&&kcal.trim()&&protein.trim()&&proposalWithinBounds(next,comparison.bounds));
   return <div className="grid gap-3">
-    <p className="text-xl font-extrabold tabular-nums">Propone {fmt(pending.kcal)} kcal · {fmt(pending.protein)} g de proteína</p>
+    <p className="text-xl font-extrabold tabular-nums">Te propongo {fmt(pending.kcal)} kcal · {fmt(pending.protein)} g de proteína</p>
     {comparison&&<>
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-xl border border-line p-3"><p className="text-xs text-soft">Tu meta actual</p><p className="font-bold tabular-nums">{fmt(comparison.before.calories)} kcal</p><p>{fmt(comparison.before.protein)} g proteína</p></div>
@@ -44,11 +44,11 @@ function ProposalReview({pending,busy,onApprove,onDismiss}:{pending:NonNullable<
           <Field label="Calorías de la propuesta" id="proposal-kcal" type="number" step={1} value={kcal} min={comparison.bounds.kcalMin} max={comparison.bounds.kcalMax} onChange={e=>setKcal(e.target.value)} disabled={busy}/>
           <Field label="Proteína de la propuesta (g)" id="proposal-protein" type="number" step={1} value={protein} min={comparison.bounds.proteinMin} max={comparison.bounds.proteinMax} onChange={e=>setProtein(e.target.value)} disabled={busy}/>
         </div>
-        {!valid&&<Status tone="error">Revisá los números. Tienen que respetar los límites de esta propuesta.</Status>}
+        {!valid&&<Status tone="error">Esos números quedan fuera de los límites. Probá con otros; tu meta sigue igual.</Status>}
         <Button variant="ghost" disabled={busy} onClick={()=>{setKcal(String(pending.kcal));setProtein(String(pending.protein));setEditing(false);}}>Volver a la propuesta original</Button>
       </div>}
       {valid&&<p>{proposalExplanation(comparison.before,next,pending.adjusted,edited)}</p>}
-      {comparison.evidence&&<details className="rounded-xl border border-line p-3"><summary className="cursor-pointer font-bold">Datos disponibles y qué falta</summary><p className="mt-2 text-sm text-soft">{evidenceText(comparison.evidence)}</p></details>}
+      {comparison.evidence&&<details className="rounded-xl border border-line p-3"><summary className="cursor-pointer font-bold">En qué me basé</summary><p className="mt-2 text-sm text-soft">{evidenceText(comparison.evidence)}</p></details>}
     </>}
     {!comparison&&<p className="text-soft">Volvé a abrir Mi meta antes de aprobar.</p>}
     <p className="text-xs text-soft">Vos decidís. No cambio tu meta hasta que apruebes.</p>
@@ -206,24 +206,24 @@ export function Meta() {
           </div>
         ) : !ready ? (
           <div className="grid gap-2">
-            <p className="text-soft">{hasProfileAndWeight ? "Con estos datos no puedo calcular una meta orientativa. Revisá tu perfil y tu pesaje." : "El Coach revisa tu meta cuando tengas perfil completo y al menos un pesaje."}</p>
+            <p className="text-soft">{hasProfileAndWeight ? "Con estos datos no puedo calcular una meta orientativa. Revisá tu perfil y tu pesaje." : "Completá tu perfil y anotá un pesaje. Con eso ya podemos arrancar."}</p>
             {s.pending && <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar propuesta anterior</Button>}
           </div>
         ) : !consentReady || (s.pending && !s.pendingAllowed) ? (
           <div className="grid gap-2">
-            <p className="text-soft">{consentReady ? "Esta propuesta necesita una nueva revisión." : "Para revisar tu meta con el historial necesito permiso para usar tu perfil, tus pesajes y tu alimentación."}</p>
+            <p className="text-soft">{consentReady ? "Esta propuesta quedó desactualizada. Si querés, hacemos otra revisión." : "Para revisar tu meta con el historial necesito permiso para usar tu perfil, tus pesajes y tu alimentación."}</p>
             {s.pending && <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar propuesta anterior</Button>}
-            <Button disabled={busy || !consentReady || s.reviewsLeft === 0} variant="ghost" onClick={() => run(requestReview, "El coach te dejó una propuesta.")}>Pedir revisión al coach</Button>
+            <Button disabled={busy || !consentReady || s.reviewsLeft === 0} variant="ghost" onClick={() => run(requestReview, "Ya tengo una propuesta para vos.")}>Pedir revisión al coach</Button>
           </div>
         ) : s.pending ? (
           <ProposalReview key={s.pending.id} pending={s.pending} busy={busy} onApprove={numbers=>run(()=>api(`/coach/proposals/${s.pending!.id}/apply`,{method:"POST",body:JSON.stringify(numbers)}),"Propuesta aprobada. Revisá tu meta vigente.")} onDismiss={()=>run(()=>api(`/coach/proposals/${s.pending!.id}/dismiss`,{method:"POST"}),"Propuesta descartada.")}/>
         ) : (
           <div className="grid gap-3">
             <p className="text-soft">
-              Puedo revisar tus últimas 4 semanas con los datos que autorizaste. Necesito al menos 7 días anteriores con datos de alimentación y dos pesajes separados por una semana. Los días se cierran solos y podés editarlos cuando quieras. No cambio nada hasta que apruebes la propuesta.
+              ¿Querés que revisemos cómo venís? Puedo usar los datos que autorizaste de las últimas 4 semanas. Para arrancar necesito al menos 7 días anteriores con datos de alimentación y dos pesajes separados por una semana. Los días se cierran solos y podés corregirlos cuando quieras. Vos decidís si cambiamos algo.
             </p>
-            <Button disabled={busy || s.reviewsLeft === 0} onClick={() => run(requestReview, "El coach te dejó una propuesta.")}>
-              {busy ? "El coach está mirando tus datos…" : "Pedir revisión al coach"}
+            <Button disabled={busy || s.reviewsLeft === 0} onClick={() => run(requestReview, "Ya tengo una propuesta para vos.")}>
+              {busy ? "Estoy revisando tus datos…" : "Pedir revisión al coach"}
             </Button>
             <p className="text-sm text-soft">
               {s.reviewsLeft ? `Te quedan ${s.reviewsLeft} intentos de revisión.` : "Por ahora no quedan revisiones disponibles."} Los intentos iniciados cuentan aunque la IA no responda. La revisión se procesa con Workers AI de Cloudflare.

@@ -8,7 +8,7 @@ import { existingAttempt, finishAttempt, quotaDay, quotaRemaining, REQUEST_HEADE
 import { canReviewNutrition, coachConsentInput, COACH_PERMISSION_ERROR } from "../../shared/coach-consent";
 import { readCoachConsent, saveCoachConsent } from "../coach/consent";
 import { applyVersion, beginContext, contextRevision, proposalVersion, saveAuthorizedProposal, undoableId, undoVersion } from "../coach/version";
-import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds, proposalApprovalInput, proposalExplanation, evidenceSummary, evidenceText } from "../../shared/meta";
+import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds, proposalApprovalInput, proposalExplanation, evidenceSummary, evidenceText, COACH_VOICE } from "../../shared/meta";
 import { bodyMeasurements, coachProposals, goals, nutritionPlans, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
@@ -162,7 +162,8 @@ coach.post("/review", async (c) => {
   };
 
   const system = [
-    "Sos el coach de nutrición de Metele, una app para registrar dieta, entrenamiento y peso. Hablás en español rioplatense, de vos, claro y breve.",
+    COACH_VOICE,
+    "En esta revisión te ocupás de la meta de nutrición, no de los demás módulos.",
     "Tu tarea: revisar los datos de la persona y proponer su meta diaria de calorías y proteína para las próximas semanas.",
     "Reglas:",
     "- La propuesta tiene que quedar dentro de los límites dados (kcal_min a kcal_max, proteina_min_g a proteina_max_g).",
