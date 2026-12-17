@@ -92,6 +92,13 @@
       "when": 1797288600000,
       "tag": "0012_coach_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797288660000,
+      "tag": "0013_coach_attempts",
+      "breakpoints": true
     }
   ]
 }

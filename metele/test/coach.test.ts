@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { clampProposal, COACH_LIMITS } from "../shared/meta";
 import { login } from "./helpers";
 import { coachDay, shiftCoachDay } from "../shared/coach-context";
+import { quotaDay, quotaRemaining, reserveAttempt } from "../worker/coach/quota";
 import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
 import { restoreInitialNativeRecords } from "../worker/native-backup-initial-restore";
 
@@ -235,6 +236,67 @@ describe("Coach context evidence", () => {
   });
 });
 
+// Synthetic operational counters, without real AI calls or thousands of API requests.
+async function seedAttempts(userId:string,day:string,count:number) {
+  if (count<=0) return;
+  await env.DB.prepare("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<?) INSERT INTO coach_attempts (id,user_id,day,request_key,state,created_at) SELECT lower(hex(randomblob(16))),?,?,lower(hex(randomblob(16))),'finished',0 FROM seq").bind(count,userId,day).run();
+}
+
+describe("Coach attempt quota",()=>{
+  it("reserves only the three remaining attempts atomically under concurrent requests",async()=>{
+    const {api,ai,userId}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+    await seedAttempts(userId,quotaDay(),COACH_LIMITS.perUserPerDay-3);
+    const responses=await Promise.all(Array.from({length:6},()=>api("/api/coach/review",{method:"POST",headers:{"x-metele-coach-request":crypto.randomUUID()}})));
+    expect(responses.filter(r=>r.status===201)).toHaveLength(3);
+    expect(responses.filter(r=>r.status===429)).toHaveLength(3);
+    expect(ai.calls).toHaveLength(3);
+    expect((await (await api("/api/coach")).json<State>()).reviewsLeft).toBe(0);
+  });
+  it("never repeats AI for the same request key, including after a lost response",async()=>{
+    const {api,ai,userId}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+    const headers={"x-metele-coach-request":crypto.randomUUID()};
+    const responses=await Promise.all([api("/api/coach/review",{method:"POST",headers}),api("/api/coach/review",{method:"POST",headers})]);
+    expect(responses.map(r=>r.status).sort()).toEqual([201,409]);
+    expect((await api("/api/coach/review",{method:"POST",headers})).status).toBe(409);
+    expect(ai.calls).toHaveLength(1);
+    expect(await quotaRemaining(env.DB,userId)).toBe(COACH_LIMITS.perUserPerDay-1);
+    const snapshot=await captureNativeSnapshot(env.DB,userId);
+    expect(snapshot.tables).not.toHaveProperty("coach_attempts");
+    expect(snapshot.tables).not.toHaveProperty("coach_daily_usage");
+  });
+  it("does not count restored historical proposals or double count new ones, and resets at the UTC boundary",async()=>{
+    const {api,userId}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+    const day=quotaDay();
+    await env.DB.prepare("INSERT INTO coach_proposals (id,user_id,day,kcal,protein,reason,adjusted,status) VALUES (?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),userId,day,2100,150,"Antigua",0,"dismissed").run();
+    expect(await quotaRemaining(env.DB,userId,day)).toBe(COACH_LIMITS.perUserPerDay);
+    expect((await api("/api/coach/review",{method:"POST"})).status).toBe(201);
+    expect(await quotaRemaining(env.DB,userId,day)).toBe(COACH_LIMITS.perUserPerDay-1);
+    expect(await quotaRemaining(env.DB,userId,shiftCoachDay(day,1))).toBe(COACH_LIMITS.perUserPerDay);
+    expect(quotaDay(new Date("2026-12-17T23:59:59Z"))).toBe("2026-12-17");
+    expect(quotaDay(new Date("2026-12-18T00:00:00Z"))).toBe("2026-12-18");
+  });
+  it("enforces the global cap across users on an isolated synthetic day",async()=>{
+    const a=await ready({},true,false), b=await ready({},true,false);
+    const day="2099-01-01";
+    const rev=async(api:typeof a.api)=>(await (await api("/api/coach")).json<{consent:{revision:string}}>()).consent.revision;
+    // Fill the shared daily quota and delete a synthetic account; past
+    // aggregate consumption remains but the personal rows disappear.
+    const removed=await login("quota-deleted");
+    await seedAttempts(removed.userId,day,1);
+    await env.DB.prepare("DELETE FROM users WHERE id=?").bind(removed.userId).run();
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM coach_attempts WHERE user_id=?").bind(removed.userId).first<number>("n")).toBe(0);
+    for(let remaining=COACH_LIMITS.allUsersPerDay-2;remaining>0;remaining-=COACH_LIMITS.perUserPerDay) {
+      const other=await login("quota-other");
+      await seedAttempts(other.userId,day,Math.min(remaining,COACH_LIMITS.perUserPerDay));
+    }
+    const [ra,rb]=await Promise.all([rev(a.api),rev(b.api)]);
+    const reservations=await Promise.all([reserveAttempt(env.DB,a.userId,crypto.randomUUID(),ra,day),reserveAttempt(env.DB,b.userId,crypto.randomUUID(),rb,day)]);
+    expect(reservations.filter(Boolean)).toHaveLength(1);
+    expect(await quotaRemaining(env.DB,a.userId,day)).toBe(0);
+    expect(await quotaRemaining(env.DB,b.userId,day)).toBe(0);
+  });
+});
+
 describe("AI coach", () => {
   it("proposes, the person approves, and it can be undone", async () => {
     const { api, ai } = await ready({ kcal: 2100, protein: 160, reason: "Bajaste 0,3 kg por semana cumpliendo: subo un poco." });
@@ -276,16 +338,20 @@ describe("AI coach", () => {
     expect(p.protein).toBeLessThanOrEqual(Math.round(80 * 2.4));
   });
 
-  it("a malformed AI answer stores nothing and does not spend a review", async () => {
+  it("a malformed AI answer stores no proposal but consumes one reserved attempt", async () => {
     const { api } = await ready({ kcal: "mucho" });
     expect((await api("/api/coach/review", { method: "POST" })).status).toBe(502);
-    expect((await (await api("/api/coach")).json<State>()).reviewsLeft).toBe(COACH_LIMITS.perUserPerDay);
+    expect((await (await api("/api/coach")).json<State>()).reviewsLeft).toBe(COACH_LIMITS.perUserPerDay-1);
   });
 
-  it(`at most ${COACH_LIMITS.perUserPerDay} reviews a day per person`, async () => {
-    const { api } = await ready(JSON.stringify({ kcal: 2000, protein: 150, reason: "Mantengo la meta: faltan datos de comidas." }));
-    for (let i = 0; i < COACH_LIMITS.perUserPerDay; i++) expect((await api("/api/coach/review", { method: "POST" })).status).toBe(201);
+  it(`allows more than the former three reviews and stops at ${COACH_LIMITS.perUserPerDay} per day`, async () => {
+    const { api, ai, userId } = await ready(JSON.stringify({ kcal: 2000, protein: 150, reason: "Mantengo la meta: faltan datos de comidas." }));
+    for (let i = 0; i < 5; i++) expect((await api("/api/coach/review", { method: "POST" })).status).toBe(201);
+    expect(await quotaRemaining(env.DB,userId)).toBe(COACH_LIMITS.perUserPerDay-5);
+    await seedAttempts(userId,quotaDay(),COACH_LIMITS.perUserPerDay-6);
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(201);
     expect((await api("/api/coach/review", { method: "POST" })).status).toBe(429);
+    expect(ai.calls).toHaveLength(6);
   });
 
   it("needs a profile and a weigh-in first, and never touches another person's proposal", async () => {

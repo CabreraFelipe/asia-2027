@@ -3,21 +3,20 @@ import { Hono } from "hono";
 import { pickTarget } from "../../shared/dieta";
 import { coachDay, MIN_REVIEW_DAYS } from "../../shared/coach-context";
 import { nutritionContext } from "../coach/context";
+import { existingAttempt, finishAttempt, quotaDay, quotaRemaining, REQUEST_HEADER, reserveAttempt, validRequestKey } from "../coach/quota";
 import { canReviewNutrition, coachConsentInput, COACH_PERMISSION_ERROR } from "../../shared/coach-consent";
 import { readCoachConsent, saveAuthorizedProposal, saveCoachConsent } from "../coach/consent";
-import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, COACH_LIMITS, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds } from "../../shared/meta";
+import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds } from "../../shared/meta";
 import { bodyMeasurements, coachProposals, nutritionPlans, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
 // Mounted at /api/coach behind requireUser: c.get("userId") is always set. Every query must filter by it.
 export const coach = new Hono<AppEnv>();
 
-// Cloudflare Workers AI: no API key, runs inside the same Cloudflare account that already holds the data,
-// and stays inside the free daily allocation thanks to COACH_LIMITS (~150 neurons a review, 10,000 free a day).
+// Request caps limit attempts, not provider tokens, neurons or billed cost.
 export const COACH_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
-const utcDay = (offset = 0) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-const r1 = (v: number) => Math.round(v * 10) / 10;
+ const r1 = (v: number) => Math.round(v * 10) / 10;
 
 async function state(env: Env, userId: string) {
   const d = db(env);
@@ -45,11 +44,10 @@ coach.get("/", async (c) => {
   const userId = c.get("userId");
   const { settings, weightKg, base, target } = await state(c.env, userId);
   const d = db(c.env);
-  const [pending, applied, used] = await d.batch([
+  const [pending, applied] = await d.batch([
     d.select().from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "pending"))).orderBy(desc(coachProposals.createdAt)).limit(1),
     d.select({ id: coachProposals.id }).from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "applied"))).orderBy(desc(coachProposals.createdAt)).limit(1),
-    d.select({ n: sql<number>`count(*)` }).from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.day, utcDay()))),
-  ]);
+   ]);
   const p = pending[0];
   const consent = await readCoachConsent(c.env.DB, userId);
   return c.json({
@@ -62,7 +60,7 @@ coach.get("/", async (c) => {
     adultEligible: adultEligible(settings?.birthYear),
     pending: p ? { id: p.id, kcal: p.kcal, protein: p.protein, reason: p.reason, adjusted: p.adjusted } : null,
     canUndo: Boolean(applied[0]),
-    reviewsLeft: Math.max(0, COACH_LIMITS.perUserPerDay - (used[0]?.n ?? 0)),
+    reviewsLeft: await quotaRemaining(c.env.DB,userId),
   });
 });
 
@@ -86,6 +84,16 @@ coach.put("/consent", async (c) => {
 coach.post("/review", async (c) => {
   const userId = c.get("userId");
   const d = db(c.env);
+  const requestKey = c.req.header(REQUEST_HEADER) ?? crypto.randomUUID(); // cached clients may omit the key
+  if (!validRequestKey(requestKey)) return c.json({ error: "Identificador de revisión inválido." },400);
+  const duplicate = async () => {
+    const previous=await existingAttempt(c.env.DB,userId,requestKey);
+    if (!previous) return null;
+    const running=previous.state==="reserved" && Date.now()-previous.created_at<120_000;
+    return c.json({ error: running ? "Todavía estoy procesando esa revisión. No la voy a duplicar." : "Ese intento ya fue registrado. Revisá tu meta antes de pedir otro.", code: running ? "coach_request_in_progress" : "coach_request_recorded" },409);
+  };
+  const previous=await duplicate();
+  if (previous) return previous;
   const { settings, weightKg, base, target } = await state(c.env, userId);
   if (settings?.birthYear != null && !adultEligible(settings.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
   if (!complete(settings) || weightKg == null) return c.json({ error: "Completá tu perfil y registrá un pesaje antes de pedir una revisión." }, 400);
@@ -94,13 +102,6 @@ coach.post("/review", async (c) => {
   const consent = await readCoachConsent(c.env.DB, userId);
   if (!consent.revision || !canReviewNutrition(consent.permissions)) return c.json({ error: COACH_PERMISSION_ERROR }, 403);
 
-  const today = utcDay();
-  const [mine, all] = await d.batch([
-    d.select({ n: sql<number>`count(*)` }).from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.day, today))),
-    d.select({ n: sql<number>`count(*)` }).from(coachProposals).where(eq(coachProposals.day, today)),
-  ]);
-  if ((mine[0]?.n ?? 0) >= COACH_LIMITS.perUserPerDay) return c.json({ error: `Ya pediste ${COACH_LIMITS.perUserPerDay} revisiones hoy. Mañana podés pedir otra.` }, 429);
-  if ((all[0]?.n ?? 0) >= COACH_LIMITS.allUsersPerDay) return c.json({ error: "El coach ya atendió a mucha gente hoy. Probá mañana." }, 429);
 
   const current = target ?? base;
   const bounds = boundsFor(settings, weightKg, current, base);
@@ -144,7 +145,17 @@ coach.post("/review", async (c) => {
   if (!adultEligible(currentProfile?.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
 
   const beforeAI = await readCoachConsent(c.env.DB, userId);
-  if (beforeAI.revision !== consent.revision || !canReviewNutrition(beforeAI.permissions)) return c.json({ error: COACH_PERMISSION_ERROR }, 403);
+  if (beforeAI.revision !== consent.revision || !canReviewNutrition(beforeAI.permissions) || !beforeAI.permissions.nutrition) return c.json({ error: COACH_PERMISSION_ERROR }, 403);
+  const today=quotaDay();
+  const id=await reserveAttempt(c.env.DB,userId,requestKey,consent.revision,today);
+  if (!id) {
+    const repeated=await duplicate();
+    if (repeated) return repeated;
+    const latest=await readCoachConsent(c.env.DB,userId);
+    if (latest.revision!==consent.revision) return c.json({ error: COACH_PERMISSION_ERROR },403);
+    return c.json({ error: "Por hoy llegamos al límite de revisiones disponibles. Probá cuando se renueve el límite diario." },429);
+  }
+  try {
   let raw: unknown;
   try {
     const out = (await c.env.AI.run(COACH_MODEL, {
@@ -170,11 +181,14 @@ coach.post("/review", async (c) => {
   const proposal = clampProposal(reply.data, bounds);
   if (!proposal) return c.json({ error: "No pude armar una propuesta que respete todos los límites. Tu meta sigue igual." }, 422);
   const { kcal, protein, adjusted } = proposal;
-  const id = crypto.randomUUID();
   if (!await saveAuthorizedProposal(c.env.DB, userId, consent.revision, { id, day: today, kcal, protein, reason: reply.data.reason, adjusted })) {
     return c.json({ error: "Cambiaste tus permisos durante la revisión. No guardé la propuesta." }, 409);
   }
   return c.json({ id, kcal, protein, reason: reply.data.reason, adjusted }, 201);
+  } finally {
+    // Even malformed responses, provider errors and revoked consent consume the reserved attempt.
+    await finishAttempt(c.env.DB,userId,id);
+  }
 });
 
 coach.post("/proposals/:id/apply", async (c) => {
