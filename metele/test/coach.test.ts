@@ -480,3 +480,61 @@ describe("proposal source and restore boundaries",()=>{
     expect((await dest.api(`/api/coach/proposals/${p.id}/undo`,{method:"POST"})).status).toBe(404);
   });
 });
+
+describe("explicit nutritional target origin",()=>{
+  it("keeps legacy numbers, preserves plans, selects manual and calculated, and agrees across all screens",async()=>{
+    const {api,userId}=await ready({kcal:2100,protein:150,reason:"Prueba."});
+    const day=coachDay();
+    const read=async(origin:string,calories?:number)=>{
+      const c=(await (await api("/api/coach")).json<{target:Record<string,unknown>}>()).target;
+      const d=(await (await api(`/api/dieta/day/${day}`)).json<{target:Record<string,unknown>}>()).target;
+      const h=(await (await api(`/api/inicio/today?date=${day}`)).json<{nutrition:{target:Record<string,unknown>}}>()).nutrition.target;
+      expect(c.origin).toBe(origin);
+      if(calories!==undefined)expect(c.calories).toBe(calories);
+      expect(d).toEqual(c);
+      expect(h).toMatchObject({origin,calories:c.calories,protein:c.protein,source:c.source,planName:c.planName});
+      return c;
+    };
+    await env.DB.prepare("UPDATE user_settings SET kcal_target=2300,protein_target=140,prefs=? WHERE user_id=?").bind('{"other":7}',userId).run();
+    await read("legacy",2300);
+    const plan=await (await api("/api/dieta/plans",{method:"POST",body:JSON.stringify({name:"Plan A",calories:2400,protein:150,fat:60})})).json<{id:string}>();
+    await read("plan",2400);
+    const choose=(body:unknown)=>api("/api/coach/target",{method:"PUT",body:JSON.stringify(body)});
+    expect((await choose({origin:"manual",calories:2200,protein:155})).status).toBe(200);
+    await read("manual",2200);
+    let plans=await (await api("/api/dieta/plans")).json<{activeId:string|null;plans:{id:string}[]}>();
+    expect(plans.activeId).toBeNull();
+    expect(plans.plans.map(p=>p.id)).toContain(plan.id);
+    expect((await choose({origin:"coach",calories:1900,protein:120})).status).toBe(400);
+    expect((await choose({origin:"manual",calories:1000,protein:400})).status).toBe(400);
+    expect((await choose({origin:"calculated"})).status).toBe(200);
+    const calculated=await read("calculated");
+    await env.DB.prepare("INSERT INTO body_measurements(id,user_id,date,weight) VALUES(?,?,?,?)").bind(crypto.randomUUID(),userId,shiftCoachDay(day,5),100).run();
+    expect(await read("calculated")).toEqual(calculated);
+    expect(await env.DB.prepare("SELECT kcal_target FROM user_settings WHERE user_id=?").bind(userId).first<number>("kcal_target")).toBe(2200);
+    expect((await api(`/api/dieta/plans/${plan.id}/activate`,{method:"POST"})).status).toBe(200);
+    await read("plan",2400);
+    plans=await (await api("/api/dieta/plans")).json();
+    expect(plans.activeId).toBe(plan.id);
+    expect(JSON.parse((await env.DB.prepare("SELECT prefs FROM user_settings WHERE user_id=?").bind(userId).first<string>("prefs"))!).other).toBe(7);
+  });
+  it("manual selection invalidates pending Coach proposal and a later Coach undo restores manual origin",async()=>{
+    const {api}=await ready({kcal:2200,protein:150,reason:"Prueba."});
+    const choose=()=>api("/api/coach/target",{method:"PUT",body:JSON.stringify({origin:"manual",calories:2200,protein:150})});
+    const first=await (await api("/api/coach/review",{method:"POST"})).json<{id:string}>();
+    expect((await choose()).status).toBe(200);
+    expect((await api(`/api/coach/proposals/${first.id}/apply`,{method:"POST"})).status).toBe(409);
+    const next=await (await api("/api/coach/review",{method:"POST"})).json<{id:string}>();
+    expect((await api(`/api/coach/proposals/${next.id}/apply`,{method:"POST"})).status).toBe(200);
+    expect((await (await api("/api/coach")).json<State>()).target).toMatchObject({origin:"coach"});
+    expect((await api(`/api/coach/proposals/${next.id}/undo`,{method:"POST"})).status).toBe(200);
+    expect((await (await api("/api/coach")).json<State>()).target).toMatchObject({origin:"manual",calories:2200,protein:150});
+  });
+  it("unavailable calculation leaves existing manual target untouched, account isolation",async()=>{
+    const a=await login("manual-a"),b=await login("manual-b");
+    expect((await a.api("/api/coach/target",{method:"PUT",body:JSON.stringify({origin:"manual",calories:2100,protein:150})})).status).toBe(200);
+    expect((await a.api("/api/coach/target",{method:"PUT",body:JSON.stringify({origin:"calculated"})})).status).toBe(422);
+    expect((await (await a.api("/api/coach")).json<State>()).target).toMatchObject({origin:"manual",calories:2100});
+    expect((await (await b.api("/api/coach")).json<State>()).target).toBeNull();
+  });
+});

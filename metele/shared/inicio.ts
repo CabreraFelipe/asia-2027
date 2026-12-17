@@ -1,5 +1,5 @@
 // Inicio: the daily summary contract shared by the worker and the home screen.
-import type { IntakeSummary } from "./dieta";
+import type { IntakeSummary, NutritionTarget } from "./dieta";
 
 // Whole days from `from` to `to` (YYYY-MM-DD, calendar days, no time zone involved).
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
@@ -18,7 +18,7 @@ export type InicioToday = {
     foods: number;
     // Explicit source/coverage; old numeric fields remain for cached clients.
     intake: IntakeSummary;
-    target: { calories: number; protein: number; source: "plan" | "settings" | "profile"; planName: string | null } | null;
+    target: Pick<NutritionTarget, "calories" | "protein" | "source" | "origin" | "planName"> | null;
   };
   steps: { value: number | null; source: "health" | "manual" | null; goal: number };
   checkin: boolean;

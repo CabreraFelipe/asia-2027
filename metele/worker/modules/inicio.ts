@@ -4,6 +4,7 @@ import { validAvatar } from "../../shared/avatars";
 import { validAvatarPhoto } from "../../shared/avatar-photo";
 import { day, pickTarget, rnd, intakeSummary } from "../../shared/dieta";
 import { baseTarget } from "../../shared/meta";
+import { coachDay } from "../../shared/coach-context";
 import { daysBetween, type InicioToday } from "../../shared/inicio";
 import { effectiveStepsGoal } from "../../shared/salud";
 import { uniquePrimary } from "../../shared/progreso";
@@ -26,7 +27,7 @@ inicio.get("/today", async (c) => {
   const userId = c.get("userId");
   const d = db(c.env);
 
-  const [settingsRows, userRows, plans, foods, logRows, stepRows, latestRows, priorRows, sessionRows, goalRows, loggedLogs, loggedFoods] = await d.batch([
+  const [settingsRows, userRows, plans, foods, logRows, stepRows, latestRows, priorRows, sessionRows, goalRows, loggedLogs, loggedFoods, targetWeightRows] = await d.batch([
     d.select().from(userSettings).where(eq(userSettings.userId, userId)).limit(1),
     d.select({
       name: users.name,
@@ -65,6 +66,7 @@ inicio.get("/today", async (c) => {
         or json_extract(extra, '$.intakeComplete') = 1 or json_extract(extra, '$.vacActivity44') = 1)`,
     )),
     d.selectDistinct({ date: foodEntries.date }).from(foodEntries).where(and(eq(foodEntries.userId, userId), lte(foodEntries.date, date))),
+    d.select({ weight: bodyMeasurements.weight }).from(bodyMeasurements).where(and(eq(bodyMeasurements.userId, userId), lte(bodyMeasurements.date, coachDay()))).orderBy(desc(bodyMeasurements.date)).limit(1),
   ]);
 
   const settings = settingsRows[0];
@@ -74,8 +76,8 @@ inicio.get("/today", async (c) => {
   const session = sessionRows[0];
   const goal = uniquePrimary(goalRows);
 
-  const t = pickTarget(plans, settings, baseTarget(settings, latest?.weight)).target;
-  const target = t && { calories: t.calories, protein: t.protein, source: t.source, planName: t.planName };
+  const t = pickTarget(plans, settings, baseTarget(settings, targetWeightRows[0]?.weight)).target;
+  const target = t && { calories: t.calories, protein: t.protein, source: t.source, origin: t.origin, planName: t.planName };
   const intake = intakeSummary(foods, await withVerifiedDeclaration(c.env, userId, date, log));
 
   const health = stepRows[0]?.value;

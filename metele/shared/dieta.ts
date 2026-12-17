@@ -138,20 +138,40 @@ export function recipePortion(r: { name: string; servings: number; ingredients: 
 type PlanLike = { id: string; name: string; calories: number | null; protein: number | null; fat: number | null };
 type SettingsLike = { kcalTarget: number | null; proteinTarget: number | null; prefs: Record<string, unknown> | null } | null | undefined;
 
-// Daily target, in order: what the person applied last (a plan, or a coach proposal: prefs.targetSource),
-// else the newest plan, else the imported V10.6 coach targets, else the target from their profile, else none.
-// Never a made-up default: a number nobody set for this person reads as advice.
-export function pickTarget(plans: PlanLike[], settings: SettingsLike, base: { calories: number; protein: number } | null = null) {
-  const active = plans.find((p) => p.id === settings?.prefs?.dietaPlanId) ?? plans[0] ?? null;
-  const coach =
-    settings?.kcalTarget != null && settings.proteinTarget != null
-      ? { calories: settings.kcalTarget, protein: settings.proteinTarget, fat: null, carbs: null, source: "settings" as const, planName: null }
-      : null;
-  const plan =
-    active?.calories != null && active.protein != null
-      ? { calories: active.calories, protein: active.protein, fat: active.fat, carbs: planCarbs({ calories: active.calories, protein: active.protein, fat: active.fat }), source: "plan" as const, planName: active.name }
-      : null;
-  const profile = base ? { calories: base.calories, protein: base.protein, fat: null, carbs: null, source: "profile" as const, planName: null } : null;
-  const target = (settings?.prefs?.targetSource === "coach" ? coach ?? plan : plan ?? coach) ?? profile;
-  return { activeId: active?.id ?? null, target };
+// Keep the broad source for cached clients; origin distinguishes provenance.
+export type TargetOrigin = "calculated" | "manual" | "plan" | "coach" | "legacy";
+export type NutritionTarget = { calories: number; protein: number; fat: number | null; carbs: number | null; source: "plan" | "settings" | "profile"; origin: TargetOrigin; planName: string | null };
+export const targetLabel = (t: Pick<NutritionTarget, "origin" | "planName">) => ({
+  calculated: "Meta calculada con tu perfil",
+  manual: "Meta ingresada por vos",
+  plan: t.planName ? `Plan: ${t.planName}` : "Meta de tu plan",
+  coach: "Meta ajustada por el Coach",
+  legacy: "Meta guardada de origen desconocido",
+})[t.origin];
+
+export const targetChoiceInput = z.discriminatedUnion("origin", [
+  z.object({ origin: z.literal("calculated") }).strict(),
+  z.object({
+    origin: z.literal("manual"),
+    calories: z.number().int().min(1000, "Calorías de 1000 a 6000.").max(6000, "Calorías de 1000 a 6000."),
+    protein: z.number().int().min(30, "Proteína de 30 a 400 g.").max(400, "Proteína de 30 a 400 g."),
+  }).strict().refine(p => 4 * p.protein <= p.calories, "La proteína supera las calorías ingresadas."),
+]);
+
+// Preserve pre-060 precedence exactly for stored legacy selections. Explicit new
+// calculated selection never falls back to a plan or old stored numbers.
+export function pickTarget(plans: PlanLike[], settings: SettingsLike, base: { calories: number; protein: number } | null = null): { activeId: string | null; target: NutritionTarget | null } {
+  const active = plans.find(p => p.id === settings?.prefs?.dietaPlanId) ?? plans[0] ?? null;
+  const choice = settings?.prefs?.targetSource;
+  const stored: NutritionTarget | null = settings?.kcalTarget != null && settings.proteinTarget != null
+    ? { calories: settings.kcalTarget, protein: settings.proteinTarget, fat: null, carbs: null, source: "settings", origin: choice === "coach" ? "coach" : choice === "manual" ? "manual" : "legacy", planName: null }
+    : null;
+  const plan: NutritionTarget | null = active?.calories != null && active.protein != null
+    ? { calories: active.calories, protein: active.protein, fat: active.fat, carbs: planCarbs({ calories: active.calories, protein: active.protein, fat: active.fat }), source: "plan", origin: "plan", planName: active.name }
+    : null;
+  const calculated: NutritionTarget | null = base ? { calories: base.calories, protein: base.protein, fat: null, carbs: null, source: "profile", origin: "calculated", planName: null } : null;
+  const target = choice === "calculated" ? calculated
+    : choice === "manual" ? stored
+    : ((choice === "coach" ? stored ?? plan : plan ?? stored) ?? calculated);
+  return { activeId: target?.origin === "plan" ? active?.id ?? null : null, target };
 }

@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { NavLink, type RouteObject, useSearchParams } from "react-router";
-import { ADHERENCE, type FoodInput, type IntakeMetric, type IntakeSummary, intakeSummary, MEALS } from "../../../shared/dieta";
+import { ADHERENCE, type FoodInput, type IntakeMetric, type IntakeSummary, intakeSummary, MEALS, targetLabel, type NutritionTarget } from "../../../shared/dieta";
 import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { Meta } from "./meta";
@@ -8,7 +8,7 @@ import { FoodForm, FoodLine, fmt, numOrNull, Select, TextArea } from "./parts";
 
 type FoodRow = Omit<FoodInput, "kcal" | "protein" | "basis" | "meal"> & { id: string; kcal: number | null; protein: number | null; basis: string | null; carbs: number | null; fat: number | null; fiber: number | null; meal: string | null };
 type Partial_ = { value: number | null; known: number };
-type Target = { calories: number; protein: number; fat: number | null; carbs: number | null; source: "plan" | "settings" | "profile"; planName: string | null } | null;
+type Target = NutritionTarget | null;
 type Log = { intakeSource?: "foods" | null; adherence: keyof typeof ADHERENCE | null; steps: number | null; energy: number | null; sleep: number | null; recovery: number | null; notes: string | null };
 type Day = { date: string; log: Log | null; foods: FoodRow[]; intake: IntakeSummary; totals: { n: number; kcal: number; protein: number; carbs: Partial_; fat: Partial_ }; target: Target };
 type Saved = { id: string; kind: "favorite" | "recipe"; name: string; servings: number | null; data: Record<string, unknown> };
@@ -105,7 +105,7 @@ function Totals({ day, act }: { day: Day; act: Act }) {
     ? bothDeclared ? null : "Del respaldo"
     : m.source === "foods" && m.known < intake.foods ? "Incompleto" : null;
   const kcalLabel = detail(intake.kcal), proteinLabel = detail(intake.protein);
-  const src = !g ? "Todavía no tenés meta: completala en Mi meta" : g.source === "plan" ? `Plan: ${g.planName}` : g.source === "profile" ? "Meta calculada con tu perfil" : "Meta del coach";
+  const src = !g ? "Todavía no tenés meta: completala en Mi meta" : targetLabel(g);
   return (
     <Card title="Totales del día">
       {bothDeclared && <p className="mb-2 text-xs text-soft">Del respaldo</p>}
@@ -364,7 +364,7 @@ function Plans() {
       <h1 className="text-3xl font-extrabold">Planes de nutrición</h1>
       {msg && <Status>{msg}</Status>}
       <Card title="Tus planes">
-        {!data ? <Status>Cargando…</Status> : !data.plans.length ? <p className="text-soft">Todavía no tenés planes. Sin plan, tu meta sale de tu perfil y del coach, en Mi meta.</p> : (
+        {!data ? <Status>Cargando…</Status> : !data.plans.length ? <p className="text-soft">Todavía no tenés planes. Podés elegir tu meta en Mi meta.</p> : (
           <ul className="divide-y divide-line">
             {data.plans.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -373,7 +373,7 @@ function Plans() {
                   <span className="block text-sm text-soft">{[p.kind, `${fmt(p.calories)} kcal`, `${fmt(p.protein)} g prot.`, p.fat != null && `${p.fat} g grasas`, p.carbs != null && `${fmt(p.carbs)} g carb.`].filter(Boolean).join(" · ")}</span>
                   <span className="block text-sm text-soft">{p.created ? `Creado ${p.created}` : ""}{p.review ? ` · Revisión ${p.review}` : ""}</span>
                 </span>
-                {p.id !== data.activeId && <Button variant="ghost" onClick={() => activate(p)} aria-label={`Aplicar ${p.name}`}>Aplicar</Button>}
+                {p.id !== data.activeId && p.calories != null && p.protein != null && <Button variant="ghost" onClick={() => activate(p)} aria-label={`Aplicar ${p.name}`}>Aplicar</Button>}
               </li>
             ))}
           </ul>
