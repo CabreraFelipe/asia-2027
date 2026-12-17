@@ -163,6 +163,17 @@ export const userSettings = sqliteTable("user_settings", {
   goalDirection: text("goal_direction", { enum: ["lose", "maintain", "gain"] }),
 });
 
+// Account-local authorization; never exported or restored from a backup.
+export const coachConsent = sqliteTable("coach_consent", {
+  userId: text("user_id").primaryKey().notNull().references(() => users.id, { onDelete: "cascade" }),
+  revision: text("revision").notNull(),
+  profile: integer("profile", { mode: "boolean" }).notNull(),
+  weight: integer("weight", { mode: "boolean" }).notNull(),
+  nutrition: integer("nutrition", { mode: "boolean" }).notNull(),
+  activity: integer("activity", { mode: "boolean" }).notNull(),
+  proposalId: text("proposal_id"),
+}, (t) => [check("coach_consent_flags", sql`${t.profile} IN (0,1) AND ${t.weight} IN (0,1) AND ${t.nutrition} IN (0,1) AND ${t.activity} IN (0,1)`)]);
+
 // Every coach review: the AI's proposal after the code's bounds, and what the person did with it.
 export const coachProposals = sqliteTable(
   "coach_proposals",

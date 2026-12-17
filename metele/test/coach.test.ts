@@ -2,6 +2,8 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { clampProposal, COACH_LIMITS } from "../shared/meta";
 import { login } from "./helpers";
+import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
+import { restoreInitialNativeRecords } from "../worker/native-backup-initial-restore";
 
 type Fake = { calls: unknown[]; reply: unknown };
 const fakeAI = (reply: unknown): Fake & { e: typeof env } => {
@@ -11,11 +13,19 @@ const fakeAI = (reply: unknown): Fake & { e: typeof env } => {
 };
 const profile = { sex: "m", birthYear: 1996, heightM: 1.78, activity: "moderate", goalDirection: "lose" };
 
-async function ready(reply: unknown) {
+const granted = { profile: true, weight: true, nutrition: true, activity: true };
+const denied = { profile: false, weight: false, nutrition: false, activity: false };
+async function setConsent(api: Awaited<ReturnType<typeof login>>["api"], permissions = granted) {
+  const state = await (await api("/api/coach")).json<{ consent: { revision: string | null } }>();
+  return api("/api/coach/consent", { method: "PUT", body: JSON.stringify({ expectedRevision: state.consent.revision, permissions }) });
+}
+
+async function ready(reply: unknown, authorize = true) {
   const ai = fakeAI(reply);
   const { api, userId } = await login("coach", ai.e);
   expect((await api("/api/coach/profile", { method: "PUT", body: JSON.stringify(profile) })).status).toBe(200);
   expect((await api(`/api/salud/body/${new Date().toISOString().slice(0, 10)}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) })).status).toBe(200);
+  if (authorize) expect((await setConsent(api)).status).toBe(200);
   return { api, ai, userId };
 }
 type State = { base: { calories: number; protein: number } | null; target: { calories: number; protein: number; source: string } | null; pending: { id: string; kcal: number; protein: number; adjusted: boolean } | null; reviewsLeft: number; canUndo: boolean };
@@ -102,6 +112,49 @@ describe("infeasible recommendations", () => {
   });
 });
 
+describe("Coach permissions", () => {
+  it("defaults to denial, preserves local calculation and requires explicit permission before AI", async () => {
+    const { api, ai } = await ready({ kcal: 2100, protein: 150, reason: "Revisión sintética." }, false);
+    const state = await (await api("/api/coach")).json<State & { consent: { revision: string | null; permissions: typeof denied } }>();
+    expect(state.consent).toEqual({ revision: null, permissions: denied });
+    expect(state.base).not.toBeNull();
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(403);
+    expect(ai.calls).toHaveLength(0);
+    expect((await setConsent(api, { ...denied, profile: true })).status).toBe(200);
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(403);
+    expect(ai.calls).toHaveLength(0);
+  });
+  it("omits unauthorized nutrition and activity fields from the actual AI request", async () => {
+    const { api, ai } = await ready({ kcal: 2100, protein: 150, reason: "Revisión sintética." }, false);
+    expect((await setConsent(api, { ...denied, profile: true, weight: true })).status).toBe(200);
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(201);
+    const input = ai.calls[0] as { messages: { role: string; content: string }[] };
+    const facts = JSON.parse(input.messages.find(m => m.role === "user")!.content);
+    expect(facts.ultimas_4_semanas).toHaveProperty("pesajes");
+    for (const key of ["comido_por_dia","cumplimiento_por_dia","pasos_promedio_14_dias"]) expect(facts.ultimas_4_semanas).not.toHaveProperty(key);
+  });
+  it("revocation invalidates pending proposals and stale settings cannot grant access again", async () => {
+    const { api, ai } = await ready({ kcal: 2100, protein: 150, reason: "Revisión sintética." });
+    const old = await (await api("/api/coach")).json<{ consent: { revision: string } }>();
+    const proposal = await (await api("/api/coach/review", { method: "POST" })).json<{ id: string }>();
+    const before = (await (await api("/api/coach")).json<State>()).target;
+    expect((await setConsent(api, denied)).status).toBe(200);
+    expect((await api("/api/coach/consent", { method: "PUT", body: JSON.stringify({ expectedRevision: old.consent.revision, permissions: granted }) })).status).toBe(409);
+    expect((await api(`/api/coach/proposals/${proposal.id}/apply`, { method: "POST" })).status).toBe(404);
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(403);
+    expect(ai.calls).toHaveLength(1);
+    expect((await (await api("/api/coach")).json<State>()).target).toEqual(before);
+  });
+  it("does not export or restore active permissions; a restored account must consent itself", async () => {
+    const { userId } = await ready({ kcal: 2100, protein: 150, reason: "Revisión sintética." });
+    const snap = await captureNativeSnapshot(env.DB,userId);
+    expect(snap.tables).not.toHaveProperty("coach_consent");
+    const dest = await login("consent-restore");
+    await restoreInitialNativeRecords(env.DB,dest.userId,snap);
+    expect((await (await dest.api("/api/coach")).json<{ consent: { permissions: typeof denied } }>()).consent.permissions).toEqual(denied);
+  });
+});
+
 describe("AI coach", () => {
   it("proposes, the person approves, and it can be undone", async () => {
     const { api, ai } = await ready({ kcal: 2100, protein: 160, reason: "Bajaste 0,3 kg por semana cumpliendo: subo un poco." });
@@ -128,6 +181,7 @@ describe("AI coach", () => {
     const { api } = await login("coach", ai.e);
     await api("/api/coach/profile", { method: "PUT", body: JSON.stringify(profile) });
     await api(`/api/salud/body/${new Date().toISOString().slice(0, 10)}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) });
+    expect((await setConsent(api)).status).toBe(200);
     const res = await api("/api/coach/review", { method: "POST" });
     expect(res.status).toBe(201);
     expect(await res.json()).toMatchObject({ reason: "Vas bien: ajusto un poco hacia tu objetivo." });

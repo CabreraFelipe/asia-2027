@@ -1,6 +1,8 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { pickTarget } from "../../shared/dieta";
+import { canReviewNutrition, coachConsentInput, COACH_PERMISSION_ERROR } from "../../shared/coach-consent";
+import { readCoachConsent, saveAuthorizedProposal, saveCoachConsent } from "../coach/consent";
 import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, COACH_LIMITS, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds } from "../../shared/meta";
 import { bodyMeasurements, coachProposals, dailyLogs, foodEntries, healthDaily, nutritionPlans, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
@@ -47,7 +49,10 @@ coach.get("/", async (c) => {
     d.select({ n: sql<number>`count(*)` }).from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.day, utcDay()))),
   ]);
   const p = pending[0];
+  const consent = await readCoachConsent(c.env.DB, userId);
   return c.json({
+    consent: { revision: consent.revision, permissions: consent.permissions },
+    pendingAllowed: Boolean(p && consent.proposalId === p.id && canReviewNutrition(consent.permissions)),
     profile: { sex: settings?.sex ?? null, birthYear: settings?.birthYear ?? null, heightM: settings?.heightM ?? null, activity: settings?.activity ?? null, goalDirection: settings?.goalDirection ?? null },
     weightKg,
     base,
@@ -66,6 +71,16 @@ coach.put("/profile", async (c) => {
   return c.json({ ok: true });
 });
 
+coach.put("/consent", async (c) => {
+  const parsed = coachConsentInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Los permisos no son válidos." }, 400);
+  const { expectedRevision, permissions } = parsed.data;
+  if (!await saveCoachConsent(c.env.DB, c.get("userId"), expectedRevision, permissions)) {
+    return c.json({ error: "Tus permisos cambiaron. Volvé a abrir esta pantalla antes de guardarlos." }, 409);
+  }
+  return c.json({ ok: true });
+});
+
 coach.post("/review", async (c) => {
   const userId = c.get("userId");
   const d = db(c.env);
@@ -73,6 +88,9 @@ coach.post("/review", async (c) => {
   if (settings?.birthYear != null && !adultEligible(settings.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
   if (!complete(settings) || weightKg == null) return c.json({ error: "Completá tu perfil y registrá un pesaje antes de pedir una revisión." }, 400);
   if (!base) return c.json({ error: "Con estos datos no puedo calcular una meta orientativa. Revisá tu perfil y tu pesaje." }, 422);
+
+  const consent = await readCoachConsent(c.env.DB, userId);
+  if (!consent.revision || !canReviewNutrition(consent.permissions)) return c.json({ error: COACH_PERMISSION_ERROR }, 403);
 
   const today = utcDay();
   const [mine, all] = await d.batch([
@@ -86,15 +104,15 @@ coach.post("/review", async (c) => {
   const bounds = boundsFor(settings, weightKg, current, base);
   if (!feasibleBounds(bounds)) return c.json({ error: "Con tu meta actual no encuentro un ajuste que respete todos los límites. No voy a cambiarla." }, 422);
   const since = utcDay(-28);
-  const [weights, intake, logs, steps] = await d.batch([
+  const [weights, intake, logs, steps] = await Promise.all([
     d.select({ date: bodyMeasurements.date, kg: bodyMeasurements.weight }).from(bodyMeasurements)
       .where(and(eq(bodyMeasurements.userId, userId), gte(bodyMeasurements.date, since))).orderBy(bodyMeasurements.date),
-    d.select({ date: foodEntries.date, kcal: sql<number>`round(sum(${foodEntries.kcal}))`, protein: sql<number>`round(sum(${foodEntries.protein}))` }).from(foodEntries)
-      .where(and(eq(foodEntries.userId, userId), gte(foodEntries.date, since))).groupBy(foodEntries.date).orderBy(foodEntries.date),
-    d.select({ date: dailyLogs.date, adherence: dailyLogs.adherence }).from(dailyLogs)
-      .where(and(eq(dailyLogs.userId, userId), gte(dailyLogs.date, since))).orderBy(dailyLogs.date),
-    d.select({ avg: sql<number | null>`avg(${healthDaily.value})` }).from(healthDaily)
-      .where(and(eq(healthDaily.userId, userId), eq(healthDaily.metric, "step_count"), gte(healthDaily.date, utcDay(-14)))),
+    consent.permissions.nutrition ? d.select({ date: foodEntries.date, kcal: sql<number>`round(sum(${foodEntries.kcal}))`, protein: sql<number>`round(sum(${foodEntries.protein}))` }).from(foodEntries)
+      .where(and(eq(foodEntries.userId, userId), gte(foodEntries.date, since))).groupBy(foodEntries.date).orderBy(foodEntries.date) : Promise.resolve([]),
+    consent.permissions.nutrition ? d.select({ date: dailyLogs.date, adherence: dailyLogs.adherence }).from(dailyLogs)
+      .where(and(eq(dailyLogs.userId, userId), gte(dailyLogs.date, since))).orderBy(dailyLogs.date) : Promise.resolve([]),
+    consent.permissions.activity ? d.select({ avg: sql<number | null>`avg(${healthDaily.value})` }).from(healthDaily)
+      .where(and(eq(healthDaily.userId, userId), eq(healthDaily.metric, "step_count"), gte(healthDaily.date, utcDay(-14)))) : Promise.resolve([]),
   ]);
 
   const facts = {
@@ -107,9 +125,8 @@ coach.post("/review", async (c) => {
     limites: { kcal_min: bounds.kcalMin, kcal_max: bounds.kcalMax, proteina_min_g: bounds.proteinMin, proteina_max_g: bounds.proteinMax },
     ultimas_4_semanas: {
       pesajes: weights.map((w) => [w.date, r1(w.kg)]),
-      comido_por_dia: intake.map((x) => [x.date, x.kcal, x.protein]),
-      cumplimiento_por_dia: logs.filter((l) => l.adherence).map((l) => [l.date, l.adherence]),
-      pasos_promedio_14_dias: steps[0]?.avg != null ? Math.round(steps[0].avg) : null,
+      ...(consent.permissions.nutrition ? { comido_por_dia: intake.map((x) => [x.date, x.kcal, x.protein]), cumplimiento_por_dia: logs.filter((l) => l.adherence).map((l) => [l.date, l.adherence]) } : {}),
+      ...(consent.permissions.activity ? { pasos_promedio_14_dias: steps[0]?.avg != null ? Math.round(steps[0].avg) : null } : {}),
     },
   };
 
@@ -127,6 +144,8 @@ coach.post("/review", async (c) => {
   const currentProfile = await d.select({ birthYear: userSettings.birthYear }).from(userSettings).where(eq(userSettings.userId, userId)).get();
   if (!adultEligible(currentProfile?.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
 
+  const beforeAI = await readCoachConsent(c.env.DB, userId);
+  if (beforeAI.revision !== consent.revision || !canReviewNutrition(beforeAI.permissions)) return c.json({ error: COACH_PERMISSION_ERROR }, 403);
   let raw: unknown;
   try {
     const out = (await c.env.AI.run(COACH_MODEL, {
@@ -153,10 +172,9 @@ coach.post("/review", async (c) => {
   if (!proposal) return c.json({ error: "No pude armar una propuesta que respete todos los límites. Tu meta sigue igual." }, 422);
   const { kcal, protein, adjusted } = proposal;
   const id = crypto.randomUUID();
-  await d.batch([
-    d.update(coachProposals).set({ status: "dismissed" }).where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "pending"))),
-    d.insert(coachProposals).values({ id, userId, day: today, kcal, protein, reason: reply.data.reason, adjusted, status: "pending" }),
-  ]);
+  if (!await saveAuthorizedProposal(c.env.DB, userId, consent.revision, { id, day: today, kcal, protein, reason: reply.data.reason, adjusted })) {
+    return c.json({ error: "Cambiaste tus permisos durante la revisión. No guardé la propuesta." }, 409);
+  }
   return c.json({ id, kcal, protein, reason: reply.data.reason, adjusted }, 201);
 });
 
@@ -171,10 +189,15 @@ coach.post("/proposals/:id/apply", async (c) => {
   if (!base || weightKg == null || !proposalWithinBounds(p, boundsFor(s, weightKg, target ?? base, base))) {
     return c.json({ error: "Esta propuesta ya no encaja con tu meta actual. Descartala y pedí una nueva revisión." }, 409);
   }
-  // Both writes are in one D1 batch and require the same unchanged eligible profile.
+  const consent = await readCoachConsent(c.env.DB, userId);
+  if (!consent.revision || !canReviewNutrition(consent.permissions) || consent.proposalId !== p.id) {
+    return c.json({ error: "Esta propuesta no tiene permisos vigentes. Descartala y pedí una nueva revisión." }, 403);
+  }
+  const consentGuard = sql`exists (select 1 from coach_consent where user_id=${userId} and revision=${consent.revision} and proposal_id=${p.id} and profile=1 and weight=1)`;
+  // Both writes are in one D1 batch and require the same unchanged eligible profile and permission.
   const profileGuard = and(eq(userSettings.userId, userId), eq(userSettings.birthYear, s.birthYear),
     eq(userSettings.sex, s.sex), eq(userSettings.heightM, s.heightM),
-    eq(userSettings.activity, s.activity), eq(userSettings.goalDirection, s.goalDirection));
+    eq(userSettings.activity, s.activity), eq(userSettings.goalDirection, s.goalDirection), consentGuard);
   const pendingGuard = and(eq(coachProposals.userId, userId), eq(coachProposals.id, p.id), eq(coachProposals.status, "pending"));
   const [written, applied] = await d.batch([
     d.update(userSettings).set({ kcalTarget: p.kcal, proteinTarget: p.protein, prefs: prefsWith(s.prefs, "coach") })

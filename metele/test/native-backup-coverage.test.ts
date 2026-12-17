@@ -12,6 +12,7 @@ const omitted: Record<string, readonly string[]> = {
 const excluded: Record<string, readonly string[]> = {
   sessions: ["token_hash", "user_id", "expires_at", "created_at"],
   health_tokens: ["user_id", "token_hash", "created_at"],
+  coach_consent: ["user_id", "revision", "profile", "weight", "nutrition", "activity", "proposal_id"], // active permission, never transferred by backup
 };
 const infrastructure = new Set(["d1_migrations", "_cf_KV", "__drizzle_migrations", "sqlite_sequence"]);
 
