@@ -201,14 +201,14 @@ test("optional numeric weight goal appears in Progreso and Mi meta without a dea
   await page.getByLabel("Sexo biológico").selectOption("m");
   await page.getByLabel("Año de nacimiento").fill("1991");
   await page.getByLabel("Altura (m)").fill("1.78");
-  await page.getByLabel("Objetivo",{exact:true}).selectOption("lose");
+  await page.locator("#meta-goal").selectOption("lose");
   await page.getByLabel("Actividad").selectOption("moderate");
   await page.getByRole("button",{name:"Guardar perfil"}).click();
   await expect(page.getByText("Perfil guardado.")).toBeVisible();
   await page.getByRole("link",{name:"Gestionar objetivos en Progreso"}).click();
   await page.getByRole("button",{name:"Crear meta"}).click();
   await page.getByLabel("Nombre",{exact:true}).fill("Peso final de prueba");
-  await page.getByLabel("Tipo de meta").selectOption("Peso corporal");
+  await page.locator("#g-kind").selectOption("Peso corporal");
   await page.getByLabel("Objetivo concreto (texto opcional)").fill("Bajar grasa sin apuro");
   await page.getByLabel("Peso objetivo (kg, opcional)").fill("74.5");
   await page.getByLabel("Meta principal",{exact:true}).check();
