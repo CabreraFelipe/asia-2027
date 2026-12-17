@@ -482,3 +482,9 @@ export const coachProposalVersions = sqliteTable("coach_proposal_versions", {
   contextRevision: text("context_revision").notNull(), contextDay: text("context_day").notNull(), consentRevision: text("consent_revision").notNull(),
   operationId: text("operation_id"), appliedRevision: text("applied_revision"), previousSource: text("previous_source"), previousPrefsNull: integer("previous_prefs_null"),
 },t=>[index("coach_versions_user").on(t.userId)]);
+
+// Account-bound operational audit, never imported as authority or exported in snapshots.
+export const coachEvents=sqliteTable("coach_events",{
+  proposalId:text("proposal_id").notNull().references(()=>coachProposalVersions.id,{onDelete:"cascade"}),
+  userId:owner(),domain:text("domain").notNull(),event:text("event").notNull(),actor:text("actor").notNull(),createdAt:createdAt(),
+},t=>[primaryKey({columns:[t.proposalId,t.event]}),index("coach_events_user").on(t.userId),check("coach_event_type",sql`${t.event} IN ('proposed','applied','dismissed','undone')`),check("coach_event_actor",sql`${t.actor} IN ('system','account')`)]);

@@ -108,13 +108,13 @@ export const coachReply = z.object({
 
 // Provisional development ceilings, shared by all future Coach capabilities.
 // These cap requests, not tokens or expenditure. Reassess with measured usage before scaling.
-export const COACH_LIMITS = { perUserPerDay: 50, allUsersPerDay: 1000 } as const;
+export { COACH_LIMITS } from "./coach-policy";
 
 export const proposalApprovalInput=z.object({kcal:z.number().int().positive(),protein:z.number().int().positive()}).strict();
 export type ProposalNumbersInput=z.infer<typeof proposalApprovalInput>;
 export type ReviewEvidenceSummary={intakeDays:number;weightDays:number;incomplete:number;zero:number;missing:number;activityAllowed:boolean;stepDays:number;start:string;end:string};
 // Shared voice, for every future Coach capability. Tone never replaces safety checks.
-export const COACH_VOICE = "Sos el Coach de metele., una IA que acompaña a la persona con un tono de amigo cercano. Hablá en español rioplatense uruguayo, con voseo natural: tenés, podés, querés, probá, anotá. Usá frases cortas, cálidas y cotidianas. Un dale o vamo arriba puede quedar bien si viene al caso, sin forzarlo. No finjas ser una persona, un amigo real ni un profesional de salud. No culpes, no presiones por el peso, no inventes halagos, logros ni garantías. Si faltan datos, decilo claro. Priorizá la seguridad y respetá la decisión de la persona.";
+export { COACH_VOICE } from "./coach-policy";
 // Never relay free-form provider claims as verified explanations.
 export function proposalExplanation(before:{calories:number;protein:number},after:ProposalNumbers,adjusted:boolean,edited=false){
   const change=(difference:number,unit:string)=>`${Math.abs(difference).toLocaleString("es-UY",{maximumFractionDigits:3})} ${unit} ${difference>0?"más":"menos"}`;

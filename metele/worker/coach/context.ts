@@ -9,8 +9,8 @@ import { db } from "../session";
 export async function nutritionContext(env: Env, userId: string, permissions: CoachPermissions, today = coachDay()) {
   const d = db(env), start = shiftCoachDay(today,-28), stepsStart = shiftCoachDay(today,-14);
   const [weights, foods, logs, synced, manual] = await Promise.all([
-    d.select({date:bodyMeasurements.date,kg:bodyMeasurements.weight}).from(bodyMeasurements)
-      .where(and(eq(bodyMeasurements.userId,userId),gte(bodyMeasurements.date,start),lt(bodyMeasurements.date,today))).orderBy(bodyMeasurements.date),
+    permissions.weight ? d.select({date:bodyMeasurements.date,kg:bodyMeasurements.weight}).from(bodyMeasurements)
+      .where(and(eq(bodyMeasurements.userId,userId),gte(bodyMeasurements.date,start),lt(bodyMeasurements.date,today))).orderBy(bodyMeasurements.date) : Promise.resolve([]),
     permissions.nutrition ? d.select({date:foodEntries.date,kcal:foodEntries.kcal,protein:foodEntries.protein,carbs:sql<null>`NULL`,fat:sql<null>`NULL`,fiber:sql<null>`NULL`}).from(foodEntries)
       .where(and(eq(foodEntries.userId,userId),gte(foodEntries.date,start),lt(foodEntries.date,today))).orderBy(foodEntries.date) : Promise.resolve([]),
     permissions.nutrition ? d.select({date:dailyLogs.date,intakeKcal:dailyLogs.intakeKcal,proteinG:dailyLogs.proteinG,intakeSource:dailyLogs.intakeSource,importId:dailyLogs.importId,adherence:dailyLogs.adherence}).from(dailyLogs)

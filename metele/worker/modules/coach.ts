@@ -4,11 +4,13 @@ import { pickTarget, targetChoiceInput } from "../../shared/dieta";
 import { weightGoalView } from "../../shared/progreso";
 import { coachDay, MIN_REVIEW_DAYS } from "../../shared/coach-context";
 import { nutritionContext } from "../coach/context";
-import { existingAttempt, finishAttempt, quotaDay, quotaRemaining, REQUEST_HEADER, reserveAttempt, validRequestKey } from "../coach/quota";
+import { quotaRemaining, REQUEST_HEADER, validRequestKey } from "../coach/quota";
+import { executeReview, reviewDuplicate, reviewFailure } from "../coach/engine";
+import { NUTRITION_POLICY, permits, permittedContext } from "../../shared/coach-policy";
 import { canReviewNutrition, coachConsentInput, COACH_PERMISSION_ERROR } from "../../shared/coach-consent";
 import { readCoachConsent, saveCoachConsent } from "../coach/consent";
 import { applyVersion, beginContext, contextRevision, proposalVersion, saveAuthorizedProposal, undoableId, undoVersion } from "../coach/version";
-import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds, proposalApprovalInput, proposalExplanation, evidenceSummary, evidenceText, COACH_VOICE } from "../../shared/meta";
+import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds, proposalApprovalInput, proposalExplanation, evidenceSummary, evidenceText } from "../../shared/meta";
 import { bodyMeasurements, coachProposals, goals, nutritionPlans, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
@@ -16,7 +18,7 @@ import { type AppEnv, db } from "../session";
 export const coach = new Hono<AppEnv>();
 
 // Request caps limit attempts, not provider tokens, neurons or billed cost.
-export const COACH_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+export { COACH_MODEL } from "../coach/engine";
 
  const r1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -111,17 +113,10 @@ coach.put("/consent", async (c) => {
 
 coach.post("/review", async (c) => {
   const userId = c.get("userId");
-  const d = db(c.env);
   const requestKey = c.req.header(REQUEST_HEADER) ?? crypto.randomUUID(); // cached clients may omit the key
   if (!validRequestKey(requestKey)) return c.json({ error: "Identificador de revisión inválido." },400);
-  const duplicate = async () => {
-    const previous=await existingAttempt(c.env.DB,userId,requestKey);
-    if (!previous) return null;
-    const running=previous.state==="reserved" && Date.now()-previous.created_at<120_000;
-    return c.json({ error: running ? "Todavía estoy procesando esa revisión. No la voy a duplicar." : "Ese intento ya fue registrado. Revisá tu meta antes de pedir otro.", code: running ? "coach_request_in_progress" : "coach_request_recorded" },409);
-  };
-  const previous=await duplicate();
-  if (previous) return previous;
+  const previous=await reviewDuplicate(c.env,userId,requestKey);
+  if(previous)return c.json({error:previous.error,code:previous.code},previous.status);
   const reviewDay=coachDay();
   const revision=await beginContext(c.env.DB,userId);
   if (!revision) return c.json({error:"No pude confirmar tus datos. Probá de nuevo."},409);
@@ -137,8 +132,9 @@ coach.post("/review", async (c) => {
   const current = target ?? base;
   const bounds = boundsFor(settings, weightKg, current, base);
   if (!feasibleBounds(bounds)) return c.json({ error: "Con tu meta actual no encuentro un ajuste que respete todos los límites. No voy a cambiarla." }, 422);
-  if (!consent.permissions.nutrition) return c.json({ error: "Para revisar una meta con tu historial necesito permiso para usar tu alimentación. Podés seguir usando tu meta sin habilitarlo." }, 403);
-  const context = await nutritionContext(c.env,userId,consent.permissions,reviewDay);
+  if (!permits(NUTRITION_POLICY,consent.permissions)) return c.json({ error: "Para revisar una meta con tu historial necesito permiso para usar tu alimentación. Podés seguir usando tu meta sin habilitarlo." }, 403);
+  const authorized=permittedContext(NUTRITION_POLICY,consent.permissions);
+  const context = await nutritionContext(c.env,userId,authorized,reviewDay);
   if (!context.coverage.sufficient) return c.json({
     error: `Todavía no tengo suficientes datos: ${context.coverage.intakeDays}/${MIN_REVIEW_DAYS} días cerrados con datos de alimentación y ${context.coverage.weightDays} pesajes en las últimas 4 semanas. Necesito al menos dos pesajes separados por 7 días, uno en las últimas 2 semanas. Seguí registrando tu alimentación y tus pesajes. Tu meta sigue igual.`,
     coverage: context.coverage,
@@ -161,8 +157,7 @@ coach.post("/review", async (c) => {
     },
   };
 
-  const system = [
-    COACH_VOICE,
+  const instructions = [
     "En esta revisión te ocupás de la meta de nutrición, no de los demás módulos.",
     "Tu tarea: revisar los datos de la persona y proponer su meta diaria de calorías y proteína para las próximas semanas.",
     "Reglas:",
@@ -171,60 +166,21 @@ coach.post("/review", async (c) => {
     "- Los días anteriores se cierran automáticamente por fecha; los totales son lo registrado por la persona, no evidencia de que anotó todo lo consumido. No extrapoles días faltantes, parciales o cero; no interpretes un día sin pasos como cero. No inventes adherencia ni atribuyas una baja ingesta a un déficit real solo por los registros. Si la evidencia es dudosa, mantené la meta vigente. El peso actual puede ser de hoy, pero el historial termina ayer.",
     "- reason: 2 o 3 oraciones que expliquen el porqué con los números de la persona. No des consejos médicos ni diagnósticos.",
     'Respondé solo con JSON: {"kcal": entero, "protein": entero, "reason": texto}.',
-  ].join("\n");
-
-  const currentProfile = await d.select({ birthYear: userSettings.birthYear }).from(userSettings).where(eq(userSettings.userId, userId)).get();
-  if (!adultEligible(currentProfile?.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
-
-  const beforeAI = await readCoachConsent(c.env.DB, userId);
-  if (beforeAI.revision !== consent.revision || !canReviewNutrition(beforeAI.permissions) || !beforeAI.permissions.nutrition) return c.json({ error: COACH_PERMISSION_ERROR }, 403);
-  if (reviewDay!==coachDay() || revision!==await contextRevision(c.env.DB,userId)) return c.json({error:"Tus datos cambiaron durante la revisión. Pedí una nueva."},409);
-  const today=quotaDay();
-  const id=await reserveAttempt(c.env.DB,userId,requestKey,consent.revision,today);
-  if (!id) {
-    const repeated=await duplicate();
-    if (repeated) return repeated;
-    const latest=await readCoachConsent(c.env.DB,userId);
-    if (latest.revision!==consent.revision) return c.json({ error: COACH_PERMISSION_ERROR },403);
-    return c.json({ error: "Por hoy llegamos al límite de revisiones disponibles. Probá cuando se renueve el límite diario." },429);
-  }
-  try {
-  if (reviewDay!==coachDay() || revision!==await contextRevision(c.env.DB,userId)) return c.json({error:"Tus datos cambiaron durante la revisión. Pedí una nueva."},409);
-  let raw: unknown;
-  try {
-    const out = (await c.env.AI.run(COACH_MODEL, {
-      messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify(facts) }],
-      response_format: {
-        type: "json_schema",
-        json_schema: { type: "object", properties: { kcal: { type: "integer" }, protein: { type: "integer" }, reason: { type: "string" } }, required: ["kcal", "protein", "reason"] },
-      },
-      max_tokens: 400,
-    } as never)) as { response?: unknown; choices?: { message?: { content?: unknown } }[] };
-    // Workers AI answers in either shape: { response } (docs) or OpenAI's chat.completion (what production returns).
-    const body = out.response ?? out.choices?.[0]?.message?.content;
-    raw = typeof body === "string" ? JSON.parse(body) : body;
-  } catch {
-    return c.json({ error: "El coach no pudo responder ahora. Probá de nuevo en un rato." }, 502);
-  }
-  const reply = coachReply.safeParse(raw);
-  if (!reply.success) return c.json({ error: "El coach respondió algo que no se puede usar. Probá de nuevo." }, 502);
-
-  const latestProfile = await d.select({ birthYear: userSettings.birthYear }).from(userSettings).where(eq(userSettings.userId, userId)).get();
-  if (!adultEligible(latestProfile?.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
-
-  const proposal = clampProposal(reply.data, bounds);
-  if (!proposal) return c.json({ error: "No pude armar una propuesta que respete todos los límites. Tu meta sigue igual." }, 422);
-  const { kcal, protein, adjusted } = proposal;
-  const evidence=evidenceSummary(context,consent.permissions.activity);
-  const reason=proposalExplanation(current,proposal,adjusted)+" "+evidenceText(evidence);
-  if (!await saveAuthorizedProposal(c.env.DB, userId, consent.revision, revision, reviewDay, { id, day: today, kcal, protein, reason, adjusted })) {
-    return c.json({ error: "Tus datos o permisos cambiaron, o hay una revisión más nueva. No guardé esta propuesta." }, 409);
-  }
-  return c.json({ id, kcal, protein, reason, adjusted, comparison:{before:{calories:current.calories,protein:current.protein},bounds,evidence} }, 201);
-  } finally {
-    // Even malformed responses, provider errors and revoked consent consume the reserved attempt.
-    await finishAttempt(c.env.DB,userId,id);
-  }
+  ];
+  const result=await executeReview(c.env,{userId,requestKey,consentRevision:consent.revision,contextRevision:revision,contextDay:reviewDay},{
+    policy:NUTRITION_POLICY,instructions,facts,maxTokens:400,
+    schema:{type:"object",properties:{kcal:{type:"integer"},protein:{type:"integer"},reason:{type:"string"}},required:["kcal","protein","reason"]},
+    parse:(raw)=>coachReply.safeParse(raw),
+  },async(reply,{id,day})=>{
+    const proposal=clampProposal(reply,bounds);
+    if(!proposal)return reviewFailure(422,"No pude armar una propuesta que respete todos los límites. Tu meta sigue igual.");
+    const {kcal,protein,adjusted}=proposal;
+    const evidence=evidenceSummary(context,authorized.activity);
+    const reason=proposalExplanation(current,proposal,adjusted)+" "+evidenceText(evidence);
+    if(!await saveAuthorizedProposal(c.env.DB,userId,consent.revision!,revision,reviewDay,{id,day,kcal,protein,reason,adjusted}))return reviewFailure(409,"Tus datos o permisos cambiaron, o hay una revisión más nueva. No guardé esta propuesta.");
+    return {ok:true,value:{id,kcal,protein,reason,adjusted,comparison:{before:{calories:current.calories,protein:current.protein},bounds,evidence}}};
+  });
+  return result.ok?c.json(result.value,201):c.json({error:result.error,...(result.code?{code:result.code}:{})},result.status);
 });
 
 const staleProposal = "Tus datos cambiaron desde esta propuesta. Tu meta sigue igual. Pedí una nueva revisión.";
@@ -274,8 +230,11 @@ coach.post("/proposals/:id/apply", async (c) => {
 
 coach.post("/proposals/:id/dismiss", async (c) => {
   const userId=c.get("userId"),id=c.req.param("id");
-  const res=await db(c.env).update(coachProposals).set({status:"dismissed"}).where(and(eq(coachProposals.userId,userId),eq(coachProposals.id,id),eq(coachProposals.status,"pending")));
-  return res.meta.changes || (await ownedProposal(c.env,userId,id))?.status==="dismissed" ? c.json({ok:true}) : c.json({error:"Esa propuesta ya no está disponible."},404);
+  const [,updated]=await c.env.DB.batch<{id:string}>([
+    c.env.DB.prepare("INSERT INTO coach_events(proposal_id,user_id,domain,event,actor) SELECT p.id,p.user_id,v.domain,'dismissed','account' FROM coach_proposals p JOIN coach_proposal_versions v ON v.id=p.id AND v.user_id=p.user_id WHERE p.id=? AND p.user_id=? AND p.status='pending' ON CONFLICT(proposal_id,event) DO NOTHING").bind(id,userId),
+    c.env.DB.prepare("UPDATE coach_proposals SET status='dismissed' WHERE id=? AND user_id=? AND status='pending' RETURNING id").bind(id,userId),
+  ]);
+  return updated?.results[0]?.id===id || (await ownedProposal(c.env,userId,id))?.status==="dismissed" ? c.json({ok:true}) : c.json({error:"Esa propuesta ya no está disponible."},404);
 });
 
 // Cached clients must not undo an unspecified, possibly newer adjustment.

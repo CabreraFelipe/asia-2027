@@ -582,3 +582,36 @@ describe("review experience and explicit edited approval",()=>{
     expect((await (await api("/api/coach")).json<State>()).target).toEqual(before);
   });
 });
+
+describe("shared Coach operational events",()=>{
+  it("records proposal, explicit approval and undo once, without storing prompts or exporting authority",async()=>{
+    const {api,ai,userId}=await ready({kcal:2100,protein:150,reason:"Texto privado del proveedor."});
+    const p=await (await api("/api/coach/review",{method:"POST"})).json<{id:string;kcal:number;protein:number}>();
+    const path=`/api/coach/proposals/${p.id}`;
+    const apply=()=>api(path+"/apply",{method:"POST",body:JSON.stringify({kcal:p.kcal,protein:p.protein})});
+    expect((await apply()).status).toBe(200);expect((await apply()).status).toBe(200);
+    expect((await api(path+"/undo",{method:"POST"})).status).toBe(200);
+    expect((await api(path+"/undo",{method:"POST"})).status).toBe(200);
+    const rows=await env.DB.prepare("SELECT * FROM coach_events WHERE user_id=? ORDER BY rowid").bind(userId).all<{event:string;actor:string;domain:string;created_at:number}>();
+    expect(rows.results.map(x=>[x.event,x.actor,x.domain])).toEqual([["proposed","system","nutrition"],["applied","account","nutrition"],["undone","account","nutrition"]]);
+    expect(rows.results.every(x=>x.created_at>0)).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain("Texto privado");
+    expect(ai.calls).toHaveLength(1);
+    expect((await captureNativeSnapshot(env.DB,userId)).tables).not.toHaveProperty("coach_events");
+    await env.DB.prepare("DELETE FROM users WHERE id=?").bind(userId).run();
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM coach_events WHERE user_id=?").bind(userId).first("n")).toBe(0);
+  });
+  it("distinguishes account dismissal from superseded proposals and isolates accounts",async()=>{
+    const a=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+    const b=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+    const review=async()=>await (await a.api("/api/coach/review",{method:"POST"})).json<{id:string}>();
+    const p=await review(),q=await review();
+    const path=`/api/coach/proposals/${q.id}/dismiss`;
+    expect((await b.api(path,{method:"POST"})).status).toBe(404);
+    expect((await a.api(path,{method:"POST"})).status).toBe(200);
+    expect((await a.api(path,{method:"POST"})).status).toBe(200);
+    const rows=await env.DB.prepare("SELECT proposal_id,event,actor FROM coach_events WHERE user_id=? AND event='dismissed' ORDER BY rowid").bind(a.userId).all();
+    expect(rows.results).toEqual([{proposal_id:p.id,event:"dismissed",actor:"system"},{proposal_id:q.id,event:"dismissed",actor:"account"}]);
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM coach_events WHERE user_id=?").bind(b.userId).first("n")).toBe(0);
+  });
+});
