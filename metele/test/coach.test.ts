@@ -4,6 +4,7 @@ import { clampProposal, COACH_LIMITS } from "../shared/meta";
 import { login } from "./helpers";
 import { coachDay, shiftCoachDay } from "../shared/coach-context";
 import { quotaDay, quotaRemaining, reserveAttempt } from "../worker/coach/quota";
+import { applyVersion, proposalVersion } from "../worker/coach/version";
 import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
 import { restoreInitialNativeRecords } from "../worker/native-backup-initial-restore";
 
@@ -431,5 +432,28 @@ describe("versioned proposal transitions",()=>{
     const snap=await captureNativeSnapshot(env.DB,userId);
     expect(snap.tables).not.toHaveProperty("coach_context_revisions");
     expect(snap.tables).not.toHaveProperty("coach_proposal_versions");
+  });
+});
+
+describe("atomic freshness gate",()=>{
+  it("rejects the actual write if the account changes after the preflight read",async()=>{
+    const {api,userId}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+    const p=await (await api("/api/coach/review",{method:"POST"})).json<{id:string;kcal:number;protein:number}>();
+    const version=await proposalVersion(env.DB,userId,p.id);
+    expect(version).not.toBeNull();
+    await env.DB.prepare("UPDATE user_settings SET kcal_target=2200,protein_target=150 WHERE user_id=?").bind(userId).run();
+    expect(await applyVersion(env.DB,userId,p.id,version!,{kcal:null,protein:null,prefs:null},{kcal:p.kcal,protein:p.protein,prefs:{targetSource:"coach"}})).toBe(false);
+    expect(await env.DB.prepare("SELECT kcal_target FROM user_settings WHERE user_id=?").bind(userId).first<number>("kcal_target")).toBe(2200);
+    expect(await env.DB.prepare("SELECT status FROM coach_proposals WHERE id=?").bind(p.id).first<string>("status")).toBe("pending");
+  });
+  it("rejects approval with a stale tab's account header without writing either account",async()=>{
+    const a=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+    const b=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+    const p=await (await a.api("/api/coach/review",{method:"POST"})).json<{id:string}>();
+    const before=(await (await b.api("/api/coach")).json<State>()).target;
+    const res=await b.api(`/api/coach/proposals/${p.id}/apply`,{method:"POST",headers:{"x-metele-account":a.userId}});
+    expect(res.status).toBe(409);
+    expect((await (await b.api("/api/coach")).json<State>()).target).toEqual(before);
+    expect((await (await a.api("/api/coach")).json<State>()).pending?.id).toBe(p.id);
   });
 });

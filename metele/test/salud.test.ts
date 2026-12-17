@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { app } from "../worker/index";
 import { login, ORIGIN } from "./helpers";
+import { beginContext, contextRevision } from "../worker/coach/version";
 
 type Row = { date: string; metric: string; value: number; unit: string };
 
@@ -271,4 +272,14 @@ it("combines manual and synchronized steps without double counting or treating m
     expect(home.steps).toMatchObject({ value: row.value, source: (row as Row & { source: string }).source });
   }
   expect((await daily(other.api)).rows).toEqual([]);
+});
+
+it("does not count Coach revision-trigger writes as synchronized health rows",async()=>{
+  const {api,userId}=await login("health-coach");
+  const token=await newToken(api);
+  const revision=await beginContext(env.DB,userId);
+  const res=await ingest(token,payload());
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ok:true,saved:9,skipped:0});
+  expect(await contextRevision(env.DB,userId)).not.toBe(revision);
 });
