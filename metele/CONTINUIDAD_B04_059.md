@@ -10,3 +10,6 @@
 - Mantener cuenta Free y restricciones previas. Sin autorización de gastos ni rollback automático D1.
 ## Próximo paso
 Confirmar check Workers Builds de 5ab43fae921fa10fdb5f30153d12cbb37314c156 y registrar resultado. Solo después de éxito, continuar directamente 060: origen explícito calculada/manual/plan/Coach/legado y regla única de prioridad en Dieta/Inicio/Coach, no inferir procedencia falsa de históricos. Conservar metas existentes, no ampliar a 061–064. Reusar ramas de validación y documentación, CI exacta y publicación frecuente. No reabrir 059 sin regresión demostrada.
+
+## Confirmación definitiva 17/12/2026
+Workers Builds check 154674319870 completed/success, head exacto 5ab43fae921fa10fdb5f30153d12cbb37314c156. Build 4794df58-f027-47d2-b0ac-06372ee4113a, versión 2118b4c2-a3ef-4f38-8965-d646a2677622. 059 publicada, B04 7/12 (58,3 %). La condición pendiente descrita arriba queda resuelta. 060 iniciada, candidato d3bfbcef816d1a5758add3b32ec517a90844afbe, CI 50164383524 pendiente. No publicar 060 antes de CI exacta.
