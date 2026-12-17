@@ -457,3 +457,26 @@ describe("atomic freshness gate",()=>{
     expect((await (await a.api("/api/coach")).json<State>()).pending?.id).toBe(p.id);
   });
 });
+
+describe("proposal source and restore boundaries",()=>{
+  it("refuses an old proposal after editing a closed food day through the Dieta API",async()=>{
+    const {api}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+    const p=await (await api("/api/coach/review",{method:"POST"})).json<{id:string}>();
+    const date=shiftCoachDay(coachDay(),-1);
+    expect((await api(`/api/dieta/day/${date}/foods`,{method:"POST",body:JSON.stringify({name:"Prueba",basis:"1 porción",kcal:100,protein:10})})).status).toBe(201);
+    expect((await api(`/api/coach/proposals/${p.id}/apply`,{method:"POST"})).status).toBe(409);
+  });
+  it("never exports the authority to undo an accepted adjustment to another account",async()=>{
+    const {api,userId}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+    const p=await (await api("/api/coach/review",{method:"POST"})).json<{id:string}>();
+    expect((await api(`/api/coach/proposals/${p.id}/apply`,{method:"POST"})).status).toBe(200);
+    const snap=await captureNativeSnapshot(env.DB,userId);
+    const dest=await login("version-restore");
+    await restoreInitialNativeRecords(env.DB,dest.userId,snap);
+    const restored=await (await dest.api("/api/coach")).json<State>();
+    expect(restored.canUndo).toBe(false);
+    expect(restored.pending).toBeNull();
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM coach_proposal_versions WHERE user_id=?").bind(dest.userId).first<number>("n")).toBe(0);
+    expect((await dest.api(`/api/coach/proposals/${p.id}/undo`,{method:"POST"})).status).toBe(404);
+  });
+});
