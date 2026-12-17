@@ -174,6 +174,12 @@ export const coachConsent = sqliteTable("coach_consent", {
   proposalId: text("proposal_id"),
 }, (t) => [check("coach_consent_flags", sql`${t.profile} IN (0,1) AND ${t.weight} IN (0,1) AND ${t.nutrition} IN (0,1) AND ${t.activity} IN (0,1)`)]);
 
+// Operational AI reservations, never transferred by backup.
+export const coachAttempts = sqliteTable("coach_attempts", {
+  id: id().notNull(), userId: owner(), day: text("day").notNull(), requestKey: text("request_key").notNull(),
+  state: text("state", { enum: ["reserved","finished"] }).notNull(), createdAt: integer("created_at").notNull(),
+}, (t) => [uniqueIndex("coach_attempt_request").on(t.userId,t.requestKey), index("coach_attempt_user_day").on(t.userId,t.day), index("coach_attempt_day").on(t.day), check("coach_attempt_state",sql`${t.state} IN ('reserved','finished')`)]);
+
 // Every coach review: the AI's proposal after the code's bounds, and what the person did with it.
 export const coachProposals = sqliteTable(
   "coach_proposals",

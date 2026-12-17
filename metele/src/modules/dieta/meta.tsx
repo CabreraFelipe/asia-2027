@@ -1,8 +1,9 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { canReviewNutrition, type CoachPermissions } from "../../../shared/coach-consent";
 import { ACTIVITY_LABEL, ADULT_REQUIRED, GOAL_LABEL } from "../../../shared/meta";
 import { useAccountApi } from "../../account";
+import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
 import { fmt, Select } from "./parts";
 
@@ -31,6 +32,8 @@ export function Meta() {
   const [s, setS] = useState<State | null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const requestKey = useRef<string | null>(null);
+  useEffect(() => { requestKey.current = null; }, [api]);
   const load = useCallback(() => api<State>("/coach").then(setS, (e) => setMsg({ tone: "error", text: e.message })), [api]);
   useEffect(() => { load(); }, [load]);
 
@@ -46,6 +49,20 @@ export function Meta() {
       setBusy(false);
     }
   };
+
+  async function requestReview() {
+    const key=requestKey.current ?? crypto.randomUUID();
+    requestKey.current=key;
+    try {
+      await api("/coach/review",{method:"POST",headers:{"x-metele-coach-request":key}});
+      requestKey.current=null;
+    } catch (error) {
+      // On network/ambiguous 5xx errors retry with the same key, never silently repeat AI.
+      if (error instanceof ApiError && error.status>=400 && error.status<500 && error.code!=="coach_request_in_progress") requestKey.current=null;
+      await load();
+      throw error;
+    }
+  }
 
   function saveProfile(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -149,11 +166,11 @@ export function Meta() {
             <p className="text-soft">
               Puedo revisar tus últimas 4 semanas con los datos que autorizaste. Necesito al menos 7 días anteriores con datos de alimentación y dos pesajes separados por una semana. Los días se cierran solos y podés editarlos cuando quieras. No cambio nada hasta que apruebes la propuesta.
             </p>
-            <Button disabled={busy || s.reviewsLeft === 0} onClick={() => run(() => api("/coach/review", { method: "POST" }), "El coach te dejó una propuesta.")}>
+            <Button disabled={busy || s.reviewsLeft === 0} onClick={() => run(requestReview, "El coach te dejó una propuesta.")}>
               {busy ? "El coach está mirando tus datos…" : "Pedir revisión al coach"}
             </Button>
             <p className="text-sm text-soft">
-              {s.reviewsLeft ? `Te quedan ${s.reviewsLeft} revisiones hoy.` : "Ya usaste las revisiones de hoy."} La revisión se procesa con Workers AI de Cloudflare.
+              {s.reviewsLeft ? `Te quedan ${s.reviewsLeft} intentos de revisión.` : "Por ahora no quedan revisiones disponibles."} Los intentos iniciados cuentan aunque la IA no responda. La revisión se procesa con Workers AI de Cloudflare.
             </p>
           </div>
         )}
