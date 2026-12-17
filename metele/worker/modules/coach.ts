@@ -1,10 +1,12 @@
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { pickTarget } from "../../shared/dieta";
+import { coachDay, MIN_REVIEW_DAYS } from "../../shared/coach-context";
+import { nutritionContext } from "../coach/context";
 import { canReviewNutrition, coachConsentInput, COACH_PERMISSION_ERROR } from "../../shared/coach-consent";
 import { readCoachConsent, saveAuthorizedProposal, saveCoachConsent } from "../coach/consent";
 import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, COACH_LIMITS, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds } from "../../shared/meta";
-import { bodyMeasurements, coachProposals, dailyLogs, foodEntries, healthDaily, nutritionPlans, userSettings } from "../db/schema";
+import { bodyMeasurements, coachProposals, nutritionPlans, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
 // Mounted at /api/coach behind requireUser: c.get("userId") is always set. Every query must filter by it.
@@ -22,7 +24,7 @@ async function state(env: Env, userId: string) {
   const [settingsRows, plans, latest] = await d.batch([
     d.select().from(userSettings).where(eq(userSettings.userId, userId)).limit(1),
     d.select().from(nutritionPlans).where(eq(nutritionPlans.userId, userId)).orderBy(desc(nutritionPlans.created), desc(sql`rowid`)),
-    d.select({ weight: bodyMeasurements.weight }).from(bodyMeasurements).where(eq(bodyMeasurements.userId, userId)).orderBy(desc(bodyMeasurements.date)).limit(1),
+    d.select({ weight: bodyMeasurements.weight }).from(bodyMeasurements).where(and(eq(bodyMeasurements.userId, userId), lte(bodyMeasurements.date, coachDay()))).orderBy(desc(bodyMeasurements.date)).limit(1),
   ]);
   const settings = settingsRows[0];
   const weightKg = latest[0]?.weight ?? null;
@@ -103,17 +105,12 @@ coach.post("/review", async (c) => {
   const current = target ?? base;
   const bounds = boundsFor(settings, weightKg, current, base);
   if (!feasibleBounds(bounds)) return c.json({ error: "Con tu meta actual no encuentro un ajuste que respete todos los límites. No voy a cambiarla." }, 422);
-  const since = utcDay(-28);
-  const [weights, intake, logs, steps] = await Promise.all([
-    d.select({ date: bodyMeasurements.date, kg: bodyMeasurements.weight }).from(bodyMeasurements)
-      .where(and(eq(bodyMeasurements.userId, userId), gte(bodyMeasurements.date, since))).orderBy(bodyMeasurements.date),
-    consent.permissions.nutrition ? d.select({ date: foodEntries.date, kcal: sql<number>`round(sum(${foodEntries.kcal}))`, protein: sql<number>`round(sum(${foodEntries.protein}))` }).from(foodEntries)
-      .where(and(eq(foodEntries.userId, userId), gte(foodEntries.date, since))).groupBy(foodEntries.date).orderBy(foodEntries.date) : Promise.resolve([]),
-    consent.permissions.nutrition ? d.select({ date: dailyLogs.date, adherence: dailyLogs.adherence }).from(dailyLogs)
-      .where(and(eq(dailyLogs.userId, userId), gte(dailyLogs.date, since))).orderBy(dailyLogs.date) : Promise.resolve([]),
-    consent.permissions.activity ? d.select({ avg: sql<number | null>`avg(${healthDaily.value})` }).from(healthDaily)
-      .where(and(eq(healthDaily.userId, userId), eq(healthDaily.metric, "step_count"), gte(healthDaily.date, utcDay(-14)))) : Promise.resolve([]),
-  ]);
+  if (!consent.permissions.nutrition) return c.json({ error: "Para revisar una meta con tu historial necesito permiso para usar tu alimentación. Podés seguir usando tu meta sin habilitarlo." }, 403);
+  const context = await nutritionContext(c.env,userId,consent.permissions);
+  if (!context.coverage.sufficient) return c.json({
+    error: `Todavía no tengo suficientes datos: ${context.coverage.intakeDays}/${MIN_REVIEW_DAYS} días de alimentación confirmados y ${context.coverage.weightDays} pesajes en las últimas 4 semanas. Necesito al menos dos pesajes separados por 7 días, uno en las últimas 2 semanas. Confirmá los registros completos en Dieta. Tu meta sigue igual.`,
+    coverage: context.coverage,
+  }, 422);
 
   const facts = {
     perfil: {
@@ -124,9 +121,11 @@ coach.post("/review", async (c) => {
     meta_vigente: { kcal: current.calories, proteina_g: current.protein },
     limites: { kcal_min: bounds.kcalMin, kcal_max: bounds.kcalMax, proteina_min_g: bounds.proteinMin, proteina_max_g: bounds.proteinMax },
     ultimas_4_semanas: {
-      pesajes: weights.map((w) => [w.date, r1(w.kg)]),
-      ...(consent.permissions.nutrition ? { comido_por_dia: intake.map((x) => [x.date, x.kcal, x.protein]), cumplimiento_por_dia: logs.filter((l) => l.adherence).map((l) => [l.date, l.adherence]) } : {}),
-      ...(consent.permissions.activity ? { pasos_promedio_14_dias: steps[0]?.avg != null ? Math.round(steps[0].avg) : null } : {}),
+      desde: context.start, hasta: context.end,
+      pesajes: context.weights.map(w=>[w.date,r1(w.kg)]),
+      comido_por_dia: context.intake,
+      cobertura: { dias_confirmados: context.coverage.intakeDays, dias_sin_confirmar: context.unconfirmed, dias_confirmados_cero: context.zero, pesajes: context.coverage.weightDays },
+      ...(consent.permissions.activity ? { pasos_14_dias: context.steps, pasos_promedio_14_dias: context.steps.length ? Math.round(context.steps.reduce((sum,x)=>sum+x.value,0)/context.steps.length) : null } : {}),
     },
   };
 
@@ -136,7 +135,7 @@ coach.post("/review", async (c) => {
     "Reglas:",
     "- La propuesta tiene que quedar dentro de los límites dados (kcal_min a kcal_max, proteina_min_g a proteina_max_g).",
     "- Mirá la tendencia del peso contra el objetivo: si baja más rápido que 1 % del peso por semana, subí un poco; si no se mueve en la dirección del objetivo y la persona cumplió, ajustá en esa dirección.",
-    "- Si hay menos de 7 días con comidas registradas o menos de 2 pesajes, mantené la meta vigente y decí qué datos faltan.",
+    "- Los totales confirmados son autorreportados y pueden tener errores. No extrapoles días faltantes, parciales o cero; no interpretes un día sin pasos como cero. No inventes adherencia. El peso actual puede ser de hoy, pero el historial termina ayer.",
     "- reason: 2 o 3 oraciones que expliquen el porqué con los números de la persona. No des consejos médicos ni diagnósticos.",
     'Respondé solo con JSON: {"kcal": entero, "protein": entero, "reason": texto}.',
   ].join("\n");

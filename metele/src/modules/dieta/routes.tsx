@@ -10,7 +10,7 @@ type FoodRow = Omit<FoodInput, "kcal" | "protein" | "basis" | "meal"> & { id: st
 type Partial_ = { value: number | null; known: number };
 type Target = { calories: number; protein: number; fat: number | null; carbs: number | null; source: "plan" | "settings" | "profile"; planName: string | null } | null;
 type Log = { intakeSource?: "foods" | null; adherence: keyof typeof ADHERENCE | null; steps: number | null; energy: number | null; sleep: number | null; recovery: number | null; notes: string | null };
-type Day = { date: string; log: Log | null; foods: FoodRow[]; intake: IntakeSummary; totals: { n: number; kcal: number; protein: number; carbs: Partial_; fat: Partial_ }; target: Target };
+type Day = { date: string; coachEvidence?: { key: string | null; confirmed: boolean; usable: boolean }; log: Log | null; foods: FoodRow[]; intake: IntakeSummary; totals: { n: number; kcal: number; protein: number; carbs: Partial_; fat: Partial_ }; target: Target };
 type Saved = { id: string; kind: "favorite" | "recipe"; name: string; servings: number | null; data: Record<string, unknown> };
 type Plan = { id: string; name: string; kind: string | null; created: string | null; review: string | null; calories: number | null; protein: number | null; fat: number | null; carbs: number | null };
 
@@ -73,6 +73,7 @@ function DietaDay() {
       {error ? <Status tone="error">{error}</Status> : !day || day.date !== date ? <Status>Cargando el día…</Status> : (
         <>
           <Totals key={`totals-${date}`} day={day} act={act} />
+          <CoachDayConfirmation day={day} act={act} />
           <Meals day={day} act={act} />
           <AddFood date={date} act={act} />
           <Library date={date} saved={saved} act={act} />
@@ -84,6 +85,16 @@ function DietaDay() {
 }
 
 type Act = (fn: () => Promise<unknown>, done?: string) => Promise<void>;
+
+function CoachDayConfirmation({ day, act }: { day: Day; act: Act }) {
+  const api = useAccountApi();
+  const evidence = day.coachEvidence;
+  if (!evidence || day.date > today()) return null;
+  return <Card title="Registro de alimentación">
+    <p className="text-sm text-soft">{evidence.confirmed ? "Confirmaste los totales de este día. Si cambian, revisalos de nuevo." : "Cuando hayas anotado todo lo que comiste y tomaste, confirmá los totales. Así el Coach no confunde una parte del día con el día entero."}</p>
+    <Button className="mt-2" disabled={!evidence.confirmed && evidence.key == null} variant="ghost" onClick={()=>act(()=>api(`/dieta/day/${day.date}/coach-confirmation`,post({key:evidence.confirmed ? false : evidence.key},"PUT")),evidence.confirmed ? "Confirmación retirada." : "Registro confirmado.")}>{evidence.confirmed ? "Retirar confirmación" : "Confirmar registro completo"}</Button>
+  </Card>;
+}
 
 function Totals({ day, act }: { day: Day; act: Act }) {
   const api = useAccountApi();

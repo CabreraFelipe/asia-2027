@@ -63,7 +63,7 @@ export function Meta() {
   const p = s.profile;
   const ageBlocked = p.birthYear != null && s.adultEligible === false;
   const ready = Boolean(s.base) && !ageBlocked;
-  const consentReady = canReviewNutrition(s.consent.permissions);
+  const consentReady = canReviewNutrition(s.consent.permissions) && s.consent.permissions.nutrition;
   const hasProfileAndWeight = Object.values(p).every((value) => value != null) && s.weightKg != null;
 
   return (
@@ -105,7 +105,7 @@ export function Meta() {
           {([
             ["profile", "Perfil y metas (necesario para revisar tu meta)"],
             ["weight", "Pesajes (necesario para revisar tu meta)"],
-            ["nutrition", "Comidas y cumplimiento de la dieta"],
+            ["nutrition", "Comidas y cumplimiento de la dieta (necesario para revisar el historial)"],
             ["activity", "Pasos registrados"],
           ] as const).map(([key, label]) => (
             <label key={key} className="flex min-h-11 items-center gap-3 text-sm">
@@ -130,7 +130,7 @@ export function Meta() {
           </div>
         ) : !consentReady || (s.pending && !s.pendingAllowed) ? (
           <div className="grid gap-2">
-            <p className="text-soft">{consentReady ? "Esta propuesta necesita una nueva revisión." : "Para revisar tu meta necesito permiso para usar tu perfil y tus pesajes."}</p>
+            <p className="text-soft">{consentReady ? "Esta propuesta necesita una nueva revisión." : "Para revisar tu meta con el historial necesito permiso para usar tu perfil, tus pesajes y tu alimentación."}</p>
             {s.pending && <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar propuesta anterior</Button>}
             <Button disabled variant="ghost">Pedir revisión al coach</Button>
           </div>
@@ -147,7 +147,7 @@ export function Meta() {
         ) : (
           <div className="grid gap-3">
             <p className="text-soft">
-              Puedo revisar tus últimas 4 semanas con los datos que autorizaste. No cambio nada hasta que apruebes la propuesta.
+              Puedo revisar tus últimas 4 semanas con los datos que autorizaste. Necesito al menos 7 días de alimentación confirmados y dos pesajes separados por una semana. No cambio nada hasta que apruebes la propuesta.
             </p>
             <Button disabled={busy || s.reviewsLeft === 0} onClick={() => run(() => api("/coach/review", { method: "POST" }), "El coach te dejó una propuesta.")}>
               {busy ? "El coach está mirando tus datos…" : "Pedir revisión al coach"}

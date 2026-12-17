@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { clampProposal, COACH_LIMITS } from "../shared/meta";
 import { login } from "./helpers";
+import { coachDay, shiftCoachDay } from "../shared/coach-context";
 import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
 import { restoreInitialNativeRecords } from "../worker/native-backup-initial-restore";
 
@@ -20,11 +21,20 @@ async function setConsent(api: Awaited<ReturnType<typeof login>>["api"], permiss
   return api("/api/coach/consent", { method: "PUT", body: JSON.stringify({ expectedRevision: state.consent.revision, permissions }) });
 }
 
-async function ready(reply: unknown, authorize = true) {
+async function seedEvidence(userId: string) {
+  const today=coachDay();
+  await env.DB.batch([
+    ...[-10,-2].map(offset=>env.DB.prepare("INSERT INTO body_measurements (id,user_id,date,weight) VALUES (?,?,?,?)").bind(crypto.randomUUID(),userId,shiftCoachDay(today,offset),80)),
+    ...Array.from({length:7},(_,i)=>env.DB.prepare("INSERT INTO daily_logs (id,user_id,date,intake_kcal,protein_g,adherence,extra) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),userId,shiftCoachDay(today,-i-1),2100,150,"yes",'{"intakeComplete":true}')),
+  ]);
+}
+
+async function ready(reply: unknown, authorize = true, evidence = true) {
   const ai = fakeAI(reply);
   const { api, userId } = await login("coach", ai.e);
   expect((await api("/api/coach/profile", { method: "PUT", body: JSON.stringify(profile) })).status).toBe(200);
   expect((await api(`/api/salud/body/${new Date().toISOString().slice(0, 10)}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) })).status).toBe(200);
+  if (evidence) await seedEvidence(userId);
   if (authorize) expect((await setConsent(api)).status).toBe(200);
   return { api, ai, userId };
 }
@@ -124,14 +134,17 @@ describe("Coach permissions", () => {
     expect((await api("/api/coach/review", { method: "POST" })).status).toBe(403);
     expect(ai.calls).toHaveLength(0);
   });
-  it("omits unauthorized nutrition and activity fields from the actual AI request", async () => {
+  it("blocks unauthorized nutrition and omits unauthorized activity fields from the actual AI request", async () => {
     const { api, ai } = await ready({ kcal: 2100, protein: 150, reason: "Revisión sintética." }, false);
     expect((await setConsent(api, { ...denied, profile: true, weight: true })).status).toBe(200);
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(403);
+    expect(ai.calls).toHaveLength(0);
+    expect((await setConsent(api, { ...denied, profile: true, weight: true, nutrition: true })).status).toBe(200);
     expect((await api("/api/coach/review", { method: "POST" })).status).toBe(201);
     const input = ai.calls[0] as { messages: { role: string; content: string }[] };
     const facts = JSON.parse(input.messages.find(m => m.role === "user")!.content);
     expect(facts.ultimas_4_semanas).toHaveProperty("pesajes");
-    for (const key of ["comido_por_dia","cumplimiento_por_dia","pasos_promedio_14_dias"]) expect(facts.ultimas_4_semanas).not.toHaveProperty(key);
+    for (const key of ["pasos_14_dias","pasos_promedio_14_dias"]) expect(facts.ultimas_4_semanas).not.toHaveProperty(key);
   });
   it("revocation invalidates pending proposals and stale settings cannot grant access again", async () => {
     const { api, ai } = await ready({ kcal: 2100, protein: 150, reason: "Revisión sintética." });
@@ -178,6 +191,44 @@ describe("Coach permissions", () => {
   });
 });
 
+describe("Coach context evidence", () => {
+  it("does not call AI when data are insufficient, including today and future records", async () => {
+    const {api,ai,userId}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."},true,false);
+    const today=coachDay();
+    await env.DB.batch([0,1,2].map(offset=>env.DB.prepare("INSERT INTO daily_logs (id,user_id,date,intake_kcal,protein_g,extra) VALUES (?,?,?,?,?,?)").bind(crypto.randomUUID(),userId,shiftCoachDay(today,offset),2100,150,'{"intakeComplete":true}')));
+    expect((await api("/api/coach/review",{method:"POST"})).status).toBe(422);
+    expect(ai.calls).toHaveLength(0);
+  });
+  it("uses canonical declared totals, not food subtotals, and synced steps instead of adding manual steps", async () => {
+    const {api,ai,userId}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+    const date=shiftCoachDay(coachDay(),-1);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO food_entries (id,user_id,date,position,name,kcal,protein) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),userId,date,0,"Prueba",500,30),
+      env.DB.prepare("UPDATE daily_logs SET steps=8000 WHERE user_id=? AND date=?").bind(userId,date),
+      env.DB.prepare("INSERT INTO health_daily (id,user_id,date,metric,value,unit,source,updated_at) VALUES (?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),userId,date,"step_count",0,"pasos","test",Date.now()),
+    ]);
+    expect((await api("/api/coach/review",{method:"POST"})).status).toBe(201);
+    const input=ai.calls[0] as {messages:{role:string;content:string}[]};
+    const facts=JSON.parse(input.messages.find(m=>m.role==="user")!.content).ultimas_4_semanas;
+    expect(facts.comido_por_dia.find((x:{date:string})=>x.date===date)).toMatchObject({kcal:2100,protein:150,fuente_kcal:"declared"});
+    expect(facts.pasos_14_dias).toContainEqual({date,value:0,source:"health"});
+  });
+  it("requires explicit confirmation for food totals and invalidates it if totals change", async () => {
+    const {api,userId}=await ready({},true,false);
+    const date=shiftCoachDay(coachDay(),-1);
+    const foodId=crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO food_entries (id,user_id,date,position,name,kcal,protein) VALUES (?,?,?,?,?,?,?)").bind(foodId,userId,date,0,"Prueba",2000,150).run();
+    const read=async()=> (await (await api(`/api/dieta/day/${date}`)).json<{coachEvidence:{key:string;confirmed:boolean}}>()).coachEvidence;
+    const before=await read();
+    expect(before.confirmed).toBe(false);
+    expect((await api(`/api/dieta/day/${date}/coach-confirmation`,{method:"PUT",body:JSON.stringify({key:before.key})})).status).toBe(200);
+    expect((await read()).confirmed).toBe(true);
+    await env.DB.prepare("UPDATE food_entries SET kcal=1800 WHERE id=? AND user_id=?").bind(foodId,userId).run();
+    expect((await read()).confirmed).toBe(false);
+    expect((await api(`/api/dieta/day/${date}/coach-confirmation`,{method:"PUT",body:JSON.stringify({key:before.key})})).status).toBe(409);
+  });
+});
+
 describe("AI coach", () => {
   it("proposes, the person approves, and it can be undone", async () => {
     const { api, ai } = await ready({ kcal: 2100, protein: 160, reason: "Bajaste 0,3 kg por semana cumpliendo: subo un poco." });
@@ -201,9 +252,10 @@ describe("AI coach", () => {
   it("reads the OpenAI-style answer production returns", async () => {
     const ai = fakeAI(null);
     ai.e = { ...env, AI: { run: async () => ({ choices: [{ message: { content: JSON.stringify({ kcal: 2050, protein: 155, reason: "Vas bien: ajusto un poco hacia tu objetivo." }) } }] }) } } as unknown as typeof env;
-    const { api } = await login("coach", ai.e);
+    const { api, userId } = await login("coach", ai.e);
     await api("/api/coach/profile", { method: "PUT", body: JSON.stringify(profile) });
     await api(`/api/salud/body/${new Date().toISOString().slice(0, 10)}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) });
+    await seedEvidence(userId);
     expect((await setConsent(api)).status).toBe(200);
     const res = await api("/api/coach/review", { method: "POST" });
     expect(res.status).toBe(201);
