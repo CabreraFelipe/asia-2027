@@ -312,3 +312,26 @@ describe("origin of an imported nutritional target",()=>{
     expect((await read(b.api)).target).toEqual(daily);
   });
 });
+
+it("restores the selected older nutrition plan instead of silently choosing the newest one",async()=>{
+  const a=await login("restore-active-plan");
+  const create=async(name:string,calories:number)=>{
+    const response=await a.api("/api/dieta/plans",{method:"POST",...json({name,calories,protein:150,fat:60})});
+    expect(response.status).toBe(201);
+    return (await response.json<{id:string}>()).id;
+  };
+  const first=await create("Plan elegido",2200);
+  const second=await create("Plan nuevo",2500);
+  await env.DB.prepare("UPDATE nutrition_plans SET created='2026-12-01' WHERE id=? AND user_id=?").bind(first,a.userId).run();
+  await env.DB.prepare("UPDATE nutrition_plans SET created='2026-12-02' WHERE id=? AND user_id=?").bind(second,a.userId).run();
+  expect((await a.api(`/api/dieta/plans/${first}/activate`,{method:"POST"})).status).toBe(200);
+  const snap=await captureNativeSnapshot(env.DB,a.userId);
+  const b=await login("restore-active-plan-dest");
+  await restoreInitialNativeRecords(env.DB,b.userId,snap);
+  const result=await (await b.api("/api/dieta/plans")).json<{activeId:string;target:unknown;plans:{id:string;name:string}[]}>();
+  expect(result.target).toMatchObject({origin:"plan",calories:2200,planName:"Plan elegido"});
+  expect(result.activeId).toBe(result.plans.find(p=>p.name==="Plan elegido")?.id);
+  expect(result.activeId).not.toBe(first);
+  expect(result.plans).toHaveLength(2);
+  expect(await captureNativeSnapshot(env.DB,a.userId)).toEqual(snap);
+});

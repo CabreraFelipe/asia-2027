@@ -90,3 +90,19 @@ describe("native merge selection",()=>{
     expect(()=>selectNativeMerge(a,b,[{table:"goals",sourceId:"new"}])).toThrow("selección");
   });
 });
+
+it("does not substitute an unselected active nutrition plan and reuses only an exact matched plan",()=>{
+  const a=fixture(),b=fixture();
+  const plan=row("nutrition_plans",{id:"chosen",legacy_ref:"chosen-key",name:"Plan elegido",calories:2400,protein:150,fat:60});
+  a.tables.nutrition_plans.push(plan);
+  a.tables.user_settings.push(row("user_settings",{prefs:'{"targetSource":"plan","dietaPlanId":"chosen","other":7}'}));
+  const settings=[{table:"user_settings",sourceId:"settings"}] as const;
+  expect(()=>selectNativeMerge(a,b,settings)).toThrow("incluí también el plan");
+  const selected=selectNativeMerge(a,b,[...settings,{table:"nutrition_plans",sourceId:"chosen"}]);
+  expect(selected.selectedSnapshot.tables.nutrition_plans[0]?.id).toBe("chosen");
+  b.tables.nutrition_plans.push({...plan,id:"existing"});
+  const matched=selectNativeMerge(a,b,settings);
+  expect(JSON.parse(String(matched.selectedSnapshot.tables.user_settings[0]?.prefs))).toEqual({targetSource:"plan",dietaPlanId:"existing",other:7});
+  expect(matched.selectedSnapshot.tables.nutrition_plans).toHaveLength(0);
+  expect(JSON.parse(String(a.tables.user_settings[0]?.prefs)).dietaPlanId).toBe("chosen");
+});
