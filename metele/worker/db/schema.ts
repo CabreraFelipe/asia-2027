@@ -213,6 +213,7 @@ export const goals = sqliteTable(
     title: text("title").notNull(),
     kind: text("kind"),
     target: text("target"),
+    targetWeightKg: real("target_weight_kg"),
     motivation: text("motivation"),
     startDate: text("start_date"),
     deadline: text("deadline"),

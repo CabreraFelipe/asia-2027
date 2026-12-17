@@ -7,6 +7,8 @@ import type { InicioToday } from "../shared/inicio";
 import full from "../tools/backup-fixtures/out/full.json";
 import manifest from "../tools/backup-fixtures/out/manifest.json";
 import { login } from "./helpers";
+import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
+import { restoreInitialNativeRecords } from "../worker/native-backup-initial-restore";
 
 type Summary = {
   weights: { date: string; weight: number; avg: number }[];
@@ -36,9 +38,9 @@ describe("progreso", () => {
     const s = await res.json<Summary>();
     expect(s.weights).toHaveLength(f.counts.weights);
     expect(s.weights.map((w) => w.date)).toEqual([...s.weights.map((w) => w.date)].sort());
-    expect(s).toMatchObject({ baselineKg: 86.4, heightM: 1.78, primaryGoal: { title: "Asia 2027", targetKg: 72, deadline: "2027-03-08" } });
+    expect(s).toMatchObject({ baselineKg: 86.4, heightM: 1.78, primaryGoal: { title: "Asia 2027", targetKg: null, deadline: "2027-03-08" } });
     expect(s.bmi).toBeCloseTo(s.weights.at(-1)!.weight / 1.78 ** 2, 1);
-    expect(s.projection?.status).toMatch(/reached|notReached|wrongWay|unsteady|atGoal/);
+    expect(s.projection).toBeNull();
 
     // Direct recomputation from the fixture's diet days.
     const byWeek = new Map<string, { yes: number; rated: number }>();
@@ -80,8 +82,8 @@ describe("progreso", () => {
     // A closed goal is history.
     expect((await api(`/api/progreso/goals/${second}`, { method: "PUT", ...json({ ...base, title: "Otra" }) })).status).toBe(409);
     const s = await (await api("/api/progreso/summary?today=2026-12-20")).json<Summary>();
-    expect(s.primaryGoal).toMatchObject({ title: "Bajar a 74", targetKg: 75 });
-    expect(s.projection?.status).toBe("insufficient");
+    expect(s.primaryGoal).toMatchObject({ title: "Bajar a 74", targetKg: null });
+    expect(s.projection).toBeNull();
   });
 
   it("preserves existing primary goals during imports and resolves old conflicts only by explicit choice", async () => {
@@ -150,4 +152,48 @@ describe("progreso", () => {
     expect((await b.api(`/api/progreso/goals/${id}`, { method: "PUT", ...json({ title: "Robada", kind: "Otro", startDate: "2026-12-01" }) })).status).toBe(404);
     expect((await (await a.api("/api/progreso/goals")).json<{ goals: Goal[] }>()).goals[0]).toMatchObject({ title: "Mía" });
   });
+});
+
+it("uses only an explicitly entered optional weight goal, protects old clients and isolates accounts",async()=>{
+  const a=await login("structured-weight"),b=await login("structured-weight-other");
+  const body={title:"Peso de prueba",kind:"Peso corporal",target:"Bajar 10 kg",startDate:"2026-12-01",isPrimary:true};
+  const post=(data:unknown)=>a.api("/api/progreso/goals",{method:"POST",...json(data)});
+  expect((await post({...body,targetWeightKg:74.5})).status).toBe(422);
+  expect((await a.api("/api/coach/profile",{method:"PUT",...json({sex:"m",birthYear:1990,heightM:1.78,activity:"moderate",goalDirection:"lose"})})).status).toBe(200);
+  expect((await post({...body,targetWeightKg:40})).status).toBe(422);
+  expect((await post({...body,targetWeightKg:74.55})).status).toBe(400);
+  expect((await post({...body,kind:"Fuerza",targetWeightKg:74.5})).status).toBe(400);
+  const created=await post({...body,targetWeightKg:74.5});
+  expect(created.status).toBe(201);
+  const {id}=await created.json<{id:string}>();
+  const read=async(api:typeof a.api)=> (await (await api("/api/coach")).json<{weightGoal:unknown}>()).weightGoal;
+  expect(await read(a.api)).toMatchObject({kg:74.5,unit:"kg",status:"Activa",deadline:null});
+  expect(await read(b.api)).toBeNull();
+  const summary=await (await a.api("/api/progreso/summary")).json<Summary&{weightGoal:unknown}>();
+  expect(summary.weightGoal).toEqual(await read(a.api));
+  expect(summary.projection).toBeNull();
+  expect((await a.api(`/api/progreso/goals/${id}`,{method:"PUT",...json({...body,title:"Editada"})})).status).toBe(200);
+  expect(await read(a.api)).toMatchObject({kg:74.5,title:"Editada"});
+  expect((await a.api(`/api/progreso/goals/${id}`,{method:"PUT",...json({...body,status:"Pausada"})})).status).toBe(200);
+  expect(await read(a.api)).toMatchObject({kg:74.5,status:"Pausada",active:false});
+  expect((await b.api(`/api/progreso/goals/${id}`,{method:"PUT",...json({...body,targetWeightKg:80})})).status).toBe(404);
+  expect((await a.api(`/api/progreso/goals/${id}`,{method:"PUT",...json({...body,targetWeightKg:null})})).status).toBe(200);
+  expect(await read(a.api)).toMatchObject({kg:null});
+});
+
+it("preserves structured weight and legacy text through native restore without reviving authorization",async()=>{
+  const a=await login("weight-snapshot-source");
+  expect((await a.api("/api/coach/profile",{method:"PUT",...json({sex:"m",birthYear:1990,heightM:1.78,activity:"moderate",goalDirection:"lose"})})).status).toBe(200);
+  expect((await a.api("/api/progreso/goals",{method:"POST",...json({title:"Peso final",kind:"Peso corporal",target:"Mi texto original",targetWeightKg:74.5,startDate:"2026-12-01",isPrimary:true})})).status).toBe(201);
+  const s=await captureNativeSnapshot(env.DB,a.userId);
+  expect(s.tables.goals[0]).toMatchObject({target:"Mi texto original",target_weight_kg:74.5});
+  const b=await login("weight-snapshot-dest");
+  await restoreInitialNativeRecords(env.DB,b.userId,s);
+  const restored=await captureNativeSnapshot(env.DB,b.userId);
+  expect(restored.tables.goals[0]).toMatchObject({target:"Mi texto original",target_weight_kg:74.5});
+  expect(restored.tables.goals[0]!.id).not.toBe(s.tables.goals[0]!.id);
+  const old={version:"metele-native-snapshot-v1",tables:{...s.tables,goals:s.tables.goals.map(g=>Object.fromEntries(Object.entries(g).filter(([k])=>k!=="target_weight_kg")))}};
+  const c=await login("weight-v1-dest");
+  await restoreInitialNativeRecords(env.DB,c.userId,old);
+  expect((await captureNativeSnapshot(env.DB,c.userId)).tables.goals[0]).toMatchObject({target:"Mi texto original",target_weight_kg:null});
 });

@@ -1,4 +1,5 @@
-export const NATIVE_SNAPSHOT_VERSION = "metele-native-snapshot-v1" as const;
+export const NATIVE_SNAPSHOT_VERSION = "metele-native-snapshot-v2" as const;
+const LEGACY_SNAPSHOT_VERSION="metele-native-snapshot-v1";
 export const MAX_SNAPSHOT_ROWS_PER_TABLE = 20_000;
 export const MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024;
 
@@ -9,7 +10,7 @@ export const NATIVE_SNAPSHOT_TABLES = [
   { table: "daily_logs", columns: ["id","date","adherence","steps","energy","sleep","recovery","notes","intake_kcal","protein_g","checkin","extra","import_id","intake_source"], owner: "user_id", order: ["id"] },
   { table: "exercises", columns: ["id","legacy_ref","name","technique","video","image_ref","muscles","import_id"], owner: "user_id", order: ["id"] },
   { table: "food_entries", columns: ["id","date","position","meal","name","basis","kcal","protein","carbs","fat","fiber","barcode","source","origin"], owner: "user_id", order: ["id"] },
-  { table: "goals", columns: ["id","legacy_ref","title","kind","target","motivation","start_date","deadline","status","closed_on","result","is_primary","import_id","created_at"], owner: "user_id", order: ["id"] },
+  { table: "goals", columns: ["id","legacy_ref","title","kind","target","motivation","start_date","deadline","status","closed_on","result","is_primary","import_id","created_at","target_weight_kg"], owner: "user_id", order: ["id"] },
   { table: "health_daily", columns: ["id","date","metric","value","unit","source","updated_at","observed_at"], owner: "user_id", order: ["id"] },
   { table: "imports", columns: ["id","format","file_sha256","counts","created_at","manifest_sha256"], owner: "user_id", order: ["id"] },
   { table: "journal_entries", columns: ["id","date","text","import_id"], owner: "user_id", order: ["id"] },
@@ -66,10 +67,11 @@ function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]) 
 // Structural validation only: domain constraints and destination remapping are separate restore gates.
 // Do not silently strip extra fields (including credentials), fill missing columns or coerce values.
 export function validateNativeSnapshot(value: unknown): NativeSnapshot {
-  if (!isRecord(value) || !hasExactKeys(value, ["version", "tables"]) || value.version !== NATIVE_SNAPSHOT_VERSION ||
+  if (!isRecord(value) || !hasExactKeys(value, ["version", "tables"]) || (value.version !== NATIVE_SNAPSHOT_VERSION && value.version !== LEGACY_SNAPSHOT_VERSION) ||
       !isRecord(value.tables) || !hasExactKeys(value.tables, NATIVE_SNAPSHOT_TABLES.map((spec) => spec.table))) {
     throw new SnapshotError("El formato del respaldo no coincide.");
   }
+  const legacy=value.version===LEGACY_SNAPSHOT_VERSION;
   const encoder = new TextEncoder();
   let bytes = 0;
   for (const spec of NATIVE_SNAPSHOT_TABLES) {
@@ -77,7 +79,7 @@ export function validateNativeSnapshot(value: unknown): NativeSnapshot {
     if (!Array.isArray(rows) || rows.length > MAX_SNAPSHOT_ROWS_PER_TABLE) throw new SnapshotError("Cantidad de registros no válida.");
     const keys = new Set<string>();
     // Archive log order and single-row profiles omit their source keys intentionally.
-    const columns: readonly string[] = spec.columns;
+    const columns: readonly string[] = legacy&&spec.table==="goals" ? spec.columns.filter(key=>key!=="target_weight_kg") : spec.columns;
     const identity = spec.order.filter((key) => columns.includes(key));
     for (const row of rows) {
       if (!isRecord(row) || !hasExactKeys(row, columns) ||
@@ -95,7 +97,8 @@ export function validateNativeSnapshot(value: unknown): NativeSnapshot {
       if (bytes > MAX_SNAPSHOT_BYTES) throw new SnapshotError("El respaldo supera el límite de datos de esta versión.");
     }
   }
-  const snapshot = value as NativeSnapshot;
+  // Only the precisely recognized old schema gets an explicit null. No other missing field is accepted.
+  const snapshot = (legacy ? {version:NATIVE_SNAPSHOT_VERSION,tables:{...value.tables,goals:(value.tables.goals as SnapshotRow[]).map(row=>({...row,target_weight_kg:null}))}} : value) as NativeSnapshot;
   if (snapshot.tables.users.length !== 1 || snapshot.tables.user_settings.length > 1) throw new SnapshotError("Cantidad de perfiles no válida.");
   validateLinks(snapshot.tables);
   return snapshot;

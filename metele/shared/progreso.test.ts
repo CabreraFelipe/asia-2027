@@ -119,10 +119,11 @@ describe("training", () => {
 });
 
 describe("goals", () => {
-  it("reads the target kg of weight goals only", () => {
-    expect(targetKg({ kind: "Peso corporal", target: "72 kg" })).toBe(72);
-    expect(targetKg({ kind: "Peso corporal", target: "llegar a 74,5" })).toBe(74.5);
-    expect(targetKg({ kind: "Fuerza", target: "100 kg" })).toBeNull();
+  it("reads explicit weight only, never interprets free text", () => {
+    expect(targetKg({ kind: "Peso corporal", targetWeightKg: 72 })).toBe(72);
+    expect(targetKg({ kind: "Peso corporal" })).toBeNull();
+    expect(targetKg({ kind: "Peso corporal", targetWeightKg: 74.5 })).toBe(74.5);
+    expect(targetKg({ kind: "Fuerza", targetWeightKg: 100 })).toBeNull();
   });
   it("validates in Spanish and clears close fields on open goals", () => {
     const ok = goalInput.parse({ title: " Correr ", kind: "Hábitos", startDate: "2026-12-01", closedOn: "2026-12-02", result: "x" });

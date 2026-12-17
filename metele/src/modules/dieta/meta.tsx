@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router";
 import { canReviewNutrition, type CoachPermissions } from "../../../shared/coach-consent";
 import { targetLabel, type NutritionTarget } from "../../../shared/dieta";
+import { type weightGoalView } from "../../../shared/progreso";
 import { ACTIVITY_LABEL, ADULT_REQUIRED, GOAL_LABEL } from "../../../shared/meta";
 import { useAccountApi } from "../../account";
 import { ApiError } from "../../api";
@@ -12,6 +13,7 @@ type Target = NutritionTarget | null;
 type State = {
   profile: { sex: "m" | "f" | null; birthYear: number | null; heightM: number | null; activity: keyof typeof ACTIVITY_LABEL | null; goalDirection: keyof typeof GOAL_LABEL | null };
   weightKg: number | null;
+  weightGoal: ReturnType<typeof weightGoalView>;
   adultEligible: boolean;
   consent: { revision: string | null; permissions: CoachPermissions };
   pendingAllowed: boolean;
@@ -106,6 +108,16 @@ export function Meta() {
             Estimación con tu perfil: metabolismo en reposo {fmt(s.base.bmr)} kcal, mantenimiento {fmt(s.base.maintenance)} kcal → meta base {fmt(s.base.calories)} kcal y {fmt(s.base.protein)} g de proteína.
           </p>
         )}
+      </Card>
+
+      <Card title="Objetivo de peso">
+        {s.weightGoal?.kg!=null ? <>
+          <p className="text-2xl font-extrabold tabular-nums">{s.weightGoal.kg.toLocaleString("es-UY")} kg</p>
+          <p className="text-sm text-soft">{s.weightGoal.title} · {s.weightGoal.status}{!s.weightGoal.deadline && " · Sin plazo"}</p>
+          {s.weightGoal.issue && <p className="mt-2 text-sm text-soft">{s.weightGoal.issue}</p>}
+          {s.weightGoal.notice && <p className="mt-2 text-sm text-soft">{s.weightGoal.notice}</p>}
+        </> : <p className="text-soft">No tenés una meta principal con peso objetivo numérico. Es opcional.</p>}
+        <Link className="mt-2 inline-block text-accent underline" to="/progreso">Gestionar objetivos en Progreso</Link>
       </Card>
 
       <Card title="Elegir mi meta">

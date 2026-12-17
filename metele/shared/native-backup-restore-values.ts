@@ -15,7 +15,7 @@ const rules = {
   daily_logs: { required: ["id","date"], integers: ["steps","energy","recovery","intake_kcal","protein_g"], reals: ["sleep"], json: ["checkin","extra"], enums: { adherence: ["yes","partial","no","vacation"], intake_source: ["foods"] }, unique: [["date"]] },
   exercises: { required: ["id","name"], json: ["muscles"], unique: [["legacy_ref"]] },
   food_entries: { required: ["id","date","position","name"], integers: ["position"], reals: ["kcal","protein","carbs","fat","fiber"] },
-  goals: { required: ["id","title","status","is_primary","created_at"], integers: ["is_primary","created_at"], enums: { is_primary: [0,1] }, unique: [["legacy_ref"]] },
+  goals: { required: ["id","title","status","is_primary","created_at"], integers: ["is_primary","created_at"], reals:["target_weight_kg"], enums: { is_primary: [0,1] }, unique: [["legacy_ref"]] },
   health_daily: { required: ["id","date","metric","value","source","updated_at"], integers: ["updated_at","observed_at"], reals: ["value"], unique: [["date","metric"]] },
   journal_entries: { required: ["id","date","text"], unique: [["date"]] },
   nutrition_plans: { required: ["id","name"], integers: ["calories","protein","fat"], json: ["shares"], unique: [["legacy_ref"]] },
@@ -45,6 +45,7 @@ function validateRow(table: Table, row: SnapshotRow, rule: Rule) {
       try { JSON.parse(value as string); } catch { throw fail(table, key); }
     }
   }
+  if(table==="goals"&&row.target_weight_kg!==null&&(row.kind!=="Peso corporal"||typeof row.target_weight_kg!=="number"||row.target_weight_kg<20||row.target_weight_kg>300||Math.abs(row.target_weight_kg*10-Math.round(row.target_weight_kg*10))>=1e-8)) throw fail(table,"target_weight_kg");
   if (table === "imports") {
     if (row.format === NATIVE_PROVENANCE_FORMAT) {
       if (!isNativeProvenanceKey(row.file_sha256) || row.manifest_sha256 !== null || row.counts !== "{}") throw fail(table, "file_sha256");

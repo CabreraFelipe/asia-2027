@@ -111,3 +111,18 @@ describe("native backup payload", () => {
     await expect(readNativeBackup(new Blob(parts), phrase, async () => { throw new Error("stage failed"); })).rejects.toThrow("stage failed");
   });
 });
+
+it("reads a genuinely encrypted v1 archive without inventing a numerical weight and round-trips v2",async()=>{
+  const current=fixture();
+  current.tables.goals.push(row("goals",{id:"old",title:"Meta anterior",kind:"Peso corporal",target:"Bajar 10 kg",status:"Activa",is_primary:1,created_at:1796083200123}));
+  const old={version:"metele-native-snapshot-v1",tables:{...current.tables,goals:current.tables.goals.map(g=>Object.fromEntries(Object.entries(g).filter(([k])=>k!=="target_weight_kg")))}};
+  const json=new TextEncoder().encode(JSON.stringify(old)),header=new Uint8Array(12);
+  header.set(new TextEncoder().encode("METDATA1"));
+  new DataView(header.buffer).setUint32(8,json.length);
+  const encrypted=await collect(encodeNativeArchive([header,json],phrase));
+  const normalized=await readNativeBackup(new Blob(encrypted),phrase,ignore);
+  expect(normalized).toEqual(current);
+  expect(normalized.tables.goals[0]).toMatchObject({target:"Bajar 10 kg",target_weight_kg:null});
+  normalized.tables.goals[0]!.target_weight_kg=74.5;
+  expect(await readNativeBackup(new Blob(await collect(encodeNativeBackup(normalized,[],phrase))),phrase,ignore)).toEqual(normalized);
+});
