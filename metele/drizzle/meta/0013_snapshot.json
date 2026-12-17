@@ -2972,6 +2972,35 @@
           "value": "\"coach_attempts\".\"state\" IN ('reserved','finished')"
         }
       }
+    },
+    "coach_daily_usage": {
+      "name": "coach_daily_usage",
+      "columns": {
+        "day": {
+          "name": "day",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "coach_daily_usage_nonnegative": {
+          "name": "coach_daily_usage_nonnegative",
+          "value": "\"coach_daily_usage\".\"attempts\" >= 0"
+        }
+      }
     }
   },
   "views": {},

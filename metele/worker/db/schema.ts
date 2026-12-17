@@ -180,6 +180,11 @@ export const coachAttempts = sqliteTable("coach_attempts", {
   state: text("state", { enum: ["reserved","finished"] }).notNull(), createdAt: integer("created_at").notNull(),
 }, (t) => [uniqueIndex("coach_attempt_request").on(t.userId,t.requestKey), index("coach_attempt_user_day").on(t.userId,t.day), index("coach_attempt_day").on(t.day), check("coach_attempt_state",sql`${t.state} IN ('reserved','finished')`)]);
 
+// Account-independent aggregate maintained by the migration's INSERT trigger.
+export const coachDailyUsage = sqliteTable("coach_daily_usage", {
+  day: text("day").primaryKey().notNull(), attempts: integer("attempts").notNull(),
+}, (t) => [check("coach_daily_usage_nonnegative",sql`${t.attempts} >= 0`)]);
+
 // Every coach review: the AI's proposal after the code's bounds, and what the person did with it.
 export const coachProposals = sqliteTable(
   "coach_proposals",

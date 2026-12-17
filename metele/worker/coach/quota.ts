@@ -4,10 +4,10 @@ export const quotaDay = (now = new Date()) => now.toISOString().slice(0,10);
 export const REQUEST_HEADER = "x-metele-coach-request";
 export const validRequestKey = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 
-// One reservation per actual AI attempt. Old proposals still count until the
-// day rolls over, but a proposal created by a reservation is not counted twice.
-const personal = "(SELECT count(*) FROM coach_attempts WHERE user_id=?1 AND day=?2)+(SELECT count(*) FROM coach_proposals p WHERE p.user_id=?1 AND p.day=?2 AND NOT EXISTS (SELECT 1 FROM coach_attempts a WHERE a.id=p.id AND a.user_id=p.user_id))";
-const global = "(SELECT count(*) FROM coach_attempts WHERE day=?2)+(SELECT count(*) FROM coach_proposals p WHERE p.day=?2 AND NOT EXISTS (SELECT 1 FROM coach_attempts a WHERE a.id=p.id AND a.user_id=p.user_id))";
+// Operational reservations only. Migration seeds proposals on deployment day.
+// The anonymous daily aggregate survives account deletion. Restore is not AI use.
+const personal = "(SELECT count(*) FROM coach_attempts WHERE user_id=?1 AND day=?2)";
+const global = "COALESCE((SELECT attempts FROM coach_daily_usage WHERE day=?2),0)";
 
 export async function quotaRemaining(db: D1Database, userId: string, day = quotaDay()) {
   const counts = await db.prepare("SELECT "+personal+" AS personal, "+global+" AS total").bind(userId,day).first<{personal:number;total:number}>();

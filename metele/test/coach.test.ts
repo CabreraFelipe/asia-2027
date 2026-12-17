@@ -260,15 +260,17 @@ describe("Coach attempt quota",()=>{
     expect((await api("/api/coach/review",{method:"POST",headers})).status).toBe(409);
     expect(ai.calls).toHaveLength(1);
     expect(await quotaRemaining(env.DB,userId)).toBe(COACH_LIMITS.perUserPerDay-1);
-    expect((await captureNativeSnapshot(env.DB,userId)).tables).not.toHaveProperty("coach_attempts");
+    const snapshot=await captureNativeSnapshot(env.DB,userId);
+    expect(snapshot.tables).not.toHaveProperty("coach_attempts");
+    expect(snapshot.tables).not.toHaveProperty("coach_daily_usage");
   });
-  it("counts old proposals without double counting new ones, and resets at the UTC boundary",async()=>{
+  it("does not count restored historical proposals or double count new ones, and resets at the UTC boundary",async()=>{
     const {api,userId}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
     const day=quotaDay();
     await env.DB.prepare("INSERT INTO coach_proposals (id,user_id,day,kcal,protein,reason,adjusted,status) VALUES (?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),userId,day,2100,150,"Antigua",0,"dismissed").run();
-    expect(await quotaRemaining(env.DB,userId,day)).toBe(COACH_LIMITS.perUserPerDay-1);
+    expect(await quotaRemaining(env.DB,userId,day)).toBe(COACH_LIMITS.perUserPerDay);
     expect((await api("/api/coach/review",{method:"POST"})).status).toBe(201);
-    expect(await quotaRemaining(env.DB,userId,day)).toBe(COACH_LIMITS.perUserPerDay-2);
+    expect(await quotaRemaining(env.DB,userId,day)).toBe(COACH_LIMITS.perUserPerDay-1);
     expect(await quotaRemaining(env.DB,userId,shiftCoachDay(day,1))).toBe(COACH_LIMITS.perUserPerDay);
     expect(quotaDay(new Date("2026-12-17T23:59:59Z"))).toBe("2026-12-17");
     expect(quotaDay(new Date("2026-12-18T00:00:00Z"))).toBe("2026-12-18");
@@ -277,8 +279,13 @@ describe("Coach attempt quota",()=>{
     const a=await ready({},true,false), b=await ready({},true,false);
     const day="2099-01-01";
     const rev=async(api:typeof a.api)=>(await (await api("/api/coach")).json<{consent:{revision:string}}>()).consent.revision;
-    // Fill the shared daily quota through synthetic rows distributed over accounts.
-    for(let remaining=COACH_LIMITS.allUsersPerDay-1;remaining>0;remaining-=COACH_LIMITS.perUserPerDay) {
+    // Fill the shared daily quota and delete a synthetic account; past
+    // aggregate consumption remains but the personal rows disappear.
+    const removed=await login("quota-deleted");
+    await seedAttempts(removed.userId,day,1);
+    await env.DB.prepare("DELETE FROM users WHERE id=?").bind(removed.userId).run();
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM coach_attempts WHERE user_id=?").bind(removed.userId).first<number>("n")).toBe(0);
+    for(let remaining=COACH_LIMITS.allUsersPerDay-2;remaining>0;remaining-=COACH_LIMITS.perUserPerDay) {
       const other=await login("quota-other");
       await seedAttempts(other.userId,day,Math.min(remaining,COACH_LIMITS.perUserPerDay));
     }
