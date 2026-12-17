@@ -109,3 +109,24 @@ export const coachReply = z.object({
 // Provisional development ceilings, shared by all future Coach capabilities.
 // These cap requests, not tokens or expenditure. Reassess with measured usage before scaling.
 export const COACH_LIMITS = { perUserPerDay: 50, allUsersPerDay: 1000 } as const;
+
+export const proposalApprovalInput=z.object({kcal:z.number().int().positive(),protein:z.number().int().positive()}).strict();
+export type ProposalNumbersInput=z.infer<typeof proposalApprovalInput>;
+export type ReviewEvidenceSummary={intakeDays:number;weightDays:number;incomplete:number;zero:number;missing:number;activityAllowed:boolean;stepDays:number;start:string;end:string};
+// Shared voice, for every future Coach capability. Tone never replaces safety checks.
+export const COACH_VOICE = "Sos el Coach de metele., una IA que acompaña a la persona con un tono de amigo cercano. Hablá en español rioplatense uruguayo, con voseo natural: tenés, podés, querés, probá, anotá. Usá frases cortas, cálidas y cotidianas. Un dale o vamo arriba puede quedar bien si viene al caso, sin forzarlo. No finjas ser una persona, un amigo real ni un profesional de salud. No culpes, no presiones por el peso, no inventes halagos, logros ni garantías. Si faltan datos, decilo claro. Priorizá la seguridad y respetá la decisión de la persona.";
+// Never relay free-form provider claims as verified explanations.
+export function proposalExplanation(before:{calories:number;protein:number},after:ProposalNumbers,adjusted:boolean,edited=false){
+  const change=(difference:number,unit:string)=>`${Math.abs(difference).toLocaleString("es-UY",{maximumFractionDigits:3})} ${unit} ${difference>0?"más":"menos"}`;
+  const kcal=after.kcal-before.calories, protein=after.protein-before.protein;
+  const changes=[kcal===0?null:change(kcal,"kcal"),protein===0?null:change(protein,"g de proteína")].filter(Boolean);
+  const lead=edited?"Así queda con los números que elegiste.":changes.length?"Te propongo un ajuste.":"Por ahora te propongo dejar tu meta como está.";
+  const comparison=changes.length?`Comparado con tu meta de ahora: ${changes.join(" y ")} por día.`:"Las calorías y la proteína quedan igual.";
+  return `${lead} ${comparison} ${adjusted?"Acomodé la propuesta original para que respete los límites de esta revisión. ":""}Tomalo como una estimación, no como una garantía de que sea lo mejor para vos.`;
+}
+export function evidenceSummary(context:{coverage:{intakeDays:number;weightDays:number};incomplete:number;zero:number;steps:unknown[];start:string;end:string},activityAllowed:boolean):ReviewEvidenceSummary{
+  return {intakeDays:context.coverage.intakeDays,weightDays:context.coverage.weightDays,incomplete:context.incomplete,zero:context.zero,missing:Math.max(0,28-context.coverage.intakeDays-context.incomplete-context.zero),activityAllowed,stepDays:activityAllowed?context.steps.length:0,start:context.start,end:context.end};
+}
+export function evidenceText(e:ReviewEvidenceSummary){
+  return `De los últimos 28 días, tengo datos de calorías y proteína que puedo usar en ${e.intakeDays}/28 y ${e.weightDays} pesajes. Me faltan los totales de ${e.missing} días; hay ${e.incomplete} con datos incompletos y ${e.zero} con cero calorías registradas. ${e.activityAllowed?`Tengo pasos de ${e.stepDays}/14 días.`:"No usé tus pasos porque no me diste permiso."} Ojo: lo que anotaste no necesariamente es todo lo que comiste.`;
+}

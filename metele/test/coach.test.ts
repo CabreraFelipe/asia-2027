@@ -329,7 +329,9 @@ describe("AI coach", () => {
     expect((await setConsent(api)).status).toBe(200);
     const res = await api("/api/coach/review", { method: "POST" });
     expect(res.status).toBe(201);
-    expect(await res.json()).toMatchObject({ reason: "Vas bien: ajusto un poco hacia tu objetivo." });
+    const reply=await res.json<{reason:string}>();
+    expect(reply.reason).toContain("7/28");
+    expect(reply.reason).not.toContain("Vas bien");
   });
 
   it("numbers outside the bounds are pulled back in by code", async () => {
@@ -542,5 +544,41 @@ describe("explicit nutritional target origin",()=>{
     expect((await a.api("/api/coach/target",{method:"PUT",body:JSON.stringify({origin:"calculated"})})).status).toBe(422);
     expect((await (await a.api("/api/coach")).json<State>()).target).toMatchObject({origin:"manual",calories:2100});
     expect((await (await b.api("/api/coach")).json<State>()).target).toBeNull();
+  });
+});
+
+describe("review experience and explicit edited approval",()=>{
+  it("does not display invented provider claims and retains real coverage",async()=>{
+    const {api}=await ready({kcal:900,protein:400,reason:"Bajaste 99 kg, cumpliste todo y necesitás 900 kcal."});
+    const response=await api("/api/coach/review",{method:"POST"});
+    expect(response.status).toBe(201);
+    const p=await response.json<{reason:string;adjusted:boolean;id:string}>();
+    expect(p.adjusted).toBe(true);
+    expect(p.reason).not.toMatch(/99 kg|900 kcal|cumpliste todo/);
+    expect(p.reason).toContain("7/28");
+    const state=await (await api("/api/coach")).json<{pending:{reason:string;comparison:{evidence:{intakeDays:number;weightDays:number}}}}>();
+    expect(state.pending.reason).not.toContain("99 kg");
+    expect(state.pending.comparison.evidence).toMatchObject({intakeDays:7,weightDays:2});
+  });
+  it("applies exact edited integers without AI, rejects invalid values and mismatched retries, and undoes",async()=>{
+    const {api,ai,userId}=await ready({kcal:2100,protein:150,reason:"Revisión sintética de prueba."});
+    const before=(await (await api("/api/coach")).json<State>()).target;
+    const p=await (await api("/api/coach/review",{method:"POST"})).json<{id:string;kcal:number;protein:number}>();
+    const path=`/api/coach/proposals/${p.id}/apply`;
+    const apply=(body:unknown)=>api(path,{method:"POST",body:JSON.stringify(body)});
+    expect((await apply({kcal:1,protein:150})).status).toBe(422);
+    expect((await apply({kcal:p.kcal,protein:150.5})).status).toBe(400);
+    expect((await (await api("/api/coach")).json<State>()).target).toEqual(before);
+    const next={kcal:p.kcal+1,protein:p.protein};
+    expect((await apply(next)).status).toBe(200);
+    expect((await apply(next)).status).toBe(200);
+    expect((await apply({kcal:p.kcal,protein:p.protein})).status).toBe(409);
+    expect(ai.calls).toHaveLength(1);
+    expect((await (await api("/api/coach")).json<State>()).target).toMatchObject({calories:next.kcal,protein:next.protein});
+    const saved=await env.DB.prepare("SELECT kcal,protein,reason FROM coach_proposals WHERE id=? AND user_id=?").bind(p.id,userId).first<{kcal:number;protein:number;reason:string}>();
+    expect(saved).toMatchObject(next);
+    expect(saved?.reason).toContain("Así queda con los números que elegiste.");
+    expect((await api(`/api/coach/proposals/${p.id}/undo`,{method:"POST"})).status).toBe(200);
+    expect((await (await api("/api/coach")).json<State>()).target).toEqual(before);
   });
 });
