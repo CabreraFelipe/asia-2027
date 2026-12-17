@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { pickTarget } from "../../shared/dieta";
-import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, COACH_LIMITS, clampProposal, coachReply, complete, GOAL_LABEL, profileInput } from "../../shared/meta";
+import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, COACH_LIMITS, clampProposal, coachReply, complete, feasibleBounds, GOAL_LABEL, profileInput, proposalWithinBounds } from "../../shared/meta";
 import { bodyMeasurements, coachProposals, dailyLogs, foodEntries, healthDaily, nutritionPlans, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
@@ -71,7 +71,8 @@ coach.post("/review", async (c) => {
   const d = db(c.env);
   const { settings, weightKg, base, target } = await state(c.env, userId);
   if (settings?.birthYear != null && !adultEligible(settings.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
-  if (!complete(settings) || !base || weightKg == null) return c.json({ error: "Completá tu perfil y registrá un pesaje antes de pedir una revisión." }, 400);
+  if (!complete(settings) || weightKg == null) return c.json({ error: "Completá tu perfil y registrá un pesaje antes de pedir una revisión." }, 400);
+  if (!base) return c.json({ error: "Con estos datos no puedo calcular una meta orientativa. Revisá tu perfil y tu pesaje." }, 422);
 
   const today = utcDay();
   const [mine, all] = await d.batch([
@@ -83,6 +84,7 @@ coach.post("/review", async (c) => {
 
   const current = target ?? base;
   const bounds = boundsFor(settings, weightKg, current, base);
+  if (!feasibleBounds(bounds)) return c.json({ error: "Con tu meta actual no encuentro un ajuste que respete todos los límites. No voy a cambiarla." }, 422);
   const since = utcDay(-28);
   const [weights, intake, logs, steps] = await d.batch([
     d.select({ date: bodyMeasurements.date, kg: bodyMeasurements.weight }).from(bodyMeasurements)
@@ -147,7 +149,9 @@ coach.post("/review", async (c) => {
   const latestProfile = await d.select({ birthYear: userSettings.birthYear }).from(userSettings).where(eq(userSettings.userId, userId)).get();
   if (!adultEligible(latestProfile?.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
 
-  const { kcal, protein, adjusted } = clampProposal(reply.data, bounds);
+  const proposal = clampProposal(reply.data, bounds);
+  if (!proposal) return c.json({ error: "No pude armar una propuesta que respete todos los límites. Tu meta sigue igual." }, 422);
+  const { kcal, protein, adjusted } = proposal;
   const id = crypto.randomUUID();
   await d.batch([
     d.update(coachProposals).set({ status: "dismissed" }).where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "pending"))),
@@ -161,9 +165,12 @@ coach.post("/proposals/:id/apply", async (c) => {
   const d = db(c.env);
   const p = await d.select().from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.id, c.req.param("id")))).get();
   if (p?.status !== "pending") return c.json({ error: "Esa propuesta ya no está disponible." }, 404);
-  const s = await d.select().from(userSettings).where(eq(userSettings.userId, userId)).get();
+  const { settings: s, base, weightKg, target } = await state(c.env, userId);
   if (!adultEligible(s?.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
   if (!complete(s)) return c.json({ error: "Completá tu perfil antes de aprobar una propuesta." }, 400);
+  if (!base || weightKg == null || !proposalWithinBounds(p, boundsFor(s, weightKg, target ?? base, base))) {
+    return c.json({ error: "Esta propuesta ya no encaja con tu meta actual. Descartala y pedí una nueva revisión." }, 409);
+  }
   // Both writes are in one D1 batch and require the same unchanged eligible profile.
   const profileGuard = and(eq(userSettings.userId, userId), eq(userSettings.birthYear, s.birthYear),
     eq(userSettings.sex, s.sex), eq(userSettings.heightM, s.heightM),

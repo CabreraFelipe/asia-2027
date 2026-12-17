@@ -60,6 +60,7 @@ export function Meta() {
   const p = s.profile;
   const ageBlocked = p.birthYear != null && s.adultEligible === false;
   const ready = Boolean(s.base) && !ageBlocked;
+  const hasProfileAndWeight = Object.values(p).every((value) => value != null) && s.weightKg != null;
 
   return (
     <>
@@ -84,7 +85,7 @@ export function Meta() {
         )}
         {s.base && (
           <p className="mt-3 text-sm text-soft">
-            Con tu perfil: metabolismo basal {fmt(s.base.bmr)} kcal, mantenimiento {fmt(s.base.maintenance)} kcal → meta base {fmt(s.base.calories)} kcal y {fmt(s.base.protein)} g de proteína.
+            Estimación con tu perfil: metabolismo en reposo {fmt(s.base.bmr)} kcal, mantenimiento {fmt(s.base.maintenance)} kcal → meta base {fmt(s.base.calories)} kcal y {fmt(s.base.protein)} g de proteína.
           </p>
         )}
       </Card>
@@ -96,12 +97,15 @@ export function Meta() {
             {s.pending && <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar propuesta anterior</Button>}
           </div>
         ) : !ready ? (
-          <p className="text-soft">El Coach revisa tu meta cuando tengas perfil completo y al menos un pesaje.</p>
+          <div className="grid gap-2">
+            <p className="text-soft">{hasProfileAndWeight ? "Con estos datos no puedo calcular una meta orientativa. Revisá tu perfil y tu pesaje." : "El Coach revisa tu meta cuando tengas perfil completo y al menos un pesaje."}</p>
+            {s.pending && <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar propuesta anterior</Button>}
+          </div>
         ) : s.pending ? (
           <div className="grid gap-3">
             <p className="text-xl font-extrabold tabular-nums">Propone {fmt(s.pending.kcal)} kcal · {fmt(s.pending.protein)} g de proteína</p>
             <p>{s.pending.reason}</p>
-            {s.pending.adjusted && <p className="text-sm text-soft">Ajustamos los números para que queden dentro de un cambio seguro (como mucho 250 kcal por vez y nunca debajo de tu metabolismo basal).</p>}
+            {s.pending.adjusted && <p className="text-sm text-soft">Ajusté los números para respetar los límites de esta revisión. Son estimaciones, no una garantía de que la meta sea adecuada para vos.</p>}
             <div className="flex flex-wrap gap-2">
               <Button disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/apply`, { method: "POST" }), "Listo: es tu nueva meta.")}>Aprobar</Button>
               <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar</Button>
