@@ -247,7 +247,8 @@ describe("Coach attempt quota",()=>{
     const {api,ai,userId}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
     await seedAttempts(userId,quotaDay(),COACH_LIMITS.perUserPerDay-3);
     const responses=await Promise.all(Array.from({length:6},()=>api("/api/coach/review",{method:"POST",headers:{"x-metele-coach-request":crypto.randomUUID()}})));
-    expect(responses.filter(r=>r.status===201)).toHaveLength(3);
+    expect(responses.filter(r=>r.status===201 || r.status===409)).toHaveLength(3);
+    expect(responses.some(r=>r.status===201)).toBe(true);
     expect(responses.filter(r=>r.status===429)).toHaveLength(3);
     expect(ai.calls).toHaveLength(3);
     expect((await (await api("/api/coach")).json<State>()).reviewsLeft).toBe(0);
@@ -313,7 +314,7 @@ describe("AI coach", () => {
     const after = await (await api("/api/coach")).json<State>();
     expect(after.target).toMatchObject({ calories: p.kcal, protein: p.protein, source: "settings" });
 
-    expect((await api("/api/coach/undo", { method: "POST" })).status).toBe(200);
+    expect((await api(`/api/coach/proposals/${p.id}/undo`, { method: "POST" })).status).toBe(200);
     expect((await (await api("/api/coach")).json<State>()).target).toEqual(before);
   });
 
@@ -363,5 +364,72 @@ describe("AI coach", () => {
     const { api: owner } = await ready({ kcal: 2000, protein: 150, reason: "Mantengo la meta vigente por ahora." });
     const p = await (await owner("/api/coach/review", { method: "POST" })).json<{ id: string }>();
     expect((await api(`/api/coach/proposals/${p.id}/apply`, { method: "POST" })).status).toBe(404);
+  });
+});
+
+describe("versioned proposal transitions",()=>{
+  const reply={kcal:2100,protein:150,reason:"Revisión sintética."};
+  const post={method:"POST"};
+  it("does not overwrite a changed target even when its new value remains within bounds",async()=>{
+    const {api,userId}=await ready(reply);
+    const p=await (await api("/api/coach/review",post)).json<{id:string}>();
+    await env.DB.prepare("UPDATE user_settings SET kcal_target=2200,protein_target=150 WHERE user_id=?").bind(userId).run();
+    const before=(await (await api("/api/coach")).json<State>()).target;
+    expect((await api(`/api/coach/proposals/${p.id}/apply`,post)).status).toBe(409);
+    expect((await (await api("/api/coach")).json<State>()).target).toEqual(before);
+  });
+  it("makes simultaneous apply and undo retries safe, preserving the actual prior source",async()=>{
+    const {api,userId}=await ready(reply);
+    await env.DB.prepare("UPDATE user_settings SET prefs=? WHERE user_id=?").bind('{"targetSource":"plan","other":7}',userId).run();
+    const p=await (await api("/api/coach/review",post)).json<{id:string}>();
+    const apply=`/api/coach/proposals/${p.id}/apply`,undo=`/api/coach/proposals/${p.id}/undo`;
+    expect((await Promise.all([api(apply,post),api(apply,post)])).map(r=>r.status)).toEqual([200,200]);
+    expect((await api("/api/coach/undo",post)).status).toBe(409);
+    expect((await Promise.all([api(undo,post),api(undo,post)])).map(r=>r.status)).toEqual([200,200]);
+    expect(JSON.parse((await env.DB.prepare("SELECT prefs FROM user_settings WHERE user_id=?").bind(userId).first<string>("prefs"))!)).toEqual({targetSource:"plan",other:7});
+  });
+  it("refuses undo after a later manual edit even if the numbers return to their original values",async()=>{
+    const {api,userId}=await ready(reply);
+    const p=await (await api("/api/coach/review",post)).json<{id:string;kcal:number;protein:number}>();
+    expect((await api(`/api/coach/proposals/${p.id}/apply`,post)).status).toBe(200);
+    await env.DB.prepare("UPDATE user_settings SET kcal_target=? WHERE user_id=?").bind(p.kcal+25,userId).run();
+    await env.DB.prepare("UPDATE user_settings SET kcal_target=? WHERE user_id=?").bind(p.kcal,userId).run();
+    expect((await (await api("/api/coach")).json<State>()).canUndo).toBe(false);
+    expect((await api(`/api/coach/proposals/${p.id}/undo`,post)).status).toBe(409);
+  });
+  it("does not publish a response when a closed day changed during the AI call",async()=>{
+    const {api,ai,userId}=await ready(reply);
+    ai.beforeReply=async()=>{await env.DB.prepare("UPDATE daily_logs SET intake_kcal=2200 WHERE user_id=?").bind(userId).run();};
+    expect((await api("/api/coach/review",post)).status).toBe(409);
+    expect((await (await api("/api/coach")).json<State>()).pending).toBeNull();
+  });
+  it("keeps the newer review when an older response arrives last",async()=>{
+    const {api,ai}=await ready(reply);
+    let release!:()=>void,entered!:()=>void;
+    const wait=new Promise<void>(r=>{release=r;});
+    const started=new Promise<void>(r=>{entered=r;});
+    ai.beforeReply=async()=>{if(ai.calls.length===1){entered();await wait;}};
+    const older=api("/api/coach/review",post);
+    await started;
+    const newer=await api("/api/coach/review",post);
+    release();
+    expect(newer.status).toBe(201);
+    expect((await older).status).toBe(409);
+    const p=await newer.json<{id:string}>();
+    expect((await (await api("/api/coach")).json<State>()).pending?.id).toBe(p.id);
+  });
+  it("keeps legacy history inert and excludes operational authorization from backups",async()=>{
+    const {api,userId}=await ready(reply);
+    const id=crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO coach_proposals(id,user_id,day,kcal,protein,reason,adjusted,status) VALUES (?,?,?,?,?,?,?,?)").bind(id,userId,quotaDay(),2100,150,"Anterior",0,"pending").run();
+    expect((await api(`/api/coach/proposals/${id}/apply`,post)).status).toBe(409);
+    expect((await api(`/api/coach/proposals/${id}/dismiss`,post)).status).toBe(200);
+    const p=await (await api("/api/coach/review",post)).json<{id:string}>();
+    const other=await login("version-isolation");
+    expect((await other.api(`/api/coach/proposals/${p.id}/apply`,post)).status).toBe(404);
+    expect((await other.api(`/api/coach/proposals/${p.id}/undo`,post)).status).toBe(404);
+    const snap=await captureNativeSnapshot(env.DB,userId);
+    expect(snap.tables).not.toHaveProperty("coach_context_revisions");
+    expect(snap.tables).not.toHaveProperty("coach_proposal_versions");
   });
 });

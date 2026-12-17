@@ -469,3 +469,15 @@ export const legacyBlobs = sqliteTable(
   },
   (t) => [uniqueIndex("blobs_import_key").on(t.importId, t.key)],
 );
+
+ // Operational freshness and transition receipts. Never restore as authority.
+export const coachContextRevisions = sqliteTable("coach_context_revisions", {
+  userId: text("user_id").primaryKey().notNull().references(()=>users.id,{onDelete:"cascade"}),
+  revision: text("revision").notNull(),
+});
+export const coachProposalVersions = sqliteTable("coach_proposal_versions", {
+  id: text("id").primaryKey().notNull().references(()=>coachProposals.id,{onDelete:"cascade"}),
+  userId: owner(), version: integer("version").notNull(), domain: text("domain").notNull(), origin: text("origin").notNull(),
+  contextRevision: text("context_revision").notNull(), contextDay: text("context_day").notNull(), consentRevision: text("consent_revision").notNull(),
+  operationId: text("operation_id"), appliedRevision: text("applied_revision"), previousSource: text("previous_source"), previousPrefsNull: integer("previous_prefs_null"),
+},t=>[index("coach_versions_user").on(t.userId)]);

@@ -18,6 +18,7 @@ type State = {
   target: Target;
   pending: { id: string; kcal: number; protein: number; reason: string; adjusted: boolean } | null;
   canUndo: boolean;
+  undoId: string | null;
   reviewsLeft: number;
 };
 
@@ -44,6 +45,7 @@ export function Meta() {
       setMsg({ tone: "info", text: done });
       await load();
     } catch (e) {
+      await load();
       setMsg({ tone: "error", text: (e as Error).message });
     } finally {
       setBusy(false);
@@ -149,7 +151,7 @@ export function Meta() {
           <div className="grid gap-2">
             <p className="text-soft">{consentReady ? "Esta propuesta necesita una nueva revisión." : "Para revisar tu meta con el historial necesito permiso para usar tu perfil, tus pesajes y tu alimentación."}</p>
             {s.pending && <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar propuesta anterior</Button>}
-            <Button disabled variant="ghost">Pedir revisión al coach</Button>
+            <Button disabled={busy || !consentReady || s.reviewsLeft === 0} variant="ghost" onClick={() => run(requestReview, "El coach te dejó una propuesta.")}>Pedir revisión al coach</Button>
           </div>
         ) : s.pending ? (
           <div className="grid gap-3">
@@ -157,7 +159,7 @@ export function Meta() {
             <p>{s.pending.reason}</p>
             {s.pending.adjusted && <p className="text-sm text-soft">Ajusté los números para respetar los límites de esta revisión. Son estimaciones, no una garantía de que la meta sea adecuada para vos.</p>}
             <div className="flex flex-wrap gap-2">
-              <Button disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/apply`, { method: "POST" }), "Listo: es tu nueva meta.")}>Aprobar</Button>
+              <Button disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/apply`, { method: "POST" }), "Propuesta aprobada. Revisá tu meta vigente.")}>Aprobar</Button>
               <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar</Button>
             </div>
           </div>
@@ -174,8 +176,8 @@ export function Meta() {
             </p>
           </div>
         )}
-        {s.canUndo && !s.pending && (
-          <Button variant="ghost" className="mt-3" disabled={busy} onClick={() => confirm("¿Volver a la meta que tenías antes del último ajuste del coach?") && run(() => api("/coach/undo", { method: "POST" }), "Volviste a tu meta anterior.")}>
+        {s.canUndo && s.undoId && !s.pending && (
+          <Button variant="ghost" className="mt-3" disabled={busy} onClick={() => confirm("¿Volver a la meta que tenías antes del último ajuste del coach?") && run(() => api(`/coach/proposals/${s.undoId}/undo`, { method: "POST" }), "Ajuste deshecho. Revisá tu meta vigente.")}>
             Deshacer el último ajuste
           </Button>
         )}

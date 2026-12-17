@@ -12,6 +12,8 @@ const omitted: Record<string, readonly string[]> = {
 const excluded: Record<string, readonly string[]> = {
   sessions: ["token_hash", "user_id", "expires_at", "created_at"],
   health_tokens: ["user_id", "token_hash", "created_at"],
+  coach_context_revisions: ["user_id","revision"], // operational freshness token, not transferable
+  coach_proposal_versions: ["id","user_id","version","domain","origin","context_revision","context_day","consent_revision","operation_id","applied_revision","previous_source","previous_prefs_null"], // active write authorization and undo receipt, never transferred
   coach_daily_usage: ["day", "attempts"], // anonymous aggregate operational consumption
   coach_attempts: ["id", "user_id", "day", "request_key", "state", "created_at"], // operational quota/idempotency, never restored
   coach_consent: ["user_id", "revision", "profile", "weight", "nutrition", "activity", "proposal_id"], // active permission, never transferred by backup
