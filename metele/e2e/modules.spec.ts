@@ -82,6 +82,7 @@ test("a new account gets its target from its own profile, never a made-up one", 
   await expect(page.getByRole("button", { name: "Pedir revisión al coach" })).toBeDisabled();
   await page.getByLabel("Perfil y metas (necesario para revisar tu meta)").check();
   await page.getByLabel("Pesajes (necesario para revisar tu meta)").check();
+  await page.getByLabel("Comidas y cumplimiento de la dieta (necesario para revisar el historial)").check();
   await page.getByRole("button", { name: "Guardar permisos" }).click();
   await expect(page.getByRole("button", { name: "Pedir revisión al coach" })).toBeEnabled();
   await page.getByLabel("Pesajes (necesario para revisar tu meta)").uncheck();
