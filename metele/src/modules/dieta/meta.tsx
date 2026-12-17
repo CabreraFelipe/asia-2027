@@ -147,7 +147,7 @@ export function Meta() {
         ) : (
           <div className="grid gap-3">
             <p className="text-soft">
-              Puedo revisar tus últimas 4 semanas con los datos que autorizaste. Necesito al menos 7 días de alimentación confirmados y dos pesajes separados por una semana. No cambio nada hasta que apruebes la propuesta.
+              Puedo revisar tus últimas 4 semanas con los datos que autorizaste. Necesito al menos 7 días anteriores con datos de alimentación y dos pesajes separados por una semana. Los días se cierran solos y podés editarlos cuando quieras. No cambio nada hasta que apruebes la propuesta.
             </p>
             <Button disabled={busy || s.reviewsLeft === 0} onClick={() => run(() => api("/coach/review", { method: "POST" }), "El coach te dejó una propuesta.")}>
               {busy ? "El coach está mirando tus datos…" : "Pedir revisión al coach"}

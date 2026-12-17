@@ -7,20 +7,16 @@ export const validCoachDay = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) 
 export const validWeight = (kg: number) => Number.isFinite(kg) && kg >= 20 && kg <= 300;
 
 const validValue = (n: number | null) => n != null && Number.isFinite(n) && n >= 0;
-export function intakeConfirmationKey(intake: IntakeSummary): string | null {
+// Calendar closure is derived on read: no job, persisted flag, or user action.
+// Recorded macros can be numerically complete without proving actual daily intake.
+export function intakeEvidence(intake: IntakeSummary, date: string, today = coachDay()) {
+  const closed = validCoachDay(date) && validCoachDay(today) && date < today;
   const { kcal, protein, foods } = intake;
-  if (!validValue(kcal.value) || !validValue(protein.value)) return null;
-  if ([kcal, protein].some(m => m.source === "none" || (m.source === "foods" && (foods === 0 || m.known !== foods)))) return null;
-  return JSON.stringify([kcal.source,kcal.value,protein.source,protein.value,foods,kcal.known,protein.known]);
-}
-export function intakeEvidence(intake: IntakeSummary, extra: Record<string, unknown> | null | undefined) {
-  const key = intakeConfirmationKey(intake);
-  // Historical completion only pertains to the original declared totals.
-  const legacy = extra?.intakeComplete === true && intake.kcal.source === "declared" && intake.protein.source === "declared";
-  // Explicit false means the user withdrew confirmation, including historical completion.
-  const confirmed = key !== null && extra?.coachIntakeConfirmation !== false &&
-    (extra?.coachIntakeConfirmation === key || (extra?.coachIntakeConfirmation == null && legacy));
-  return { key, confirmed, usable: confirmed && (intake.kcal.value ?? 0) > 0 };
+  const hasData = kcal.value != null || protein.value != null;
+  const complete = validValue(kcal.value) && validValue(protein.value) &&
+    [kcal, protein].every(m => m.source !== "none" && (m.source !== "foods" || (foods > 0 && m.known === foods)));
+  const zero = closed && complete && kcal.value === 0;
+  return { closed, hasData, complete, zero, usable: closed && complete && (kcal.value ?? 0) > 0 };
 }
 
 export function preferredSteps(health: number | null | undefined, manual: number | null | undefined) {

@@ -5,7 +5,6 @@ import {
   checkinInput, day, foodInput, pickTarget, planCarbs, planInput, recipePortion, savedInput, scale, toFood, totals, intakeSummary, intakeSourceInput, useSavedInput,
 } from "../../shared/dieta";
 import { baseTarget } from "../../shared/meta";
-import { coachDay, intakeEvidence } from "../../shared/coach-context";
 import { bodyMeasurements, dailyLogs, foodEntries, nutritionPlans, savedFoods, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
 import { withVerifiedDeclaration } from "../intake-history";
@@ -52,25 +51,7 @@ dieta.get("/day/:date", async (c) => {
   const foods = await foodsOf(c.env, userId, date);
   const { target } = await plansAndTarget(c.env, userId);
   const declared = await withVerifiedDeclaration(c.env, userId, date, log);
-  const intake = intakeSummary(foods, declared);
-  return c.json({ date, log: log ?? null, foods, totals: totals(foods), intake, target, coachEvidence: intakeEvidence(intake,log?.extra) });
-});
-
-// Self-reported completion of the actual canonical totals, not an AI permission.
-dieta.put("/day/:date/coach-confirmation", async (c) => {
-  const date = c.req.param("date"), userId = c.get("userId");
-  if (!validDay(date) || date > coachDay()) return c.json({ error: "Elegí un día válido, no futuro." }, 400);
-  const body = await c.req.json().catch(()=>null) as { key?: unknown } | null;
-  if (!body || (body.key !== false && (typeof body.key !== "string" || body.key.length > 500))) return c.json({ error: "Confirmación inválida." },400);
-  const database = db(c.env);
-  const log = await database.select().from(dailyLogs).where(and(eq(dailyLogs.userId,userId),eq(dailyLogs.date,date))).get();
-  const intake = intakeSummary(await foodsOf(c.env,userId,date),await withVerifiedDeclaration(c.env,userId,date,log));
-  const evidence = intakeEvidence(intake,log?.extra);
-  if (body.key !== false && (evidence.key == null || body.key !== evidence.key)) return c.json({ error: "Los totales cambiaron o están incompletos. Revisalos antes de confirmar." },409);
-  const value = JSON.stringify(body.key);
-  await c.env.DB.prepare("INSERT INTO daily_logs (id,user_id,date,extra) VALUES (?,?,?,json_set('{}','$.coachIntakeConfirmation',json(?))) ON CONFLICT(user_id,date) DO UPDATE SET extra=json_set(CASE WHEN json_valid(daily_logs.extra) AND json_type(daily_logs.extra)='object' THEN daily_logs.extra ELSE '{}' END,'$.coachIntakeConfirmation',json(?))")
-    .bind(crypto.randomUUID(),userId,date,value,value).run();
-  return c.json({ok:true});
+  return c.json({ date, log: log ?? null, foods, totals: totals(foods), intake: intakeSummary(foods, declared), target });
 });
 
 // A preference, not a rewrite of imported totals or historical adherence.

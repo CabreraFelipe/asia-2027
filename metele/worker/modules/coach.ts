@@ -108,7 +108,7 @@ coach.post("/review", async (c) => {
   if (!consent.permissions.nutrition) return c.json({ error: "Para revisar una meta con tu historial necesito permiso para usar tu alimentación. Podés seguir usando tu meta sin habilitarlo." }, 403);
   const context = await nutritionContext(c.env,userId,consent.permissions);
   if (!context.coverage.sufficient) return c.json({
-    error: `Todavía no tengo suficientes datos: ${context.coverage.intakeDays}/${MIN_REVIEW_DAYS} días de alimentación confirmados y ${context.coverage.weightDays} pesajes en las últimas 4 semanas. Necesito al menos dos pesajes separados por 7 días, uno en las últimas 2 semanas. Confirmá los registros completos en Dieta. Tu meta sigue igual.`,
+    error: `Todavía no tengo suficientes datos: ${context.coverage.intakeDays}/${MIN_REVIEW_DAYS} días cerrados con datos de alimentación y ${context.coverage.weightDays} pesajes en las últimas 4 semanas. Necesito al menos dos pesajes separados por 7 días, uno en las últimas 2 semanas. Seguí registrando tu alimentación y tus pesajes. Tu meta sigue igual.`,
     coverage: context.coverage,
   }, 422);
 
@@ -124,7 +124,7 @@ coach.post("/review", async (c) => {
       desde: context.start, hasta: context.end,
       pesajes: context.weights.map(w=>[w.date,r1(w.kg)]),
       comido_por_dia: context.intake,
-      cobertura: { dias_confirmados: context.coverage.intakeDays, dias_sin_confirmar: context.unconfirmed, dias_confirmados_cero: context.zero, pesajes: context.coverage.weightDays },
+      cobertura: { dias_con_totales_validos: context.coverage.intakeDays, dias_con_totales_incompletos: context.incomplete, dias_con_energia_cero: context.zero, dias_sin_totales: 28 - context.coverage.intakeDays - context.incomplete - context.zero, pesajes: context.coverage.weightDays },
       ...(consent.permissions.activity ? { pasos_14_dias: context.steps, pasos_promedio_14_dias: context.steps.length ? Math.round(context.steps.reduce((sum,x)=>sum+x.value,0)/context.steps.length) : null } : {}),
     },
   };
@@ -135,7 +135,7 @@ coach.post("/review", async (c) => {
     "Reglas:",
     "- La propuesta tiene que quedar dentro de los límites dados (kcal_min a kcal_max, proteina_min_g a proteina_max_g).",
     "- Mirá la tendencia del peso contra el objetivo: si baja más rápido que 1 % del peso por semana, subí un poco; si no se mueve en la dirección del objetivo y la persona cumplió, ajustá en esa dirección.",
-    "- Los totales confirmados son autorreportados y pueden tener errores. No extrapoles días faltantes, parciales o cero; no interpretes un día sin pasos como cero. No inventes adherencia. El peso actual puede ser de hoy, pero el historial termina ayer.",
+    "- Los días anteriores se cierran automáticamente por fecha; los totales son lo registrado por la persona, no evidencia de que anotó todo lo consumido. No extrapoles días faltantes, parciales o cero; no interpretes un día sin pasos como cero. No inventes adherencia ni atribuyas una baja ingesta a un déficit real solo por los registros. Si la evidencia es dudosa, mantené la meta vigente. El peso actual puede ser de hoy, pero el historial termina ayer.",
     "- reason: 2 o 3 oraciones que expliquen el porqué con los números de la persona. No des consejos médicos ni diagnósticos.",
     'Respondé solo con JSON: {"kcal": entero, "protein": entero, "reason": texto}.',
   ].join("\n");

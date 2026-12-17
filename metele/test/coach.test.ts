@@ -25,7 +25,7 @@ async function seedEvidence(userId: string) {
   const today=coachDay();
   await env.DB.batch([
     ...[-10,-2].map(offset=>env.DB.prepare("INSERT INTO body_measurements (id,user_id,date,weight) VALUES (?,?,?,?)").bind(crypto.randomUUID(),userId,shiftCoachDay(today,offset),80)),
-    ...Array.from({length:7},(_,i)=>env.DB.prepare("INSERT INTO daily_logs (id,user_id,date,intake_kcal,protein_g,adherence,extra) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),userId,shiftCoachDay(today,-i-1),2100,150,"yes",'{"intakeComplete":true}')),
+    ...Array.from({length:7},(_,i)=>env.DB.prepare("INSERT INTO daily_logs (id,user_id,date,intake_kcal,protein_g,adherence,extra) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),userId,shiftCoachDay(today,-i-1),2100,150,"yes",null)),
   ]);
 }
 
@@ -213,19 +213,25 @@ describe("Coach context evidence", () => {
     expect(facts.comido_por_dia.find((x:{date:string})=>x.date===date)).toMatchObject({kcal:2100,protein:150,fuente_kcal:"declared"});
     expect(facts.pasos_14_dias).toContainEqual({date,value:0,source:"health"});
   });
-  it("requires explicit confirmation for food totals and invalidates it if totals change", async () => {
-    const {api,userId}=await ready({},true,false);
+  it("uses edits and deletions on closed days immediately without any confirmation", async () => {
+    const {api,ai,userId}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
     const date=shiftCoachDay(coachDay(),-1);
-    const foodId=crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO food_entries (id,user_id,date,position,name,kcal,protein) VALUES (?,?,?,?,?,?,?)").bind(foodId,userId,date,0,"Prueba",2000,150).run();
-    const read=async()=> (await (await api(`/api/dieta/day/${date}`)).json<{coachEvidence:{key:string;confirmed:boolean}}>()).coachEvidence;
-    const before=await read();
-    expect(before.confirmed).toBe(false);
-    expect((await api(`/api/dieta/day/${date}/coach-confirmation`,{method:"PUT",body:JSON.stringify({key:before.key})})).status).toBe(200);
-    expect((await read()).confirmed).toBe(true);
-    await env.DB.prepare("UPDATE food_entries SET kcal=1800 WHERE id=? AND user_id=?").bind(foodId,userId).run();
-    expect((await read()).confirmed).toBe(false);
-    expect((await api(`/api/dieta/day/${date}/coach-confirmation`,{method:"PUT",body:JSON.stringify({key:before.key})})).status).toBe(409);
+    // Use actual Dieta mutations on a previous day with no declared totals.
+    await env.DB.prepare("DELETE FROM daily_logs WHERE user_id=? AND date=?").bind(userId,date).run();
+    const food={name:"Prueba",basis:"1 porción",kcal:2000,protein:150};
+    const add=await api(`/api/dieta/day/${date}/foods`,{method:"POST",body:JSON.stringify(food)});
+    expect(add.status).toBe(201);
+    const {food:created}=await add.json<{food:{id:string}}>();
+    expect((await api("/api/coach/review",{method:"POST"})).status).toBe(201);
+    const facts=()=>JSON.parse((ai.calls.at(-1) as {messages:{role:string;content:string}[]}).messages.find(m=>m.role==="user")!.content).ultimas_4_semanas;
+    expect(facts().comido_por_dia.find((x:{date:string})=>x.date===date)).toMatchObject({kcal:2000,protein:150,fuente_kcal:"foods"});
+    expect((await api(`/api/dieta/foods/${created.id}`,{method:"PUT",body:JSON.stringify({...food,kcal:2200})})).status).toBe(200);
+    expect((await api("/api/coach/review",{method:"POST"})).status).toBe(201);
+    expect(facts().comido_por_dia.find((x:{date:string})=>x.date===date)).toMatchObject({kcal:2200});
+    expect((await api(`/api/dieta/foods/${created.id}`,{method:"DELETE"})).status).toBe(200);
+    expect((await api("/api/coach/review",{method:"POST"})).status).toBe(422);
+    expect(ai.calls).toHaveLength(2);
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM daily_logs WHERE user_id=? AND date=?").bind(userId,date).first<number>("n")).toBe(0);
   });
 });
 
