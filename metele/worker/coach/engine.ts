@@ -59,7 +59,8 @@ export async function executeReview<F,R,T>(env:Env,a:ReviewAuthority,capability:
     const reply=capability.parse(raw);
     if(!reply.success)return reviewFailure(502,"El coach respondió algo que no se puede usar. Probá de nuevo.");
     const afterAI=await authorityFailure(env,a,capability.policy);
-    if(afterAI)return afterAI;
+    // Preserve the public conflict contract when consent changes during a call.
+    if(afterAI)return afterAI.error===COACH_PERMISSION_ERROR?reviewFailure(409,"Tus datos o permisos cambiaron, o hay una revisión más nueva. No guardé esta propuesta."):afterAI;
     return await accept(reply.data,{id,day});
   }finally{
     await finishAttempt(env.DB,a.userId,id);

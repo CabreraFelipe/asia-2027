@@ -1,2 +1,4 @@
 # 063 B04.11 — fundamento común
 Base 062 publicada. Única política COACH_VOICE, COACH_LIMITS, registro NUTRITION_POLICY, contexto autorizado; motor tipado executeReview con elegibilidad, revisión, consentimiento, reserva de presupuesto, parseo de respuesta y callback de persistencia de dominio. Solo nutrición habilitada. Migración 0016 registra transiciones versionadas, actor cuenta/sistema, dominio, fecha e ID; no prompt ni datos adicionales; atomicidad mediante triggers y batch, sin backfill, cascade, excluido de snapshot/restore. Mantener pruebas de concurrencia y compatibilidad. Pendiente CI exacta y revisión de resultados.
+
+Revisión de contrato HTTP: si se revoca consentimiento mientras IA responde, se conserva 409 de 062 (no se guarda respuesta); adulto no elegible sigue 403. Antes de reservar o enviar, permisos inválidos 403. No modificar las pruebas de regresión que acreditan esto.
