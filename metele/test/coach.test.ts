@@ -13,10 +13,10 @@ const profile = { sex: "m", birthYear: 1996, heightM: 1.78, activity: "moderate"
 
 async function ready(reply: unknown) {
   const ai = fakeAI(reply);
-  const { api } = await login("coach", ai.e);
+  const { api, userId } = await login("coach", ai.e);
   expect((await api("/api/coach/profile", { method: "PUT", body: JSON.stringify(profile) })).status).toBe(200);
   expect((await api(`/api/salud/body/${new Date().toISOString().slice(0, 10)}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) })).status).toBe(200);
-  return { api, ai };
+  return { api, ai, userId };
 }
 type State = { base: { calories: number; protein: number } | null; target: { calories: number; protein: number; source: string } | null; pending: { id: string; kcal: number; protein: number; adjusted: boolean } | null; reviewsLeft: number; canUndo: boolean };
 
@@ -48,6 +48,37 @@ describe("deterministic proposal bounds", () => {
   it("preserves ordinary rounding and the energy-based protein ceiling", () => {
     expect(clampProposal({ kcal: 1604, protein: 123 }, bounds)).toEqual({ kcal: 1600, protein: 125, adjusted: true });
     expect(clampProposal({ kcal: 1503, protein: 200 }, { ...bounds, proteinMax: 200 }).protein).toBe(131);
+  });
+});
+
+describe("adult-only Coach", () => {
+  it("rejects a minor profile and preserves an older imported profile and its saved target", async () => {
+    const { api, ai, userId } = await ready({ kcal: 2000, protein: 150, reason: "No debería llamarse nunca." });
+    const year = new Date().getUTCFullYear();
+    expect((await api("/api/coach/profile", { method: "PUT", body: JSON.stringify({ ...profile, birthYear: year - 17 }) })).status).toBe(400);
+    await env.DB.prepare("update user_settings set birth_year = ?, kcal_target = 1900, protein_target = 130 where user_id = ?").bind(year - 17, userId).run();
+    const state = await (await api("/api/coach")).json<State & { adultEligible: boolean }>();
+    expect(state.adultEligible).toBe(false);
+    expect(state.base).toBeNull();
+    expect(state.target).toMatchObject({ calories: 1900, protein: 130 });
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(403);
+    expect(ai.calls).toHaveLength(0);
+    expect((await api("/api/dieta/day/" + new Date().toISOString().slice(0, 10))).status).toBe(200);
+  });
+
+  it("does not apply an earlier proposal after age becomes uncertain; it can still be dismissed", async () => {
+    const { api, ai } = await ready({ kcal: 2100, protein: 150, reason: "Propuesta de prueba para un perfil adulto." });
+    const p = await (await api("/api/coach/review", { method: "POST" })).json<{ id: string }>();
+    const year = new Date().getUTCFullYear();
+    expect((await api("/api/coach/profile", { method: "PUT", body: JSON.stringify({ ...profile, birthYear: year - 18 }) })).status).toBe(200);
+    const state = await (await api("/api/coach")).json<State & { adultEligible: boolean }>();
+    expect(state.adultEligible).toBe(false);
+    expect(state.base).toBeNull();
+    expect((await api(`/api/coach/proposals/${p.id}/apply`, { method: "POST" })).status).toBe(403);
+    expect((await api("/api/coach/review", { method: "POST" })).status).toBe(403);
+    expect(ai.calls).toHaveLength(1);
+    expect((await api(`/api/coach/proposals/${p.id}/dismiss`, { method: "POST" })).status).toBe(200);
+    expect((await (await api("/api/coach")).json<State>()).target).toBeNull();
   });
 });
 

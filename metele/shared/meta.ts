@@ -16,9 +16,15 @@ const GOAL_FACTOR = { lose: 0.8, maintain: 1, gain: 1.1 } as const;
 
 const thisYear = () => new Date().getUTCFullYear();
 
+// With only a birth year, someone turning 18 this year may still be 17.
+export const adultEligible = (birthYear: number | null | undefined, year = thisYear()): boolean =>
+  typeof birthYear === "number" && Number.isInteger(birthYear) && birthYear >= 1920 && birthYear <= year - 19;
+
+export const ADULT_REQUIRED = "El Coach está disponible para mayores de 18 años. Con tu año de nacimiento todavía no podemos confirmarlo.";
+
 export const profileInput = z.object({
   sex: z.enum(["m", "f"], { error: "Elegí el sexo biológico." }),
-  birthYear: z.number({ error: "Indicá el año de nacimiento." }).int().min(1920, "Año de nacimiento inválido.").refine((y) => y <= thisYear() - 14, "Metele es para mayores de 14 años."),
+  birthYear: z.number({ error: "Indicá el año de nacimiento." }).int().min(1920, "Año de nacimiento inválido.").refine((y) => y <= thisYear() - 18, "metele. es para personas de 18 años o más."),
   heightM: z.number({ error: "Indicá la altura." }).min(1.2, "Altura de 1,20 a 2,30 m.").max(2.3, "Altura de 1,20 a 2,30 m."),
   activity: z.enum(["sedentary", "light", "moderate", "high"], { error: "Elegí tu nivel de actividad." }),
   goalDirection: z.enum(["lose", "maintain", "gain"], { error: "Elegí tu objetivo." }),
@@ -37,7 +43,7 @@ export type BaseTarget = { calories: number; protein: number; bmr: number; maint
 
 // Mifflin-St Jeor × activity, then the goal: −20 % to lose (never under the BMR or a safe floor), +10 % to gain.
 export function baseTarget(p: MaybeProfile | null | undefined, weightKg: number | null | undefined, year = thisYear()): BaseTarget | null {
-  if (!complete(p) || weightKg == null) return null;
+  if (!complete(p) || !adultEligible(p.birthYear, year) || weightKg == null || !Number.isFinite(weightKg) || weightKg <= 0) return null;
   const age = year - p.birthYear;
   const bmr = 10 * weightKg + 625 * p.heightM - 5 * age + (p.sex === "m" ? 5 : -161);
   const maintenance = bmr * ACTIVITY[p.activity];

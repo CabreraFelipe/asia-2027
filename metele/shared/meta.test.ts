@@ -1,8 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { baseTarget, boundsFor, clampProposal, type Profile } from "./meta";
+import { adultEligible, baseTarget, boundsFor, clampProposal, type Profile } from "./meta";
 
 const him: Profile = { sex: "m", birthYear: 1996, heightM: 1.78, activity: "moderate", goalDirection: "maintain" };
 const her: Profile = { sex: "f", birthYear: 1991, heightM: 1.65, activity: "sedentary", goalDirection: "lose" };
+
+describe("adult eligibility from birth year", () => {
+  it("requires a year that establishes adulthood without knowing the birthday", () => {
+    expect(adultEligible(2007, 2026)).toBe(true);
+    expect(adultEligible(2008, 2026)).toBe(false);
+    expect(adultEligible(2009, 2026)).toBe(false);
+    expect(adultEligible(null, 2026)).toBe(false);
+    expect(adultEligible(2007.5, 2026)).toBe(false);
+  });
+
+  it("never calculates automatic adult targets for ambiguous age or invalid weight", () => {
+    expect(baseTarget({ ...him, birthYear: 2008 }, 80, 2026)).toBeNull();
+    expect(baseTarget({ ...him, birthYear: 2009 }, 80, 2026)).toBeNull();
+    expect(baseTarget(him, 0, 2026)).toBeNull();
+    expect(baseTarget(him, NaN, 2026)).toBeNull();
+  });
+});
 
 describe("base target from the person's data", () => {
   it("Mifflin-St Jeor × activity, rounded to 50 kcal and 5 g", () => {
