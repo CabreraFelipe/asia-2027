@@ -23,9 +23,11 @@ export async function reserveAttempt(db:D1Database,userId:string,key:string,revi
   const id=crypto.randomUUID();
   // A single SQL write is serialized with other writers, including consent
   // revocation. No read-then-increment race and no refund after reservation.
-  const result=await db.prepare("INSERT INTO coach_attempts (id,user_id,day,request_key,state,created_at) SELECT ?3,?1,?2,?4,'reserved',?5 WHERE ("+personal+")<?6 AND ("+global+")<?7 AND EXISTS (SELECT 1 FROM coach_consent WHERE user_id=?1 AND revision=?8 AND profile=1 AND weight=1 AND nutrition=1) ON CONFLICT(user_id,request_key) DO NOTHING")
-    .bind(userId,day,id,key,Date.now(),COACH_LIMITS.perUserPerDay,COACH_LIMITS.allUsersPerDay,revision).run();
-  return result.meta.changes===1 ? id : null;
+  const result=await db.prepare("INSERT INTO coach_attempts (id,user_id,day,request_key,state,created_at) SELECT ?3,?1,?2,?4,'reserved',?5 WHERE ("+personal+")<?6 AND ("+global+")<?7 AND EXISTS (SELECT 1 FROM coach_consent WHERE user_id=?1 AND revision=?8 AND profile=1 AND weight=1 AND nutrition=1) ON CONFLICT(user_id,request_key) DO NOTHING RETURNING id")
+    .bind(userId,day,id,key,Date.now(),COACH_LIMITS.perUserPerDay,COACH_LIMITS.allUsersPerDay,revision).first<{id:string}>();
+  // The INSERT trigger also updates the anonymous aggregate. D1 changes
+  // metadata can include that write; RETURNING identifies the inserted receipt.
+  return result?.id===id ? id : null;
 }
 
 export async function finishAttempt(db:D1Database,userId:string,id:string) {
