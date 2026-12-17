@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { validWeight } from "./coach-context";
 
 // The daily target from the person's own data. Code, not AI: one formula, one answer.
 // The AI coach (worker/modules/coach.ts) only proposes adjustments, and boundsFor() keeps them sane.
@@ -37,6 +38,8 @@ export const complete = (p: MaybeProfile | null | undefined): p is Profile => pr
 // Protein is dosed on body size, not on extra fat: past a BMI of 27 the reference weight stops growing.
 const refWeight = (kg: number, heightM: number) => Math.min(kg, 27 * heightM * heightM);
 const floorKcal = (sex: Profile["sex"]) => (sex === "m" ? 1500 : 1200);
+// Existing structured reply limits also constrain the final proposal after adjustment.
+const replyLimits={kcalMin:800,kcalMax:6000,proteinMin:20,proteinMax:400} as const;
 const round = (v: number, step: number) => Math.round(v / step) * step;
 
 export type BaseTarget = { calories: number; protein: number; bmr: number; maintenance: number };
@@ -44,7 +47,7 @@ export type BaseTarget = { calories: number; protein: number; bmr: number; maint
 // Mifflin-St Jeor estimates resting expenditure. Activity/goal factors and floors are
 // existing product heuristics, not guarantees of clinical appropriateness.
 export function baseTarget(p: MaybeProfile | null | undefined, weightKg: number | null | undefined, year = thisYear()): BaseTarget | null {
-  if (!complete(p) || !adultEligible(p.birthYear, year) || weightKg == null || !Number.isFinite(weightKg) || weightKg <= 0) return null;
+  if (!complete(p) || !adultEligible(p.birthYear, year) || weightKg == null || !validWeight(weightKg)) return null;
   const age = year - p.birthYear;
   const bmr = 10 * weightKg + 625 * p.heightM - 5 * age + (p.sex === "m" ? 5 : -161);
   const maintenance = bmr * ACTIVITY[p.activity];
@@ -67,9 +70,9 @@ export function baseTarget(p: MaybeProfile | null | undefined, weightKg: number 
 // protein 1.4–2.4 g/kg of reference weight and at most 35 % of the energy.
 export function boundsFor(p: Profile, weightKg: number, current: { calories: number }, base: BaseTarget) {
   const ref = refWeight(weightKg, p.heightM);
-  const kcalMin = Math.ceil(Math.max(current.calories - 250, base.bmr, floorKcal(p.sex)));
-  const kcalMax = Math.floor(current.calories + 250);
-  return { kcalMin, kcalMax, proteinMin: Math.ceil(ref * 1.4), proteinMax: Math.floor(ref * 2.4) };
+  const kcalMin = Math.ceil(Math.max(current.calories - 250, base.bmr, floorKcal(p.sex),replyLimits.kcalMin));
+  const kcalMax = Math.floor(Math.min(current.calories + 250,replyLimits.kcalMax));
+  return { kcalMin, kcalMax, proteinMin: Math.max(replyLimits.proteinMin,Math.ceil(ref * 1.4)), proteinMax: Math.min(replyLimits.proteinMax,Math.floor(ref * 2.4)) };
 }
 
 type ProposalBounds = ReturnType<typeof boundsFor>;
@@ -101,8 +104,8 @@ export function clampProposal(raw: ProposalNumbers, b: ProposalBounds) {
 
 // The AI must answer with exactly this.
 export const coachReply = z.object({
-  kcal: z.number().int().min(800).max(6000),
-  protein: z.number().int().min(20).max(400),
+  kcal: z.number().int().min(replyLimits.kcalMin).max(replyLimits.kcalMax),
+  protein: z.number().int().min(replyLimits.proteinMin).max(replyLimits.proteinMax),
   reason: z.string().trim().min(10).max(600),
 });
 
