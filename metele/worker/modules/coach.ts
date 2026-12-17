@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { pickTarget } from "../../shared/dieta";
-import { baseTarget, boundsFor, COACH_LIMITS, clampProposal, coachReply, complete, GOAL_LABEL, profileInput } from "../../shared/meta";
+import { adultEligible, ADULT_REQUIRED, baseTarget, boundsFor, COACH_LIMITS, clampProposal, coachReply, complete, GOAL_LABEL, profileInput } from "../../shared/meta";
 import { bodyMeasurements, coachProposals, dailyLogs, foodEntries, healthDaily, nutritionPlans, userSettings } from "../db/schema";
 import { type AppEnv, db } from "../session";
 
@@ -52,6 +52,7 @@ coach.get("/", async (c) => {
     weightKg,
     base,
     target,
+    adultEligible: adultEligible(settings?.birthYear),
     pending: p ? { id: p.id, kcal: p.kcal, protein: p.protein, reason: p.reason, adjusted: p.adjusted } : null,
     canUndo: Boolean(applied[0]),
     reviewsLeft: Math.max(0, COACH_LIMITS.perUserPerDay - (used[0]?.n ?? 0)),
@@ -69,6 +70,7 @@ coach.post("/review", async (c) => {
   const userId = c.get("userId");
   const d = db(c.env);
   const { settings, weightKg, base, target } = await state(c.env, userId);
+  if (settings?.birthYear != null && !adultEligible(settings.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
   if (!complete(settings) || !base || weightKg == null) return c.json({ error: "Completá tu perfil y registrá un pesaje antes de pedir una revisión." }, 400);
 
   const today = utcDay();
@@ -120,6 +122,9 @@ coach.post("/review", async (c) => {
     'Respondé solo con JSON: {"kcal": entero, "protein": entero, "reason": texto}.',
   ].join("\n");
 
+  const currentProfile = await d.select({ birthYear: userSettings.birthYear }).from(userSettings).where(eq(userSettings.userId, userId)).get();
+  if (!adultEligible(currentProfile?.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
+
   let raw: unknown;
   try {
     const out = (await c.env.AI.run(COACH_MODEL, {
@@ -139,6 +144,9 @@ coach.post("/review", async (c) => {
   const reply = coachReply.safeParse(raw);
   if (!reply.success) return c.json({ error: "El coach respondió algo que no se puede usar. Probá de nuevo." }, 502);
 
+  const latestProfile = await d.select({ birthYear: userSettings.birthYear }).from(userSettings).where(eq(userSettings.userId, userId)).get();
+  if (!adultEligible(latestProfile?.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
+
   const { kcal, protein, adjusted } = clampProposal(reply.data, bounds);
   const id = crypto.randomUUID();
   await d.batch([
@@ -154,11 +162,20 @@ coach.post("/proposals/:id/apply", async (c) => {
   const p = await d.select().from(coachProposals).where(and(eq(coachProposals.userId, userId), eq(coachProposals.id, c.req.param("id")))).get();
   if (p?.status !== "pending") return c.json({ error: "Esa propuesta ya no está disponible." }, 404);
   const s = await d.select().from(userSettings).where(eq(userSettings.userId, userId)).get();
-  await d.batch([
-    d.update(coachProposals).set({ status: "applied", prevKcal: s?.kcalTarget ?? null, prevProtein: s?.proteinTarget ?? null }).where(eq(coachProposals.id, p.id)),
-    d.insert(userSettings).values({ userId, kcalTarget: p.kcal, proteinTarget: p.protein, prefs: prefsWith(s?.prefs, "coach") })
-      .onConflictDoUpdate({ target: userSettings.userId, set: { kcalTarget: p.kcal, proteinTarget: p.protein, prefs: prefsWith(s?.prefs, "coach") } }),
+  if (!adultEligible(s?.birthYear)) return c.json({ error: ADULT_REQUIRED }, 403);
+  if (!complete(s)) return c.json({ error: "Completá tu perfil antes de aprobar una propuesta." }, 400);
+  // Both writes are in one D1 batch and require the same unchanged eligible profile.
+  const profileGuard = and(eq(userSettings.userId, userId), eq(userSettings.birthYear, s.birthYear),
+    eq(userSettings.sex, s.sex), eq(userSettings.heightM, s.heightM),
+    eq(userSettings.activity, s.activity), eq(userSettings.goalDirection, s.goalDirection));
+  const pendingGuard = and(eq(coachProposals.userId, userId), eq(coachProposals.id, p.id), eq(coachProposals.status, "pending"));
+  const [written, applied] = await d.batch([
+    d.update(userSettings).set({ kcalTarget: p.kcal, proteinTarget: p.protein, prefs: prefsWith(s.prefs, "coach") })
+      .where(and(profileGuard, sql`exists (select 1 from ${coachProposals} where ${pendingGuard})`)),
+    d.update(coachProposals).set({ status: "applied", prevKcal: s.kcalTarget ?? null, prevProtein: s.proteinTarget ?? null })
+      .where(and(pendingGuard, sql`exists (select 1 from ${userSettings} where ${profileGuard})`)),
   ]);
+  if (!written.meta.changes || !applied.meta.changes) return c.json({ error: "Cambió tu perfil o la propuesta. Volvé a revisar tu meta." }, 409);
   return c.json({ ok: true });
 });
 

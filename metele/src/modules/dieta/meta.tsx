@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
-import { ACTIVITY_LABEL, GOAL_LABEL } from "../../../shared/meta";
+import { ACTIVITY_LABEL, ADULT_REQUIRED, GOAL_LABEL } from "../../../shared/meta";
 import { useAccountApi } from "../../account";
 import { Button, Card, Field, Status } from "../../ui";
 import { fmt, Select } from "./parts";
@@ -9,6 +9,7 @@ type Target = { calories: number; protein: number; source: "plan" | "settings" |
 type State = {
   profile: { sex: "m" | "f" | null; birthYear: number | null; heightM: number | null; activity: keyof typeof ACTIVITY_LABEL | null; goalDirection: keyof typeof GOAL_LABEL | null };
   weightKg: number | null;
+  adultEligible: boolean;
   base: { calories: number; protein: number; bmr: number; maintenance: number } | null;
   target: Target;
   pending: { id: string; kcal: number; protein: number; reason: string; adjusted: boolean } | null;
@@ -57,7 +58,8 @@ export function Meta() {
 
   if (!s) return msg ? <Status tone="error">{msg.text}</Status> : <Status>Cargando tu meta…</Status>;
   const p = s.profile;
-  const ready = Boolean(s.base);
+  const ageBlocked = p.birthYear != null && s.adultEligible === false;
+  const ready = Boolean(s.base) && !ageBlocked;
 
   return (
     <>
@@ -72,6 +74,8 @@ export function Meta() {
               Meta {s.target.source === "plan" ? `de tu plan ${s.target.planName}` : SOURCE[s.target.source]}.
             </p>
           </>
+        ) : ageBlocked ? (
+          <p className="text-soft">{ADULT_REQUIRED}</p>
         ) : (
           <p className="text-soft">
             Todavía no tenés meta. Completá tu perfil acá abajo
@@ -86,8 +90,13 @@ export function Meta() {
       </Card>
 
       <Card title="Coach">
-        {!ready ? (
-          <p className="text-soft">El coach revisa tu meta cuando tengas perfil completo y al menos un pesaje.</p>
+        {ageBlocked ? (
+          <div className="grid gap-2">
+            <p className="text-soft">{ADULT_REQUIRED} Podés seguir registrando tus comidas.</p>
+            {s.pending && <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar propuesta anterior</Button>}
+          </div>
+        ) : !ready ? (
+          <p className="text-soft">El Coach revisa tu meta cuando tengas perfil completo y al menos un pesaje.</p>
         ) : s.pending ? (
           <div className="grid gap-3">
             <p className="text-xl font-extrabold tabular-nums">Propone {fmt(s.pending.kcal)} kcal · {fmt(s.pending.protein)} g de proteína</p>
@@ -126,7 +135,7 @@ export function Meta() {
               <option value="f">Mujer</option>
               <option value="m">Hombre</option>
             </Select>
-            <Field label="Año de nacimiento" id="meta-birth" name="birthYear" type="number" inputMode="numeric" required min={1920} max={new Date().getFullYear() - 14} defaultValue={p.birthYear ?? ""} />
+            <Field label="Año de nacimiento" id="meta-birth" name="birthYear" type="number" inputMode="numeric" required min={1920} max={new Date().getUTCFullYear() - 18} defaultValue={p.birthYear ?? ""} />
             <Field label="Altura (m)" id="meta-height" name="heightM" type="number" inputMode="decimal" required min={1.2} max={2.3} step={0.01} placeholder="1,75" defaultValue={p.heightM ?? ""} />
             <Select label="Objetivo" id="meta-goal" name="goalDirection" required defaultValue={p.goalDirection ?? ""}>
               <option value="" disabled>Elegí</option>
