@@ -7,6 +7,8 @@ import type { InicioToday } from "../shared/inicio";
 import full from "../tools/backup-fixtures/out/full.json";
 import manifest from "../tools/backup-fixtures/out/manifest.json";
 import { login } from "./helpers";
+import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
+import { restoreInitialNativeRecords } from "../worker/native-backup-initial-restore";
 
 type Summary = {
   weights: { date: string; weight: number; avg: number }[];
@@ -177,4 +179,21 @@ it("uses only an explicitly entered optional weight goal, protects old clients a
   expect((await b.api(`/api/progreso/goals/${id}`,{method:"PUT",...json({...body,targetWeightKg:80})})).status).toBe(404);
   expect((await a.api(`/api/progreso/goals/${id}`,{method:"PUT",...json({...body,targetWeightKg:null})})).status).toBe(200);
   expect(await read(a.api)).toMatchObject({kg:null});
+});
+
+it("preserves structured weight and legacy text through native restore without reviving authorization",async()=>{
+  const a=await login("weight-snapshot-source");
+  expect((await a.api("/api/coach/profile",{method:"PUT",...json({sex:"m",birthYear:1990,heightM:1.78,activity:"moderate",goalDirection:"lose"})})).status).toBe(200);
+  expect((await a.api("/api/progreso/goals",{method:"POST",...json({title:"Peso final",kind:"Peso corporal",target:"Mi texto original",targetWeightKg:74.5,startDate:"2026-12-01",isPrimary:true})})).status).toBe(201);
+  const s=await captureNativeSnapshot(env.DB,a.userId);
+  expect(s.tables.goals[0]).toMatchObject({target:"Mi texto original",target_weight_kg:74.5});
+  const b=await login("weight-snapshot-dest");
+  await restoreInitialNativeRecords(env.DB,b.userId,s);
+  const restored=await captureNativeSnapshot(env.DB,b.userId);
+  expect(restored.tables.goals[0]).toMatchObject({target:"Mi texto original",target_weight_kg:74.5});
+  expect(restored.tables.goals[0]!.id).not.toBe(s.tables.goals[0]!.id);
+  const old={version:"metele-native-snapshot-v1",tables:{...s.tables,goals:s.tables.goals.map(g=>Object.fromEntries(Object.entries(g).filter(([k])=>k!=="target_weight_kg")))}};
+  const c=await login("weight-v1-dest");
+  await restoreInitialNativeRecords(env.DB,c.userId,old);
+  expect((await captureNativeSnapshot(env.DB,c.userId)).tables.goals[0]).toMatchObject({target:"Mi texto original",target_weight_kg:null});
 });

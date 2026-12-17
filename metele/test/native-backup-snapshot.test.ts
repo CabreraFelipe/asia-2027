@@ -72,3 +72,16 @@ describe("native snapshot structure", () => {
     expect(() => validateNativeSnapshot(other)).toThrow(SnapshotError);
   });
 });
+
+it("accepts only the exact old goal schema, not missing v2 columns or extra v1 fields",()=>{
+  const s=fixture();
+  s.tables.goals.push(row("goals",{id:"g",title:"Prueba",target:"74 kg",kind:"Peso corporal"}));
+  const before=JSON.stringify(s);
+  expect(()=>validateNativeSnapshot({...s,version:"metele-native-snapshot-v1"})).toThrow(SnapshotError);
+  const old={version:"metele-native-snapshot-v1",tables:{...s.tables,goals:s.tables.goals.map(g=>Object.fromEntries(Object.entries(g).filter(([k])=>k!=="target_weight_kg")))}};
+  expect(validateNativeSnapshot(old)).toEqual(s);
+  expect(JSON.stringify(s)).toBe(before);
+  expect(()=>validateNativeSnapshot({...old,version:NATIVE_SNAPSHOT_VERSION})).toThrow(SnapshotError);
+  delete old.tables.goals[0]!.title;
+  expect(()=>validateNativeSnapshot(old)).toThrow(SnapshotError);
+});

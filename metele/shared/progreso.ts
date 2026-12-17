@@ -67,6 +67,7 @@ export function project(points: WeightPoint[], asOf: string, deadline: string, t
   const slope = x.reduce((a, v, i) => a + (v - xm) * (y[i]! - ym), 0) / x.reduce((a, v) => a + (v - xm) ** 2, 0);
   const base = ym - slope * xm;
   const remaining = diffDays(asOf, deadline);
+  if(!Number.isSafeInteger(remaining)||remaining>3660) return {...info,status:"unsteady",message:"No hay una estimación fiable para ese plazo."};
   const isVac = (d: string) => !!vacation && d >= vacation.start && d <= vacation.end;
   const vacDays = Array.from({ length: remaining }, (_, i) => shift(asOf, i + 1)).filter(isVac).length;
   const projected = base + slope * remaining;
@@ -99,8 +100,8 @@ export function project(points: WeightPoint[], asOf: string, deadline: string, t
     reachDate,
     status: reached ? "reached" : "notReached",
     message: reached
-      ? `A este ritmo llegás a ${kg(targetKg)} antes de la fecha.`
-      : `A este ritmo no llegás a ${kg(targetKg)} para la fecha: te quedarías en ${kg(scenario)}.`,
+      ? `Si se mantuviera esta tendencia, podrías llegar a ${kg(targetKg)} antes de la fecha.`
+      : `Si se mantuviera esta tendencia, no llegás a ${kg(targetKg)} para la fecha: la estimación sería ${kg(scenario)}.`,
   };
 }
 
@@ -187,7 +188,7 @@ export function uniquePrimary<T extends { status: string; isPrimary: boolean }>(
   return eligible.length === 1 ? eligible[0]! : null;
 }
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (AAAA-MM-DD).");
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (AAAA-MM-DD).").refine(v=>Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,"Fecha inválida.");
 const text = (label: string, max: number) =>
   z.string().trim().max(max, `${label}: máximo ${max} caracteres.`).nullish().transform((v) => v || null);
 

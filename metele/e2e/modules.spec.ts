@@ -194,3 +194,29 @@ test("manual target, plan and calculation keep the same origin on every screen",
   expect(await noOverflow(page)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("optional numeric weight goal appears in Progreso and Mi meta without a deadline",async({page})=>{
+  const errors=await freshLogin(page);
+  await page.goto("/dieta/meta");
+  await page.getByLabel("Sexo biológico").selectOption("m");
+  await page.getByLabel("Año de nacimiento").fill("1991");
+  await page.getByLabel("Altura (m)").fill("1.78");
+  await page.getByLabel("Objetivo",{exact:true}).selectOption("lose");
+  await page.getByLabel("Actividad").selectOption("moderate");
+  await page.getByRole("button",{name:"Guardar perfil"}).click();
+  await expect(page.getByText("Perfil guardado.")).toBeVisible();
+  await page.getByRole("link",{name:"Gestionar objetivos en Progreso"}).click();
+  await page.getByRole("button",{name:"Crear meta"}).click();
+  await page.getByLabel("Nombre",{exact:true}).fill("Peso final de prueba");
+  await page.getByLabel("Tipo de meta").selectOption("Peso corporal");
+  await page.getByLabel("Objetivo concreto (texto opcional)").fill("Bajar grasa sin apuro");
+  await page.getByLabel("Peso objetivo (kg, opcional)").fill("74.5");
+  await page.getByLabel("Meta principal",{exact:true}).check();
+  await page.getByRole("button",{name:"Guardar meta",exact:true}).click();
+  await expect(page.getByText("Peso objetivo: 74,5 kg",{exact:true})).toBeVisible();
+  await page.goto("/dieta/meta");
+  await expect(page.getByText("74,5 kg",{exact:true})).toBeVisible();
+  await expect(page.getByText("Peso final de prueba · Activa · Sin plazo")).toBeVisible();
+  expect(await noOverflow(page)).toBe(true);
+  expect(errors).toEqual([]);
+});

@@ -116,7 +116,7 @@ export function Meta() {
           <p className="text-sm text-soft">{s.weightGoal.title} · {s.weightGoal.status}{!s.weightGoal.deadline && " · Sin plazo"}</p>
           {s.weightGoal.issue && <p className="mt-2 text-sm text-soft">{s.weightGoal.issue}</p>}
           {s.weightGoal.notice && <p className="mt-2 text-sm text-soft">{s.weightGoal.notice}</p>}
-        </> : <p className="text-soft">No tenés un peso objetivo numérico. Es opcional.</p>}
+        </> : <p className="text-soft">No tenés una meta principal con peso objetivo numérico. Es opcional.</p>}
         <Link className="mt-2 inline-block text-accent underline" to="/progreso">Gestionar objetivos en Progreso</Link>
       </Card>
 

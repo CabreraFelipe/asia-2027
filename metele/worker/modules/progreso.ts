@@ -1,8 +1,8 @@
-import { and, asc, eq, isNotNull, ne } from "drizzle-orm";
+import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
-  ASIA_VACATION, goalInput, isClosed, movingAverage, project, targetKg, topPRs, weeklyAdherence, weeklyTraining, uniquePrimary, weightGoalView, weightGoalIssue,
+  goalInput, isClosed, movingAverage, project, targetKg, topPRs, weeklyAdherence, weeklyTraining, uniquePrimary, weightGoalView, weightGoalIssue,
 } from "../../shared/progreso";
 import { bodyMeasurements, dailyLogs, goals, userSettings, workoutSessions, workoutSets } from "../db/schema";
 import { coachDay } from "../../shared/coach-context";
@@ -49,7 +49,7 @@ export const progreso = new Hono<AppEnv>()
     const target = primary ? targetKg(primary) : null;
     const projection =
       primary && weightGoal?.active && !weightGoal.issue && !weightGoal.notice && target !== null && primary.deadline
-        ? project(weights, today, primary.deadline, target, primary.legacyRef === "asia-2027" ? ASIA_VACATION : undefined)
+        ? project(weights, today, primary.deadline, target)
         : null;
     const composition = (["fat", "fatMass", "muscle", "waist"] as const).map((key) => {
       const rows = bodies.filter((b) => b[key] !== null);
@@ -112,8 +112,13 @@ export const progreso = new Hono<AppEnv>()
       const issue=weightGoalIssue(kg,profile);
       if(issue) return c.json({error:issue},422);
     }
-    const update = d.update(goals).set({...parsed.data,targetWeightKg:kg}).where(and(mine,eq(goals.status,before.status)));
-    if (parsed.data.isPrimary) await d.batch([d.update(goals).set({ isPrimary: false }).where(and(eq(goals.userId, userId), ne(goals.id, id))), update]);
-    else await update;
+    // Compare the actual preflight state within the atomic write. A stale
+    // request must not clear the current primary flag or overwrite a new kg.
+    const gate=sql`EXISTS (SELECT 1 FROM goals AS candidate WHERE candidate.user_id=${userId} AND candidate.id=${id} AND candidate.status=${before.status} AND candidate.kind IS ${before.kind} AND candidate.target_weight_kg IS ${before.targetWeightKg})`;
+    const update=d.update(goals).set({...parsed.data,targetWeightKg:kg}).where(and(mine,gate)).returning({id:goals.id});
+    const updated=parsed.data.isPrimary
+      ? (await d.batch([d.update(goals).set({isPrimary:false}).where(and(eq(goals.userId,userId),ne(goals.id,id),gate)),update]))[1]
+      : await update;
+    if(updated.length!==1)return c.json({error:"La meta cambió. Volvé a abrirla antes de guardar."},409);
     return c.json({ ok: true });
   });
