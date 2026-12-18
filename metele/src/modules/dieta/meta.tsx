@@ -151,7 +151,7 @@ export function Meta() {
           <p className="text-sm text-soft">{s.weightGoal.title} · {s.weightGoal.status}{!s.weightGoal.deadline && " · Sin plazo"}</p>
           {s.weightGoal.issue && <p className="mt-2 text-sm text-soft">{s.weightGoal.issue}</p>}
           {s.weightGoal.notice && <p className="mt-2 text-sm text-soft">{s.weightGoal.notice}</p>}
-        </> : <p className="text-soft">No tenés una meta principal con peso objetivo numérico. Es opcional.</p>}
+        </> : <p className="text-soft">No tenés un peso objetivo en tu meta principal. Es opcional.</p>}
         <Link className="mt-2 inline-block text-accent underline" to="/progreso">Gestionar objetivos en Progreso</Link>
       </Card>
 
@@ -184,9 +184,9 @@ export function Meta() {
           run(() => api("/coach/consent", { method: "PUT", body: JSON.stringify({ expectedRevision: s.consent.revision, permissions }) }), "Permisos guardados.");
         }}>
           {([
-            ["profile", "Perfil y metas (necesario para revisar tu meta)"],
+            ["profile", "Perfil y meta nutricional (necesario para revisar tu meta)"],
             ["weight", "Pesajes (necesario para revisar tu meta)"],
-            ["nutrition", "Comidas y cumplimiento de la dieta (necesario para revisar el historial)"],
+            ["nutrition", "Registros de alimentación y cumplimiento anotado (necesario para revisar el historial)"],
             ["activity", "Pasos registrados"],
           ] as const).map(([key, label]) => (
             <label key={key} className="flex min-h-11 items-center gap-3 text-sm">
@@ -206,7 +206,7 @@ export function Meta() {
           </div>
         ) : !ready ? (
           <div className="grid gap-2">
-            <p className="text-soft">{hasProfileAndWeight ? "Con estos datos no puedo calcular una meta orientativa. Revisá tu perfil y tu pesaje." : "Completá tu perfil y anotá un pesaje. Con eso ya podemos arrancar."}</p>
+            <p className="text-soft">{hasProfileAndWeight ? "Con estos datos no puedo calcular una meta orientativa. Revisá tu perfil y tu pesaje." : "Completá tu perfil y anotá un pesaje para calcular tu meta. Después revisamos tu historial."}</p>
             {s.pending && <Button variant="ghost" disabled={busy} onClick={() => run(() => api(`/coach/proposals/${s.pending!.id}/dismiss`, { method: "POST" }), "Propuesta descartada.")}>Descartar propuesta anterior</Button>}
           </div>
         ) : !consentReady || (s.pending && !s.pendingAllowed) ? (
@@ -220,7 +220,7 @@ export function Meta() {
         ) : (
           <div className="grid gap-3">
             <p className="text-soft">
-              ¿Querés que revisemos cómo venís? Puedo usar los datos que autorizaste de las últimas 4 semanas. Para arrancar necesito al menos 7 días anteriores con datos de alimentación y dos pesajes separados por una semana. Los días se cierran solos y podés corregirlos cuando quieras. Vos decidís si cambiamos algo.
+              ¿Querés que revisemos cómo venís? Puedo usar los datos que autorizaste de las últimas 4 semanas. Para arrancar necesito al menos 7 días anteriores con datos de calorías y proteína, y dos pesajes separados por al menos 7 días, uno de ellos en las últimas 2 semanas. Los días se cierran solos y podés corregirlos cuando quieras. Vos decidís si cambiamos algo.
             </p>
             <Button disabled={busy || s.reviewsLeft === 0} onClick={() => run(requestReview, "Ya tengo una propuesta para vos.")}>
               {busy ? "Estoy revisando tus datos…" : "Pedir revisión al coach"}

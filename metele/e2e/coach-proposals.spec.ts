@@ -98,3 +98,12 @@ test("editing a Coach proposal is local until approval and a competing tab canno
   await expect(second.getByText(/Ya se aprobó esta propuesta con otros números/)).toBeVisible();
   expect((await f.state()).target).toMatchObject({calories:f.proposal.kcal+1,protein:f.proposal.protein});
 });
+
+test("Coach explains recent weigh-in requirement after dismissing a proposal",async({page})=>{
+  const f=await seed(page);
+  await page.goto("/dieta/meta");
+  await page.getByRole("button",{name:"Descartar",exact:true}).click();
+  await expect(page.getByText(/uno de ellos en las últimas 2 semanas/)).toBeVisible();
+  expect((await f.state()).target).toEqual(f.before.target);
+  expect((await f.state()).pending).toBeNull();
+});

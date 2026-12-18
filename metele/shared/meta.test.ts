@@ -18,6 +18,8 @@ describe("adult eligibility from birth year", () => {
     expect(baseTarget({ ...him, birthYear: 2009 }, 80, 2026)).toBeNull();
     expect(baseTarget(him, 0, 2026)).toBeNull();
     expect(baseTarget(him, NaN, 2026)).toBeNull();
+    expect(baseTarget(him, 19.9, 2026)).toBeNull();
+    expect(baseTarget(him, 300.1, 2026)).toBeNull();
   });
 });
 
@@ -89,4 +91,13 @@ describe("coach proposals are kept inside the code's bounds", () => {
   it("a sane proposal passes untouched", () => {
     expect(clampProposal({ kcal: 2100, protein: 150 }, b)).toEqual({ kcal: 2100, protein: 150, adjusted: false });
   });
+});
+
+it("keeps final proposals within the structured response limits, even with extreme imported targets",()=>{
+  const base=baseTarget(him,80,2026)!;
+  const bounds=boundsFor(him,80,{calories:6100},base);
+  expect(bounds.kcalMax).toBe(6000);
+  expect(clampProposal({kcal:6000,protein:150},bounds)).toMatchObject({kcal:6000});
+  expect(proposalWithinBounds({kcal:6001,protein:150},bounds)).toBe(false);
+  expect(feasibleBounds(boundsFor(him,80,{calories:6300},base))).toBe(false);
 });

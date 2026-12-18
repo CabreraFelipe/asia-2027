@@ -35,7 +35,7 @@ async function ready(reply: unknown, authorize = true, evidence = true) {
   const ai = fakeAI(reply);
   const { api, userId } = await login("coach", ai.e);
   expect((await api("/api/coach/profile", { method: "PUT", body: JSON.stringify(profile) })).status).toBe(200);
-  expect((await api(`/api/salud/body/${new Date().toISOString().slice(0, 10)}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) })).status).toBe(200);
+  expect((await api(`/api/salud/body/${coachDay()}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) })).status).toBe(200);
   if (evidence) await seedEvidence(userId);
   if (authorize) expect((await setConsent(api)).status).toBe(200);
   return { api, ai, userId };
@@ -48,10 +48,10 @@ describe("target from the person's profile", () => {
     expect((await (await api("/api/coach")).json<State>()).target).toBeNull();
     expect((await api("/api/coach/profile", { method: "PUT", body: JSON.stringify({ ...profile, birthYear: 2020 }) })).status).toBe(400);
     await api("/api/coach/profile", { method: "PUT", body: JSON.stringify(profile) });
-    await api(`/api/salud/body/${new Date().toISOString().slice(0, 10)}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) });
+    await api(`/api/salud/body/${coachDay()}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) });
     const s = await (await api("/api/coach")).json<State>();
     expect(s.target).toMatchObject({ calories: s.base!.calories, protein: s.base!.protein, source: "profile" });
-    const day = await (await api(`/api/dieta/day/${new Date().toISOString().slice(0, 10)}`)).json<{ target: { source: string } }>();
+    const day = await (await api(`/api/dieta/day/${coachDay()}`)).json<{ target: { source: string } }>();
     expect(day.target.source).toBe("profile");
   });
 });
@@ -85,7 +85,7 @@ describe("adult-only Coach", () => {
     expect(state.target).toMatchObject({ calories: 1900, protein: 130 });
     expect((await api("/api/coach/review", { method: "POST" })).status).toBe(403);
     expect(ai.calls).toHaveLength(0);
-    expect((await api("/api/dieta/day/" + new Date().toISOString().slice(0, 10))).status).toBe(200);
+    expect((await api("/api/dieta/day/" + coachDay())).status).toBe(200);
   });
 
   it("does not apply an earlier proposal after age becomes uncertain; it can still be dismissed", async () => {
@@ -324,7 +324,7 @@ describe("AI coach", () => {
     ai.e = { ...env, AI: { run: async () => ({ choices: [{ message: { content: JSON.stringify({ kcal: 2050, protein: 155, reason: "Vas bien: ajusto un poco hacia tu objetivo." }) } }] }) } } as unknown as typeof env;
     const { api, userId } = await login("coach", ai.e);
     await api("/api/coach/profile", { method: "PUT", body: JSON.stringify(profile) });
-    await api(`/api/salud/body/${new Date().toISOString().slice(0, 10)}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) });
+    await api(`/api/salud/body/${coachDay()}`, { method: "PUT", body: JSON.stringify({ weight: 80 }) });
     await seedEvidence(userId);
     expect((await setConsent(api)).status).toBe(200);
     const res = await api("/api/coach/review", { method: "POST" });
@@ -613,5 +613,55 @@ describe("shared Coach operational events",()=>{
     const rows=await env.DB.prepare("SELECT proposal_id,event,actor FROM coach_events WHERE user_id=? AND event='dismissed' ORDER BY rowid").bind(a.userId).all();
     expect(rows.results).toEqual([{proposal_id:p.id,event:"dismissed",actor:"system"},{proposal_id:q.id,event:"dismissed",actor:"account"}]);
     expect(await env.DB.prepare("SELECT count(*) AS n FROM coach_events WHERE user_id=?").bind(b.userId).first("n")).toBe(0);
+  });
+});
+
+describe("B04 integrated acceptance",()=>{
+  it("preserves manual goals and blocks AI when the latest imported weight is outside the canonical range",async()=>{
+    const {api,ai,userId}=await ready({kcal:2200,protein:150,reason:"Revisión sintética."});
+    expect((await api("/api/coach/target",{method:"PUT",body:JSON.stringify({origin:"manual",calories:2200,protein:150})})).status).toBe(200);
+    await env.DB.prepare("INSERT INTO body_measurements(id,user_id,date,weight) VALUES(?,?,?,?) ON CONFLICT(user_id,date) DO UPDATE SET weight=excluded.weight").bind(crypto.randomUUID(),userId,coachDay(),301).run();
+    const state=await (await api("/api/coach")).json<State>();
+    expect(state.base).toBeNull();
+    expect(state.target).toMatchObject({origin:"manual",calories:2200,protein:150});
+    expect((await api("/api/coach/review",{method:"POST"})).status).toBe(422);
+    expect(ai.calls).toHaveLength(0);
+    expect((await (await api("/api/coach")).json<State>()).target).toEqual(state.target);
+  });
+  it("follows consent, dismissal, edited approval, cross-screen agreement, undo and revocation without additional AI",async()=>{
+    const {api,ai,userId}=await ready({kcal:2200,protein:150,reason:"Revisión sintética."},false);
+    const post={method:"POST"};
+    const state=async()=>await (await api("/api/coach")).json<State>();
+    const choose=await api("/api/coach/target",{method:"PUT",body:JSON.stringify({origin:"manual",calories:2200,protein:150})});
+    expect(choose.status).toBe(200);
+    const before=(await state()).target;
+    expect((await api("/api/coach/review",post)).status).toBe(403);
+    expect(ai.calls).toHaveLength(0);
+    expect((await setConsent(api,{...granted,activity:false})).status).toBe(200);
+    const review=async()=>{const r=await api("/api/coach/review",post);expect(r.status).toBe(201);return r.json<{id:string;kcal:number;protein:number}>();};
+    const rejected=await review();
+    expect((await api(`/api/coach/proposals/${rejected.id}/dismiss`,post)).status).toBe(200);
+    expect((await state()).target).toEqual(before);
+    const p=await review();
+    expect((await state()).target).toEqual(before);
+    const numbers={kcal:p.kcal+1,protein:p.protein};
+    expect((await api(`/api/coach/proposals/${p.id}/apply`,{method:"POST",body:JSON.stringify(numbers)})).status).toBe(200);
+    const applied=(await state()).target;
+    expect(applied).toMatchObject({origin:"coach",calories:numbers.kcal,protein:numbers.protein});
+    const day=coachDay();
+    expect((await (await api(`/api/dieta/day/${day}`)).json<{target:unknown}>()).target).toEqual(applied);
+    expect((await (await api(`/api/inicio/today?date=${day}`)).json<{nutrition:{target:unknown}}>()).nutrition.target).toMatchObject({origin:"coach",calories:numbers.kcal,protein:numbers.protein});
+    expect((await api(`/api/coach/proposals/${p.id}/undo`,post)).status).toBe(200);
+    expect((await state()).target).toEqual(before);
+    expect((await setConsent(api,denied)).status).toBe(200);
+    expect((await api("/api/coach/review",post)).status).toBe(403);
+    expect(ai.calls).toHaveLength(2);
+    expect((await state()).reviewsLeft).toBe(COACH_LIMITS.perUserPerDay-2);
+    const events=await env.DB.prepare("SELECT event,actor FROM coach_events WHERE user_id=? ORDER BY rowid").bind(userId).all();
+    expect(events.results).toEqual([{event:"proposed",actor:"system"},{event:"dismissed",actor:"account"},{event:"proposed",actor:"system"},{event:"applied",actor:"account"},{event:"undone",actor:"account"}]);
+    const snapshot=await captureNativeSnapshot(env.DB,userId);
+    expect(snapshot.tables.coach_proposals).toHaveLength(2);
+    expect(snapshot.tables).not.toHaveProperty("coach_events");
+    expect(snapshot.tables).not.toHaveProperty("coach_consent");
   });
 });
