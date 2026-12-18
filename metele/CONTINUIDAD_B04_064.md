@@ -1,0 +1,13 @@
+# metele. V12.0 — continuidad B04, entrega 064
+Leer [CONTINUIDAD_B04_063.md](CONTINUIDAD_B04_063.md), referencias obligatorias de 058 y GUIA_DE_LENGUAJE.md.
+## Estado exacto
+- 063 publicada 0ee2716a5bf090fd6ea9a723028a449937af3b55, check 154773407680 success, versión 94714a8d-634e-4fe4-830b-2a066bbefafa; 474 pruebas.
+- 064 candidato final 0f1e0ee3555fe89aa9e3b34032bdffb6bea7ac86, árbol 62d3e45b544db2e74dd98ec6f2505b61aaabc70e. CI 50203808181 completed/success, baseline job 154831294688: 361 internas/Worker, 8 fixtures; browser 154831289882: 110/110; total 479/479. Typecheck/lint/build aprobados. Candidato anterior fa77ff0: 106/110 navegadores, resuelto al configurar America/Montevideo en Playwright, usar coachDay en fixtures y actualizar selectores de consentimiento; sin quitar pruebas.
+- Promoción exacta por CAS sin force metele-v12 7ce953fca3adace2b2a8473b9b373c001e0e0434, padre 063, mismo árbol; ocho archivos modificados en metele, 112 blobs externos idénticos, sin truncamiento. main V10.6 congelada 061bb34dc3735d38dfd14eeb77f1054f34b63578.
+- Comprobar Workers Builds de ese SHA exacto. B04 11/12 publicado hasta confirmación; después 12/12 y cierre formal. No repetir promoción. No comenzar B05 hasta confirmar.
+## Aceptación
+Leer ENTREGA_064_CANDIDATO.md en candidato. Contraste manual acotado UI/API, seguridad de metas, peso canónico, límites finales de propuesta, requisitos de recencia y cobertura en pantalla; prueba integrada permiso/rechazo/edición/aprobación/coherencia Dieta-Inicio/reversión/revocación; verificación de pruebas existentes de privacidad, cuotas, concurrencia, respaldos, regresiones. No auditoría exhaustiva nueva de todas las líneas del repositorio. No modifica esquema ni cuota. Se preserva historial y meta manual.
+## Límites pendientes
+IA simulada, navegadores Chrome con móvil emulado y calendario Uruguay; sin prueba de IA real, dispositivo físico iOS/Android, ni consulta directa D1 productiva. Dispositivo en otra zona horaria requiere validación específica; no afirmar soporte universal ni que cambiar zona de pruebas corrigió el producto. La limitación no implica fallo demostrado dentro del alcance Uruguay. 
+## Siguiente bloque
+B05 Gym tras confirmación y cierre, recuperar plan integral y documento maestro desde rama documental, verificar alcance exacto antes de programar. Mantener Coach único con es-UY coloquial, mínima intervención, paleta original, V10.6 congelada, despliegues pequeños tras validación exacta y confirmación Cloudflare. No acumular cambios. Conviene nuevo chat al cerrar B04 con este documento y las referencias anteriores. No usar Codex.
