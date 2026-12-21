@@ -123,7 +123,7 @@ test("two open history editors cannot silently overwrite each other", async ({ p
   await signIn(page, `revision-${info.project.name}-${Date.now()}@test.example`);
   const response = await page.request.post("/api/gym/sessions", {
     headers: { Origin: "http://localhost:5287" },
-    data: { date: "2026-12-10", name: "Sesión original", durationSec: 91, cardio: null, sets: [] },
+    data: { date: "2026-12-10", name: "Sesión original", durationSec: 91, cardio: null, sets: [{ exerciseName: "Sentadilla", exerciseOrder: 0, setOrder: 0, kg: 20, reps: 8, rir: null, done: true, kind: "effective" }] },
   });
   expect(response.status()).toBe(201);
   const { id } = await response.json();
@@ -141,7 +141,7 @@ test("two open history editors cannot silently overwrite each other", async ({ p
   await expect(other.getByRole("alert")).toContainText("cambió en otro dispositivo");
   await expect(other.getByLabel("Nombre", { exact: true })).toHaveValue("Edición antigua");
   const saved = await (await page.request.get(`/api/gym/sessions/${id}`)).json();
-  expect(saved).toMatchObject({ name: "Guardado primero", durationSec: 91 });
+  expect(saved).toMatchObject({ name: "Guardado primero", durationSec: 91, sets: [{ exerciseName: "Sentadilla", kg: 20, reps: 8, done: true }] });
 });
 
 
@@ -559,4 +559,60 @@ test("a completed warmup survives reload and cannot be removed without uncheckin
   await expect(page.getByLabel("A1 · hecha", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
   await expect(page.getByLabel("S1 · hecha", { exact: true })).toBeChecked();
+});
+
+test("an empty or warmups-only workout stays editable; explicit cardio can be saved", async ({ page }, info) => {
+  await signIn(page, `activity-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina sin series realizadas");
+  await page.getByLabel("S1 · hecha", { exact: true }).uncheck();
+  const finish = page.getByRole("button", { name: "Finalizar y guardar" });
+  await visibleAction(finish);
+  await expect(page.getByRole("alert")).toContainText("Completá al menos una serie efectiva");
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
+  await visibleAction(page.getByRole("button", { name: "+ Aproximación", exact: true }));
+  await page.getByLabel("A1 · kg", { exact: true }).fill("20");
+  await page.getByLabel("A1 · repeticiones", { exact: true }).fill("8");
+  await page.getByLabel("A1 · hecha", { exact: true }).check();
+  await visibleAction(finish);
+  await expect(page.getByRole("alert")).toContainText("Completá al menos una serie efectiva");
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
+  await page.getByLabel("Cardio realizado (opcional)").fill("15 min caminata");
+  page.once("dialog", (dialog) => dialog.accept());
+  await visibleAction(finish);
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].cardio).toBe("15 min caminata");
+  expect(sessions[0].sets.some((s: { kind: string; done: boolean }) => s.kind === "effective" && s.done)).toBe(false);
+});
+
+test("a rejected legacy pending request unlocks the saved draft without losing its sets", async ({ page }, info) => {
+  await signIn(page, `pending-empty-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina con guardado anterior");
+  await page.evaluate(() => {
+    const keys = Object.keys(localStorage).filter((key) => key.startsWith("metele-gym-draft:v2:"));
+    if (keys.length !== 1) throw new Error("Expected one isolated draft");
+    const key = keys[0]!;
+    const entry = JSON.parse(localStorage.getItem(key)!);
+    entry.draft.pending = { date: entry.draft.date, name: entry.draft.name, durationSec: 60, cardio: null, sets: [] };
+    localStorage.setItem(key, JSON.stringify(entry));
+  });
+  await page.reload();
+  const retry = page.getByRole("button", { name: "Reintentar guardado" });
+  await expect(retry).toBeEnabled();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toBeDisabled();
+  await visibleAction(retry);
+  await expect(page.getByRole("alert")).toContainText("Completá al menos una serie efectiva");
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await expect(page.getByLabel("S1 · hecha", { exact: true })).toBeChecked();
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
+  await page.reload();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
+  page.once("dialog", (dialog) => dialog.accept());
+  await visibleAction(page.getByRole("button", { name: "Finalizar y guardar" }));
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].sets[0]).toMatchObject({ kg: 42, reps: 8, done: true });
 });

@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:test";
+import { db } from "../worker/session";
+import { workoutReceipts, workoutSessions } from "../worker/db/schema";
 import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
 import type { RoutineInput, SessionInput } from "../shared/gym";
 import { mapFullPayload } from "../shared/legacy-map";
@@ -125,10 +128,10 @@ describe("gym sessions", () => {
 
   it("'la vez pasada' returns the latest session's sets for each exercise", async () => {
     const { api } = await login("gym");
-    await post(api, "/api/gym/sessions", { ...session, date: "2026-12-01", sets: session.sets.map((s) => ({ ...s, kg: s.kg === null ? null : s.kg - 5 })) });
-    await post(api, "/api/gym/sessions", session);
+    expect((await post(api, "/api/gym/sessions", { ...session, date: "2026-12-01", sets: session.sets.map((s) => ({ ...s, kg: s.kg === null ? null : Math.max(0, s.kg - 5) })) })).status).toBe(201);
+    expect((await post(api, "/api/gym/sessions", session)).status).toBe(201);
     // A later session where the exercise was skipped does not count.
-    await post(api, "/api/gym/sessions", { ...session, date: "2026-12-11", sets: [{ ...session.sets[3]!, done: false }] });
+    expect((await post(api, "/api/gym/sessions", { ...session, date: "2026-12-11", sets: [{ ...session.sets[3]!, done: false }] })).status).toBe(201);
     const q = new URLSearchParams([["exercise", "Press banca con barra"], ["exercise", "Fondos"], ["exercise", "Nunca hecho"]]);
     const { last } = await (await api(`/api/gym/last?${q}`)).json<{ last: Record<string, { date: string; sets: { kg: number | null }[] } | null> }>();
     expect(last["Press banca con barra"]).toMatchObject({ date: "2026-12-10", sessionName: "Empuje casero" });
@@ -258,5 +261,51 @@ describe("workout edit revisions", () => {
     expect(after.revision).not.toBe(before.revision);
     expect((await api(path, { method: "DELETE", headers })).status).toBe(409);
     expect(await (await api(path)).json()).toEqual(after);
+  });
+});
+
+describe("completion of new workouts", () => {
+  it("rejects empty or invalid evidence without a receipt and accepts bodyweight or cardio", async () => {
+    const { api } = await login("completion");
+    const empty = { ...session, cardio: null, sets: [] };
+    const effective = session.sets[3]!;
+    const operationId = crypto.randomUUID();
+    const bad = [
+      empty,
+      { ...empty, cardio: "  " },
+      { ...empty, sets: [session.sets[0]!] },
+      { ...empty, sets: [{ ...effective, done: false }] },
+      { ...empty, sets: [{ ...effective, kg: null }] },
+      { ...empty, sets: [{ ...effective, reps: 0 }] },
+    ];
+    for (const payload of bad) {
+      const result = await post(api, "/api/gym/sessions", { ...payload, operationId });
+      expect(result.status).toBe(422);
+      expect(await result.json()).toMatchObject({ code: "workout_completion_required" });
+    }
+    expect((await post(api, "/api/gym/sessions", empty)).status).toBe(422);
+    expect(await (await api("/api/gym/sessions")).json()).toMatchObject({ sessions: [] });
+    expect((await post(api, "/api/gym/sessions", { ...empty, operationId, sets: [effective] })).status).toBe(201);
+    expect((await post(api, "/api/gym/sessions", { ...empty, cardio: "15 min caminata" })).status).toBe(201);
+    const result = await (await api("/api/gym/sessions")).json<{ sessions: unknown[] }>();
+    expect(result.sessions).toHaveLength(2);
+  });
+
+  it("replays a legacy empty workout receipt before checking current completion rules", async () => {
+    const { api, userId } = await login("legacy-empty-receipt");
+    const data = { date: "2026-12-10", name: "Sesión anterior", durationSec: 60, cardio: null, sets: [] };
+    const operationId = crypto.randomUUID(), id = crypto.randomUUID();
+    const d = db(env);
+    await d.batch([
+      d.insert(workoutSessions).values({ id, userId, date: data.date, name: data.name, durationSec: data.durationSec, source: "app" }),
+      d.insert(workoutReceipts).values({ id: crypto.randomUUID(), userId, operationId, sessionId: id, payloadHash: await sha256Hex(JSON.stringify(data)) }),
+    ]);
+    const replay = await post(api, "/api/gym/sessions", { ...data, operationId });
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({ id });
+    expect((await post(api, "/api/gym/sessions", { ...data, operationId, name: "Cambiado" })).status).toBe(409);
+    expect((await api(`/api/gym/sessions/${id}`, { method: "DELETE", headers: { "If-Match": '"initial"' } })).status).toBe(200);
+    expect((await post(api, "/api/gym/sessions", { ...data, operationId })).status).toBe(410);
+    expect(await (await api("/api/gym/sessions")).json()).toMatchObject({ sessions: [] });
   });
 });

@@ -48,7 +48,7 @@ describe("expected account guard", () => {
     const b = await login("guard-b");
     const headers = { "x-metele-account": a.userId };
     expect((await b.api("/api/gym/routines", { headers })).status).toBe(409);
-    const session = { date: "2026-12-10", name: "Sintética A", durationSec: 60, cardio: null, sets: [] };
+    const session = { date: "2026-12-10", name: "Sintética A", durationSec: 60, cardio: "5 min caminata", sets: [] };
     expect((await b.api("/api/gym/sessions", { method: "POST", headers, body: JSON.stringify(session) })).status).toBe(409);
     expect((await b.api("/api/auth/logout", { method: "POST", headers })).status).toBe(409);
     expect((await b.api("/api/me")).status).toBe(200);
