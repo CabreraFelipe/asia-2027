@@ -177,24 +177,32 @@ test("historical nutrition shows declaration and separate food detail in Dieta a
   await expect(page.getByTestId("intake-detail")).toHaveText("800 kcal · 20 g de proteína");
   await expect(page.getByText("Comidas cargadas", { exact: true })).toBeVisible();
   await expect(page.getByText("El total declarado se conserva", { exact: false })).toHaveCount(0);
-  page.once("dialog", (d) => d.dismiss());
+  let nativeDialogs = 0;
+  page.on("dialog", async (d) => { nativeDialogs++; await d.dismiss(); });
+  const mealsDialog = page.getByRole("dialog", { name: "¿Usar el total de las comidas cargadas?", exact: true });
   await page.getByRole("button", { name: "Usar comidas cargadas" }).click();
+  await expect(mealsDialog).toBeVisible();
+  await mealsDialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(mealsDialog).toHaveCount(0);
   await expect(page.getByTestId("intake-kcal")).toHaveText(/2[.\s]?100/);
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Usar comidas cargadas" }).click();
+  await mealsDialog.getByRole("button", { name: "Usar comidas", exact: true }).click();
   await expect(page.getByTestId("intake-kcal")).toContainText("800");
   await expect(page.getByTestId("intake-detail")).toContainText(/2[.\s]?100/);
   await page.goto("/");
   await expect(page.getByTestId("home-intake-kcal")).toContainText("800");
   await page.goto(`/dieta?dia=${date}`);
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Volver al respaldo" }).click();
+  const restoreDialog = page.getByRole("dialog", { name: "¿Volver a los valores del respaldo?", exact: true });
+  await expect(restoreDialog).toBeVisible();
+  await restoreDialog.getByRole("button", { name: "Volver al respaldo", exact: true }).click();
   await expect(page.getByTestId("intake-kcal")).toHaveText(/2[.\s]?100/);
   await expect(page.getByText("Del respaldo", { exact: true })).toHaveCount(1);
   await page.goto("/");
   await expect(page.getByTestId("home-intake-kcal")).toContainText(/2[.\s]?100/);
   await expect(page.getByTestId("home-intake-protein")).toContainText("150,4");
   await expect(page.getByText("Del respaldo", { exact: true })).toHaveCount(1);
+  expect(nativeDialogs).toBe(0);
 });
 
 

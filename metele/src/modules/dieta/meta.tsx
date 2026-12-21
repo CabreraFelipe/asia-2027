@@ -5,6 +5,7 @@ import { targetLabel, type NutritionTarget } from "../../../shared/dieta";
 import { type weightGoalView } from "../../../shared/progreso";
 import { ACTIVITY_LABEL, ADULT_REQUIRED, GOAL_LABEL, proposalWithinBounds, proposalExplanation, evidenceText, type ReviewEvidenceSummary } from "../../../shared/meta";
 import { useAccountApi } from "../../account";
+import { useConfirmDialog } from "../../confirm-dialog";
 import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
 import { fmt, Select } from "./parts";
@@ -62,6 +63,7 @@ function ProposalReview({pending,busy,onApprove,onDismiss}:{pending:NonNullable<
 
 export function Meta() {
   const api = useAccountApi();
+  const { requestConfirm, confirmation } = useConfirmDialog();
   const [s, setS] = useState<State | null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -119,6 +121,7 @@ export function Meta() {
 
   return (
     <>
+      {confirmation}
       <h1 className="text-3xl font-extrabold">Mi meta</h1>
       {msg && <Status tone={msg.tone}>{msg.text}</Status>}
 
@@ -231,7 +234,10 @@ export function Meta() {
           </div>
         )}
         {s.canUndo && s.undoId && !s.pending && (
-          <Button variant="ghost" className="mt-3" disabled={busy} onClick={() => confirm("¿Volver a la meta que tenías antes del último ajuste del coach?") && run(() => api(`/coach/proposals/${s.undoId}/undo`, { method: "POST" }), "Ajuste deshecho. Revisá tu meta vigente.")}>
+          <Button variant="ghost" className="mt-3" disabled={busy} onClick={async () => {
+            const undoId = s.undoId;
+            if (undoId && await requestConfirm({ title: "¿Deshacer el último ajuste?", description: "Vas a volver a la meta anterior al último ajuste del Coach.", confirmLabel: "Deshacer" })) await run(() => api(`/coach/proposals/${undoId}/undo`, { method: "POST" }), "Ajuste deshecho. Revisá tu meta vigente.");
+          }}>
             Deshacer el último ajuste
           </Button>
         )}
