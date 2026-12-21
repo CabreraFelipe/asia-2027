@@ -1,0 +1,7 @@
+# B05 — entrega 066 cerrada (21/12/2026)
+
+- Candidato c050fa1c001ca8136ba5633666388c4a7f7562a7; producción 55bbbc3ecf7f01abf46aa1daed78da029281f82e; raíz idéntica 7ad100279a26767dff7f812521e037923d274dac, subtree metele 256e0ea9b97b800d6c0381a1a8efa9fde13fe952. CAS desde producción 065 64be0d95468ba914405cbd8467b0dc67876d28ff, sin cambios externos a metele.
+- CI 50903636721 completada success, 489/489 (365 internas e integración + 8 fixtures + 116 navegador), typecheck/lint/build OK. Jobs 157130220563 y 157130220014. Cloudflare Workers Builds 157132974882 completado success para SHA de producción exacto.
+- Implementación y límites descritos en CONTINUIDAD_B05_066_CANDIDATA.md. REBUILD-018 actividad mínima en creación, no altera históricos ni operación ya recibida. Una serie válida o cardio explícitamente anotado; solo texto libre para cardio. Los reintentos pendientes con rechazo 422 específico vuelven a ser editables sin perder contenido; fallos ambiguos conservan solicitud exacta. Cero kg permitido. Pruebas de recarga, edición concurrente y duración 91 s conservadas.
+- No se probaron registros reales, acceso D1 productivo ni dispositivo físico; CI aislada y publicación Cloudflare verificadas. 
+- Siguiente 067: impedir redondeo silencioso de reps y RIR, conservar cargas decimales y evitar mutaciones en edición de historial ante datos inválidos. No cambiar esquema, recibos ni importados. Después abordar filas hechas/ incompletas, copia y descanso de superseries según el inventario.
