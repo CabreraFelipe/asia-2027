@@ -714,3 +714,81 @@ test("the workout identifies every incomplete marked row before allowing a save"
     { kind: "effective", kg: 0, reps: 0, done: false },
   ]);
 });
+
+test("focused workout navigation retains every exercise and reveals an error on a hidden exercise", async ({ page }, info) => {
+  await signIn(page, `focus-${info.project.name}-${Date.now()}@test.example`);
+  const routine = { name: "Rutina con foco", cardio: null, items: ["Sentadilla", "Remo", "Fondos"].map((exerciseName) => ({ exerciseName, sets: 1, reps: "8", restSec: 120, group: null, note: null })) };
+  const result = await page.request.post("/api/gym/routines", { headers: { Origin: "http://localhost:5287" }, data: routine });
+  expect(result.status()).toBe(201);
+  const { id } = await result.json();
+  await page.goto(`/gym/rutina/${id}`);
+  await page.getByRole("button", { name: "Empezar entrenamiento" }).click();
+  const active = (name: string) => page.getByRole("region", { name: `Ejercicio activo: ${name}`, exact: true });
+  const kg = page.getByLabel("S1 · kg", { exact: true });
+  const reps = page.getByLabel("S1 · repeticiones", { exact: true });
+  const done = page.getByLabel("S1 · hecha", { exact: true });
+  const next = page.getByRole("button", { name: "Siguiente →", exact: true });
+  const prev = page.getByRole("button", { name: "← Anterior", exact: true });
+  await expect(active("Sentadilla")).toBeVisible();
+  await expect(active("Remo")).toHaveCount(0);
+  await expect(kg).toBeEnabled();
+  await expect(prev).toBeDisabled();
+  await kg.fill("42,5");
+  await reps.fill("8");
+  await done.check();
+  const progress = page.getByRole("progressbar", { name: "Series hechas" });
+  await expect(progress).toHaveAttribute("aria-valuenow", "1");
+  await visibleAction(next);
+  await expect(active("Remo")).toBeVisible();
+  await expect(kg).toHaveValue("");
+  await kg.fill("25");
+  await reps.fill("8");
+  await done.check();
+  const rir = page.getByLabel("S1 · RIR (opcional)", { exact: true });
+  await rir.fill("2,5");
+  await visibleAction(next);
+  await expect(active("Fondos")).toBeVisible();
+  await expect(next).toBeDisabled();
+  await expect(progress).toHaveAttribute("aria-valuenow", "2");
+  await visibleAction(prev);
+  await expect(active("Remo")).toBeVisible();
+  await expect(rir).toHaveValue("2,5");
+  await visibleAction(next);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await visibleAction(page.getByRole("button", { name: "Ver rutina", exact: true }));
+  await expect(page.getByRole("button", { name: "Ocultar rutina" })).toHaveAttribute("aria-expanded", "true");
+  const list = page.locator("#gym-exercise-list");
+  expect(await list.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
+  await visibleAction(list.getByRole("button", { name: /Sentadilla/ }));
+  await expect(active("Sentadilla")).toBeVisible();
+  await expect(kg).toHaveValue("42,5");
+  await expect(page.getByRole("button", { name: "Ver rutina" })).toHaveAttribute("aria-expanded", "false");
+  await expect(list).toHaveAttribute("inert", "");
+  expect(await active("Sentadilla").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  await page.reload();
+  await expect(active("Fondos")).toBeVisible();
+  await expect(kg).toBeEnabled();
+  const finish = page.getByRole("button", { name: "Finalizar y guardar" });
+  await visibleAction(finish);
+  await expect(page.getByRole("alert")).toContainText("Remo: el RIR tiene que ser un número entero");
+  await expect(active("Remo")).toBeVisible();
+  await expect(kg).toHaveValue("25");
+  await rir.fill("2");
+  await visibleAction(next);
+  await expect(active("Fondos")).toBeVisible();
+  await kg.fill("0");
+  await reps.fill("8");
+  await done.check();
+  await expect(progress).toHaveAttribute("aria-valuenow", "3");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  page.once("dialog", (dialog) => dialog.accept());
+  await visibleAction(finish);
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].sets).toMatchObject([
+    { exerciseName: "Sentadilla", kg: 42.5, reps: 8, done: true },
+    { exerciseName: "Remo", kg: 25, reps: 8, rir: 2, done: true },
+    { exerciseName: "Fondos", kg: 0, reps: 8, done: true },
+  ]);
+});

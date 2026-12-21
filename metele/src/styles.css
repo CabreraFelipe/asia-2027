@@ -20,6 +20,26 @@ body { margin: 0; font-family: var(--font-sans); -webkit-font-smoothing: antiali
 :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
+/* Shared motion primitives: quick, optional feedback without delaying real controls. */
+:root {
+  --motion-fast: 150ms;
+  --motion-panel: 200ms;
+  --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes metele-enter {
+  from { opacity: 0.82; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.metele-motion-enter { animation: metele-enter var(--motion-fast) var(--motion-ease) both; }
+.metele-motion-progress { transition: width var(--motion-panel) var(--motion-ease); }
+.metele-motion-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--motion-panel) var(--motion-ease), opacity var(--motion-fast) var(--motion-ease);
+}
+.metele-motion-collapse[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+
 /* Keep native scrolling and focus clear of the training timer and bottom navigation. */
 html:has(.gym-train-header) {
   scroll-padding-top: calc(var(--gym-header-height, 12rem) + 0.75rem);
