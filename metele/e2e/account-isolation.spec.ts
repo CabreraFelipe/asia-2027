@@ -1131,3 +1131,90 @@ test("canceling or confirming a conflicted draft never deletes a saved session",
   expect(sessions.map((s: { id: string }) => s.id)).toEqual([id]);
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("metele-gym-draft:v2:")))).toEqual([]);
 });
+
+
+test("replacing a workout uses a Metele confirmation and keeps the draft locked until the choice", async ({ page, context }, info) => {
+  await signIn(page, `gym-replace-dialog-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina original en curso");
+  const result = await page.request.post("/api/gym/routines", {
+    headers: { Origin: "http://localhost:5287" },
+    data: { name: "Rutina nueva", cardio: null, items: [{ exerciseName: "Remo", sets: 1, reps: "8", restSec: 90, group: null, note: null }] },
+  });
+  expect(result.status()).toBe(201);
+  const { id } = await result.json();
+  await page.goto(`/gym/rutina/${id}`);
+  let native = 0;
+  page.on("dialog", async (d) => { native++; await d.dismiss(); });
+  const start = page.getByRole("button", { name: "Empezar entrenamiento", exact: true });
+  await visibleAction(start);
+  const modal = page.getByRole("dialog", { name: "¿Empezar otro entrenamiento?", exact: true });
+  await expect(modal).toBeVisible();
+  await expect(modal).toContainText("Rutina original en curso");
+  await expect(modal).toContainText("Rutina nueva");
+  await expect(modal.getByRole("button", { name: "Cancelar", exact: true })).toBeFocused();
+  const other = await context.newPage();
+  await other.goto("/gym/entrenar");
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toBeDisabled();
+  await page.bringToFront();
+  await modal.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/gym/rutina/${id}$`));
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
+  await expect(other.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await other.close();
+  await page.bringToFront();
+  await visibleAction(start);
+  await expect(modal).toBeVisible();
+  await modal.getByRole("button", { name: "Empezar otro", exact: true }).click();
+  await expect(page).toHaveURL(/\/gym\/entrenar$/);
+  await expect(page.getByRole("heading", { name: "Rutina nueva", exact: true })).toBeVisible();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("");
+  expect(native).toBe(0);
+});
+
+test("session deletion and routine archive use Metele dialogs and cancellation preserves saved data", async ({ page }, info) => {
+  await signIn(page, `gym-history-dialog-${info.project.name}-${Date.now()}@test.example`);
+  const routine = await page.request.post("/api/gym/routines", {
+    headers: { Origin: "http://localhost:5287" },
+    data: { name: "Rutina para archivar", cardio: null, items: [{ exerciseName: "Sentadilla", sets: 1, reps: "8", restSec: 90, group: null, note: null }] },
+  });
+  expect(routine.status()).toBe(201);
+  const { id: routineId } = await routine.json();
+  const saved = await page.request.post("/api/gym/sessions", {
+    headers: { Origin: "http://localhost:5287" },
+    data: { date: "2026-12-10", name: "Sesión para borrar", durationSec: 90, cardio: null, sets: [{ exerciseName: "Sentadilla", exerciseOrder: 0, setOrder: 0, kg: 42, reps: 8, rir: null, done: true, kind: "effective" }] },
+  });
+  expect(saved.status()).toBe(201);
+  const { id: sessionId } = await saved.json();
+  let native = 0;
+  page.on("dialog", async (d) => { native++; await d.dismiss(); });
+  await page.goto(`/gym/rutina/${routineId}`);
+  const archive = page.getByRole("button", { name: "Archivar", exact: true });
+  await visibleAction(archive);
+  const archiveDialog = page.getByRole("dialog", { name: "¿Archivar esta rutina?", exact: true });
+  await expect(archiveDialog).toBeVisible();
+  await archiveDialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(archiveDialog).toHaveCount(0);
+  await expect(archive).toBeVisible();
+  expect((await (await page.request.get("/api/gym/routines")).json()).routines.some((r: { id: string }) => r.id === routineId)).toBe(true);
+  await visibleAction(archive);
+  await archiveDialog.getByRole("button", { name: "Archivar", exact: true }).click();
+  await expect(page).toHaveURL(/\/gym$/);
+  expect((await (await page.request.get("/api/gym/routines")).json()).routines.some((r: { id: string }) => r.id === routineId)).toBe(false);
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions.map((s: { id: string }) => s.id)).toEqual([sessionId]);
+  await page.goto("/gym/historial");
+  await page.getByText("Sesión para borrar", { exact: true }).click();
+  const deleteButton = page.getByRole("button", { name: "Borrar", exact: true });
+  await visibleAction(deleteButton);
+  const deleteDialog = page.getByRole("dialog", { name: "¿Borrar esta sesión?", exact: true });
+  await expect(deleteDialog).toBeVisible();
+  await deleteDialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(deleteDialog).toHaveCount(0);
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions.map((s: { id: string }) => s.id)).toEqual([sessionId]);
+  await visibleAction(deleteButton);
+  await deleteDialog.getByRole("button", { name: "Borrar", exact: true }).click();
+  await expect(page.getByText("Sesión para borrar", { exact: true })).toHaveCount(0);
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
+  expect(native).toBe(0);
+});

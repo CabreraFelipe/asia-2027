@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, type RouteObject, useNavigate, useParams } from "react-router";
 import { useAccountApi, useAccountId } from "../../account";
+import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
 import { EditSession, GymHistory } from "./history";
 import { draftFromRoutine, draftLockName, fmtRest, type Item, keyFor, loadDraft, type Routine, sameDraft, saveDraft } from "./model";
@@ -74,9 +75,14 @@ function RoutineList() {
 }
 
 function RoutineDetail() {
+  const { id } = useParams();
+  return <RoutineDetailContent key={id} id={id!} />;
+}
+
+function RoutineDetailContent({ id }: { id: string }) {
   const userId = useAccountId();
   const api = useAccountApi();
-  const { id } = useParams();
+  const { requestConfirm, confirmation } = useConfirmDialog();
   const navigate = useNavigate();
   const { data: r, error } = useLoad<Routine>(`/gym/routines/${id}`);
   const [msg, setMsg] = useState<string | null>(null);
@@ -89,11 +95,11 @@ function RoutineDetail() {
     if (!r) return;
     if (!navigator.locks) { setMsg("Abrí metele. en un navegador actualizado para iniciar un entrenamiento seguro."); return; }
     try {
-      const outcome = await navigator.locks.request(draftLockName(userId), { ifAvailable: true }, (held) => {
+      const outcome = await navigator.locks.request(draftLockName(userId), { ifAvailable: true }, async (held) => {
         if (!held) return "busy";
         const current = loadDraft(userId);
         if (current?.pending) return "open";
-        if (current && !confirm(`Tenés «${current.name}» en curso. ¿Descartarlo y empezar «${r.name}»?`)) return "cancel";
+        if (current && !await requestConfirm({ title: "¿Empezar otro entrenamiento?", description: `Vas a descartar «${current.name}» y empezar «${r.name}».`, confirmLabel: "Empezar otro", tone: "danger" })) return "cancel";
         if (!sameDraft(current, loadDraft(userId))) return "busy";
         return saveDraft(userId, draftFromRoutine(r)) ? "open" : "error";
       });
@@ -108,6 +114,7 @@ function RoutineDetail() {
 
   return (
     <>
+      {confirmation}
       <h1 className="text-3xl font-extrabold">{r.name}</h1>
       <p className="text-soft">{r.cardio ? `Cardio: ${r.cardio}` : "Sin cardio pautado"}</p>
       <Button type="button" onClick={start} disabled={!r.items.length}>Empezar entrenamiento</Button>
@@ -127,7 +134,9 @@ function RoutineDetail() {
         {!original && <Link to={`/gym/rutina/${r.id}/editar`} className={linkCls}>Editar</Link>}
         <Button variant="ghost" type="button" onClick={act(`/gym/routines/${r.id}/duplicate`, (x) => navigate(`/gym/rutina/${x.id}/editar`))}>Duplicar</Button>
         {!original && (
-          <Button variant="ghost" type="button" onClick={() => confirm(`¿Archivar «${r.name}»? Deja de aparecer en la lista; tus sesiones se mantienen.`) && act(`/gym/routines/${r.id}/archive`, () => navigate("/gym"))()}>
+          <Button variant="ghost" type="button" onClick={async () => {
+            if (await requestConfirm({ title: "¿Archivar esta rutina?", description: `«${r.name}» deja de aparecer en la lista. Tus sesiones se mantienen.`, confirmLabel: "Archivar", tone: "danger" })) await act(`/gym/routines/${r.id}/archive`, () => navigate("/gym"))();
+          }}>
             Archivar
           </Button>
         )}
