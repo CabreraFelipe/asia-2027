@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastEffectiveSummary, nextCopy } from "./gym";
+import { lastEffectiveSummary, nextCopy, restAfterExerciseChange } from "./gym";
 
 type DraftSet = { kg: string; reps: string; rir: string; done: boolean };
 const emptySet = (): DraftSet => ({ kg: "", reps: "", rir: "", done: false });
@@ -44,5 +44,35 @@ describe("previous workout summary", () => {
   it("omits a reference without any valid completed effective set", () => {
     expect(lastEffectiveSummary([{ ...valid, kg: null }, { ...valid, done: false }])).toBeNull();
     expect(lastEffectiveSummary([])).toBeNull();
+  });
+});
+
+describe("automatic rest after effective rounds", () => {
+  const ready = { kg: "40", reps: "8", done: true };
+  const blank = { kg: "", reps: "", done: false };
+  const a = { group: "A", restSec: 60, sets: [blank, blank] };
+  const b = { group: "A", restSec: 120, sets: [blank] };
+  it("does not start a rest until all participating members of the round are completed", () => {
+    expect(restAfterExerciseChange([a, b], 0, { ...a, sets: [ready, blank] })).toBeNull();
+    expect(restAfterExerciseChange([{ ...a, sets: [ready, blank] }, b], 1, { ...b, sets: [ready] })).toBe(120);
+  });
+  it("handles uneven series counts using the group's longest planned rest", () => {
+    expect(restAfterExerciseChange([{ ...a, sets: [ready, blank] }, { ...b, sets: [ready] }], 0, { ...a, sets: [ready, ready] })).toBe(120);
+  });
+  it("does not treat marked incomplete rows as complete", () => {
+    const incomplete = { ...ready, reps: "0" };
+    expect(restAfterExerciseChange([a, { ...b, sets: [incomplete] }], 0, { ...a, sets: [ready, blank] })).toBeNull();
+    expect(restAfterExerciseChange([{ ...a, sets: [ready, blank] }, { ...b, sets: [incomplete] }], 1, { ...b, sets: [ready] })).toBe(120);
+  });
+  it("starts the configured or default rest for an independent valid series", () => {
+    const solo = { ...a, group: null, restSec: null };
+    expect(restAfterExerciseChange([solo, b], 0, { ...solo, sets: [ready, blank] })).toBe(90);
+    expect(restAfterExerciseChange([{ ...a, group: "B" }, b], 0, { ...a, group: "B", sets: [ready, blank] })).toBe(60);
+  });
+  it("does not restart on edits to a valid completed row, adding rows, or unchecking", () => {
+    const solo = { ...a, group: null, sets: [ready] };
+    expect(restAfterExerciseChange([solo], 0, { ...solo, sets: [{ ...ready, kg: "42" }] })).toBeNull();
+    expect(restAfterExerciseChange([solo], 0, { ...solo, sets: [ready, blank] })).toBeNull();
+    expect(restAfterExerciseChange([solo], 0, { ...solo, sets: [{ ...ready, done: false }] })).toBeNull();
   });
 });

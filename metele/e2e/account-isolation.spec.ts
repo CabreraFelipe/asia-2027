@@ -927,3 +927,63 @@ test("training uses compact section controls and an expandable past workout summ
   await expect(page.getByLabel("S1 · hecha", { exact: true })).toBeChecked();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test("superseries start one rest only after a valid effective round and restore the paused timer", async ({ page }, info) => {
+  await signIn(page, `superseries-${info.project.name}-${Date.now()}@test.example`);
+  const routine = { name: "Rutina sintética en superserie", cardio: null, items: [
+    { exerciseName: "Sentadilla", sets: 2, reps: "8", restSec: 60, group: "A", note: null },
+    { exerciseName: "Remo", sets: 1, reps: "8", restSec: 120, group: "A", note: null },
+    { exerciseName: "Fondos", sets: 1, reps: "8", restSec: 90, group: null, note: null },
+  ] };
+  const created = await page.request.post("/api/gym/routines", { headers: { Origin: "http://localhost:5287" }, data: routine });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+  await page.goto(`/gym/rutina/${id}`);
+  await page.getByRole("button", { name: "Empezar entrenamiento" }).click();
+  const next = page.getByRole("button", { name: "Siguiente →", exact: true });
+  const pause = page.getByRole("button", { name: "Pausar", exact: true });
+  const omit = page.getByRole("button", { name: "Omitir", exact: true });
+  const set = async (n: number, kg: string, reps: string) => {
+    await page.getByLabel(`S${n} · kg`, { exact: true }).fill(kg);
+    await page.getByLabel(`S${n} · repeticiones`, { exact: true }).fill(reps);
+    await page.getByLabel(`S${n} · hecha`, { exact: true }).check();
+  };
+  const pauseAndCheck = async (expected: number) => {
+    await visibleAction(pause);
+    const remaining = await page.evaluate(() => {
+      const account = localStorage.getItem("metele-active-account");
+      const raw = localStorage.getItem(`metele-gym-draft:v2:${account}`);
+      return raw ? JSON.parse(raw).draft.rest?.paused : null;
+    });
+    expect(remaining).toBeGreaterThanOrEqual(expected - 10);
+    expect(remaining).toBeLessThanOrEqual(expected);
+    return remaining;
+  };
+
+  await set(1, "42", "8");
+  await expect(pause).toHaveCount(0);
+  await visibleAction(next);
+  await expect(page.getByRole("region", { name: "Ejercicio activo: Remo" })).toBeVisible();
+  await set(1, "30", "0");
+  await expect(pause).toHaveCount(0);
+  await page.getByLabel("S1 · repeticiones", { exact: true }).fill("8");
+  await expect(pause).toBeVisible();
+  const paused = await pauseAndCheck(120);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Seguir", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => {
+    const account = localStorage.getItem("metele-active-account");
+    return JSON.parse(localStorage.getItem(`metele-gym-draft:v2:${account}`) ?? "{}").draft?.rest?.paused;
+  })).toBe(paused);
+  await visibleAction(omit);
+  // On reopening, focus returns to the first exercise with a pending series.
+  await expect(page.getByRole("region", { name: "Ejercicio activo: Sentadilla" })).toBeVisible();
+  await set(2, "42", "8");
+  await pauseAndCheck(120);
+  await visibleAction(omit);
+  await visibleAction(next);
+  await visibleAction(next);
+  await expect(page.getByRole("region", { name: "Ejercicio activo: Fondos" })).toBeVisible();
+  await set(1, "0", "8");
+  await pauseAndCheck(90);
+});

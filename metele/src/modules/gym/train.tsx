@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restOrDefault, sessionInput, warmups, workoutCompletionIssue } from "../../../shared/gym";
+import { clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restAfterExerciseChange, sessionInput, warmups, workoutCompletionIssue } from "../../../shared/gym";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
@@ -75,11 +75,10 @@ function LastWorkout({ last }: { last: Last }) {
 
 const BAR_NAME = /barra/i;
 
-export function ExerciseEditor({ ex, index, onChange, last, onDone }: {
-  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; onDone?: (restSec: number) => void;
+export function ExerciseEditor({ ex, index, onChange, last }: {
+  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null;
 }) {
   const setAt = (key: "sets" | "warmups", i: number) => (s: DraftSet) => {
-    if (key === "sets" && s.done && !ex.sets[i]!.done) onDone?.(restOrDefault(ex.restSec));
     onChange({ ...ex, [key]: ex[key].map((x, j) => (j === i ? s : x)) });
   };
   const copy = nextCopy(ex.sets);
@@ -482,8 +481,15 @@ export function Train() {
               ex={exercise}
               index={exerciseIndex}
               last={last ? (last[exercise.name] ?? null) : undefined}
-              onDone={startRest}
-              onChange={(e) => update((d) => ({ ...d, exercises: d.exercises.map((x, j) => (j === exerciseIndex ? e : x)) }))}
+              onChange={(e) => update((d) => {
+                const sec = restAfterExerciseChange(d.exercises, exerciseIndex, e);
+                if (sec !== null) setMsg(null);
+                return {
+                  ...d,
+                  exercises: d.exercises.map((x, j) => (j === exerciseIndex ? e : x)),
+                  rest: sec === null ? d.rest : { end: Date.now() + sec * 1000, paused: null },
+                };
+              })}
             />
           </fieldset>
         </section>
