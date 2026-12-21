@@ -987,3 +987,59 @@ test("superseries start one rest only after a valid effective round and restore 
   await set(1, "0", "8");
   await pauseAndCheck(90);
 });
+
+test("compact training header keeps every rest control reachable and can exhaust a paused rest", async ({ page }, info) => {
+  await signIn(page, `compact-rest-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina sintética de descanso compacto");
+  const header = page.locator(".gym-train-header");
+  const finish = header.getByRole("button", { name: "Finalizar y guardar", exact: true });
+  const omit = header.getByRole("button", { name: "Omitir", exact: true });
+  const pause = header.getByRole("button", { name: "Pausar", exact: true });
+  const minus = header.getByRole("button", { name: "−15 s", exact: true });
+  const plus = header.getByRole("button", { name: "+30 s", exact: true });
+  const preset = header.getByRole("button", { name: "Descanso de 30 s", exact: true });
+  const checkHeader = async (maxHeight: number) => {
+    const box = await header.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeLessThanOrEqual(maxHeight);
+    const controls = await header.getByRole("button").all();
+    const rects: { x: number; y: number; width: number; height: number }[] = [];
+    for (const control of controls) {
+      const bounds = await control.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.width).toBeGreaterThanOrEqual(44);
+      expect(bounds!.height).toBeGreaterThanOrEqual(44);
+      expect(bounds!.x).toBeGreaterThanOrEqual(box!.x - 1);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(box!.x + box!.width + 1);
+      rects.push(bounds!);
+    }
+    for (const [i, a] of rects.entries()) {
+      for (const b of rects.slice(i + 1)) {
+        const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(overlapX > 1 && overlapY > 1).toBe(false);
+      }
+    }
+  };
+  await expect(finish).toBeVisible();
+  await expect(pause).toBeVisible();
+  await expect(plus).toBeVisible();
+  await checkHeader(150);
+  await visibleAction(omit);
+  await expect(preset).toBeVisible();
+  await expect(header.getByRole("button", { name: /^Descanso de / })).toHaveCount(5);
+  await checkHeader(150);
+  if (info.project.name === "phone") {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await checkHeader(170);
+  }
+  await visibleAction(preset);
+  await visibleAction(pause);
+  await expect(header.getByRole("button", { name: "Seguir", exact: true })).toBeVisible();
+  await visibleAction(minus);
+  await visibleAction(minus);
+  await expect(preset).toBeVisible();
+  await expect(pause).toHaveCount(0);
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await expect(page.getByLabel("S1 · hecha", { exact: true })).toBeChecked();
+});

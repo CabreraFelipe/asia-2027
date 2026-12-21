@@ -404,36 +404,38 @@ export function Train() {
   return (
     <>
       {lockNotice}
-      <div ref={header} className="gym-train-header sticky top-0 z-10 -mx-4 grid min-w-0 gap-2 border-b border-line bg-night/95 px-4 py-3 backdrop-blur">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-bold tracking-wide text-soft">ENTRENAMIENTO</p>
-            <h1 className="truncate text-xl font-extrabold">{draft.name}</h1>
-          </div>
-          <p className="text-right tabular-nums"><span className="block text-xs text-soft">Sesión</span><span className="font-bold">{clock((now - draft.start) / 1000)}</span></p>
+      <div ref={header} className="gym-train-header sticky top-0 z-10 -mx-4 grid min-w-0 gap-1.5 border-b border-line bg-night/95 px-4 py-2 backdrop-blur">
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="min-w-0 flex-1 truncate text-base font-extrabold sm:text-lg">{draft.name}</h1>
+          <p className="shrink-0 text-right leading-tight tabular-nums"><span className="block text-xs text-soft">Sesión</span><span className="text-sm font-bold">{clock((now - draft.start) / 1000)}</span></p>
+          <button type="button" className="min-h-11 shrink-0 rounded-xl bg-accent px-3 text-sm font-bold text-night transition-colors hover:bg-accent-hi disabled:opacity-50"
+            aria-label={saving ? "Guardando…" : draft.pending ? "Reintentar guardado" : "Finalizar y guardar"}
+            disabled={saving || lock !== "owned"} onClick={finish}>
+            {saving ? "Guardando…" : draft.pending ? "Reintentar" : "Finalizar"}
+          </button>
         </div>
-        <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Series hechas" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+        <div className="h-1 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Series hechas" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
           <div className="metele-motion-progress h-full bg-accent" style={{ width: `${total ? (100 * done) / total : 0}%` }} />
         </div>
-        <fieldset disabled={lock !== "owned" || saving || Boolean(draft.pending)} aria-label="Descanso" className="grid gap-2">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-soft">Descanso {rest?.paused != null && "(en pausa)"}</span>
-            <span className={`text-3xl font-extrabold tabular-nums ${rest ? "text-accent" : "text-soft"}`} aria-live="off">{clock(left)}</span>
-          </div>
+        <fieldset disabled={lock !== "owned" || saving || Boolean(draft.pending)} aria-label="Descanso" className="min-w-0">
           {rest ? (
-            <div className="grid grid-cols-4 gap-1.5">
-              <Button variant="ghost" type="button" className="px-1" onClick={togglePause}>{rest.paused !== null ? "Seguir" : "Pausar"}</Button>
-              <Button variant="ghost" type="button" className="px-1" onClick={() => shift(-15)}>−15 s</Button>
-              <Button variant="ghost" type="button" className="px-1" onClick={() => shift(30)}>+30 s</Button>
-              <Button variant="ghost" type="button" className="px-1" onClick={() => setRest(null)}>Omitir</Button>
+            <div className="grid min-w-0 grid-cols-4 items-center gap-1 min-[350px]:grid-cols-[minmax(4.25rem,1fr)_repeat(4,minmax(0,1fr))]">
+              <div className="col-span-4 flex min-w-0 items-center justify-between gap-1 min-[350px]:col-span-1 min-[350px]:flex-col min-[350px]:items-start min-[350px]:gap-0">
+                <span className="text-xs leading-tight text-soft">{rest.paused !== null ? "En pausa" : "Descanso"}</span>
+                <span className="text-lg leading-tight font-extrabold text-accent tabular-nums" aria-live="off">{clock(left)}</span>
+              </div>
+              <button type="button" className="gym-rest-control" onClick={togglePause}>{rest.paused !== null ? "Seguir" : "Pausar"}</button>
+              <button type="button" className="gym-rest-control" onClick={() => shift(-15)}>−15 s</button>
+              <button type="button" className="gym-rest-control" onClick={() => shift(30)}>+30 s</button>
+              <button type="button" className="gym-rest-control" onClick={() => setRest(null)}>Omitir</button>
             </div>
           ) : (
-            <div className="grid grid-cols-5 gap-1.5">
-              {PRESETS.map((s) => <Button key={s} variant="ghost" type="button" className="px-1" aria-label={`Descanso de ${fmtRest(s)}`} onClick={() => startRest(s)}>{s < 60 ? `${s}s` : clock(s).replace(/^0/, "")}</Button>)}
+            <div className="grid min-w-0 grid-cols-5 items-center gap-1 min-[375px]:grid-cols-[auto_repeat(5,minmax(0,1fr))]">
+              <span className="col-span-5 pr-1 text-xs font-bold text-soft min-[375px]:col-span-1">Descanso</span>
+              {PRESETS.map((s) => <button key={s} type="button" className="gym-rest-control" aria-label={`Descanso de ${fmtRest(s)}`} onClick={() => startRest(s)}>{s < 60 ? `${s}s` : clock(s).replace(/^0/, "")}</button>)}
             </div>
           )}
         </fieldset>
-        <Button className="w-full" type="button" disabled={saving || lock !== "owned"} onClick={finish}>{saving ? "Guardando…" : draft.pending ? "Reintentar guardado" : "Finalizar y guardar"}</Button>
       </div>
       {msg && <div ref={message}><Status tone={msg.tone}>{msg.text}</Status></div>}
 
