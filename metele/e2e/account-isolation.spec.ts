@@ -1347,7 +1347,10 @@ test("closing a goal uses a Metele confirmation without losing the form on cance
   await page.goto("/progreso");
   const edit = page.getByRole("button", { name: "Editar Meta sintética de cierre", exact: true });
   await visibleAction(edit);
-  await page.getByLabel("Estado", { exact: true }).selectOption("Cerrada");
+  await expect(page.getByRole("heading", { name: "Editar meta", exact: true })).toBeVisible();
+  const stateSelect = page.locator("#g-status");
+  await expect(stateSelect).toBeVisible();
+  await stateSelect.selectOption("Cerrada");
   await page.getByLabel("Fecha de cierre").fill("2026-12-10");
   await page.getByLabel("Resultado o reflexión (opcional)").fill("Resultado sintético");
   const save = page.getByRole("button", { name: "Guardar meta", exact: true });
@@ -1359,7 +1362,7 @@ test("closing a goal uses a Metele confirmation without losing the form on cance
   await expect(modal).toHaveCount(0);
   expect(await state()).toMatchObject({ status: "Activa", result: null, isPrimary: true });
   await expect(page.getByLabel("Resultado o reflexión (opcional)")).toHaveValue("Resultado sintético");
-  await expect(page.getByLabel("Estado", { exact: true })).toHaveValue("Cerrada");
+  await expect(stateSelect).toHaveValue("Cerrada");
   await visibleAction(save);
   await modal.getByRole("button", { name: "Cerrar meta", exact: true }).click();
   await expect(page.getByText("Resultado: Resultado sintético", { exact: true })).toBeVisible();
