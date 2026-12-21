@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, nextCopy, plates, restOrDefault, sessionInput, warmups, workoutCompletionIssue } from "../../../shared/gym";
+import { clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restOrDefault, sessionInput, warmups, workoutCompletionIssue } from "../../../shared/gym";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
@@ -21,6 +21,55 @@ function SetRow({ label, set, onChange, rir = true }: { label: string; set: Draf
         <span aria-hidden className="pointer-events-none flex size-6 items-center justify-center rounded-md border-2 border-soft text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-night peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card">✓</span>
       </label>
     </div>
+  );
+}
+
+function SetColumns({ rir = true }: { rir?: boolean }) {
+  return (
+    <div aria-hidden className="grid min-w-0 grid-cols-[1.5rem_repeat(3,minmax(0,1fr))_2.75rem] sm:grid-cols-[2rem_repeat(3,minmax(0,1fr))_2.75rem] gap-1.5 text-center text-xs text-soft">
+      <span /><span>kg</span><span>Reps</span><span>{rir ? "RIR" : ""}</span><span>Hecha</span>
+    </div>
+  );
+}
+
+function SeriesCount({ label, singular, count, canAdd, canRemove, onAdd, onRemove }: {
+  label: string; singular: string; count: number; canAdd: boolean; canRemove: boolean; onAdd: () => void; onRemove: () => void;
+}) {
+  const control = "flex size-11 shrink-0 items-center justify-center rounded-lg text-xl leading-none font-bold text-accent transition-colors hover:bg-line disabled:text-soft/40 disabled:hover:bg-transparent";
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2">
+      <span className="min-w-0 text-sm font-bold">{label}</span>
+      <div className="flex shrink-0 items-center rounded-xl border border-line bg-night">
+        <button type="button" aria-label={`Quitar ${singular}`} className={control} disabled={!canRemove} onClick={onRemove}>−</button>
+        <span className="min-w-6 text-center text-sm font-bold tabular-nums">{count}</span>
+        <button type="button" aria-label={`Agregar ${singular}`} className={control} disabled={!canAdd} onClick={onAdd}>+</button>
+      </div>
+    </div>
+  );
+}
+
+function LastWorkout({ last }: { last: Last }) {
+  const summary = lastEffectiveSummary(last.sets);
+  if (!summary) return null;
+  const weight = summary.kgMin === summary.kgMax ? fmtKg(summary.kgMin) : `${fmtKg(summary.kgMin)}–${fmtKg(summary.kgMax)}`;
+  const count = `${summary.count} ${summary.count === 1 ? "serie" : "series"}`;
+  const reps = summary.reps === null ? "" : ` de ${summary.reps} ${summary.reps === 1 ? "rep" : "reps"}`;
+  return (
+    <details className="group mt-3 rounded-xl bg-night">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
+        <span className="grid min-w-0 flex-1 gap-1">
+          <span className="flex flex-wrap items-baseline gap-x-2 text-xs">
+            <span className="font-bold text-ink">Última vez</span>
+            <span className="text-soft">{new Date(`${last.date}T12:00:00`).toLocaleDateString("es-UY", { day: "numeric", month: "short" })}</span>
+          </span>
+          <span className="text-sm font-bold text-ink">{count}{reps} · {weight} kg</span>
+        </span>
+        <span aria-hidden className="shrink-0 text-soft transition-transform group-open:rotate-180">▾</span>
+      </summary>
+      <ol className="grid gap-2 border-t border-line px-3 py-3 text-sm text-soft">
+        {summary.rows.map((s, index) => <li key={index} className="flex items-baseline justify-between gap-2"><span>S{index + 1}</span><span className="text-right">{setText(s)}</span></li>)}
+      </ol>
+    </details>
   );
 }
 
@@ -45,33 +94,32 @@ export function ExerciseEditor({ ex, index, onChange, last, onDone }: {
         {[ex.reps && `${ex.reps} reps`, ex.restSec !== null && `descanso ${fmtRest(ex.restSec)}`, ex.group && `superserie ${ex.group}`].filter(Boolean).join(" · ")}
       </p>
       {ex.note && <p className="mt-1 text-sm text-soft">{ex.note}</p>}
-      {last !== undefined && (
-        <p className="mt-2 rounded-xl bg-night px-3 py-2 text-sm">
-          <span className="font-bold">La vez pasada</span>{" "}
-          {last ? <span className="text-soft">({new Date(`${last.date}T12:00:00`).toLocaleDateString("es-UY", { day: "numeric", month: "short" })}): {last.sets.filter((s) => s.kind === "effective").map(setText).join(" · ") || "solo aproximaciones"}</span>
-            : <span className="text-soft">: sin registros de este ejercicio.</span>}
-        </p>
-      )}
+      {last && <LastWorkout last={last} />}
 
-      <div className="mt-3 grid min-w-0 gap-1.5">
-        <div aria-hidden className="grid min-w-0 grid-cols-[1.5rem_repeat(3,minmax(0,1fr))_2.75rem] sm:grid-cols-[2rem_repeat(3,minmax(0,1fr))_2.75rem] gap-1.5 text-center text-xs text-soft">
-          <span /><span>kg</span><span>Reps</span><span>RIR</span><span>Hecha</span>
-        </div>
-        {ex.warmups.map((s, i) => <SetRow key={`w${i}`} label={`A${i + 1}`} set={s} rir={false} onChange={setAt("warmups", i)} />)}
-        {ex.sets.map((s, i) => <SetRow key={`s${i}`} label={`S${i + 1}`} set={s} onChange={setAt("sets", i)} />)}
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-2">
-        {copy && (
-          <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, sets: ex.sets.map((s, j) => (j === copy.index ? { ...s, kg: copy.kg, reps: copy.reps } : s)) })}>
-            Repetir serie {copy.index} en S{copy.index + 1} ({copy.kg} kg × {copy.reps})
-          </Button>
+      <div className="mt-4 grid min-w-0 gap-2">
+        <SeriesCount label="Aproximaciones" singular="aproximación" count={ex.warmups.length}
+          canAdd={ex.warmups.length < 3} canRemove={ex.warmups.length > 0 && !ex.warmups.at(-1)?.done}
+          onAdd={() => { if (ex.warmups.length < 3) onChange({ ...ex, warmups: [...ex.warmups, emptySet()] }); }}
+          onRemove={() => { if (ex.warmups.length > 0 && !ex.warmups.at(-1)?.done) onChange({ ...ex, warmups: ex.warmups.slice(0, -1) }); }} />
+        {ex.warmups.length > 0 && (
+          <div className="metele-motion-enter grid min-w-0 gap-1.5">
+            <SetColumns rir={false} />
+            {ex.warmups.map((s, i) => <SetRow key={`w${i}`} label={`A${i + 1}`} set={s} rir={false} onChange={setAt("warmups", i)} />)}
+          </div>
         )}
-        {ex.warmups.length < 3 && <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, warmups: [...ex.warmups, emptySet()] })}>+ Aproximación</Button>}
-        {ex.warmups.length > 0 && <Button variant="ghost" type="button" disabled={ex.warmups.at(-1)!.done} onClick={() => { if (!ex.warmups.at(-1)!.done) onChange({ ...ex, warmups: ex.warmups.slice(0, -1) }); }}>Quitar aproximación</Button>}
-        {ex.warmups.at(-1)?.done && <span className="self-center text-xs text-soft">Desmarcá la última aproximación para quitarla.</span>}
-        <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, sets: [...ex.sets, emptySet()] })}>+ Serie</Button>
-        {ex.sets.length > 1 && !ex.sets.at(-1)!.done && <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, sets: ex.sets.slice(0, -1) })}>Quitar serie</Button>}
+        <div className="mt-1 border-t border-line pt-2">
+          <SeriesCount label="Series efectivas" singular="serie" count={ex.sets.length}
+            canAdd={true} canRemove={ex.sets.length > 1 && !ex.sets.at(-1)?.done}
+            onAdd={() => onChange({ ...ex, sets: [...ex.sets, emptySet()] })}
+            onRemove={() => { if (ex.sets.length > 1 && !ex.sets.at(-1)?.done) onChange({ ...ex, sets: ex.sets.slice(0, -1) }); }} />
+        </div>
+        <SetColumns />
+        {ex.sets.map((s, i) => <SetRow key={`s${i}`} label={`S${i + 1}`} set={s} onChange={setAt("sets", i)} />)}
+        {copy && (
+          <button type="button" className="min-h-11 w-fit rounded-lg px-2 text-sm font-bold text-accent hover:bg-night" onClick={() => onChange({ ...ex, sets: ex.sets.map((s, j) => (j === copy.index ? { ...s, kg: copy.kg, reps: copy.reps } : s)) })}>
+            Copiar S{copy.index} a S{copy.index + 1}
+          </button>
+        )}
       </div>
       {BAR_NAME.test(ex.name) && (
         <details className="mt-3">

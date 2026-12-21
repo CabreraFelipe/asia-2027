@@ -57,6 +57,22 @@ export const WORKOUT_COMPLETION_REQUIRED = "Completá al menos una serie efectiv
 function hasSetValues(s: Pick<SetInput, "kg" | "reps">) {
   return s.kg !== null && Number.isFinite(s.kg) && s.kg >= 0 && s.kg <= 1000 && s.reps !== null && Number.isInteger(s.reps) && s.reps > 0 && s.reps <= 1000;
 }
+type ReferenceSet = Pick<SetInput, "kg" | "reps" | "rir" | "done" | "kind">;
+export function isRecordedEffectiveSet(s: ReferenceSet): s is ReferenceSet & { kg: number; reps: number; done: true; kind: "effective" } {
+  return s.kind === "effective" && s.done && hasSetValues(s);
+}
+export function lastEffectiveSummary(sets: ReferenceSet[]) {
+  const rows = sets.filter(isRecordedEffectiveSet);
+  if (!rows.length) return null;
+  return {
+    rows,
+    count: rows.length,
+    kgMin: Math.min(...rows.map((s) => s.kg)),
+    kgMax: Math.max(...rows.map((s) => s.kg)),
+    reps: rows.every((s) => s.reps === rows[0]!.reps) ? rows[0]!.reps : null,
+  };
+}
+
 // Use the same parsing and validation for the draft copy shortcut and workout save.
 export function parseDraftNumber(s: string) {
   const x = Number(s.trim().replace(",", "."));
@@ -70,7 +86,7 @@ export function nextCopy(sets: { kg: string; reps: string; done: boolean }[]) {
   return { index, kg: from.kg, reps: from.reps };
 }
 export function hasWorkoutActivity(session: Pick<SessionInput, "sets" | "cardio">) {
-  return Boolean(session.cardio?.trim()) || session.sets.some((s) => s.kind === "effective" && s.done && hasSetValues(s));
+  return Boolean(session.cardio?.trim()) || session.sets.some(isRecordedEffectiveSet);
 }
 
 // New saves only: marked rows must be valid, even when other sets or cardio would qualify the workout.

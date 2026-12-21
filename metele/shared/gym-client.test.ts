@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextCopy } from "./gym";
+import { lastEffectiveSummary, nextCopy } from "./gym";
 
 type DraftSet = { kg: string; reps: string; rir: string; done: boolean };
 const emptySet = (): DraftSet => ({ kg: "", reps: "", rir: "", done: false });
@@ -28,5 +28,21 @@ describe("repeat the previous effective series", () => {
   it("does not overwrite any meaningful destination weight or repetitions", () => {
     expect(nextCopy([completed, { ...emptySet(), kg: "0" }])).toBeNull();
     expect(nextCopy([completed, { ...emptySet(), reps: "8" }])).toBeNull();
+  });
+});
+
+describe("previous workout summary", () => {
+  const valid = { kg: 64, reps: 8, rir: 3, done: true, kind: "effective" as const };
+  it("summarizes repeated values without losing the original rows", () => {
+    const rows = Array.from({ length: 4 }, () => valid);
+    expect(lastEffectiveSummary(rows)).toEqual({ rows, count: 4, kgMin: 64, kgMax: 64, reps: 8 });
+  });
+  it("summarizes ranges only from valid completed effective sets", () => {
+    const other = { ...valid, kg: 70, reps: 6 };
+    expect(lastEffectiveSummary([valid, { ...valid, kg: 200, done: false }, { ...valid, kg: 30, kind: "warmup" }, { ...valid, reps: 0 }, other])).toEqual({ rows: [valid, other], count: 2, kgMin: 64, kgMax: 70, reps: null });
+  });
+  it("omits a reference without any valid completed effective set", () => {
+    expect(lastEffectiveSummary([{ ...valid, kg: null }, { ...valid, done: false }])).toBeNull();
+    expect(lastEffectiveSummary([])).toBeNull();
   });
 });
