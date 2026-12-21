@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restOrDefault, sessionInput, warmups, workoutCompletionIssue } from "../../../shared/gym";
+import { adjustRest, clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, warmups, workoutCompletionIssue } from "../../../shared/gym";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
@@ -75,11 +75,10 @@ function LastWorkout({ last }: { last: Last }) {
 
 const BAR_NAME = /barra/i;
 
-export function ExerciseEditor({ ex, index, onChange, last, onDone }: {
-  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; onDone?: (restSec: number) => void;
+export function ExerciseEditor({ ex, index, onChange, last }: {
+  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null;
 }) {
   const setAt = (key: "sets" | "warmups", i: number) => (s: DraftSet) => {
-    if (key === "sets" && s.done && !ex.sets[i]!.done) onDone?.(restOrDefault(ex.restSec));
     onChange({ ...ex, [key]: ex[key].map((x, j) => (j === i ? s : x)) });
   };
   const copy = nextCopy(ex.sets);
@@ -165,7 +164,7 @@ function useNow() {
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, []);
-  return now;
+  return [now, setNow] as const;
 }
 
 const PRESETS = [30, 60, 90, 120, 180];
@@ -199,7 +198,7 @@ export function Train() {
   const inFlight = useRef(false);
   const header = useRef<HTMLDivElement>(null);
   const hasDraft = Boolean(draft);
-  const now = useNow();
+  const [now, setNow] = useNow();
 
   useEffect(() => {
     if (view.key !== viewKey) setView(initialExerciseView(draftRef.current));
@@ -298,7 +297,7 @@ export function Train() {
   }, [names, api]);
 
   const rest = draft?.rest ?? null;
-  const left = rest ? (rest.paused ?? Math.max(0, Math.ceil((rest.end - now) / 1000))) : 0;
+  const left = restSeconds(rest, now);
   useEffect(() => {
     if (lock === "owned" && !inFlight.current && draftRef.current && !draftRef.current.pending && rest && rest.paused === null && rest.end <= now) {
       if (!persist({ ...draftRef.current, rest: null })) return;
@@ -328,18 +327,15 @@ export function Train() {
     const current = draftRef.current;
     if (current && !current.pending && !inFlight.current && lease.current) persist(f(current));
   };
-  const setRest = (r: Draft["rest"]) => update((d) => ({ ...d, rest: r }));
-  const startRest = (sec: number) => { setMsg(null); setRest({ end: Date.now() + sec * 1000, paused: null }); };
-  const shift = (sec: number) => {
-    if (!rest) return;
-    if (rest.paused !== null) setRest({ ...rest, paused: Math.max(0, rest.paused + sec) || null });
-    else if (rest.end + sec * 1000 <= Date.now()) setRest(null);
-    else setRest({ ...rest, end: rest.end + sec * 1000 });
-  };
-  const togglePause = () => {
-    if (!rest) return;
-    setRest(rest.paused !== null ? { end: Date.now() + rest.paused * 1000, paused: null } : { ...rest, paused: left });
-  };
+  const changeRest = (f: (r: Draft["rest"], stamp: number) => Draft["rest"]) => update((d) => {
+    const stamp = Date.now();
+    setNow(stamp);
+    return { ...d, rest: f(d.rest, stamp) };
+  });
+  const setRest = (r: Draft["rest"]) => changeRest(() => r);
+  const startRest = (sec: number) => { setMsg(null); changeRest((_, stamp) => ({ end: stamp + sec * 1000, paused: null })); };
+  const shift = (sec: number) => changeRest((r, stamp) => r ? adjustRest(r, sec, stamp) : null);
+  const togglePause = () => changeRest((r, stamp) => r ? toggleRestPause(r, stamp) : null);
 
   const exerciseIndex = Math.max(0, Math.min(currentView.index, draft.exercises.length - 1));
   const exercise = draft.exercises[exerciseIndex];
@@ -482,8 +478,16 @@ export function Train() {
               ex={exercise}
               index={exerciseIndex}
               last={last ? (last[exercise.name] ?? null) : undefined}
-              onDone={startRest}
-              onChange={(e) => update((d) => ({ ...d, exercises: d.exercises.map((x, j) => (j === exerciseIndex ? e : x)) }))}
+              onChange={(e) => update((d) => {
+                const sec = restAfterExerciseChange(d.exercises, exerciseIndex, e);
+                const stamp = Date.now();
+                if (sec !== null) { setMsg(null); setNow(stamp); }
+                return {
+                  ...d,
+                  exercises: d.exercises.map((x, j) => (j === exerciseIndex ? e : x)),
+                  rest: sec === null ? d.rest : { end: stamp + sec * 1000, paused: null },
+                };
+              })}
             />
           </fieldset>
         </section>

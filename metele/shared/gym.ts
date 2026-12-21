@@ -141,6 +141,47 @@ export function warmups(target: number, bar = DEFAULT_BAR) {
 // V10.6 falls back to 90 s when a routine has no rest.
 export const restOrDefault = (restSec: number | null | undefined) => (restSec && restSec > 0 ? restSec : 90);
 
+type RestExercise = {
+  group: string | null;
+  restSec: number | null;
+  sets: { kg: string; reps: string; done: boolean }[];
+};
+
+function completedDraftRow(row: RestExercise["sets"][number] | undefined) {
+  return Boolean(row?.done && hasSetValues({ kg: parseDraftNumber(row.kg), reps: parseDraftNumber(row.reps) }));
+}
+
+// V10.6: one rest after all members of the effective-series round complete it.
+// An invalid marked row does not start a rest; correcting it can complete the round.
+export function restAfterExerciseChange(exercises: RestExercise[], index: number, next: RestExercise): number | null {
+  const previous = exercises[index];
+  if (!previous) return null;
+  const round = next.sets.findIndex((row, i) => completedDraftRow(row) && !completedDraftRow(previous.sets[i]));
+  if (round < 0) return null;
+  const group = next.group?.trim();
+  const peers = group ? exercises.filter((exercise, i) => i !== index && exercise.group?.trim() === group) : [];
+  if (peers.some((exercise) => exercise.sets[round] && !completedDraftRow(exercise.sets[round]))) return null;
+  return Math.max(restOrDefault(next.restSec), ...peers.map((exercise) => restOrDefault(exercise.restSec)));
+}
+
+type RestClock = { end: number; paused: number | null };
+export function restSeconds(rest: RestClock | null, now: number) {
+  return rest ? (rest.paused ?? Math.max(0, Math.ceil((rest.end - now) / 1000))) : 0;
+}
+export function toggleRestPause(rest: RestClock, now: number): RestClock | null {
+  const remaining = restSeconds(rest, now);
+  if (remaining <= 0) return null;
+  return rest.paused === null ? { ...rest, paused: remaining } : { end: now + remaining * 1000, paused: null };
+}
+export function adjustRest(rest: RestClock, delta: number, now: number): RestClock | null {
+  if (rest.paused !== null) {
+    const paused = rest.paused + delta;
+    return paused > 0 ? { ...rest, paused } : null;
+  }
+  const end = rest.end + delta * 1000;
+  return end > now ? { ...rest, end } : null;
+}
+
 export const clock = (sec: number) => {
   const s = Math.max(0, Math.floor(sec));
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
