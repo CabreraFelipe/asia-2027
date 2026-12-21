@@ -1,0 +1,48 @@
+# B05 — Gym: inventario de apertura y secuencia de trabajo (21/12/2026)
+
+## Base y alcance
+B04 cerrado y publicado, 479/479 (361 unitarias/integración, 8 fixtures, 110 navegador), ejecución 50203808181. Producción 7ce953fca3adace2b2a8473b9b373c001e0e0434, candidato 0f1e0ee3555fe89aa9e3b34032bdffb6bea7ac86, mismo árbol 62d3e45b544db2e74dd98ec6f2505b61aaabc70e; Workers Builds 154848747283 exitoso. V10.6 congelada: 061bb34dc3735d38dfd14eeb77f1054f34b63578. No modificar producción ni main en esta apertura.
+
+Referencias de continuidad: 058–064 y sus documentos de candidato, planes Coach/Entrenamiento, B04, B03 respaldo nativo, INFORMES_DEPLOY, lenguaje e identidad; Plan Maestro V12 003, Relevo Claude 002, continuidad 029/035/036/044/049 en biblioteca. Alcance maestro A14–A18; REBUILD-018/019/020; MET-004/010/014/017/023 y revisión de 025. Importación documental B09 y coordinación avanzada B07/B09. Se han contrastado los componentes centrales de Gym actuales y las funciones históricas enumeradas abajo. No es aún auditoría exhaustiva de cada rama, dependencia, dato o asset histórico; ampliar cada fila con pruebas de aceptación antes de declararla cerrada. Los resultados de B04 no equivalen a aceptación funcional de B05.
+
+## Matriz de comportamiento
+P = presente en código; parcial = parte implementada; brecha = comportamiento no encontrado en los recorridos/componentes inspeccionados, no afirmación de ausencia global; verificar = falta contraste específico. La numeración de líneas corresponde a los SHA anteriores.
+
+| Capacidad | Referencia V10.6 | Evidencia V12 | Estado/acción |
+|---|---|---|---|
+| Rutinas propias: crear/editar/duplicar/archivar | gym826.js, gym826-ui.js, gym84.mjs | src/modules/gym/routes.tsx:25–235; worker/modules/gym.ts; test/gym.test.ts | P; preservar originales de solo lectura, duplicación e aislamiento |
+| Inicio y regreso a entrenamiento | gym53.js; gym84.mjs | routes.tsx:25–134; train.tsx:132–312; model.ts | P/parcial: borrador, reanudación y bloqueo por cuenta; no cambiar sin regresión |
+| Foco ejercicio, anterior/siguiente/salto y progreso | gym53.js | train.tsx:365–379 renderiza tarjetas de todos los ejercicios | parcial; navegación clara sin perder acceso al conjunto |
+| Series, carga, reps y RIR | gym84.mjs set; gym53.js | train.tsx:11–91; model.ts:55–99; shared/gym.ts:22–41 | parcial; validación de completitud y precisión, cero kg válido cuando corresponde |
+| Aproximaciones manuales | gym84.mjs addWarmup/removeSet | train.tsx:11–91 | parcial; botón de quitar aproximación permite borrar la última marcada hecha, a diferencia de la protección de series efectivas |
+| Aproximaciones sugeridas y discos | gym816.js; gym84_lab.mjs | train.tsx:93–120; shared/gym.ts:56–89; shared/gym.test.ts | parcial; cálculo 40/60/80 y carga inferior existe; inventario real, inserción de sugerencias y equipo por contrastar |
+| Copiar serie anterior y referencia histórica | gym816.js | train.tsx nextCopy; worker/modules/gym.ts /last | parcial; copia texto sin exigir serie válida y completa; búsqueda por nombre, mezcla potencial de clases; validar antes de sugerir |
+| Descanso, pausa, vibración, cronómetro | gym53.js; gym84.mjs | train.tsx:132–312 | P/parcial; descanso por serie existe; reset seguro de reloj y semántica de grupos por recuperar |
+| Superseries/grupos | gym84.mjs set (rondas y descanso máximo de pares) | train.tsx:11–91 muestra etiqueta y activa descanso por efectiva | parcial; implementar comportamiento real de rondas tras contraste |
+| Reordenar/alternativas en sesión | gym84.mjs; gym53.js | train.tsx recorrido activo; routes.tsx formulario de rutina | brecha en sesión activa inspeccionada; no reemplazar datos ya registrados |
+| Notas/molestias por ejercicio | gym84.mjs setEntryNote | train.tsx muestra nota de rutina | parcial; registro editable de sesión y persistencia por contrastar |
+| Cardio y temporizador por fase | gym53.js; reglas de planificación histórica adicionales pendientes | train.tsx:380–392; worker/db/schema.ts:95 extras | parcial: texto previsto/realizado; recuperar fase antes/después, duración, override diario, cardio explícito; solo mostrar cuando procede |
+| Finalizar, recap, guardar sin finalizar y descartar | gym53.js; gym84.mjs finish/discard | train.tsx:132–312 y e2e/account-isolation.spec.ts | parcial; guardado seguro y borrador existen; recap y semántica histórica de guardar sin finalizar por contrastar; no sacrificar idempotencia |
+| Sesiones vacías (REBUILD-018) | gym84.mjs finish exige efectiva hecha | shared/gym.ts:22–41; model.ts:55–99; worker/modules/gym.ts:176–211; e2e/modules.spec.ts:44–53 finaliza vacía | brecha confirmada por código; distinguir sesión efectiva, cardio explícito y borrador. Mantener reintentos de recibos existentes; validar antes de cambiar contratos |
+| Historial, edición y duración (REBUILD-019) | gym816.js; gym53.js | history.tsx:11–83,91–163; e2e/account-isolation.spec.ts:121–145 comprueba 91 s sin cambios y conflicto | P/parcial; antiguo redondeo al abrir parece corregido; probar roundtrip completo; mantener importadas de solo lectura mientras se define política |
+| Historial por ejercicio y comparativas | gym816.js | worker/modules/gym.ts /last; history.tsx; src/routes/history.tsx | parcial; última sesión y detalle existen; recuperar últimas sesiones válidas, comparación equivalente, filtros y volumen |
+| Récords/estimación de 1RM (REBUILD-020) | gym816.js fuerza y records | shared/progreso.ts:151–178; worker/modules/progreso.ts:37–40; src/modules/progreso/routes.tsx:157–177 | parcial; comparación raw vs redondeada y >10 reps confirmadas en código; validar elegibilidad y comparación sin redondear, separar métricas |
+| Fatiga/progresión | gym816.js: tendencias de fechas y máximos | shared/progreso.ts, progreso/routes.tsx | parcial/brecha de tendencias por ejercicio; no inferir fatiga clínica ni prescribir carga sin evidencia |
+| Catálogo y biblioteca común | gym826.js; gym84_catalog.mjs | routes.tsx:241–305; worker/modules/gym.ts:116–127; worker/db/schema.ts:311–359 | parcial; catálogo privado, búsqueda, técnica y vídeo existen; cuenta nueva sin catálogo común, verificar y licenciar recursos genéricos; nunca copiar datos personales |
+| Fotos y técnica | gym571.js | routes.tsx:241–305; worker/db/schema.ts | parcial; texto/vídeo presentes, fotos/zoom y búsqueda alternativa por contrastar |
+| Identidad de ejercicio, sustituciones | gym84.mjs exercise IDs; gym53.js alternativas | schema.ts:117+,311–359; /last por exerciseName | parcial; ID de catálogo no es referencia estable en rutina y sesión; diseñar reconciliación sin fusionar históricos por coincidencia de nombre |
+| Programa y planificación real | training102.js; gym84.mjs plan/unplan; gym53.js openToday870 | gym/routes.tsx:25–73; inicio/routes.tsx:80–111 | brecha en recorridos inspeccionados: rutinas y última sesión no significan agenda real; generar/preview/activar/cancelar, coordinar B07; no inventar rutina de hoy |
+| Vinculación reloj/legado | gym84.mjs watchLink; gym826.js conversiones | worker/db/schema.ts:95; extras importados; native-backup-snapshot.ts | verificar cobertura de ida/vuelta, no reactivar operaciones ni fabricar equivalencias |
+| Coach único | arquitectura transversal B04 (no trasladar UI histórica) | Coach ya existente, planes y contratos B04 | conservar identidad y tono es-UY; incorporar capacidad de Gym a mismo sistema, sin nuevo chat/agente ni plan inventado |
+
+## Secuencia provisional, sin fijar cantidad artificial de entregas
+1. Integridad de sesión activa: protección de aproximación completada (cambio local independiente), luego REBUILD-018 y guardado exacto, con diseño de compatibilidad para clientes y recibos pendientes. REBUILD-019 verificar y no rehacer lo que ya funciona.
+2. Experiencia de sesión: foco, navegación, series, descansos de grupo y recap; preservar borrador durante navegación y recarga.
+3. Métricas e historial: REBUILD-020, comparación válida, progresión y filtros.
+4. Catálogo común, identidad, técnica y alternativas; inventario de discos y aproximaciones reales.
+5. Planificación/programas, cardio estructurado y coordinación de dependencias con B07/B09; integración con único Coach existente. Repriorizar si pruebas muestran riesgos o dependencias.
+Cada cambio tiene su propio candidato en validation/metele-claude-baseline, tests específicos y CI completa del SHA exacto antes de promover metele-v12; verificar Workers Builds exacto, smoke cuando posible, nunca acumular cambios sin publicar. Sin Codex. No tocar main ni registros personales. No usar cambios de esquema sin revisión de respaldo y restore. La documentación en la rama existente de continuidad no activa publicación productiva.
+
+## Límites y criterios
+Mantener Manrope, paleta de producto vigente, interfaz clara en móvil y lenguaje coloquial uruguayo, Coach único. No trasladar capturas/UI anterior ni rutinas privadas. Usar datos sintéticos. Preservar cuenta, Web Locks, recibos de escritura/reintento, importados, historial y actualización PWA. Revisar native-backup-snapshot.ts (ejercicios, rutinas/items, sesiones/sets y recibos de archivo), remapeo de IDs y compatibilidad de extras; no restaurar recibos operativos. Pruebas de sesión en dos pestañas, cambio de cuenta, recarga, fallo de red, repetición y edición concurrente. No afirmar prueba física, IA real o acceso a D1 de producción sin evidencia.
+Esta apertura no ha ejecutado pruebas nuevas ni cambiado código de aplicación. Pendiente: dependencias históricas de agenda, cardio por día, recursos/asset y contratos de importación; completar la evidencia por entrega. No hay bloqueo que requiera intervención del propietario.
