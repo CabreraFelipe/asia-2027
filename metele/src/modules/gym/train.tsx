@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { clock, DEFAULT_BAR, hasWorkoutActivity, plates, restOrDefault, sessionInput, warmups, WORKOUT_COMPLETION_REQUIRED } from "../../../shared/gym";
+import { clock, DEFAULT_BAR, plates, restOrDefault, sessionInput, warmups, workoutCompletionIssue } from "../../../shared/gym";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
@@ -285,7 +285,8 @@ export function Train() {
     if (!draft.pending && bad) return setMsg({ tone: "error", text: bad });
     const parsed = sessionInput.safeParse(draft.pending ?? { date: draft.date, name: draft.name, durationSec: Math.max(0, Math.min(86_400, Math.round((Date.now() - draft.start) / 1000))), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises) });
     if (!parsed.success) return setMsg({ tone: "error", text: "Revisá los datos de la sesión: " + parsed.error.issues[0]?.message });
-    if (!draft.pending && !hasWorkoutActivity(parsed.data)) return setMsg({ tone: "error", text: WORKOUT_COMPLETION_REQUIRED });
+    const completionIssue = draft.pending ? null : workoutCompletionIssue(parsed.data);
+    if (completionIssue) return setMsg({ tone: "error", text: completionIssue });
     if (!draft.pending && !confirm("¿Terminaste de entrenar? Guardá esta sesión en tu historial.")) return;
     const pending = { ...draft, operationId: draft.operationId ?? crypto.randomUUID(), pending: parsed.data, rest: null };
     // Never send a new operation unless its exact request is recoverable after a reload.

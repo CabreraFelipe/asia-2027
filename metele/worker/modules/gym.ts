@@ -3,7 +3,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
-import { createSessionInput, exerciseInput, hasWorkoutActivity, type RoutineInput, routineInput, type SetInput, sessionInput, WORKOUT_COMPLETION_REQUIRED } from "../../shared/gym";
+import { createSessionInput, exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput, workoutCompletionIssue } from "../../shared/gym";
 import { chunk } from "../data";
 import { exercises, routineItems, routines, workoutReceipts, workoutSessions, workoutSets } from "../db/schema";
 import { type AppEnv, db } from "../session";
@@ -195,7 +195,8 @@ gym.post("/sessions", async (c) => {
   const previous = await replay();
   if (previous) return previous;
   // Old completed operations must replay even if their payload would no longer qualify as a new workout.
-  if (!hasWorkoutActivity({ sets, cardio })) return c.json({ error: WORKOUT_COMPLETION_REQUIRED, code: "workout_completion_required" }, 422);
+  const completionIssue = workoutCompletionIssue({ sets, cardio });
+  if (completionIssue) return c.json({ error: completionIssue, code: "workout_completion_required" }, 422);
   try {
     await batch(d, [
       ...(operationId ? [d.insert(workoutReceipts).values({ id: crypto.randomUUID(), userId, operationId, sessionId: id, payloadHash })] : []),

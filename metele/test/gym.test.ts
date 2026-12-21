@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 import { db } from "../worker/session";
-import { workoutReceipts, workoutSessions } from "../worker/db/schema";
+import { workoutReceipts, workoutSessions, workoutSets } from "../worker/db/schema";
 import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
 import type { RoutineInput, SessionInput } from "../shared/gym";
 import { mapFullPayload } from "../shared/legacy-map";
@@ -307,5 +307,49 @@ describe("completion of new workouts", () => {
     expect((await api(`/api/gym/sessions/${id}`, { method: "DELETE", headers: { "If-Match": '"initial"' } })).status).toBe(200);
     expect((await post(api, "/api/gym/sessions", { ...data, operationId })).status).toBe(410);
     expect(await (await api("/api/gym/sessions")).json()).toMatchObject({ sessions: [] });
+  });
+});
+
+describe("integrity of every marked row on new saves", () => {
+  it("rejects incomplete completed sets even with other valid activity and creates nothing until corrected", async () => {
+    const { api } = await login("complete-rows");
+    const valid = session.sets[1]!;
+    const badEffective = { ...valid, setOrder: 2, reps: 0 };
+    const badWarmup = { ...session.sets[0]!, kg: null };
+    const operationId = crypto.randomUUID();
+    for (const payload of [
+      { ...session, cardio: null, sets: [valid, badEffective] },
+      { ...session, sets: [badWarmup] },
+      { ...session, sets: [badWarmup, valid] },
+    ]) {
+      const r = await post(api, "/api/gym/sessions", { ...payload, operationId });
+      expect(r.status).toBe(422);
+      expect(await r.json()).toMatchObject({ code: "workout_completion_required" });
+    }
+    expect(await (await api("/api/gym/sessions")).json()).toMatchObject({ sessions: [] });
+    const sets = [valid, { ...badEffective, done: false }];
+    const result = await post(api, "/api/gym/sessions", { ...session, cardio: null, sets, operationId });
+    expect(result.status).toBe(201);
+    const { id } = await result.json<{ id: string }>();
+    expect(await (await api(`/api/gym/sessions/${id}`)).json()).toMatchObject({ sets });
+  });
+
+  it("replays a pre-existing receipt containing a formerly permitted incomplete row", async () => {
+    const { api, userId } = await login("legacy-mixed-receipt");
+    const valid = session.sets[1]!;
+    const sets = [valid, { ...valid, setOrder: 2, reps: null }];
+    const data = { date: "2026-12-10", name: "Registro anterior", durationSec: 60, cardio: null, sets };
+    const operationId = crypto.randomUUID(), id = crypto.randomUUID();
+    const d = db(env);
+    await d.batch([
+      d.insert(workoutSessions).values({ id, userId, date: data.date, name: data.name, durationSec: data.durationSec, source: "app" }),
+      d.insert(workoutSets).values(sets.map((set) => ({ ...set, id: crypto.randomUUID(), userId, sessionId: id }))),
+      d.insert(workoutReceipts).values({ id: crypto.randomUUID(), userId, operationId, sessionId: id, payloadHash: await sha256Hex(JSON.stringify(data)) }),
+    ]);
+    const replay = await post(api, "/api/gym/sessions", { ...data, operationId });
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({ id });
+    expect(await (await api(`/api/gym/sessions/${id}`)).json()).toMatchObject({ sets });
+    expect((await post(api, "/api/gym/sessions", { ...data, operationId, name: "Modificado" })).status).toBe(409);
   });
 });
