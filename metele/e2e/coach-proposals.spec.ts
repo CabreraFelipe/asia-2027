@@ -57,8 +57,17 @@ test("Coach approval survives a lost response and undo targets the exact adjustm
   expect((await f.state()).target).toMatchObject({calories:f.proposal.kcal,protein:f.proposal.protein,source:"settings"});
   await second.getByRole("button",{name:"Aprobar",exact:true}).click();
   await expect(second.getByRole("button",{name:"Deshacer el último ajuste"})).toBeEnabled();
-  second.on("dialog",dialog=>dialog.accept());
+  let nativeDialogs=0;
+  second.on("dialog",async dialog=>{nativeDialogs++;await dialog.dismiss();});
+  const undoDialog=second.getByRole("dialog",{name:"¿Deshacer el último ajuste?",exact:true});
   await second.getByRole("button",{name:"Deshacer el último ajuste"}).click();
+  await expect(undoDialog).toBeVisible();
+  await undoDialog.getByRole("button",{name:"Cancelar",exact:true}).click();
+  await expect(undoDialog).toHaveCount(0);
+  expect((await f.state()).target).toMatchObject({calories:f.proposal.kcal,protein:f.proposal.protein,source:"settings"});
+  await second.getByRole("button",{name:"Deshacer el último ajuste"}).click();
+  await undoDialog.getByRole("button",{name:"Deshacer",exact:true}).click();
+  expect(nativeDialogs).toBe(0);
   await expect(second.getByText("Ajuste deshecho. Revisá tu meta vigente.")).toBeVisible();
   expect((await f.state()).target).toEqual(f.before.target);
   expect((await page.request.post(`/api/coach/proposals/${f.id}/undo`,{headers:f.headers})).status()).toBe(200);

@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { NavLink, type RouteObject, useSearchParams } from "react-router";
 import { ADHERENCE, type FoodInput, type IntakeMetric, type IntakeSummary, intakeSummary, MEALS, targetLabel, type NutritionTarget } from "../../../shared/dieta";
 import { useAccountApi } from "../../account";
+import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
 import { Meta } from "./meta";
 import { FoodForm, FoodLine, fmt, numOrNull, Select, TextArea } from "./parts";
@@ -87,13 +88,16 @@ type Act = (fn: () => Promise<unknown>, done?: string) => Promise<void>;
 
 function Totals({ day, act }: { day: Day; act: Act }) {
   const api = useAccountApi();
+  const { requestConfirm, confirmation } = useConfirmDialog();
   const [busy, setBusy] = useState(false);
   const { totals: t, target: g, intake } = day;
   const hasDeclared = intake.kcal.declared != null || intake.protein.declared != null;
   const useFoods = day.log?.intakeSource === "foods";
   const canUseFoods = intake.foods > 0 && intake.kcal.known === intake.foods && intake.protein.known === intake.foods;
   const changeSource = async () => {
-    if (!confirm(useFoods ? "¿Volver a los valores del respaldo?" : "¿Usar el total de las comidas cargadas?")) return;
+    if (!await requestConfirm(useFoods
+      ? { title: "¿Volver a los valores del respaldo?", description: "Los totales del día volverán a los valores importados.", confirmLabel: "Volver al respaldo" }
+      : { title: "¿Usar el total de las comidas cargadas?", description: "Los totales del día se van a calcular con tus comidas registradas.", confirmLabel: "Usar comidas" })) return;
     setBusy(true);
     try {
       await act(() => api(`/dieta/day/${day.date}/intake-source`, post({ source: useFoods ? "declared" : "foods" }, "PUT")), "Total actualizado.");
@@ -108,6 +112,7 @@ function Totals({ day, act }: { day: Day; act: Act }) {
   const src = !g ? "Todavía no tenés meta: completala en Mi meta" : targetLabel(g);
   return (
     <Card title="Totales del día">
+      {confirmation}
       {bothDeclared && <p className="mb-2 text-xs text-soft">Del respaldo</p>}
       {useFoods && <p className="mb-2 text-xs text-soft">Comidas cargadas</p>}
       <dl className="grid grid-cols-2 gap-3">
@@ -131,10 +136,12 @@ function Totals({ day, act }: { day: Day; act: Act }) {
 
 function Meals({ day, act }: { day: Day; act: Act }) {
   const api = useAccountApi();
+  const { requestConfirm, confirmation } = useConfirmDialog();
   const [editing, setEditing] = useState<string | null>(null);
   const groups = [...MEALS, null].map((m) => ({ meal: m, rows: day.foods.filter((f) => (m === null ? !MEALS.includes(f.meal as never) : f.meal === m)) })).filter((g) => g.rows.length);
   return (
     <Card title="Comidas">
+      {confirmation}
       {!groups.length && <p className="text-soft">No cargaste comidas este día.</p>}
       {groups.map(({ meal, rows }) => {
         const intake = intakeSummary(rows);
@@ -156,7 +163,9 @@ function Meals({ day, act }: { day: Day; act: Act }) {
                     <Button variant="ghost" aria-label={`Guardar ${f.name} en favoritos`}
                       onClick={() => act(() => api("/dieta/saved", post({ kind: "favorite", food: { ...f, meal: undefined } })), "Guardado en favoritos.")}>★</Button>
                     <Button variant="ghost" aria-label={`Quitar ${f.name}`}
-                      onClick={() => confirm(`¿Quitar ${f.name}?`) && act(() => api(`/dieta/foods/${f.id}`, { method: "DELETE" }), "Alimento quitado.")}>✕</Button>
+                      onClick={async () => {
+                        if (await requestConfirm({ title: "¿Quitar este alimento?", description: `«${f.name}» se va a quitar de este día.`, confirmLabel: "Quitar", tone: "danger" })) await act(() => api(`/dieta/foods/${f.id}`, { method: "DELETE" }), "Alimento quitado.");
+                      }}>✕</Button>
                   </FoodLine>
                 ),
               )}
@@ -201,6 +210,7 @@ function AddFood({ date, act }: { date: string; act: Act }) {
 
 function Library({ date, saved, act }: { date: string; saved: Saved[]; act: Act }) {
   const api = useAccountApi();
+  const { requestConfirm, confirmation } = useConfirmDialog();
   const [meal, setMeal] = useState("");
   const [editing, setEditing] = useState<Saved | "new" | null>(null);
   const use = (s: Saved, servings: number) =>
@@ -209,6 +219,7 @@ function Library({ date, saved, act }: { date: string; saved: Saved[]; act: Act 
   const recipes = saved.filter((s) => s.kind === "recipe");
   return (
     <Card title="Favoritos y recetas">
+      {confirmation}
       <Select label="Sumar a la comida" id="lib-meal" value={meal} onChange={(e) => setMeal(e.target.value)}>
         <option value="">Sin clasificar</option>
         {MEALS.map((m) => <option key={m}>{m}</option>)}
@@ -219,13 +230,17 @@ function Library({ date, saved, act }: { date: string; saved: Saved[]; act: Act 
         {favs.map((s) => (
           <FoodLine key={s.id} f={{ ...num(s.data), name: s.name }}>
             <Button onClick={() => use(s, 1)} aria-label={`Sumar ${s.name}`}>Sumar</Button>
-            <Button variant="ghost" aria-label={`Quitar favorito ${s.name}`} onClick={() => confirm("¿Quitar favorito?") && act(() => api(`/dieta/saved/${s.id}`, { method: "DELETE" }))}>✕</Button>
+            <Button variant="ghost" aria-label={`Quitar favorito ${s.name}`} onClick={async () => {
+              if (await requestConfirm({ title: "¿Quitar este favorito?", description: `«${s.name}» se quita de tus favoritos. Tus registros se mantienen.`, confirmLabel: "Quitar", tone: "danger" })) await act(() => api(`/dieta/saved/${s.id}`, { method: "DELETE" }), "Favorito quitado.");
+            }}>✕</Button>
           </FoodLine>
         ))}
       </ul>
       <h3 className="mt-4 font-bold">Recetas</h3>
       <ul className="divide-y divide-line">
-        {recipes.map((s) => <RecipeLine key={s.id} s={s} onUse={(n) => use(s, n)} onEdit={() => setEditing(s)} onDelete={() => confirm("¿Quitar receta?") && act(() => api(`/dieta/saved/${s.id}`, { method: "DELETE" }))} />)}
+        {recipes.map((s) => <RecipeLine key={s.id} s={s} onUse={(n) => use(s, n)} onEdit={() => setEditing(s)} onDelete={async () => {
+          if (await requestConfirm({ title: "¿Quitar esta receta?", description: `«${s.name}» se quita de tus recetas. Tus registros se mantienen.`, confirmLabel: "Quitar", tone: "danger" })) await act(() => api(`/dieta/saved/${s.id}`, { method: "DELETE" }), "Receta quitada.");
+        }} />)}
       </ul>
       {editing ? (
         <RecipeEditor key={editing === "new" ? "new" : editing.id} recipe={editing === "new" ? null : editing} onDone={() => setEditing(null)} act={act} />
@@ -334,6 +349,7 @@ function CheckinForm({ date, log, act }: { date: string; log: Log | null; act: A
 
 function Plans() {
   const api = useAccountApi();
+  const { requestConfirm, confirmation } = useConfirmDialog();
   const [data, setData] = useState<{ plans: Plan[]; activeId: string | null } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const load = useCallback(() => api<{ plans: Plan[]; activeId: string | null }>("/dieta/plans").then(setData, (e) => setMsg(e.message)), [api]);
@@ -356,11 +372,12 @@ function Plans() {
     }
   }
   const activate = async (p: Plan) => {
-    if (!confirm(`¿Aplicar ${p.name}? Pasa a ser tu meta diaria.`)) return;
+    if (!await requestConfirm({ title: "¿Aplicar este plan?", description: `«${p.name}» pasa a ser tu meta diaria.`, confirmLabel: "Aplicar" })) return;
     try { await api(`/dieta/plans/${p.id}/activate`, { method: "POST" }); setMsg(`${p.name} aplicado.`); await load(); } catch (err) { setMsg((err as Error).message); }
   };
   return (
     <>
+      {confirmation}
       <h1 className="text-3xl font-extrabold">Planes de nutrición</h1>
       {msg && <Status>{msg}</Status>}
       <Card title="Tus planes">

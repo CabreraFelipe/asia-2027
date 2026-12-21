@@ -1218,3 +1218,62 @@ test("session deletion and routine archive use Metele dialogs and cancellation p
   expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
   expect(native).toBe(0);
 });
+
+
+test("Dieta confirmations preserve records when cancelled and remove only the selected entry", async ({ page }, info) => {
+  await signIn(page, `diet-dialog-${info.project.name}-${Date.now()}@test.example`);
+  const date = "2026-12-10";
+  const dayPath = `/api/dieta/day/${date}`;
+  const headers = { Origin: "http://localhost:5287" };
+  const food = { name: "Alimento de prueba", basis: "1 porción", kcal: 120, protein: 8 };
+  const entry = await page.request.post(`${dayPath}/foods`, { headers, data: food });
+  expect(entry.status()).toBe(201);
+  const { food: logged } = await entry.json();
+  const fav = await page.request.post("/api/dieta/saved", { headers, data: { kind: "favorite", food: { ...food, name: "Favorito de prueba" } } });
+  expect(fav.status()).toBe(201);
+  const { saved: favorite } = await fav.json();
+  const rec = await page.request.post("/api/dieta/saved", { headers, data: { kind: "recipe", name: "Receta de prueba", servings: 2, ingredients: [food] } });
+  expect(rec.status()).toBe(201);
+  const { saved: recipe } = await rec.json();
+  for (const item of [favorite, recipe]) {
+    const added = await page.request.post(`${dayPath}/saved/${item.id}`, { headers, data: { servings: 1 } });
+    expect(added.ok()).toBe(true);
+  }
+  const getFoodIds = async () => ((await (await page.request.get(dayPath)).json()).foods as { id: string }[]).map(f => f.id).sort();
+  const getSavedIds = async () => ((await (await page.request.get("/api/dieta/saved")).json()).saved as { id: string }[]).map(f => f.id).sort();
+  const before = await getFoodIds();
+  expect(before).toHaveLength(3);
+  let native = 0;
+  page.on("dialog", async d => { native++; await d.dismiss(); });
+  await page.goto(`/dieta?dia=${date}`);
+  const rows = [
+    { button: "Quitar favorito Favorito de prueba", title: "¿Quitar este favorito?", id: favorite.id },
+    { button: "Quitar receta Receta de prueba", title: "¿Quitar esta receta?", id: recipe.id },
+    { button: "Quitar Alimento de prueba", title: "¿Quitar este alimento?", id: logged.id },
+  ];
+  for (const target of rows) {
+    const action = page.getByRole("button", { name: target.button, exact: true });
+    const modal = page.getByRole("dialog", { name: target.title, exact: true });
+    const priorFoods = await getFoodIds();
+    const priorSaved = await getSavedIds();
+    await visibleAction(action);
+    await expect(modal).toBeVisible();
+    const cancel = modal.getByRole("button", { name: "Cancelar", exact: true });
+    const remove = modal.getByRole("button", { name: "Quitar", exact: true });
+    await expect(cancel).toBeFocused();
+    await expect(remove).toHaveCSS("background-color", "rgb(255, 138, 122)");
+    await cancel.click();
+    await expect(modal).toHaveCount(0);
+    expect(await getFoodIds()).toEqual(priorFoods);
+    expect(await getSavedIds()).toEqual(priorSaved);
+    await visibleAction(action);
+    await expect(modal).toBeVisible();
+    await remove.click();
+    await expect(action).toHaveCount(0);
+    expect(await getFoodIds()).toEqual(priorFoods.filter(id => id !== target.id));
+    expect(await getSavedIds()).toEqual(priorSaved.filter(id => id !== target.id));
+  }
+  expect(await getFoodIds()).toEqual(before.filter(id => id !== logged.id));
+  expect(await getSavedIds()).toEqual([]);
+  expect(native).toBe(0);
+});
