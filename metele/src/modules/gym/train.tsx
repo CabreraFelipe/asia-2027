@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, plates, restOrDefault, sessionInput, warmups, workoutCompletionIssue } from "../../../shared/gym";
+import { clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, nextCopy, plates, restOrDefault, sessionInput, warmups, workoutCompletionIssue } from "../../../shared/gym";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
@@ -22,14 +22,6 @@ function SetRow({ label, set, onChange, rir = true }: { label: string; set: Draf
       </label>
     </div>
   );
-}
-
-// V10.6 "Repetir serie anterior": only the first unfinished, empty row can copy the set right before it.
-function nextCopy(sets: DraftSet[]) {
-  const k = sets.findIndex((s) => !s.done);
-  const from = sets[k - 1], to = sets[k];
-  if (k <= 0 || !from || !to || !from.kg.trim() || !from.reps.trim() || to.kg || to.reps) return null;
-  return { index: k, kg: from.kg, reps: from.reps };
 }
 
 const BAR_NAME = /barra/i;
@@ -72,7 +64,7 @@ export function ExerciseEditor({ ex, index, onChange, last, onDone }: {
       <div className="mt-3 flex flex-wrap gap-2">
         {copy && (
           <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, sets: ex.sets.map((s, j) => (j === copy.index ? { ...s, kg: copy.kg, reps: copy.reps } : s)) })}>
-            Repetir serie {copy.index} ({copy.kg} kg × {copy.reps})
+            Repetir serie {copy.index} en S{copy.index + 1} ({copy.kg} kg × {copy.reps})
           </Button>
         )}
         {ex.warmups.length < 3 && <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, warmups: [...ex.warmups, emptySet()] })}>+ Aproximación</Button>}

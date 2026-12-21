@@ -1,5 +1,5 @@
 // Gym client model: API shapes, the in-progress session kept in localStorage, and conversions.
-import type { RoutineInput, SessionInput, SetInput } from "../../../shared/gym";
+import { parseDraftNumber as num, type RoutineInput, type SessionInput, type SetInput } from "../../../shared/gym";
 
 export type Item = RoutineInput["items"][number];
 export type Routine = { id: string; name: string; cardio: string | null; source: "original" | "custom" | "pro" | "app"; position: number; archived: boolean; items: Item[] };
@@ -56,10 +56,6 @@ export const draftFromRoutine = (r: Routine): Draft => ({
   exercises: r.items.map((it) => ({ name: it.exerciseName, reps: it.reps, restSec: it.restSec, group: it.group, note: it.note, sets: Array.from({ length: Math.max(1, it.sets) }, emptySet), warmups: [] })),
 });
 
-const num = (s: string) => {
-  const x = Number(s.trim().replace(",", "."));
-  return s.trim() === "" || !Number.isFinite(x) ? null : x;
-};
 // Repetitions and RIR must be supplied as integers. Never silently round the user's log.
 const toSet = (s: DraftSet) => ({ kg: num(s.kg), reps: num(s.reps), rir: num(s.rir) });
 const fromSet = (s: { kg: number | null; reps: number | null; rir: number | null; done: boolean }): DraftSet =>
