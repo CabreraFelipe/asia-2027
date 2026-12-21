@@ -1,0 +1,8 @@
+# B05 — entrega 065 cerrada (21/12/2026)
+
+- Candidato dbf62d9472ef9fc137ca5187bb00f24b86d12364; producción 64be0d95468ba914405cbd8467b0dc67876d28ff; raíz idéntica a3acad7ae937b1b1ae947250add8a797410369de, subtree metele ed5fee7d51fa3a6a971b5e76da31b73ca83ac492. Promoción por lease desde 7ce953fca3adace2b2a8473b9b373c001e0e0434, sin modificar nada fuera de metele.
+- CI 50901718523 completada success, 481/481 (361 unitarias e integración + 8 fixtures sintéticos + 112 navegador), typecheck/lint/build OK. Jobs 157123631243 y 157123630963. Cloudflare Workers Builds: metele check 157128116022 completado success para SHA de producción exacto.
+- Cambio puntual: no se puede quitar la última aproximación marcada hecha hasta desmarcarla; protección en botón y callback. Test navegador móvil/escritorio recupera aproximación al recargar, quita una aproximación nueva vacía y luego permite quitar la hecha al desmarcar; conserva serie efectiva.
+- No cambios de modelo, esquema, API, datos, secretos, main o políticas de respaldo. No prueba manual en cuenta real ni D1 productiva; verificación por CI aislada y Workers Builds.
+- Siguiente REBUILD-018: exigir evidencia de entrenamiento efectivo completado o cardio realizado explícito; validar creación en cliente y Worker, no alterar edición/legados automáticamente. Priorizar replay existente antes de validar, diferenciar rechazo definitivo de error de red, liberar borrador solo ante rechazo inequívoco. Revisar fixtures vacíos intencionales y preservar tests adicionales de seguridad.
+- No iniciar nueva promoción si candidato o producción difieren del estado esperado.
