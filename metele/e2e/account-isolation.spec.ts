@@ -533,3 +533,30 @@ test("large detailed PNG is automatically cropped and browser-added metadata is 
   expect(dimensions).toEqual([256, 256]);
   expect(Buffer.from(stored.avatarPhoto.split(",")[1], "base64").length).toBeLessThanOrEqual(64 * 1024);
 });
+
+test("a completed warmup survives reload and cannot be removed without unchecking it", async ({ page }, info) => {
+  await signIn(page, `warmup-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina de aproximaciones");
+  const add = page.getByRole("button", { name: "+ Aproximación", exact: true });
+  const remove = page.getByRole("button", { name: "Quitar aproximación", exact: true });
+  await visibleAction(add);
+  await page.getByLabel("A1 · kg", { exact: true }).fill("20");
+  await page.getByLabel("A1 · repeticiones", { exact: true }).fill("10");
+  await page.getByLabel("A1 · hecha", { exact: true }).check();
+  await expect(remove).toBeDisabled();
+  await visibleAction(add);
+  await expect(remove).toBeEnabled();
+  await visibleAction(remove);
+  await expect(remove).toBeDisabled();
+  await page.reload();
+  await expect(page.getByLabel("A1 · kg", { exact: true })).toHaveValue("20");
+  await expect(page.getByLabel("A1 · repeticiones", { exact: true })).toHaveValue("10");
+  await expect(page.getByLabel("A1 · hecha", { exact: true })).toBeChecked();
+  await expect(page.getByLabel("A1 · hecha", { exact: true })).toBeEnabled();
+  await expect(remove).toBeDisabled();
+  await page.getByLabel("A1 · hecha", { exact: true }).uncheck();
+  await visibleAction(remove);
+  await expect(page.getByLabel("A1 · hecha", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await expect(page.getByLabel("S1 · hecha", { exact: true })).toBeChecked();
+});
