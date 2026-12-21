@@ -146,7 +146,7 @@ export function Train() {
   const [view, setView] = useState(() => initialExerciseView(draft));
   const viewKey = exerciseViewKey(draft);
   const currentView = view.key === viewKey ? view : initialExerciseView(draft);
-  const panel = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const focusPanel = useRef(false);
   const message = useRef<HTMLDivElement>(null);
   const lease = useRef<object | null>(null);
@@ -436,7 +436,7 @@ export function Train() {
         </section>
       )}
       {exercise && (
-        <div key={`${viewKey}:${exerciseIndex}`} ref={panel} tabIndex={-1} role="region" aria-label={`Ejercicio activo: ${exercise.name}`} className="metele-motion-enter min-w-0 rounded-card">
+        <section key={`${viewKey}:${exerciseIndex}`} ref={panel} tabIndex={-1} aria-label={`Ejercicio activo: ${exercise.name}`} className="metele-motion-enter min-w-0 rounded-card">
           <fieldset disabled={Boolean(draft.pending) || saving || lock !== "owned"} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)]">
             <ExerciseEditor
               ex={exercise}
@@ -446,7 +446,7 @@ export function Train() {
               onChange={(e) => update((d) => ({ ...d, exercises: d.exercises.map((x, j) => (j === exerciseIndex ? e : x)) }))}
             />
           </fieldset>
-        </div>
+        </section>
       )}
       {multiple && (
         <nav aria-label="Cambiar ejercicio" className="grid min-w-0 grid-cols-2 gap-2">
