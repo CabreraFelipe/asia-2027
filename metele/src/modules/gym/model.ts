@@ -60,7 +60,8 @@ const num = (s: string) => {
   const x = Number(s.trim().replace(",", "."));
   return s.trim() === "" || !Number.isFinite(x) ? null : x;
 };
-const toSet = (s: DraftSet) => ({ kg: num(s.kg), reps: num(s.reps) === null ? null : Math.round(num(s.reps)!), rir: num(s.rir) === null ? null : Math.round(num(s.rir)!) });
+// Repetitions and RIR must be supplied as integers. Never silently round the user's log.
+const toSet = (s: DraftSet) => ({ kg: num(s.kg), reps: num(s.reps), rir: num(s.rir) });
 const fromSet = (s: { kg: number | null; reps: number | null; rir: number | null; done: boolean }): DraftSet =>
   ({ kg: s.kg === null ? "" : String(s.kg), reps: s.reps === null ? "" : String(s.reps), rir: s.rir === null ? "" : String(s.rir), done: s.done });
 
@@ -89,8 +90,8 @@ export function invalid(exercises: DraftExercise[]) {
     for (const s of [...e.warmups, ...e.sets]) {
       const kg = num(s.kg), reps = num(s.reps), rir = num(s.rir);
       if (s.kg.trim() && (kg === null || kg < 0 || kg > 1000)) return `${e.name}: el peso tiene que ser entre 0 y 1000 kg.`;
-      if (s.reps.trim() && (reps === null || reps < 0 || reps > 1000)) return `${e.name}: revisá las repeticiones.`;
-      if (s.rir.trim() && (rir === null || rir < 0 || rir > 10)) return `${e.name}: el RIR va de 0 a 10.`;
+      if (s.reps.trim() && (reps === null || reps < 0 || reps > 1000 || !Number.isInteger(reps))) return `${e.name}: las repeticiones tienen que ser un número entero entre 0 y 1000.`;
+      if (s.rir.trim() && (rir === null || rir < 0 || rir > 10 || !Number.isInteger(rir))) return `${e.name}: el RIR tiene que ser un número entero entre 0 y 10.`;
     }
   return null;
 }
