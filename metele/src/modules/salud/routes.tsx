@@ -3,6 +3,7 @@ import type { RouteObject } from "react-router";
 import type { StepsPreference } from "../../../shared/profile";
 import { BODY_FIELDS, type BodyKey } from "../../../shared/salud";
 import { useAccountApi } from "../../account";
+import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
 
 type Daily = { rows: { date: string; metric: string; value: number; source?: "health" | "manual" }[]; stepsGoal: number };
@@ -165,6 +166,7 @@ const empty = (): Record<string, string> => ({ date: dayStr() });
 
 function Weighins() {
   const api = useAccountApi();
+  const { requestConfirm, confirmation } = useConfirmDialog();
   const [bodies, setBodies] = useState<Body[] | null>(null);
   const [form, setForm] = useState(empty);
   const [editing, setEditing] = useState(false);
@@ -193,7 +195,7 @@ function Weighins() {
   }
 
   async function remove(date: string) {
-    if (!confirm(`¿Borrar el pesaje del ${fmtDay(date)}? No se puede deshacer.`)) return;
+    if (!await requestConfirm({ title: "¿Borrar este pesaje?", description: `Vas a borrar el pesaje del ${fmtDay(date)}. No se puede deshacer.`, confirmLabel: "Borrar", tone: "danger" })) return;
     try {
       await api(`/salud/body/${date}`, { method: "DELETE" });
       setMsg({ tone: "info", text: "Pesaje borrado." });
@@ -212,6 +214,7 @@ function Weighins() {
 
   return (
     <Card title="Pesaje">
+      {confirmation}
       <form onSubmit={save} className="grid gap-3">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Fecha" id="b-date" type="date" required readOnly={editing} max={dayStr()} value={form.date ?? ""} onChange={(e) => set("date", e.target.value)} />
@@ -263,6 +266,9 @@ function Weighins() {
 
 function Connect() {
   const api = useAccountApi();
+  const { requestConfirm, confirmation } = useConfirmDialog();
+  const generating = useRef(false);
+  const [busy, setBusy] = useState(false);
   const url = `${location.origin}/api/ingest/health`;
   const [status, setStatus] = useState<{ exists: boolean; createdAt: string | null } | null>(null);
   const [token, setToken] = useState<string | null>(null);
@@ -270,14 +276,20 @@ function Connect() {
   useEffect(() => { api<{ exists: boolean; createdAt: string | null }>("/salud/token").then(setStatus, (e) => setMsg({ tone: "error", text: e.message })); }, [api]);
 
   async function generate() {
-    if (status?.exists && !confirm("La clave actual va a dejar de funcionar y vas a tener que pegar la nueva en Health Auto Export. ¿Seguimos?")) return;
+    if (!status || generating.current) return;
+    generating.current = true;
     try {
+      if (status.exists && !await requestConfirm({ title: "¿Generar una clave nueva?", description: "La clave actual dejará de funcionar. Vas a tener que pegar la nueva en Health Auto Export.", confirmLabel: "Generar clave", tone: "danger" })) return;
+      setBusy(true);
       const r = await api<{ token: string; createdAt: string }>("/salud/token", { method: "POST" });
       setToken(r.token);
       setStatus({ exists: true, createdAt: r.createdAt });
       setMsg(null);
     } catch (e) {
       setMsg({ tone: "error", text: (e as Error).message });
+    } finally {
+      generating.current = false;
+      setBusy(false);
     }
   }
 
@@ -289,6 +301,7 @@ function Connect() {
 
   return (
     <Card title="Conectar Apple Health">
+      {confirmation}
       <p className="mb-3 text-soft">Con la app Health Auto Export tu iPhone manda pasos, sueño, FC en reposo, VFC y peso a Metele todos los días.</p>
       <p className="text-sm text-soft">Dirección (URL)</p>
       <div className="mb-3 flex items-center gap-2">
@@ -308,7 +321,7 @@ function Connect() {
           {status?.exists && status.createdAt ? `Clave creada el ${new Date(status.createdAt).toLocaleDateString("es-UY")}. Si la perdiste, generá otra.` : "Todavía no generaste una clave."}
         </p>
       )}
-      <Button variant={status?.exists ? "ghost" : "primary"} onClick={generate} disabled={!status}>
+      <Button variant={status?.exists ? "ghost" : "primary"} onClick={generate} disabled={!status || busy}>
         {status?.exists ? "Generar clave nueva" : "Generar clave"}
       </Button>
       {msg && <div className="mt-3"><Status tone={msg.tone}>{msg.text}</Status></div>}

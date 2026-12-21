@@ -1277,3 +1277,93 @@ test("Dieta confirmations preserve records when cancelled and remove only the se
   expect(await getSavedIds()).toEqual([]);
   expect(native).toBe(0);
 });
+
+
+test("Salud confirmations cancel safely and protect unrelated weigh-ins and key rotation", async ({ page }, info) => {
+  await signIn(page, `health-dialog-${info.project.name}-${Date.now()}@test.example`);
+  const headers = { Origin: "http://localhost:5287" };
+  for (const [date, weight] of [["2026-12-09", 79.2], ["2026-12-10", 80.4]] as const) {
+    const r = await page.request.put(`/api/salud/body/${date}`, { headers, data: { weight } });
+    expect(r.ok()).toBe(true);
+  }
+  const getDates = async () => ((await (await page.request.get("/api/salud/body")).json()).bodies as { date: string }[]).map(b => b.date).sort();
+  let native = 0;
+  let rotations = 0;
+  page.on("dialog", async d => { native++; await d.dismiss(); });
+  page.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/salud/token") rotations++;
+  });
+  await page.goto("/salud");
+  const remove = page.getByRole("listitem").filter({ hasText: "80,4 kg" }).getByRole("button", { name: /Borrar pesaje del/ });
+  const deleteDialog = page.getByRole("dialog", { name: "¿Borrar este pesaje?", exact: true });
+  await visibleAction(remove);
+  await expect(deleteDialog).toBeVisible();
+  await expect(deleteDialog.getByRole("button", { name: "Cancelar", exact: true })).toBeFocused();
+  await deleteDialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(deleteDialog).toHaveCount(0);
+  expect(await getDates()).toEqual(["2026-12-09", "2026-12-10"]);
+  await visibleAction(remove);
+  await deleteDialog.getByRole("button", { name: "Borrar", exact: true }).click();
+  await expect(remove).toHaveCount(0);
+  expect(await getDates()).toEqual(["2026-12-09"]);
+
+  await visibleAction(page.getByRole("button", { name: "Generar clave", exact: true }));
+  const key = page.getByRole("button", { name: "Copiar la clave", exact: true }).locator("..").locator("code");
+  // Never print or compare the plaintext synthetic token in an assertion.
+  const fingerprint = () => key.evaluate(async el => {
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(el.textContent ?? ""));
+    return Array.from(new Uint8Array(hash)).join(",");
+  });
+  await expect(key).toBeVisible();
+  const before = await fingerprint();
+  expect(rotations).toBe(1);
+  const rotate = page.getByRole("button", { name: "Generar clave nueva", exact: true });
+  const rotateDialog = page.getByRole("dialog", { name: "¿Generar una clave nueva?", exact: true });
+  await visibleAction(rotate);
+  await expect(rotateDialog).toBeVisible();
+  await expect(rotateDialog).toContainText("Health Auto Export");
+  await rotateDialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(rotateDialog).toHaveCount(0);
+  expect(rotations).toBe(1);
+  expect(await fingerprint()).toBe(before);
+  await visibleAction(rotate);
+  await rotateDialog.getByRole("button", { name: "Generar clave", exact: true }).click();
+  await expect.poll(fingerprint).not.toBe(before);
+  expect(rotations).toBe(2);
+  expect(native).toBe(0);
+});
+
+test("closing a goal uses a Metele confirmation without losing the form on cancellation", async ({ page }, info) => {
+  await signIn(page, `goal-close-dialog-${info.project.name}-${Date.now()}@test.example`);
+  const response = await page.request.post("/api/progreso/goals", {
+    headers: { Origin: "http://localhost:5287" },
+    data: { title: "Meta sintética de cierre", kind: "Otro", startDate: "2026-12-09", status: "Activa", isPrimary: true },
+  });
+  expect(response.status()).toBe(201);
+  const { id } = await response.json();
+  const state = async () => ((await (await page.request.get("/api/progreso/goals")).json()).goals as { id: string; status: string; result: string | null; isPrimary: boolean }[]).find(g => g.id === id);
+  let native = 0;
+  page.on("dialog", async d => { native++; await d.dismiss(); });
+  await page.goto("/progreso");
+  const edit = page.getByRole("button", { name: "Editar Meta sintética de cierre", exact: true });
+  await visibleAction(edit);
+  await page.getByLabel("Estado", { exact: true }).selectOption("Cerrada");
+  await page.getByLabel("Fecha de cierre").fill("2026-12-10");
+  await page.getByLabel("Resultado o reflexión (opcional)").fill("Resultado sintético");
+  const save = page.getByRole("button", { name: "Guardar meta", exact: true });
+  const modal = page.getByRole("dialog", { name: "¿Cerrar esta meta?", exact: true });
+  await visibleAction(save);
+  await expect(modal).toBeVisible();
+  await expect(modal.getByRole("button", { name: "Cerrar meta", exact: true })).toHaveCSS("background-color", "rgb(255, 138, 122)");
+  await modal.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  expect(await state()).toMatchObject({ status: "Activa", result: null, isPrimary: true });
+  await expect(page.getByLabel("Resultado o reflexión (opcional)")).toHaveValue("Resultado sintético");
+  await expect(page.getByLabel("Estado", { exact: true })).toHaveValue("Cerrada");
+  await visibleAction(save);
+  await modal.getByRole("button", { name: "Cerrar meta", exact: true }).click();
+  await expect(page.getByText("Resultado: Resultado sintético", { exact: true })).toBeVisible();
+  await expect(edit).toHaveCount(0);
+  expect(await state()).toMatchObject({ status: "Cerrada", result: "Resultado sintético", isPrimary: false });
+  expect(native).toBe(0);
+});

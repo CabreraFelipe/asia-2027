@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { GOAL_KINDS, GOAL_STATES, isClosed, uniquePrimary } from "../../../shared/progreso";
 import { useAccountApi } from "../../account";
+import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
 import { fmtDay } from "./charts";
 
@@ -64,6 +65,7 @@ export function Goals({ today, onChange }: { today: string; onChange: () => void
 
 function GoalForm({ goal, today, onCancel, onSaved }: { goal: Goal | null; today: string; onCancel: () => void; onSaved: () => void }) {
   const api = useAccountApi();
+  const { requestConfirm, confirmation } = useConfirmDialog();
   const [status, setStatus] = useState(goal?.status ?? "Activa");
   const [kind,setKind]=useState(goal?.kind??"Otro");
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +80,7 @@ function GoalForm({ goal, today, onCancel, onSaved }: { goal: Goal | null; today
       deadline: s("deadline") || null, status, closedOn: closing ? s("closedOn") : null, result: closing ? s("result") : null,
       isPrimary: !closing && f.get("isPrimary") === "on",
     };
-    if (closing && !confirm("¿Cerrás esta meta? Queda en el historial y ya no se puede editar.")) return;
+    if (closing && !await requestConfirm({ title: "¿Cerrar esta meta?", description: "Quedará en el historial y ya no la vas a poder editar.", confirmLabel: "Cerrar meta", tone: "danger" })) return;
     try {
       await api(goal ? `/progreso/goals/${goal.id}` : "/progreso/goals", { method: goal ? "PUT" : "POST", body: JSON.stringify(body) });
       onSaved();
@@ -89,6 +91,7 @@ function GoalForm({ goal, today, onCancel, onSaved }: { goal: Goal | null; today
 
   return (
     <form onSubmit={submit} className="grid gap-3" aria-labelledby="goal-form-title">
+      {confirmation}
       <h3 id="goal-form-title" className="font-bold">{goal ? "Editar meta" : "Nueva meta"}</h3>
       <Field label="Nombre" id="g-title" name="title" defaultValue={goal?.title} maxLength={200} required />
       <label htmlFor="g-kind" className="grid gap-1.5 text-sm text-soft">Tipo de meta
