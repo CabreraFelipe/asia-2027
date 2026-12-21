@@ -76,7 +76,8 @@ export function ExerciseEditor({ ex, index, onChange, last, onDone }: {
           </Button>
         )}
         {ex.warmups.length < 3 && <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, warmups: [...ex.warmups, emptySet()] })}>+ Aproximación</Button>}
-        {ex.warmups.length > 0 && <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, warmups: ex.warmups.slice(0, -1) })}>Quitar aproximación</Button>}
+        {ex.warmups.length > 0 && <Button variant="ghost" type="button" disabled={ex.warmups.at(-1)!.done} onClick={() => { if (!ex.warmups.at(-1)!.done) onChange({ ...ex, warmups: ex.warmups.slice(0, -1) }); }}>Quitar aproximación</Button>}
+        {ex.warmups.at(-1)?.done && <span className="self-center text-xs text-soft">Desmarcá la última aproximación para quitarla.</span>}
         <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, sets: [...ex.sets, emptySet()] })}>+ Serie</Button>
         {ex.sets.length > 1 && !ex.sets.at(-1)!.done && <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, sets: ex.sets.slice(0, -1) })}>Quitar serie</Button>}
       </div>
