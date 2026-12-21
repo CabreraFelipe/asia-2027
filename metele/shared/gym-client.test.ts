@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { type DraftSet, emptySet, nextCopy } from "../src/modules/gym/model";
+import { nextCopy } from "./gym";
+
+type DraftSet = { kg: string; reps: string; rir: string; done: boolean };
+const emptySet = (): DraftSet => ({ kg: "", reps: "", rir: "", done: false });
 
 describe("repeat the previous effective series", () => {
   const completed: DraftSet = { kg: "42,5", reps: "8", rir: "3", done: true };
