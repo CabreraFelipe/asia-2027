@@ -4,7 +4,7 @@ import { clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, plates, restOrDefaul
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
-import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, sameDraft, saveDraft, setText, toSets } from "./model";
+import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, nextCopy, sameDraft, saveDraft, setText, toSets } from "./model";
 
 export const inputCls = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-night px-2 text-base text-ink";
 
@@ -22,14 +22,6 @@ function SetRow({ label, set, onChange, rir = true }: { label: string; set: Draf
       </label>
     </div>
   );
-}
-
-// V10.6 "Repetir serie anterior": only the first unfinished, empty row can copy the set right before it.
-function nextCopy(sets: DraftSet[]) {
-  const k = sets.findIndex((s) => !s.done);
-  const from = sets[k - 1], to = sets[k];
-  if (k <= 0 || !from || !to || !from.kg.trim() || !from.reps.trim() || to.kg || to.reps) return null;
-  return { index: k, kg: from.kg, reps: from.reps };
 }
 
 const BAR_NAME = /barra/i;
@@ -72,7 +64,7 @@ export function ExerciseEditor({ ex, index, onChange, last, onDone }: {
       <div className="mt-3 flex flex-wrap gap-2">
         {copy && (
           <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, sets: ex.sets.map((s, j) => (j === copy.index ? { ...s, kg: copy.kg, reps: copy.reps } : s)) })}>
-            Repetir serie {copy.index} ({copy.kg} kg × {copy.reps})
+            Repetir serie {copy.index} en S{copy.index + 1} ({copy.kg} kg × {copy.reps})
           </Button>
         )}
         {ex.warmups.length < 3 && <Button variant="ghost" type="button" onClick={() => onChange({ ...ex, warmups: [...ex.warmups, emptySet()] })}>+ Aproximación</Button>}

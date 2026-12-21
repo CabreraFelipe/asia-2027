@@ -836,3 +836,48 @@ test("section navigation is fluid, optional and keeps an active workout", async 
   await expect(main).toHaveAttribute("data-test-motion-count", "2");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+
+test("repeat a series only copies valid completed values into the next empty effective row", async ({ page }, info) => {
+  await signIn(page, `copy-set-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina sintética de copia");
+  const copy = page.getByRole("button", { name: /Repetir serie/ });
+  const sourceKg = page.getByLabel("S1 · kg", { exact: true });
+  const sourceReps = page.getByLabel("S1 · repeticiones", { exact: true });
+  const targetKg = page.getByLabel("S2 · kg", { exact: true });
+  const targetReps = page.getByLabel("S2 · repeticiones", { exact: true });
+  const targetRir = page.getByLabel("S2 · RIR (opcional)", { exact: true });
+  await expect(copy).toBeVisible();
+  await sourceReps.fill("0");
+  await expect(copy).toHaveCount(0);
+  await sourceReps.fill("7,5");
+  await expect(copy).toHaveCount(0);
+  await sourceReps.fill("8");
+  await sourceKg.fill("-1");
+  await expect(copy).toHaveCount(0);
+  await sourceKg.fill("42,5");
+  await expect(copy).toBeVisible();
+  await targetKg.fill("35");
+  await expect(copy).toHaveCount(0);
+  await targetKg.fill("");
+  await page.getByLabel("S1 · RIR (opcional)", { exact: true }).fill("3");
+  await targetRir.fill("2");
+  await expect(copy).toHaveText("Repetir serie 1 en S2 (42,5 kg × 8)");
+  await visibleAction(copy);
+  await expect(targetKg).toHaveValue("42,5");
+  await expect(targetReps).toHaveValue("8");
+  await expect(targetRir).toHaveValue("2");
+  await expect(page.getByLabel("S2 · hecha", { exact: true })).not.toBeChecked();
+
+  await targetKg.fill("0");
+  await page.getByLabel("S2 · hecha", { exact: true }).check();
+  await expect(copy).toHaveText("Repetir serie 2 en S3 (0 kg × 8)");
+  await visibleAction(copy);
+  await expect(page.getByLabel("S3 · kg", { exact: true })).toHaveValue("0");
+  await expect(page.getByLabel("S3 · repeticiones", { exact: true })).toHaveValue("8");
+  await expect(page.getByLabel("S3 · RIR (opcional)", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("S3 · hecha", { exact: true })).not.toBeChecked();
+  await page.reload();
+  await expect(page.getByLabel("S3 · kg", { exact: true })).toHaveValue("0");
+  await expect(page.getByLabel("S2 · RIR (opcional)", { exact: true })).toHaveValue("2");
+});

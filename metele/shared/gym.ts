@@ -54,7 +54,7 @@ export type SessionInput = z.infer<typeof sessionInput>;
 
 // New workouts need recorded activity; keep the base schema compatible with old receipts and history.
 export const WORKOUT_COMPLETION_REQUIRED = "Completá al menos una serie efectiva con peso (0 kg si es sin carga) y repeticiones, o anotá el cardio realizado.";
-function hasSetValues(s: Pick<SetInput, "kg" | "reps">) {
+export function hasSetValues(s: Pick<SetInput, "kg" | "reps">) {
   return s.kg !== null && Number.isFinite(s.kg) && s.kg >= 0 && s.kg <= 1000 && s.reps !== null && Number.isInteger(s.reps) && s.reps > 0 && s.reps <= 1000;
 }
 export function hasWorkoutActivity(session: Pick<SessionInput, "sets" | "cardio">) {

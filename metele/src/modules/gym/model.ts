@@ -1,5 +1,5 @@
 // Gym client model: API shapes, the in-progress session kept in localStorage, and conversions.
-import type { RoutineInput, SessionInput, SetInput } from "../../../shared/gym";
+import { hasSetValues, type RoutineInput, type SessionInput, type SetInput } from "../../../shared/gym";
 
 export type Item = RoutineInput["items"][number];
 export type Routine = { id: string; name: string; cardio: string | null; source: "original" | "custom" | "pro" | "app"; position: number; archived: boolean; items: Item[] };
@@ -62,6 +62,15 @@ const num = (s: string) => {
 };
 // Repetitions and RIR must be supplied as integers. Never silently round the user's log.
 const toSet = (s: DraftSet) => ({ kg: num(s.kg), reps: num(s.reps), rir: num(s.rir) });
+// Copy only the immediate, valid completed effective row into the first unfinished row.
+export function nextCopy(sets: DraftSet[]) {
+  const index = sets.findIndex((s) => !s.done);
+  if (index <= 0) return null;
+  const from = sets[index - 1], to = sets[index];
+  if (!from?.done || !to || !hasSetValues(toSet(from)) || to.kg.trim() || to.reps.trim()) return null;
+  return { index, kg: from.kg, reps: from.reps };
+}
+
 const fromSet = (s: { kg: number | null; reps: number | null; rir: number | null; done: boolean }): DraftSet =>
   ({ kg: s.kg === null ? "" : String(s.kg), reps: s.reps === null ? "" : String(s.reps), rir: s.rir === null ? "" : String(s.rir), done: s.done });
 
