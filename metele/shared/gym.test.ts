@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, plates, restOrDefault, routineInput, sessionInput, warmups } from "./gym";
+import { clock, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups } from "./gym";
 
 describe("plates", () => {
   it("loads an exact target with the fewest plates", () => {
@@ -53,5 +53,18 @@ describe("helpers and schemas", () => {
     expect(sessionInput.safeParse({ date: "2026-12-11", name: "X", durationSec: 60, cardio: null, sets: [
       { exerciseName: "A", exerciseOrder: 0, setOrder: 0, kg: 50, reps: 8, rir: 11, done: true, kind: "effective" },
     ] }).success).toBe(false);
+  });
+});
+
+describe("workout completion", () => {
+  const effective = { exerciseName: "A", exerciseOrder: 0, setOrder: 0, kg: 0, reps: 8, rir: null, done: true, kind: "effective" as const };
+  it("accepts completed bodyweight series and explicitly recorded cardio", () => {
+    expect(hasWorkoutActivity({ sets: [effective], cardio: null })).toBe(true);
+    expect(hasWorkoutActivity({ sets: [], cardio: "15 min caminata" })).toBe(true);
+  });
+  it("rejects empty, warmup-only, unfinished, incomplete and zero-rep evidence", () => {
+    for (const sets of [[], [{ ...effective, kind: "warmup" as const }], [{ ...effective, done: false }], [{ ...effective, kg: null }], [{ ...effective, reps: null }], [{ ...effective, reps: 0 }]]) {
+      expect(hasWorkoutActivity({ sets, cardio: "  " })).toBe(false);
+    }
   });
 });

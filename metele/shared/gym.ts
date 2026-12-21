@@ -52,6 +52,12 @@ export type RoutineItemInput = z.infer<typeof routineItemInput>;
 export type SetInput = z.infer<typeof setInput>;
 export type SessionInput = z.infer<typeof sessionInput>;
 
+// New workouts need recorded activity; keep the base schema compatible with old receipts and history.
+export const WORKOUT_COMPLETION_REQUIRED = "Completá al menos una serie efectiva con peso (0 kg si es sin carga) y repeticiones, o anotá el cardio realizado.";
+export function hasWorkoutActivity(session: Pick<SessionInput, "sets" | "cardio">) {
+  return Boolean(session.cardio?.trim()) || session.sets.some((s) => s.kind === "effective" && s.done && s.kg !== null && Number.isFinite(s.kg) && s.kg >= 0 && s.kg <= 1000 && s.reps !== null && Number.isInteger(s.reps) && s.reps > 0 && s.reps <= 1000);
+}
+
 // V10.6 (gym816.js): free bar only, unlimited pairs of these plates, 0.25 kg steps, closest lower load.
 export const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25] as const;
 export const DEFAULT_BAR = 20;
