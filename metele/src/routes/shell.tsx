@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, redirect, useRevalidator } from "react-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, redirect, useLocation, useRevalidator } from "react-router";
 import { ACCOUNT_INVALIDATED, accountApi, useAccountId } from "../account";
 import { ApiError, api } from "../api";
 import { Status, Wordmark } from "../ui";
@@ -26,8 +26,35 @@ const tabs = [
 export function Shell() {
   const userId = useAccountId();
   const { revalidate } = useRevalidator();
+  const { pathname } = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+  const previousRoute = useRef<{ userId: string; pathname: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  // Animate committed navigation, never the initial render or a change of account.
+  useLayoutEffect(() => {
+    const previous = previousRoute.current;
+    previousRoute.current = { userId, pathname };
+    const main = mainRef.current;
+    if (!previous || previous.userId !== userId || previous.pathname === pathname || !main) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (motion.matches || typeof main.animate !== "function") return;
+    const style = getComputedStyle(main);
+    const durationToken = style.getPropertyValue("--motion-fast").trim();
+    const duration = Number.parseFloat(durationToken) * (durationToken.endsWith("ms") ? 1 : 1000);
+    const easing = style.getPropertyValue("--motion-ease").trim() || "ease-out";
+    const animation = main.animate([{ opacity: 0.88 }, { opacity: 1 }], {
+      duration: Number.isFinite(duration) ? duration : 150,
+      easing,
+    });
+    const reduce = () => { if (motion.matches) animation.cancel(); };
+    motion.addEventListener?.("change", reduce);
+    return () => {
+      motion.removeEventListener?.("change", reduce);
+      animation.cancel();
+    };
+  }, [userId, pathname]);
 
   useEffect(() => {
     try {
@@ -90,7 +117,7 @@ export function Shell() {
         </button>
         </div>
       </header>
-      <main className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+      <main ref={mainRef} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
         {error && <Status tone="error">{error}</Status>}
         <Outlet key={userId} />
       </main>
@@ -98,7 +125,7 @@ export function Shell() {
         <ul className="mx-auto flex max-w-3xl justify-around">
           {tabs.map((t) => (
             <li key={t.to}>
-              <NavLink to={t.to} end={t.end} className={({ isActive }) => `block min-h-11 px-2 py-3 text-sm font-bold sm:px-4 ${isActive ? "text-accent" : "text-soft"}`}>
+              <NavLink to={t.to} end={t.end} className={({ isActive }) => `metele-tab block min-h-11 px-2 py-3 text-sm font-bold sm:px-4 ${isActive ? "text-accent" : "text-soft"}`}>
                 {t.label}
               </NavLink>
             </li>

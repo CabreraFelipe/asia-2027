@@ -792,3 +792,47 @@ test("focused workout navigation retains every exercise and reveals an error on 
     { exerciseName: "Fondos", kg: 0, reps: 8, done: true },
   ]);
 });
+
+
+test("section navigation is fluid, optional and keeps an active workout", async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await signIn(page, `section-motion-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina sintética para navegación");
+  const main = page.getByRole("main");
+  await main.evaluate((element) => {
+    const animate = element.animate.bind(element);
+    element.setAttribute("data-test-motion-count", "0");
+    element.animate = (...args: Parameters<Element["animate"]>) => {
+      const count = Number(element.getAttribute("data-test-motion-count"));
+      element.setAttribute("data-test-motion-count", String(count + 1));
+      return animate(...args);
+    };
+  });
+  const nav = page.getByRole("navigation", { name: "Secciones" });
+  const diet = nav.getByRole("link", { name: "Dieta", exact: true });
+  const gym = nav.getByRole("link", { name: "Gym", exact: true });
+  const home = nav.getByRole("link", { name: "Inicio", exact: true });
+  await diet.click();
+  await expect(page).toHaveURL(/\/dieta$/);
+  await expect(diet).toHaveAttribute("aria-current", "page");
+  await expect(main).toHaveAttribute("data-test-motion-count", "1");
+  await expect(gym).not.toHaveAttribute("aria-current", "page");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await gym.click();
+  await expect(page).toHaveURL(/\/gym$/);
+  await expect(gym).toHaveAttribute("aria-current", "page");
+  await expect(main).toHaveAttribute("data-test-motion-count", "1");
+  expect(await gym.evaluate((element) => getComputedStyle(element, "::after").transitionDuration)).toBe("0s");
+  await page.getByRole("link", { name: "Seguir entrenando" }).click();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await expect(page.getByLabel("S1 · repeticiones", { exact: true })).toHaveValue("8");
+  await expect(page.getByLabel("S1 · hecha", { exact: true })).toBeChecked();
+  await expect(main).toHaveAttribute("data-test-motion-count", "1");
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await home.click();
+  await expect(home).toHaveAttribute("aria-current", "page");
+  await expect(main).toHaveAttribute("data-test-motion-count", "2");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
