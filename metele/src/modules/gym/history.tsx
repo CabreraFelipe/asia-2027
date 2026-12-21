@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { clock } from "../../../shared/gym";
 import { useAccountApi } from "../../account";
+import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
 import { type DraftExercise, exercisesFromSets, fmtDay, invalid, type Session, setText, toSets } from "./model";
 import { ExerciseEditor, inputCls } from "./train";
@@ -10,6 +11,7 @@ const SOURCE = { classic: "Sesión importada", pro: "Sesión importada · PRO", 
 
 export function GymHistory() {
   const api = useAccountApi();
+  const { requestConfirm, confirmation } = useConfirmDialog();
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [more, setMore] = useState(false);
   const [page, setPage] = useState(0);
@@ -23,7 +25,7 @@ export function GymHistory() {
   }, [page, api]);
 
   async function remove(s: Session) {
-    if (!confirm(`¿Borrar la sesión «${s.name ?? "Entrenamiento"}» del ${fmtDay(s.date)}? No se puede deshacer.`)) return;
+    if (!await requestConfirm({ title: "¿Borrar esta sesión?", description: `«${s.name ?? "Entrenamiento"}» del ${fmtDay(s.date)}. No se puede deshacer.`, confirmLabel: "Borrar", tone: "danger" })) return;
     try {
       await api(`/gym/sessions/${s.id}`, { method: "DELETE", headers: { "If-Match": `"${s.revision}"` } });
       setSessions((list) => list?.filter((x) => x.id !== s.id) ?? null);
@@ -35,6 +37,7 @@ export function GymHistory() {
   if (!sessions) return error ? <Status tone="error">{error}</Status> : <Status>Cargando tus sesiones…</Status>;
   return (
     <>
+      {confirmation}
       <h1 className="text-3xl font-extrabold">Sesiones</h1>
       {error && <Status tone="error">{error}</Status>}
       {!sessions.length && (
