@@ -54,8 +54,24 @@ export type SessionInput = z.infer<typeof sessionInput>;
 
 // New workouts need recorded activity; keep the base schema compatible with old receipts and history.
 export const WORKOUT_COMPLETION_REQUIRED = "Completá al menos una serie efectiva con peso (0 kg si es sin carga) y repeticiones, o anotá el cardio realizado.";
+function hasSetValues(s: Pick<SetInput, "kg" | "reps">) {
+  return s.kg !== null && Number.isFinite(s.kg) && s.kg >= 0 && s.kg <= 1000 && s.reps !== null && Number.isInteger(s.reps) && s.reps > 0 && s.reps <= 1000;
+}
 export function hasWorkoutActivity(session: Pick<SessionInput, "sets" | "cardio">) {
-  return Boolean(session.cardio?.trim()) || session.sets.some((s) => s.kind === "effective" && s.done && s.kg !== null && Number.isFinite(s.kg) && s.kg >= 0 && s.kg <= 1000 && s.reps !== null && Number.isInteger(s.reps) && s.reps > 0 && s.reps <= 1000);
+  return Boolean(session.cardio?.trim()) || session.sets.some((s) => s.kind === "effective" && s.done && hasSetValues(s));
+}
+
+// New saves only: marked rows must be valid, even when other sets or cardio would qualify the workout.
+// Unfinished rows are allowed; history and old idempotent receipts are not reinterpreted.
+export function workoutCompletionIssue(session: Pick<SessionInput, "sets" | "cardio">): string | null {
+  const index = session.sets.findIndex((s) => s.done && !hasSetValues(s));
+  if (index !== -1) {
+    const row = session.sets[index]!;
+    const number = session.sets.slice(0, index + 1).filter((s) => s.exerciseOrder === row.exerciseOrder && s.kind === row.kind).length;
+    const warmup = row.kind === "warmup";
+    return `${row.exerciseName} · ${warmup ? "A" : "S"}${number}: completá el peso (0 kg si es sin carga) y las repeticiones (al menos 1), o desmarcá la ${warmup ? "aproximación" : "serie"}.`;
+  }
+  return hasWorkoutActivity(session) ? null : WORKOUT_COMPLETION_REQUIRED;
 }
 
 // V10.6 (gym816.js): free bar only, unlimited pairs of these plates, 0.25 kg steps, closest lower load.

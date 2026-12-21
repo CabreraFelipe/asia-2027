@@ -164,11 +164,15 @@ test("the workout controls fit narrow screens and remain tappable without forced
   }
   // Simulate a shorter visible viewport (e.g. landscape or an open keyboard).
   await page.setViewportSize({ width: 390, height: 480 });
+  await page.getByLabel("S2 · kg", { exact: true }).fill("42");
+  await page.getByLabel("S2 · repeticiones", { exact: true }).fill("8");
   await page.getByLabel("S2 · hecha", { exact: true }).check();
   await expect(page.getByLabel("S2 · hecha", { exact: true })).toBeChecked();
   const finish = page.getByRole("button", { name: "Finalizar y guardar" });
-  page.on("dialog", (dialog) => dialog.dismiss());
+  let dismissed = false;
+  page.once("dialog", async (dialog) => { dismissed = true; await dialog.dismiss(); });
   await visibleAction(finish);
+  expect(dismissed).toBe(true);
   // Dismissing the confirmation leaves the active workout intact.
   await expect(page.getByLabel("S2 · hecha", { exact: true })).toBeChecked();
   await expect(finish).toBeEnabled();
@@ -675,4 +679,38 @@ test("history edits reject fractional repetitions and RIR without changing the p
   const saved = await read();
   expect(saved.revision).not.toBe(previous.revision);
   expect(saved).toMatchObject({ durationSec: 91, sets: [{ kg: 40.25, reps: 7, rir: 1, done: true }] });
+});
+
+test("the workout identifies every incomplete marked row before allowing a save", async ({ page }, info) => {
+  await signIn(page, `complete-rows-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina con series incompletas");
+  const finish = page.getByRole("button", { name: "Finalizar y guardar" });
+  await page.getByLabel("S2 · hecha", { exact: true }).check();
+  await visibleAction(finish);
+  await expect(page.getByRole("alert")).toContainText("Sentadilla · S2");
+  await expect(page.getByLabel("S2 · hecha", { exact: true })).toBeEnabled();
+  await page.getByLabel("Cardio realizado (opcional)").fill("10 min caminata");
+  await page.getByLabel("S2 · kg", { exact: true }).fill("0");
+  await page.getByLabel("S2 · repeticiones", { exact: true }).fill("0");
+  await visibleAction(finish);
+  await expect(page.getByRole("alert")).toContainText("Sentadilla · S2");
+  await page.getByLabel("S2 · hecha", { exact: true }).uncheck();
+  await visibleAction(page.getByRole("button", { name: "+ Aproximación", exact: true }));
+  await page.getByLabel("A1 · hecha", { exact: true }).check();
+  await visibleAction(finish);
+  await expect(page.getByRole("alert")).toContainText("Sentadilla · A1");
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
+  await page.getByLabel("A1 · kg", { exact: true }).fill("20");
+  await page.getByLabel("A1 · repeticiones", { exact: true }).fill("8");
+  page.once("dialog", (dialog) => dialog.accept());
+  await visibleAction(finish);
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].cardio).toBe("10 min caminata");
+  expect(sessions[0].sets.slice(0, 3)).toMatchObject([
+    { kind: "warmup", kg: 20, reps: 8, done: true },
+    { kind: "effective", kg: 42, reps: 8, done: true },
+    { kind: "effective", kg: 0, reps: 0, done: false },
+  ]);
 });

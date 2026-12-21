@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups } from "./gym";
+import { clock, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
 
 describe("plates", () => {
   it("loads an exact target with the fewest plates", () => {
@@ -66,5 +66,19 @@ describe("workout completion", () => {
     for (const sets of [[], [{ ...effective, kind: "warmup" as const }], [{ ...effective, done: false }], [{ ...effective, kg: null }], [{ ...effective, reps: null }], [{ ...effective, reps: 0 }]]) {
       expect(hasWorkoutActivity({ sets, cardio: "  " })).toBe(false);
     }
+  });
+});
+
+describe("completion of each marked set", () => {
+  const base = { exerciseName: "Sentadilla", exerciseOrder: 0, setOrder: 0, kg: 0, reps: 8, rir: null, done: true, kind: "effective" as const };
+  it("identifies an incomplete effective set even with a completed set and cardio", () => {
+    const bad = { ...base, setOrder: 1, reps: null };
+    expect(workoutCompletionIssue({ cardio: "10 min bici", sets: [base, bad] })).toContain("Sentadilla · S2");
+    expect(workoutCompletionIssue({ cardio: null, sets: [base, { ...bad, kg: null }] })).toContain("Sentadilla · S2");
+  });
+  it("identifies warmups separately and permits incomplete unfinished rows", () => {
+    const warmup = { ...base, kind: "warmup" as const, reps: 0 };
+    expect(workoutCompletionIssue({ cardio: "10 min bici", sets: [warmup, base] })).toContain("Sentadilla · A1");
+    expect(workoutCompletionIssue({ cardio: null, sets: [base, { ...warmup, done: false }, { ...base, done: false, kg: null, reps: null }] })).toBeNull();
   });
 });
