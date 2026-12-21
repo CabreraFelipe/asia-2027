@@ -541,7 +541,7 @@ test("large detailed PNG is automatically cropped and browser-added metadata is 
 test("a completed warmup survives reload and cannot be removed without unchecking it", async ({ page }, info) => {
   await signIn(page, `warmup-${info.project.name}-${Date.now()}@test.example`);
   await startDraft(page, "Rutina de aproximaciones");
-  const add = page.getByRole("button", { name: "+ Aproximación", exact: true });
+  const add = page.getByRole("button", { name: "Agregar aproximación", exact: true });
   const remove = page.getByRole("button", { name: "Quitar aproximación", exact: true });
   await visibleAction(add);
   await page.getByLabel("A1 · kg", { exact: true }).fill("20");
@@ -573,7 +573,7 @@ test("an empty or warmups-only workout stays editable; explicit cardio can be sa
   await visibleAction(finish);
   await expect(page.getByRole("alert")).toContainText("Completá al menos una serie efectiva");
   await expect(page.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
-  await visibleAction(page.getByRole("button", { name: "+ Aproximación", exact: true }));
+  await visibleAction(page.getByRole("button", { name: "Agregar aproximación", exact: true }));
   await page.getByLabel("A1 · kg", { exact: true }).fill("20");
   await page.getByLabel("A1 · repeticiones", { exact: true }).fill("8");
   await page.getByLabel("A1 · hecha", { exact: true }).check();
@@ -695,7 +695,7 @@ test("the workout identifies every incomplete marked row before allowing a save"
   await visibleAction(finish);
   await expect(page.getByRole("alert")).toContainText("Sentadilla · S2");
   await page.getByLabel("S2 · hecha", { exact: true }).uncheck();
-  await visibleAction(page.getByRole("button", { name: "+ Aproximación", exact: true }));
+  await visibleAction(page.getByRole("button", { name: "Agregar aproximación", exact: true }));
   await page.getByLabel("A1 · hecha", { exact: true }).check();
   await visibleAction(finish);
   await expect(page.getByRole("alert")).toContainText("Sentadilla · A1");
@@ -841,7 +841,7 @@ test("section navigation is fluid, optional and keeps an active workout", async 
 test("repeat a series only copies valid completed values into the next empty effective row", async ({ page }, info) => {
   await signIn(page, `copy-set-${info.project.name}-${Date.now()}@test.example`);
   await startDraft(page, "Rutina sintética de copia");
-  const copy = page.getByRole("button", { name: /Repetir serie/ });
+  const copy = page.getByRole("button", { name: /Copiar S\d+ a S\d+/ });
   const sourceKg = page.getByLabel("S1 · kg", { exact: true });
   const sourceReps = page.getByLabel("S1 · repeticiones", { exact: true });
   const targetKg = page.getByLabel("S2 · kg", { exact: true });
@@ -862,7 +862,7 @@ test("repeat a series only copies valid completed values into the next empty eff
   await targetKg.fill("");
   await page.getByLabel("S1 · RIR (opcional)", { exact: true }).fill("3");
   await targetRir.fill("2");
-  await expect(copy).toHaveText("Repetir serie 1 en S2 (42,5 kg × 8)");
+  await expect(copy).toHaveText("Copiar S1 a S2");
   await visibleAction(copy);
   await expect(targetKg).toHaveValue("42,5");
   await expect(targetReps).toHaveValue("8");
@@ -871,7 +871,7 @@ test("repeat a series only copies valid completed values into the next empty eff
 
   await targetKg.fill("0");
   await page.getByLabel("S2 · hecha", { exact: true }).check();
-  await expect(copy).toHaveText("Repetir serie 2 en S3 (0 kg × 8)");
+  await expect(copy).toHaveText("Copiar S2 a S3");
   await visibleAction(copy);
   await expect(page.getByLabel("S3 · kg", { exact: true })).toHaveValue("0");
   await expect(page.getByLabel("S3 · repeticiones", { exact: true })).toHaveValue("8");
@@ -880,4 +880,50 @@ test("repeat a series only copies valid completed values into the next empty eff
   await page.reload();
   await expect(page.getByLabel("S3 · kg", { exact: true })).toHaveValue("0");
   await expect(page.getByLabel("S2 · RIR (opcional)", { exact: true })).toHaveValue("2");
+});
+
+test("training uses compact section controls and an expandable past workout summary", async ({ page }, info) => {
+  await signIn(page, `compact-editor-${info.project.name}-${Date.now()}@test.example`);
+  const base = { exerciseName: "Sentadilla", exerciseOrder: 0, kg: 64, reps: 8, rir: 3, done: true, kind: "effective" };
+  const response = await page.request.post("/api/gym/sessions", {
+    headers: { Origin: "http://localhost:5287" },
+    data: { date: "2026-12-14", name: "Sesión sintética previa", durationSec: 120, cardio: null,
+      sets: [...Array.from({ length: 4 }, (_, setOrder) => ({ ...base, setOrder })), { ...base, setOrder: 4, done: false, kg: 100 }] },
+  });
+  expect(response.status()).toBe(201);
+  await startDraft(page, "Rutina sintética de interfaz");
+  const history = page.locator("details").filter({ has: page.getByText("Última vez", { exact: true }) });
+  await expect(history.getByText("4 series de 8 reps · 64 kg", { exact: true })).toBeVisible();
+  await expect(history.getByText("64 kg × 8 · RIR 3", { exact: true }).first()).toBeHidden();
+  await visibleAction(history.locator("summary"));
+  await expect(history.getByRole("listitem")).toHaveCount(4);
+  await expect(history.getByText("64 kg × 8 · RIR 3", { exact: true }).first()).toBeVisible();
+  await expect(history.getByText(/100 kg/)).toHaveCount(0);
+  await visibleAction(history.locator("summary"));
+
+  const addWarmup = page.getByRole("button", { name: "Agregar aproximación", exact: true });
+  const removeWarmup = page.getByRole("button", { name: "Quitar aproximación", exact: true });
+  const addSeries = page.getByRole("button", { name: "Agregar serie", exact: true });
+  const removeSeries = page.getByRole("button", { name: "Quitar serie", exact: true });
+  for (const [minus, plus] of [[removeWarmup, addWarmup], [removeSeries, addSeries]]) {
+    const left = await minus!.boundingBox(), right = await plus!.boundingBox();
+    expect(left).not.toBeNull();
+    expect(right).not.toBeNull();
+    expect(left!.width).toBeGreaterThanOrEqual(44);
+    expect(right!.height).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(left!.y - right!.y)).toBeLessThan(1);
+    expect(right!.x).toBeGreaterThan(left!.x);
+  }
+  await expect(removeWarmup).toBeDisabled();
+  await visibleAction(addWarmup);
+  await expect(page.getByLabel("A1 · kg", { exact: true })).toBeVisible();
+  await visibleAction(removeWarmup);
+  await expect(page.getByLabel("A1 · kg", { exact: true })).toHaveCount(0);
+  await visibleAction(addSeries);
+  await expect(page.getByLabel("S4 · kg", { exact: true })).toBeVisible();
+  await visibleAction(removeSeries);
+  await expect(page.getByLabel("S4 · kg", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await expect(page.getByLabel("S1 · hecha", { exact: true })).toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

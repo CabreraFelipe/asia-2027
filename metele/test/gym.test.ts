@@ -3,7 +3,7 @@ import { env } from "cloudflare:test";
 import { db } from "../worker/session";
 import { workoutReceipts, workoutSessions, workoutSets } from "../worker/db/schema";
 import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
-import type { RoutineInput, SessionInput } from "../shared/gym";
+import { isRecordedEffectiveSet, type RoutineInput, type SessionInput } from "../shared/gym";
 import { mapFullPayload } from "../shared/legacy-map";
 import full from "../tools/backup-fixtures/out/full.json";
 import manifest from "../tools/backup-fixtures/out/manifest.json";
@@ -130,8 +130,9 @@ describe("gym sessions", () => {
     const { api } = await login("gym");
     expect((await post(api, "/api/gym/sessions", { ...session, date: "2026-12-01", sets: session.sets.map((s) => ({ ...s, kg: s.kg === null ? null : Math.max(0, s.kg - 5) })) })).status).toBe(201);
     expect((await post(api, "/api/gym/sessions", session)).status).toBe(201);
-    // A later session where the exercise was skipped does not count.
+    // Later sessions with skipped sets or only an approximation of the exercise do not count.
     expect((await post(api, "/api/gym/sessions", { ...session, date: "2026-12-11", sets: [{ ...session.sets[3]!, done: false }] })).status).toBe(201);
+    expect((await post(api, "/api/gym/sessions", { ...session, date: "2026-12-12", cardio: "10 min bici", sets: [session.sets[0]!] })).status).toBe(201);
     const q = new URLSearchParams([["exercise", "Press banca con barra"], ["exercise", "Fondos"], ["exercise", "Nunca hecho"]]);
     const { last } = await (await api(`/api/gym/last?${q}`)).json<{ last: Record<string, { date: string; sets: { kg: number | null }[] } | null> }>();
     expect(last["Press banca con barra"]).toMatchObject({ date: "2026-12-10", sessionName: "Empuje casero" });
@@ -149,12 +150,12 @@ describe("gym sessions", () => {
     const imp = await post(api, "/api/import", { format: "asia84-portable-v1", fileSha256: await sha256Hex(text), ...mapped.request });
     expect(imp.status).toBe(200);
 
-    // Expected: newest imported session (by date) with a done set of the exercise.
-    const withDone = mapped.request.workouts.filter((w) => w.sets.some((s) => s.done));
-    const name = withDone[0]!.sets.find((s) => s.done)!.exerciseName;
-    const latest = withDone.filter((w) => w.sets.some((s) => s.done && s.exerciseName === name)).toSorted((a, b) => b.date.localeCompare(a.date))[0]!;
+    // Expected: newest imported session with a valid completed effective set of this exercise.
+    const withDone = mapped.request.workouts.filter((w) => w.sets.some(isRecordedEffectiveSet));
+    const name = withDone[0]!.sets.find((s) => isRecordedEffectiveSet(s))!.exerciseName;
+    const latest = withDone.filter((w) => w.sets.some((s) => isRecordedEffectiveSet(s) && s.exerciseName === name)).toSorted((a, b) => b.date.localeCompare(a.date))[0]!;
     // The fixture has a single session on that day, so the pick is unambiguous.
-    expect(withDone.filter((w) => w.date === latest.date && w.sets.some((s) => s.done && s.exerciseName === name))).toHaveLength(1);
+    expect(withDone.filter((w) => w.date === latest.date && w.sets.some((s) => isRecordedEffectiveSet(s) && s.exerciseName === name))).toHaveLength(1);
 
     const { last } = await (await api(`/api/gym/last?exercise=${encodeURIComponent(name)}`)).json<{ last: Record<string, { date: string; sets: unknown[] }> }>();
     expect(last[name]!.date).toBe(latest.date);

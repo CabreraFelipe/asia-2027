@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, inArray, max } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, lte, max, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import type { Context } from "hono";
@@ -263,7 +263,7 @@ gym.delete("/sessions/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-// "La vez pasada": for each exercise, the sets of the latest session where at least one set of it was done.
+// Reference: most recent session with at least one valid completed effective set of this exact exercise name.
 const lastQuery = z.array(z.string().trim().min(1).max(200)).min(1).max(60);
 
 gym.get("/last", async (c) => {
@@ -275,7 +275,7 @@ gym.get("/last", async (c) => {
     const s = await d.select({ id: workoutSessions.id, date: workoutSessions.date, name: workoutSessions.name })
       .from(workoutSets)
       .innerJoin(workoutSessions, eq(workoutSessions.id, workoutSets.sessionId))
-      .where(and(eq(workoutSets.userId, userId), eq(workoutSessions.userId, userId), eq(workoutSets.exerciseName, name), eq(workoutSets.done, true)))
+      .where(and(eq(workoutSets.userId, userId), eq(workoutSessions.userId, userId), eq(workoutSets.exerciseName, name), eq(workoutSets.done, true), eq(workoutSets.kind, "effective"), gte(workoutSets.kg, 0), lte(workoutSets.kg, 1000), gte(workoutSets.reps, 1), lte(workoutSets.reps, 1000), sql`${workoutSets.reps} = cast(${workoutSets.reps} as integer)`))
       .orderBy(desc(workoutSessions.date), desc(workoutSessions.createdAt))
       .limit(1).get();
     if (!s) return [name, null] as const;
