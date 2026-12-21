@@ -616,3 +616,63 @@ test("a rejected legacy pending request unlocks the saved draft without losing i
   expect(sessions).toHaveLength(1);
   expect(sessions[0].sets[0]).toMatchObject({ kg: 42, reps: 8, done: true });
 });
+
+test("an active workout rejects fractional repetitions and RIR without rounding decimal load", async ({ page }, info) => {
+  await signIn(page, `precision-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina con carga decimal");
+  const finish = page.getByRole("button", { name: "Finalizar y guardar" });
+  const reps = page.getByLabel("S1 · repeticiones", { exact: true });
+  const rir = page.getByLabel("S1 · RIR (opcional)", { exact: true });
+  await reps.fill("8,5");
+  await visibleAction(finish);
+  await expect(page.getByRole("alert")).toContainText("las repeticiones tienen que ser un número entero");
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
+  await page.reload();
+  await expect(reps).toHaveValue("8,5");
+  await expect(reps).toBeEnabled();
+  await reps.fill("8");
+  await rir.fill("2.5");
+  await visibleAction(finish);
+  await expect(page.getByRole("alert")).toContainText("el RIR tiene que ser un número entero");
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
+  await rir.fill("2");
+  await page.getByLabel("S1 · kg", { exact: true }).fill("42,5");
+  page.once("dialog", (dialog) => dialog.accept());
+  await visibleAction(finish);
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].sets[0]).toMatchObject({ kg: 42.5, reps: 8, rir: 2, done: true });
+});
+
+test("history edits reject fractional repetitions and RIR without changing the previous revision", async ({ page }, info) => {
+  await signIn(page, `history-precision-${info.project.name}-${Date.now()}@test.example`);
+  const response = await page.request.post("/api/gym/sessions", {
+    headers: { Origin: "http://localhost:5287" },
+    data: { date: "2026-12-10", name: "Sesión con carga decimal", durationSec: 91, cardio: null, sets: [{ exerciseName: "Sentadilla", exerciseOrder: 0, setOrder: 0, kg: 42.5, reps: 8, rir: 2, done: true, kind: "effective" }] },
+  });
+  expect(response.status()).toBe(201);
+  const { id } = await response.json();
+  const read = async () => (await page.request.get(`/api/gym/sessions/${id}`)).json();
+  const previous = await read();
+  await page.goto(`/gym/historial/${id}`);
+  const save = page.getByRole("button", { name: "Guardar cambios" });
+  const reps = page.getByLabel("S1 · repeticiones", { exact: true });
+  const rir = page.getByLabel("S1 · RIR (opcional)", { exact: true });
+  await reps.fill("7.5");
+  await visibleAction(save);
+  await expect(page.getByRole("alert")).toContainText("las repeticiones tienen que ser un número entero");
+  expect(await read()).toEqual(previous);
+  await reps.fill("7");
+  await rir.fill("1,5");
+  await visibleAction(save);
+  await expect(page.getByRole("alert")).toContainText("el RIR tiene que ser un número entero");
+  expect(await read()).toEqual(previous);
+  await rir.fill("1");
+  await page.getByLabel("S1 · kg", { exact: true }).fill("40,25");
+  await visibleAction(save);
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  const saved = await read();
+  expect(saved.revision).not.toBe(previous.revision);
+  expect(saved).toMatchObject({ durationSec: 91, sets: [{ kg: 40.25, reps: 7, rir: 1, done: true }] });
+});
