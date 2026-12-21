@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastEffectiveSummary, nextCopy, restAfterExerciseChange } from "./gym";
+import { adjustRest, lastEffectiveSummary, nextCopy, restAfterExerciseChange, restSeconds, toggleRestPause } from "./gym";
 
 type DraftSet = { kg: string; reps: string; rir: string; done: boolean };
 const emptySet = (): DraftSet => ({ kg: "", reps: "", rir: "", done: false });
@@ -74,5 +74,27 @@ describe("automatic rest after effective rounds", () => {
     expect(restAfterExerciseChange([solo], 0, { ...solo, sets: [{ ...ready, kg: "42" }] })).toBeNull();
     expect(restAfterExerciseChange([solo], 0, { ...solo, sets: [ready, blank] })).toBeNull();
     expect(restAfterExerciseChange([solo], 0, { ...solo, sets: [{ ...ready, done: false }] })).toBeNull();
+  });
+});
+
+describe("rest timer uses the actual action timestamp", () => {
+  it("does not add a second by pausing against a stale render timestamp", () => {
+    const stamp = 100_300;
+    const rest = { end: stamp + 120_000, paused: null };
+    expect(restSeconds(rest, stamp)).toBe(120);
+    expect(toggleRestPause(rest, stamp + 100)).toEqual({ ...rest, paused: 120 });
+    expect(toggleRestPause(rest, stamp + 1300)).toEqual({ ...rest, paused: 119 });
+  });
+  it("adjusts a paused timer without resuming and closes it when the remaining time reaches zero", () => {
+    const paused = { end: 220_000, paused: 15 };
+    expect(adjustRest(paused, 30, 300_000)).toEqual({ ...paused, paused: 45 });
+    expect(adjustRest(paused, -15, 300_000)).toBeNull();
+    expect(adjustRest(paused, -30, 300_000)).toBeNull();
+  });
+  it("resumes with the paused remainder, and closes expired or exhausted running rests", () => {
+    expect(toggleRestPause({ end: 220_000, paused: 15 }, 300_000)).toEqual({ end: 315_000, paused: null });
+    expect(toggleRestPause({ end: 220_000, paused: null }, 220_001)).toBeNull();
+    expect(adjustRest({ end: 315_000, paused: null }, -15, 300_000)).toBeNull();
+    expect(adjustRest({ end: 315_000, paused: null }, 30, 300_000)).toEqual({ end: 345_000, paused: null });
   });
 });

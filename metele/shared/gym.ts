@@ -164,6 +164,24 @@ export function restAfterExerciseChange(exercises: RestExercise[], index: number
   return Math.max(restOrDefault(next.restSec), ...peers.map((exercise) => restOrDefault(exercise.restSec)));
 }
 
+type RestClock = { end: number; paused: number | null };
+export function restSeconds(rest: RestClock | null, now: number) {
+  return rest ? (rest.paused ?? Math.max(0, Math.ceil((rest.end - now) / 1000))) : 0;
+}
+export function toggleRestPause(rest: RestClock, now: number): RestClock | null {
+  const remaining = restSeconds(rest, now);
+  if (remaining <= 0) return null;
+  return rest.paused === null ? { ...rest, paused: remaining } : { end: now + remaining * 1000, paused: null };
+}
+export function adjustRest(rest: RestClock, delta: number, now: number): RestClock | null {
+  if (rest.paused !== null) {
+    const paused = rest.paused + delta;
+    return paused > 0 ? { ...rest, paused } : null;
+  }
+  const end = rest.end + delta * 1000;
+  return end > now ? { ...rest, end } : null;
+}
+
 export const clock = (sec: number) => {
   const s = Math.max(0, Math.floor(sec));
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
