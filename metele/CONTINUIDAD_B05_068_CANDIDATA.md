@@ -1,0 +1,12 @@
+# B05 — candidata 068 (21/12/2026)
+Producción 067 confirmada 5c369b4ea20f4ee03cae0bd32ce878688e22a746 (493/493; Cloudflare 157137134563 success). Candidato 66d68e133af4aa6a0d9ca211b13e10c312115b84, raíz 30143bb4f4930d47a9fb56532d7e1cdf590b3d08, parent c045b3518b34659555d312826d70f8da48b49d81. CI 50906310092 queued. Esperado 499 (369 internas e integración + 8 fixtures + 122 navegador), no confirmado.
+
+## Implementación
+Nueva finalización: validar cada serie efectiva y aproximación marcada hecha, aun con otra serie válida o cardio. Peso explícito 0 kg cuando sin carga, reps enteras positivas; mensajes identifican ejercicio y A/S + número. Filas NO hechas pueden quedar incompletas. Reutiliza código 422 workout_completion_required y recuperación de borrador 066; Worker resuelve recibos ANTES de validación, sin cambio de hash. No tocar esquema ni datos anteriores, importados, backups o PUT histórico; pueden existir sesiones antiguas con filas incompletas y se preservan. Aún permite marcar filas temporalmente incompletas durante edición, pero bloquea finalización; cronómetro y copia segura requieren validación posterior.
+
+## Evidencia
+- Dos tests puros (identificación, cardio, filas no realizadas), dos Worker (rechazos sin escrituras/recibo, posterior corrección, replay de histórico de filas incompletas preservado con datos en DB aislada), un test navegador ambos proyectos (S2, A1, cardio, corrección y persistencia exacta); adaptación prueba de pantalla baja para llenar segunda serie y demostrar que efectivamente se cancela confirmación. No se probaron cuentas reales.
+- Diff seis archivos metele. No promover hasta verificar resultado exacto de CI y logs; si falla, corregir sobre misma rama. Después confirmación Cloudflare y cierre.
+
+## Prioridad funcional y visual acordada
+Ver UX_PRODUCTO_METELE.md. Usuario explícitamente solicitó interfaz mucho más intuitiva/simple y animaciones futuras para récords/logros. Después de cerrar 068, priorizar una primera entrega de **experiencia activa de entrenamiento** visible (foco por ejercicio y navegación simple; mantener vista general). Diseñar con paleta actual y no trasladar interfaz histórica tal cual. La validación de copia y descanso de superseries se mantiene en B05 y se coordina con esta experiencia. La lógica de récords precisos/identidad estable antecede cualquier celebración. No declarar B05 cerrado por terminar esta serie de correcciones de integridad; quedan funcionalidades del inventario.
