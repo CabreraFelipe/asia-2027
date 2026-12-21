@@ -15,6 +15,13 @@ async function visibleAction(target: Locator) {
   await target.click();
 }
 
+async function confirmFinish(page: Page) {
+  const modal = page.getByRole("dialog", { name: "¿Finalizar entrenamiento?", exact: true });
+  await expect(modal).toBeVisible();
+  await modal.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+}
+
 async function startDraft(page: Page, name: string) {
   await page.goto("/gym");
   await page.getByRole("link", { name: "Crear mi primera rutina" }).click();
@@ -59,11 +66,13 @@ test("a stale tab cannot save an active workout into a different account", async
   expect(before.ok()).toBe(true);
   expect((await before.json()).sessions).toEqual([]);
   await page.bringToFront();
-  page.on("dialog", (dialog) => dialog.accept());
   const finish = page.getByRole("button", { name: "Finalizar y guardar" });
   if (await finish.isVisible() && await finish.isEnabled()) {
-    // Wait for the request or for the UI to reject/invalidate the stale session.
+    // If the stale UI can still present a confirmation, try to save; it must not write into the other account.
     await finish.click();
+    const modal = page.getByRole("dialog", { name: "¿Finalizar entrenamiento?", exact: true });
+    await expect.poll(async () => await modal.isVisible() || !await finish.isVisible() || !await finish.isEnabled()).toBe(true);
+    if (await modal.isVisible()) await modal.getByRole("button", { name: "Guardar", exact: true }).click();
     await expect(page.getByRole("button", { name: "Guardando…" })).toHaveCount(0);
   }
   const after = await other.request.get("/api/gym/sessions");
@@ -85,7 +94,6 @@ test("lost save response is recoverable after reload without a duplicate", async
   page.setDefaultTimeout(15_000);
   await test.step("Sign in", () => signIn(page, `retry-${info.project.name}-${Date.now()}@test.example`));
   await test.step("Prepare draft", () => startDraft(page, "Entrenamiento con conexión interrumpida"));
-  page.on("dialog", (dialog) => dialog.accept());
   let lost = false;
   let committedStatus: number | undefined;
   let interceptionError: string | undefined;
@@ -101,7 +109,10 @@ test("lost save response is recoverable after reload without a duplicate", async
       await route.abort();
     }
   });
-  await test.step("Send workout and lose response", () => visibleAction(page.getByRole("button", { name: "Finalizar y guardar" })));
+  await test.step("Send workout and lose response", async () => {
+    await visibleAction(page.getByRole("button", { name: "Finalizar y guardar" }));
+    await confirmFinish(page);
+  });
   await expect(page.getByRole("button", { name: "Reintentar guardado" })).toBeEnabled();
   expect(lost).toBe(true);
   expect(interceptionError).toBeUndefined();
@@ -169,10 +180,11 @@ test("the workout controls fit narrow screens and remain tappable without forced
   await page.getByLabel("S2 · hecha", { exact: true }).check();
   await expect(page.getByLabel("S2 · hecha", { exact: true })).toBeChecked();
   const finish = page.getByRole("button", { name: "Finalizar y guardar" });
-  let dismissed = false;
-  page.once("dialog", async (dialog) => { dismissed = true; await dialog.dismiss(); });
   await visibleAction(finish);
-  expect(dismissed).toBe(true);
+  const modal = page.getByRole("dialog", { name: "¿Finalizar entrenamiento?", exact: true });
+  await expect(modal).toBeVisible();
+  await modal.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(modal).toHaveCount(0);
   // Dismissing the confirmation leaves the active workout intact.
   await expect(page.getByLabel("S2 · hecha", { exact: true })).toBeChecked();
   await expect(finish).toBeEnabled();
@@ -223,8 +235,10 @@ test("a waiting tab cannot resurrect a discarded workout", async ({ page, contex
   await other.goto("/gym/entrenar");
   await expect(other.getByRole("button", { name: "Descartar", exact: true })).toBeDisabled();
   await page.bringToFront();
-  page.on("dialog", (dialog) => dialog.accept());
   await visibleAction(page.getByRole("button", { name: "Descartar", exact: true }));
+  const modal = page.getByRole("dialog", { name: "¿Descartar entrenamiento?", exact: true });
+  await expect(modal).toBeVisible();
+  await modal.getByRole("button", { name: "Descartar", exact: true }).click();
   await expect(page).toHaveURL(/\/gym$/);
   await expect(other.getByRole("heading", { name: "No hay entrenamiento en curso" })).toBeVisible();
   await other.reload();
@@ -581,8 +595,8 @@ test("an empty or warmups-only workout stays editable; explicit cardio can be sa
   await expect(page.getByRole("alert")).toContainText("Completá al menos una serie efectiva");
   expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
   await page.getByLabel("Cardio realizado (opcional)").fill("15 min caminata");
-  page.once("dialog", (dialog) => dialog.accept());
   await visibleAction(finish);
+  await confirmFinish(page);
   await expect(page).toHaveURL(/\/gym\/historial$/);
   const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
   expect(sessions).toHaveLength(1);
@@ -613,8 +627,8 @@ test("a rejected legacy pending request unlocks the saved draft without losing i
   expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
   await page.reload();
   await expect(page.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
-  page.once("dialog", (dialog) => dialog.accept());
   await visibleAction(page.getByRole("button", { name: "Finalizar y guardar" }));
+  await confirmFinish(page);
   await expect(page).toHaveURL(/\/gym\/historial$/);
   const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
   expect(sessions).toHaveLength(1);
@@ -641,8 +655,8 @@ test("an active workout rejects fractional repetitions and RIR without rounding 
   expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
   await rir.fill("2");
   await page.getByLabel("S1 · kg", { exact: true }).fill("42,5");
-  page.once("dialog", (dialog) => dialog.accept());
   await visibleAction(finish);
+  await confirmFinish(page);
   await expect(page).toHaveURL(/\/gym\/historial$/);
   const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
   expect(sessions).toHaveLength(1);
@@ -702,8 +716,8 @@ test("the workout identifies every incomplete marked row before allowing a save"
   expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
   await page.getByLabel("A1 · kg", { exact: true }).fill("20");
   await page.getByLabel("A1 · repeticiones", { exact: true }).fill("8");
-  page.once("dialog", (dialog) => dialog.accept());
   await visibleAction(finish);
+  await confirmFinish(page);
   await expect(page).toHaveURL(/\/gym\/historial$/);
   const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
   expect(sessions).toHaveLength(1);
@@ -781,8 +795,8 @@ test("focused workout navigation retains every exercise and reveals an error on 
   await done.check();
   await expect(progress).toHaveAttribute("aria-valuenow", "3");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-  page.once("dialog", (dialog) => dialog.accept());
   await visibleAction(finish);
+  await confirmFinish(page);
   await expect(page).toHaveURL(/\/gym\/historial$/);
   const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
   expect(sessions).toHaveLength(1);
@@ -1042,4 +1056,78 @@ test("compact training header keeps every rest control reachable and can exhaust
   await expect(pause).toHaveCount(0);
   await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
   await expect(page.getByLabel("S1 · hecha", { exact: true })).toBeChecked();
+});
+
+test("Metele confirmation uses its palette, safe focus and cancellation without a native browser dialog", async ({ page }, info) => {
+  await signIn(page, `metele-confirm-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina sintética de confirmaciones");
+  let native = 0;
+  page.on("dialog", async (d) => { native++; await d.dismiss(); });
+  const discard = page.getByRole("button", { name: "Descartar", exact: true });
+  await visibleAction(discard);
+  const modal = page.getByRole("dialog", { name: "¿Descartar entrenamiento?", exact: true });
+  const cancel = modal.getByRole("button", { name: "Cancelar", exact: true });
+  const destroy = modal.getByRole("button", { name: "Descartar", exact: true });
+  await expect(modal).toBeVisible();
+  await expect(cancel).toBeFocused();
+  await expect(modal).toHaveCSS("background-color", "rgb(21, 34, 53)");
+  await expect(modal).toHaveCSS("color", "rgb(242, 245, 250)");
+  await expect(destroy).toHaveCSS("background-color", "rgb(255, 138, 122)");
+  await expect(destroy).toHaveCSS("color", "rgb(11, 20, 34)");
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await expect(page.getByLabel("S1 · hecha", { exact: true })).toBeChecked();
+  await expect(discard).toBeFocused();
+
+  await visibleAction(page.getByRole("button", { name: "Finalizar y guardar", exact: true }));
+  const save = page.getByRole("dialog", { name: "¿Finalizar entrenamiento?", exact: true });
+  const saveButton = save.getByRole("button", { name: "Guardar", exact: true });
+  await expect(save).toBeVisible();
+  await expect(saveButton).toHaveCSS("background-color", "rgb(255, 176, 55)");
+  await expect(saveButton).toHaveCSS("color", "rgb(11, 20, 34)");
+  await save.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(save).toHaveCount(0);
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await visibleAction(discard);
+  await expect(modal).toBeVisible();
+  expect(await modal.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+  await destroy.click();
+  await expect(page).toHaveURL(/\/gym$/);
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
+  expect(native).toBe(0);
+});
+
+test("canceling or confirming a conflicted draft never deletes a saved session", async ({ page }, info) => {
+  await signIn(page, `confirm-conflict-${info.project.name}-${Date.now()}@test.example`);
+  const existing = await page.request.post("/api/gym/sessions", {
+    headers: { Origin: "http://localhost:5287" },
+    data: { date: "2026-12-10", name: "Sesión sintética guardada", durationSec: 90, cardio: null, sets: [{ exerciseName: "Sentadilla", exerciseOrder: 0, setOrder: 0, kg: 20, reps: 8, rir: null, done: true, kind: "effective" }] },
+  });
+  expect(existing.status()).toBe(201);
+  const { id } = await existing.json();
+  await startDraft(page, "Rutina sintética con conflicto");
+  await page.route("**/api/gym/sessions", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "Conflicto sintético", code: "workout_save_conflict" }) });
+  });
+  await visibleAction(page.getByRole("button", { name: "Finalizar y guardar", exact: true }));
+  await confirmFinish(page);
+  await expect(page.getByRole("button", { name: "Reintentar guardado", exact: true })).toBeEnabled();
+  const discard = page.getByRole("button", { name: "Descartar borrador pendiente", exact: true });
+  await visibleAction(discard);
+  const modal = page.getByRole("dialog", { name: "¿Descartar el borrador?", exact: true });
+  await expect(modal).toBeVisible();
+  await modal.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reintentar guardado", exact: true })).toBeEnabled();
+  await visibleAction(discard);
+  await expect(modal).toBeVisible();
+  await modal.getByRole("button", { name: "Descartar", exact: true }).click();
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
+  expect(sessions.map((s: { id: string }) => s.id)).toEqual([id]);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("metele-gym-draft:v2:")))).toEqual([]);
 });

@@ -51,8 +51,8 @@ test("log a food, a weigh-in and a workout, then see them on Inicio", async ({ p
   await page.getByLabel("S1 · kg", { exact: true }).fill("20");
   await page.getByLabel("S1 · repeticiones", { exact: true }).fill("8");
   await page.getByLabel("S1 · hecha", { exact: true }).check();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Finalizar y guardar" }).click();
+  await page.getByRole("dialog", { name: "¿Finalizar entrenamiento?", exact: true }).getByRole("button", { name: "Guardar", exact: true }).click();
   await expect(page).toHaveURL(/\/gym\/historial$/);
   const workouts = await (await page.request.get("/api/gym/sessions")).json();
   expect(workouts.sessions).toHaveLength(1);

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { adjustRest, clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, warmups, workoutCompletionIssue } from "../../../shared/gym";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
+import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
 import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, sameDraft, saveDraft, setText, toSets } from "./model";
 
@@ -178,6 +179,7 @@ function initialExerciseView(d: Draft | null) {
 
 export function Train() {
   const navigate = useNavigate();
+  const { requestConfirm, confirmation } = useConfirmDialog();
   const userId = useAccountId();
   const api = useAccountApi();
   const [draft, setDraft] = useState(() => loadDraft(userId));
@@ -348,6 +350,19 @@ export function Train() {
   const total = draft.exercises.reduce((t, e) => t + e.sets.length, 0);
   const done = draft.exercises.reduce((t, e) => t + e.sets.filter((s) => s.done).length, 0);
 
+  async function discardWorkout(pending: boolean) {
+    const current = draftRef.current;
+    const token = lease.current;
+    if (!current || !token || inFlight.current || Boolean(current.pending) !== pending) return;
+    const confirmed = await requestConfirm(pending
+      ? { title: "¿Descartar el borrador?", description: "Los entrenamientos ya guardados no se borran.", confirmLabel: "Descartar", tone: "danger" }
+      : { title: "¿Descartar entrenamiento?", description: "Vas a perder lo que registraste en esta sesión.", confirmLabel: "Descartar", tone: "danger" });
+    if (!confirmed) return;
+    const latest = draftRef.current;
+    if (lease.current !== token || inFlight.current || !latest || latest.start !== current.start || latest.routineId !== current.routineId || Boolean(latest.pending) !== pending) return;
+    if (persist(null)) navigate(pending ? "/gym/historial" : "/gym");
+  }
+
   async function finish() {
     if (!draft || !lease.current || inFlight.current) return;
     const token = lease.current;
@@ -364,7 +379,11 @@ export function Train() {
       if (incomplete) selectExercise(incomplete.exerciseOrder, false);
       return setMsg({ tone: "error", text: completionIssue });
     }
-    if (!draft.pending && !confirm("¿Terminaste de entrenar? Guardá esta sesión en tu historial.")) return;
+    if (!draft.pending) {
+      if (!await requestConfirm({ title: "¿Finalizar entrenamiento?", description: "Se guardará la sesión en tu historial.", confirmLabel: "Guardar" })) return;
+      const latest = draftRef.current;
+      if (lease.current !== token || inFlight.current || !latest || latest.pending || latest.start !== draft.start || latest.routineId !== draft.routineId) return;
+    }
     const pending = { ...draft, operationId: draft.operationId ?? crypto.randomUUID(), pending: parsed.data, rest: null };
     // Never send a new operation unless its exact request is recoverable after a reload.
     if (!persist(pending)) return;
@@ -403,6 +422,7 @@ export function Train() {
 
   return (
     <>
+      {confirmation}
       {lockNotice}
       <div ref={header} className="gym-train-header sticky top-0 z-10 -mx-4 grid min-w-0 gap-1.5 border-b border-line bg-night/95 px-4 py-2 backdrop-blur">
         <div className="flex min-w-0 items-center gap-2">
@@ -445,11 +465,7 @@ export function Train() {
           <p className="mb-3 text-sm text-soft">El servidor confirmó un conflicto. Tu borrador sigue en este dispositivo. Revisá el historial antes de descartarlo.</p>
           <div className="grid gap-2">
             <Link to="/gym/historial" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 font-bold">Ver historial</Link>
-            <Button variant="ghost" type="button" disabled={lock !== "owned" || saving} onClick={() => {
-              if (!confirm("¿Descartar este borrador pendiente? No se van a modificar las sesiones del historial.")) return;
-              if (!persist(null)) return;
-              navigate("/gym/historial");
-            }}>Descartar borrador pendiente</Button>
+            <Button variant="ghost" type="button" disabled={lock !== "owned" || saving} onClick={() => void discardWorkout(true)}>Descartar borrador pendiente</Button>
           </div>
         </Card>
       )}
@@ -513,7 +529,7 @@ export function Train() {
       <Card>
         <div className="grid min-w-0 grid-cols-1 gap-2 sm:flex sm:flex-wrap">
           
-          <Button className="w-full sm:w-auto" variant="ghost" type="button" disabled={saving || Boolean(draft.pending) || lock !== "owned"} onClick={() => { if (confirm("¿Descartar esta sesión? Se pierden las series anotadas.") && persist(null)) navigate("/gym"); }}>Descartar</Button>
+          <Button className="w-full sm:w-auto" variant="ghost" type="button" disabled={saving || Boolean(draft.pending) || lock !== "owned"} onClick={() => void discardWorkout(false)}>Descartar</Button>
         </div>
       </Card>
     </>
