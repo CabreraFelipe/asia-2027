@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { clock, DEFAULT_BAR, plates, restOrDefault, sessionInput, warmups, workoutCompletionIssue } from "../../../shared/gym";
+import { clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, plates, restOrDefault, sessionInput, warmups, workoutCompletionIssue } from "../../../shared/gym";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Field, Status } from "../../ui";
@@ -130,12 +130,25 @@ function useNow() {
 
 const PRESETS = [30, 60, 90, 120, 180];
 
+// View-only state: a new or reopened draft starts at its first unfinished exercise.
+// Switching exercise doesn't change the draft, receipts, timer, or session history.
+const exerciseViewKey = (d: Draft | null) => d ? `${d.routineId}:${d.start}` : "";
+function initialExerciseView(d: Draft | null) {
+  return { key: exerciseViewKey(d), index: Math.max(0, d?.exercises.findIndex((e) => e.sets.some((s) => !s.done)) ?? 0), overview: false };
+}
+
 export function Train() {
   const navigate = useNavigate();
   const userId = useAccountId();
   const api = useAccountApi();
   const [draft, setDraft] = useState(() => loadDraft(userId));
   const draftRef = useRef(draft);
+  const [view, setView] = useState(() => initialExerciseView(draft));
+  const viewKey = exerciseViewKey(draft);
+  const currentView = view.key === viewKey ? view : initialExerciseView(draft);
+  const panel = useRef<HTMLDivElement>(null);
+  const focusPanel = useRef(false);
+  const message = useRef<HTMLDivElement>(null);
   const lease = useRef<object | null>(null);
   const [lock, setLock] = useState<"checking" | "owned" | "busy" | "interrupted" | "unsupported">("checking");
   const [attempt, setAttempt] = useState(0);
@@ -147,6 +160,19 @@ export function Train() {
   const header = useRef<HTMLDivElement>(null);
   const hasDraft = Boolean(draft);
   const now = useNow();
+
+  useEffect(() => {
+    if (view.key !== viewKey) setView(initialExerciseView(draftRef.current));
+  }, [view.key, viewKey]);
+  useEffect(() => {
+    if (!focusPanel.current) return;
+    focusPanel.current = false;
+    panel.current?.scrollIntoView({ block: "start", behavior: "auto" });
+    panel.current?.focus({ preventScroll: true });
+  }, [view]);
+  useEffect(() => {
+    if (msg?.tone === "error") message.current?.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }, [msg]);
 
   useEffect(() => {
     const element = header.current;
@@ -275,6 +301,14 @@ export function Train() {
     setRest(rest.paused !== null ? { end: Date.now() + rest.paused * 1000, paused: null } : { ...rest, paused: left });
   };
 
+  const exerciseIndex = Math.max(0, Math.min(currentView.index, draft.exercises.length - 1));
+  const exercise = draft.exercises[exerciseIndex];
+  const multiple = draft.exercises.length > 1;
+  const selectExercise = (index: number, moveFocus = true) => {
+    if (index < 0 || index >= draft.exercises.length) return;
+    focusPanel.current = moveFocus;
+    setView({ key: viewKey, index, overview: false });
+  };
   const total = draft.exercises.reduce((t, e) => t + e.sets.length, 0);
   const done = draft.exercises.reduce((t, e) => t + e.sets.filter((s) => s.done).length, 0);
 
@@ -282,11 +316,18 @@ export function Train() {
     if (!draft || !lease.current || inFlight.current) return;
     const token = lease.current;
     const bad = invalid(draft.exercises);
-    if (!draft.pending && bad) return setMsg({ tone: "error", text: bad });
+    if (!draft.pending && bad) {
+      selectExercise(draft.exercises.findIndex((ex) => invalid([ex]) !== null), false);
+      return setMsg({ tone: "error", text: bad });
+    }
     const parsed = sessionInput.safeParse(draft.pending ?? { date: draft.date, name: draft.name, durationSec: Math.max(0, Math.min(86_400, Math.round((Date.now() - draft.start) / 1000))), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises) });
     if (!parsed.success) return setMsg({ tone: "error", text: "Revisá los datos de la sesión: " + parsed.error.issues[0]?.message });
     const completionIssue = draft.pending ? null : workoutCompletionIssue(parsed.data);
-    if (completionIssue) return setMsg({ tone: "error", text: completionIssue });
+    if (completionIssue) {
+      const incomplete = parsed.data.sets[firstIncompleteMarkedSetIndex(parsed.data.sets)];
+      if (incomplete) selectExercise(incomplete.exerciseOrder, false);
+      return setMsg({ tone: "error", text: completionIssue });
+    }
     if (!draft.pending && !confirm("¿Terminaste de entrenar? Guardá esta sesión en tu historial.")) return;
     const pending = { ...draft, operationId: draft.operationId ?? crypto.randomUUID(), pending: parsed.data, rest: null };
     // Never send a new operation unless its exact request is recoverable after a reload.
@@ -336,7 +377,7 @@ export function Train() {
           <p className="text-right tabular-nums"><span className="block text-xs text-soft">Sesión</span><span className="font-bold">{clock((now - draft.start) / 1000)}</span></p>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Series hechas" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-          <div className="h-full bg-accent" style={{ width: `${total ? (100 * done) / total : 0}%` }} />
+          <div className="metele-motion-progress h-full bg-accent" style={{ width: `${total ? (100 * done) / total : 0}%` }} />
         </div>
         <fieldset disabled={lock !== "owned" || saving || Boolean(draft.pending)} aria-label="Descanso" className="grid gap-2">
           <div className="flex items-center justify-between">
@@ -358,7 +399,7 @@ export function Train() {
         </fieldset>
         <Button className="w-full" type="button" disabled={saving || lock !== "owned"} onClick={finish}>{saving ? "Guardando…" : draft.pending ? "Reintentar guardado" : "Finalizar y guardar"}</Button>
       </div>
-      {msg && <Status tone={msg.tone}>{msg.text}</Status>}
+      {msg && <div ref={message}><Status tone={msg.tone}>{msg.text}</Status></div>}
 
       {draft.pending && <Status>El guardado está pendiente de confirmación. Reintentá para recuperar el resultado sin duplicar el entrenamiento.</Status>}
       {saveConflict && (
@@ -374,18 +415,46 @@ export function Train() {
           </div>
         </Card>
       )}
+      {multiple && (
+        <section aria-label="Rutina en curso" className="min-w-0 rounded-card border border-line bg-card px-4 py-3">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <p className="text-sm font-bold text-soft tabular-nums">Ejercicio {exerciseIndex + 1} de {draft.exercises.length}</p>
+            <Button variant="ghost" type="button" aria-expanded={currentView.overview} aria-controls="gym-exercise-list" onClick={() => setView({ ...currentView, key: viewKey, index: exerciseIndex, overview: !currentView.overview })}>
+              {currentView.overview ? "Ocultar rutina" : "Ver rutina"}
+            </Button>
+          </div>
+          <div id="gym-exercise-list" className="metele-motion-collapse min-w-0" data-open={currentView.overview} inert={!currentView.overview}>
+            <div className="min-h-0 min-w-0 overflow-hidden">
+              <ul className="grid gap-2 pt-3">
+                {draft.exercises.map((ex, i) => {
+                  const completed = ex.sets.filter((s) => s.done).length;
+                  return <li key={i}><button type="button" aria-current={i === exerciseIndex ? "step" : undefined} onClick={() => selectExercise(i)} className={`flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${i === exerciseIndex ? "border-accent bg-night text-accent" : "border-line text-ink hover:bg-line"}`}><span className="min-w-0 break-words font-bold">{ex.name}</span><span className="shrink-0 text-xs text-soft tabular-nums">{completed}/{ex.sets.length}</span></button></li>;
+                })}
+              </ul>
+            </div>
+          </div>
+        </section>
+      )}
+      {exercise && (
+        <div key={`${viewKey}:${exerciseIndex}`} ref={panel} tabIndex={-1} role="region" aria-label={`Ejercicio activo: ${exercise.name}`} className="metele-motion-enter min-w-0 rounded-card">
+          <fieldset disabled={Boolean(draft.pending) || saving || lock !== "owned"} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)]">
+            <ExerciseEditor
+              ex={exercise}
+              index={exerciseIndex}
+              last={last ? (last[exercise.name] ?? null) : undefined}
+              onDone={startRest}
+              onChange={(e) => update((d) => ({ ...d, exercises: d.exercises.map((x, j) => (j === exerciseIndex ? e : x)) }))}
+            />
+          </fieldset>
+        </div>
+      )}
+      {multiple && (
+        <nav aria-label="Cambiar ejercicio" className="grid min-w-0 grid-cols-2 gap-2">
+          <Button variant="ghost" type="button" className="px-2" disabled={exerciseIndex === 0} onClick={() => selectExercise(exerciseIndex - 1)}>← Anterior</Button>
+          <Button variant="ghost" type="button" className="px-2" disabled={exerciseIndex === draft.exercises.length - 1} onClick={() => selectExercise(exerciseIndex + 1)}>Siguiente →</Button>
+        </nav>
+      )}
       <fieldset disabled={Boolean(draft.pending) || saving || lock !== "owned"} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      {draft.exercises.map((ex, i) => (
-        <ExerciseEditor
-          key={i}
-          ex={ex}
-          index={i}
-          last={last ? (last[ex.name] ?? null) : undefined}
-          onDone={startRest}
-          onChange={(e) => update((d) => ({ ...d, exercises: d.exercises.map((x, j) => (j === i ? e : x)) }))}
-        />
-      ))}
-
       <Card title="Cardio y cierre">
         <p className="mb-3 text-sm text-soft">Pautado: {draft.cardioPlan ?? "sin cardio para esta rutina."}</p>
         <label htmlFor="gym-cardio" className="grid gap-1.5 text-sm text-soft">

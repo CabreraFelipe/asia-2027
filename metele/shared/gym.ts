@@ -63,8 +63,11 @@ export function hasWorkoutActivity(session: Pick<SessionInput, "sets" | "cardio"
 
 // New saves only: marked rows must be valid, even when other sets or cardio would qualify the workout.
 // Unfinished rows are allowed; history and old idempotent receipts are not reinterpreted.
+export function firstIncompleteMarkedSetIndex(sets: SetInput[]) {
+  return sets.findIndex((s) => s.done && !hasSetValues(s));
+}
 export function workoutCompletionIssue(session: Pick<SessionInput, "sets" | "cardio">): string | null {
-  const index = session.sets.findIndex((s) => s.done && !hasSetValues(s));
+  const index = firstIncompleteMarkedSetIndex(session.sets);
   if (index !== -1) {
     const row = session.sets[index]!;
     const number = session.sets.slice(0, index + 1).filter((s) => s.exerciseOrder === row.exerciseOrder && s.kind === row.kind).length;
