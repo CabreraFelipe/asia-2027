@@ -129,22 +129,49 @@ export function workoutCompletionIssue(session: Pick<SessionInput, "sets" | "car
   return hasWorkoutActivity(session) ? null : WORKOUT_COMPLETION_REQUIRED;
 }
 
-// V10.6 (gym816.js): free bar only, unlimited pairs of these plates, 0.25 kg steps, closest lower load.
+// V10.6 default: free bar, unlimited standard pairs, 0.25 kg steps, closest lower load.
 export const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25] as const;
 export const DEFAULT_BAR = 20;
+export const MAX_PLATE_PAIRS = 50;
 
-export function plates(target: number, bar = DEFAULT_BAR) {
+// Array follows PLATES, one unit is a pair (one disk on each side).
+export type PlateInventory = readonly number[];
+export function validPlateInventory(value: unknown): value is PlateInventory {
+  return Array.isArray(value) && value.length === PLATES.length && PLATES.every((_, i) =>
+    Number.isInteger(value[i]) && value[i] >= 0 && value[i] <= MAX_PLATE_PAIRS);
+}
+
+export function plates(target: number, bar = DEFAULT_BAR, inventory?: PlateInventory) {
   const ok = (x: number) => Number.isFinite(x) && Number.isInteger(x * 4);
   if (!(ok(target) && ok(bar) && target <= 1000 && bar >= 0.25 && bar <= 100 && target >= bar)) return null;
+  if (inventory !== undefined && !validPlateInventory(inventory)) return null;
   // Index = total plate load in 0.5 kg units; one plate of p kg per side adds 4p units.
   const units = Math.floor((target - bar) * 2);
   const best: (number[] | null)[] = Array(units + 1).fill(null);
   best[0] = [];
-  for (let i = 1; i <= units; i++)
-    for (const p of PLATES) {
-      const prev = best[i - p * 4];
-      if (i - p * 4 >= 0 && prev && (!best[i] || prev.length + 1 < best[i]!.length)) best[i] = [...prev, p];
-    }
+  if (inventory === undefined) {
+    // Preserve the exact original choice and tie-breaks when no inventory is defined.
+    for (let i = 1; i <= units; i++)
+      for (const p of PLATES) {
+        const prev = best[i - p * 4];
+        if (i - p * 4 >= 0 && prev && (!best[i] || prev.length + 1 < best[i]!.length)) best[i] = [...prev, p];
+      }
+  } else {
+    // Bounded knapsack: decompose each available pair count into single-use binary bundles.
+    // Descending traversal prevents reusing a bundle; minimize number of disks for each attainable load.
+    PLATES.forEach((p, index) => {
+      let remaining = inventory[index]!, bundle = 1;
+      while (remaining > 0) {
+        const count = Math.min(bundle, remaining), weight = count * p * 4;
+        for (let i = units; i >= weight; i--) {
+          const prev = best[i - weight];
+          if (prev && (!best[i] || prev.length + count < best[i]!.length)) best[i] = [...prev, ...Array<number>(count).fill(p)];
+        }
+        remaining -= count;
+        bundle *= 2;
+      }
+    });
+  }
   let n = units;
   while (!best[n]) n--;
   const actual = bar + n / 2;
@@ -152,11 +179,11 @@ export function plates(target: number, bar = DEFAULT_BAR) {
 }
 
 // V10.6 approach sets: 40% × 8, 60% × 5, 80% × 3, rounded down to a loadable weight, below the target.
-export function warmups(target: number, bar = DEFAULT_BAR) {
-  if (!plates(target, bar)) return [];
+export function warmups(target: number, bar = DEFAULT_BAR, inventory?: PlateInventory) {
+  if (!plates(target, bar, inventory)) return [];
   const out: { kg: number; reps: number }[] = [];
   for (const [fraction, reps] of [[0.4, 8], [0.6, 5], [0.8, 3]] as const) {
-    const kg = plates(Math.max(bar, Math.floor(target * fraction * 4) / 4), bar)!.actual;
+    const kg = plates(Math.max(bar, Math.floor(target * fraction * 4) / 4), bar, inventory)!.actual;
     if (kg < target && !out.some((x) => x.kg === kg)) out.push({ kg, reps });
   }
   return out;

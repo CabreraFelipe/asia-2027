@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, warmups, workoutCompletionIssue } from "../../../shared/gym";
+import { workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, workoutCompletionIssue } from "../../../shared/gym";
 import { queueRecordFeedback } from "../../../shared/gym-record-feedback";
 import { linkedLoadCandidates } from "../../../shared/gym-records";
 import { useAccountApi, useAccountId } from "../../account";
@@ -8,7 +8,8 @@ import { ApiError } from "../../api";
 import { useConfirmDialog } from "../../confirm-dialog";
 import { ExerciseGuide } from "./guide";
 import { ExerciseSubstitution } from "./substitution";
-import { Button, Card, Field, Status } from "../../ui";
+import { Button, Card, Status } from "../../ui";
+import { PlateCalc } from "./plate-calculator";
 import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, sameDraft, saveDraft, setText, today, toSets } from "./model";
 
 export const inputCls = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-night px-2 text-base text-ink";
@@ -136,34 +137,6 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, o
         </details>
       )}
     </Card>
-  );
-}
-
-export function PlateCalc({ id }: { id: string }) {
-  const [target, setTarget] = useState("");
-  const [bar, setBar] = useState(String(DEFAULT_BAR));
-  const t = Number(target.replace(",", ".")), b = Number(bar.replace(",", "."));
-  const p = target && bar ? plates(t, b) : null;
-  const w = p ? warmups(p.actual, b) : [];
-  return (
-    <div className="grid gap-3">
-      <div className="grid grid-cols-2 gap-3">
-        <Field id={`${id}-target`} label="Carga total (kg)" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} />
-        <Field id={`${id}-bar`} label="Barra (kg)" inputMode="decimal" value={bar} onChange={(e) => setBar(e.target.value)} />
-      </div>
-      <div role="status" className="text-sm">
-        {!target || !bar ? <p className="text-soft">Poné la carga total y el peso de la barra.</p>
-          : !p ? <p className="text-danger">Usá cargas en pasos de 0,25 kg; el total no puede ser menor que la barra.</p>
-          : (
-            <>
-              <p><span className="font-bold">{p.exact ? "Carga total" : "Carga más cercana por debajo"}: {fmtKg(p.actual)} kg.</span></p>
-              <p>Por lado: {p.perSide.length ? `${p.perSide.map(fmtKg).join(" + ")} kg` : "sin discos"}.</p>
-              <p className="text-soft">Aproximaciones: {w.length ? w.map((x) => `${fmtKg(x.kg)} kg × ${x.reps}`).join(" / ") : "no hay cargas menores calculables"}.</p>
-            </>
-          )}
-      </div>
-      <p className="text-xs text-soft">Solo barra libre. Asume pares de 25, 20, 15, 10, 5, 2,5 y 1,25 kg; verificá tu equipo y ajustá el calentamiento a cómo te sentís.</p>
-    </div>
   );
 }
 
