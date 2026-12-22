@@ -55,6 +55,11 @@ function validateLinks(t: NativeSnapshot["tables"]) {
       throw new SnapshotError("Ejercicio vinculado sin referencia válida en la cuenta.");
     }
   }
+  // Group-based training edits need one stable identity throughout a linked exercise.
+  for (const group of Map.groupBy(t.workout_sets,row=>JSON.stringify([row.session_id,row.exercise_order])).values()) {
+    const linked=group.find(row=>row.exercise_id!==null);
+    if(linked&&group.some(row=>row.exercise_id!==linked.exercise_id||row.exercise_name!==linked.exercise_name))throw new SnapshotError("Una serie tiene un ejercicio vinculado distinto al resto del grupo.");
+  }
   const attempts = new Map(t.import_photo_attempts.map((row) => [row.file_sha256, row.total]));
   for (const row of t.import_photo_progress) {
     if (attempts.get(row.file_sha256) !== row.total || (row.photo_id !== null && !photoIds.has(row.photo_id))) {

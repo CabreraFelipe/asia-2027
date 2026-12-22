@@ -66,11 +66,19 @@ export function selectNativeMerge(input:unknown,current:unknown,selection:readon
   tables.workout_sets=source.tables.workout_sets.filter(row=>sessionIds.has(row.session_id)).map(row=>({...row}));
   tables.routine_items=source.tables.routine_items.filter(row=>routineIds.has(row.routine_id)).map(row=>({...row}));
   tables.food_entries.push(...source.tables.food_entries.filter(row=>dates.has(row.date)).map(row=>({...row})));
-  // The selected snapshot must resolve every catalog reference locally.
-  // Do not silently unlink or adopt an existing catalog item by its name.
-  const exerciseIds = new Set(tables.exercises.map(row=>row.id));
-  if ([...tables.workout_sets,...tables.routine_items].some(row=>row.exercise_id!==null&&!exerciseIds.has(row.exercise_id))) {
-    throw new SnapshotError("Para recuperar esos entrenamientos o rutinas, incluí también sus ejercicios vinculados.");
+  // A required exercise must be newly selected or an exact verified existing
+  // match. A logical placeholder lets the selected snapshot validate without
+  // creating a new record; the writer remaps to the guarded destination ID.
+  const exerciseIds=new Set(tables.exercises.map(row=>row.id));
+  const exerciseMatches=new Map<string,string>();
+  const linkedIds=new Set([...tables.workout_sets,...tables.routine_items].flatMap(row=>row.exercise_id===null?[]:[String(row.exercise_id)]));
+  for(const sourceId of linkedIds){
+    if(exerciseIds.has(sourceId))continue;
+    const match=available.get(selectionKey("exercises",sourceId));
+    const original=source.tables.exercises.find(row=>row.id===sourceId);
+    if(match?.state!=="matched"||!match.destinationId||!original)throw new SnapshotError("Para recuperar esos entrenamientos o rutinas, incluí también sus ejercicios vinculados.");
+    exerciseMatches.set(sourceId,match.destinationId);
+    tables.exercises.push({...original,import_id:null});
   }
   const importIds=new Set(Object.values(tables).flatMap(rows=>rows.map(row=>row.import_id)).filter(id=>typeof id==="string"));
   tables.imports=source.tables.imports.filter(row=>includeHistory||importIds.has(String(row.id))).map(row=>({...row}));
@@ -86,5 +94,5 @@ export function selectNativeMerge(input:unknown,current:unknown,selection:readon
   // Original evidence is not lost or represented as successfully recovered.
   // It must be handled separately from the selected active rows before apply.
   const historyCounts=Object.fromEntries(ARCHIVED.map(table=>[table,source.tables[table].length]));
-  return {selectedSnapshot,profileSelected,retained,historyCounts,historicalEvidence,selectedGroups:chosen.size};
+  return {selectedSnapshot,profileSelected,retained,historyCounts,historicalEvidence,exerciseMatches,selectedGroups:chosen.size};
 }

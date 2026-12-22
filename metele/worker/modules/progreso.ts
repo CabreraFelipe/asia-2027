@@ -4,7 +4,7 @@ import { z } from "zod";
 import {
   goalInput, isClosed, movingAverage, project, targetKg, topLoadPRs, topPRs, weeklyAdherence, weeklyTraining, uniquePrimary, weightGoalView, weightGoalIssue,
 } from "../../shared/progreso";
-import { bodyMeasurements, dailyLogs, goals, userSettings, workoutSessions, workoutSets } from "../db/schema";
+import { bodyMeasurements, dailyLogs, exercises, goals, userSettings, workoutSessions, workoutSets } from "../db/schema";
 import { coachDay } from "../../shared/coach-context";
 import { type AppEnv, db } from "../session";
 
@@ -34,9 +34,10 @@ export const progreso = new Hono<AppEnv>()
       d.select({ baselineKg: userSettings.baselineKg, heightM: userSettings.heightM, birthYear: userSettings.birthYear, goalDirection: userSettings.goalDirection }).from(userSettings).where(eq(userSettings.userId, userId)),
       d.select(GOAL_COLS).from(goals).where(eq(goals.userId, userId)),
       d.select({ date: dailyLogs.date, adherence: dailyLogs.adherence }).from(dailyLogs).where(and(eq(dailyLogs.userId, userId), isNotNull(dailyLogs.adherence))),
-      d.select({ sessionId: workoutSets.sessionId, date: workoutSessions.date, exerciseName: workoutSets.exerciseName, kg: workoutSets.kg, reps: workoutSets.reps, done: workoutSets.done, kind: workoutSets.kind })
+      d.select({ sessionId: workoutSets.sessionId, date: workoutSessions.date, exerciseName: workoutSets.exerciseName, exerciseId: workoutSets.exerciseId, muscles: exercises.muscles, technique: exercises.technique, kg: workoutSets.kg, reps: workoutSets.reps, done: workoutSets.done, kind: workoutSets.kind })
         .from(workoutSets)
         .innerJoin(workoutSessions, and(eq(workoutSessions.id, workoutSets.sessionId), eq(workoutSessions.userId, userId)))
+        .leftJoin(exercises,and(eq(exercises.id,workoutSets.exerciseId),eq(exercises.userId,userId)))
         .where(and(eq(workoutSets.userId, userId), eq(workoutSets.done, true), ne(workoutSets.kind, "warmup"))),
     ]);
 
@@ -58,6 +59,7 @@ export const progreso = new Hono<AppEnv>()
       return { key, last: last ? { date: last.date, value: last[key]! } : null, delta: rows.length >= 2 ? last![key]! - first![key]! : null };
     });
 
+    const markedSets=sets.map(({muscles,technique,...row})=>({...row,catalogLabel:row.exerciseId?[muscles?.join(", "),technique?.slice(0,90)].filter(Boolean).join(" · ")||null:null}));
     return c.json({
       today,
       weights: weights.map((w, i) => ({ ...w, avg: Math.round(ma[i]!.avg * 100) / 100 })),
@@ -70,8 +72,8 @@ export const progreso = new Hono<AppEnv>()
       composition,
       adherence: weeklyAdherence(logs),
       training: weeklyTraining(sets),
-      prs: topPRs(sets),
-      loadPrs: topLoadPRs(sets),
+      prs: topPRs(markedSets),
+      loadPrs: topLoadPRs(markedSets),
     });
   })
   .get("/goals", async (c) => {

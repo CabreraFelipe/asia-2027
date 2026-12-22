@@ -354,3 +354,61 @@ describe("integrity of every marked row on new saves", () => {
     expect((await post(api, "/api/gym/sessions", { ...data, operationId, name: "Modificado" })).status).toBe(409);
   });
 });
+
+describe("catalog identity",()=>{
+  const addExercise=async(api:Api,technique:string)=>{
+    const response=await post(api,"/api/gym/exercises",{name:"Remo",technique,video:null,muscles:["Espalda"]});
+    expect(response.status).toBe(201);
+    return (await response.json<{id:string}>()).id;
+  };
+  it("preserves explicit routine links through read, duplicate and edit and rejects old or foreign writers",async()=>{
+    const a=await login("catalog-routine-a"),b=await login("catalog-routine-b");
+    const first=await addExercise(a.api,"Polea"),second=await addExercise(a.api,"Mancuerna"),foreign=await addExercise(b.api,"Ajeno");
+    const item={...routine.items[0]!,exerciseName:"Remo",exerciseId:first};
+    const payload={...routine,items:[item,{...item,exerciseId:second},{...item,exerciseId:null}]};
+    expect((await post(a.api,"/api/gym/routines",{...routine,items:[{...item,exerciseId:foreign}]})).status).toBe(422);
+    const created=await post(a.api,"/api/gym/routines",payload);expect(created.status).toBe(201);
+    const {id}=await created.json<{id:string}>(),path=`/api/gym/routines/${id}`;
+    const saved=async()=>(await (await a.api(path)).json<Routine>());
+    expect((await saved()).items.map(i=>i.exerciseId??null)).toEqual([first,second,null]);
+    const old=await put(a.api,path,{...payload,items:[{...item,exerciseId:undefined}]});
+    expect(old.status).toBe(409);expect(await old.json()).toMatchObject({code:"exercise_links_refresh"});
+    expect((await saved()).items.map(i=>i.exerciseId??null)).toEqual([first,second,null]);
+    const duplicate=await post(a.api,path+"/duplicate");expect(duplicate.status).toBe(201);
+    const copy=await (await a.api("/api/gym/routines/"+(await duplicate.json<{id:string}>()).id)).json<Routine>();
+    expect(copy.items.map(i=>i.exerciseId??null)).toEqual([first,second,null]);
+    expect((await put(a.api,path,{...payload,items:[{...item,exerciseId:second},{...item,exerciseId:null}]})).status).toBe(200);
+    expect((await saved()).items.map(i=>i.exerciseId??null)).toEqual([second,null]);
+  });
+
+  it("isolates linked workout history, receipts, edits and foreign ids even for identical exercise names",async()=>{
+    const a=await login("catalog-session-a"),b=await login("catalog-session-b");
+    const first=await addExercise(a.api,"Polea"),second=await addExercise(a.api,"Mancuerna"),foreign=await addExercise(b.api,"Ajeno");
+    const make=(id:string|null,kg:number,date:string)=>({...session,date,cardio:null,sets:[{...session.sets[1]!,exerciseName:"Remo",exerciseId:id,kg,setOrder:0}]});
+    const data={...make(first,40,"2026-12-09"),operationId:crypto.randomUUID()};
+    const res=await post(a.api,"/api/gym/sessions",data);expect(res.status).toBe(201);
+    const {id}=await res.json<{id:string}>(),path=`/api/gym/sessions/${id}`;
+    const retry=await post(a.api,"/api/gym/sessions",data);expect(retry.status).toBe(200);expect(await retry.json()).toEqual({id});
+    expect((await post(a.api,"/api/gym/sessions",make(second,65,"2026-12-10"))).status).toBe(201);
+    expect((await post(a.api,"/api/gym/sessions",make(null,90,"2026-12-11"))).status).toBe(201);
+    expect((await post(a.api,"/api/gym/sessions",make(foreign,100,"2026-12-12"))).status).toBe(422);
+    const mixed={...data,operationId:crypto.randomUUID(),sets:[...data.sets,{...data.sets[0]!,exerciseId:second,setOrder:1}]};
+    expect((await post(a.api,"/api/gym/sessions",mixed)).status).toBe(422);
+    const q=new URLSearchParams([["exercise","Remo"],["exerciseId",first],["exerciseId",second],["exerciseId",foreign]]);
+    const last=await (await a.api(`/api/gym/last?${q}`)).json<{last:Record<string,{sets:{kg:number}[]}>,lastById:Record<string,{sets:{kg:number}[]}|null>}>();
+    expect(last.last.Remo!.sets[0]!.kg).toBe(90);
+    expect(last.lastById[first]!.sets[0]!.kg).toBe(40);expect(last.lastById[second]!.sets[0]!.kg).toBe(65);expect(last.lastById[foreign]).toBeNull();
+    expect(await (await b.api("/api/gym/last?exerciseId="+first)).json()).toMatchObject({lastById:{[first]:null}});
+    const before=await (await a.api(path)).json<{revision:string;sets:SessionInput["sets"]}>();
+    const edit=(payload:SessionInput)=>a.api(path,{method:"PUT",headers:{"If-Match":`"${before.revision}"`},...json(payload)});
+    const old=await edit({...make(first,50,"2026-12-09"),sets:[{...data.sets[0]!,exerciseId:undefined}]});
+    expect(old.status).toBe(409);expect(await old.json()).toMatchObject({code:"exercise_links_refresh"});
+    expect(await (await a.api(path)).json()).toEqual(before);
+    const many={...make(first,42,"2026-12-09"),sets:Array.from({length:12},(_,i)=>({...data.sets[0]!,setOrder:i,kg:42}))};
+    expect((await edit(many)).status).toBe(200);
+    const after=await (await a.api(path)).json<{sets:SessionInput["sets"]}>();
+    expect(after.sets).toHaveLength(12);expect(after.sets.every(s=>s.exerciseId===first)).toBe(true);
+    const marks=await (await a.api("/api/progreso/summary?today=2026-12-12")).json<{loadPrs:{exercise:string;exerciseId?:string;kg:number}[]}>();
+    expect(marks.loadPrs.filter(p=>p.exercise==="Remo").map(p=>[p.exerciseId??null,p.kg])).toEqual([[null,90],[second,65],[first,42]]);
+  });
+});

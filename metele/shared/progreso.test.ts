@@ -180,3 +180,11 @@ describe("goals", () => {
     expect(goalInput.safeParse({ title: "", kind: "Otro", startDate: "2026-12-01" }).error?.issues[0]?.message).toBe("Poné un nombre.");
   });
 });
+
+it("keeps homonyms and unlinked history separate while grouping a linked exercise across names",()=>{
+  const base:SetLike={sessionId:"a",date:"2026-12-21",exerciseName:"Remo",kg:42,reps:6,done:true,kind:"effective"};
+  const sets=[{...base,exerciseId:"a"},{...base,exerciseId:"a",exerciseName:"Remo polea",kg:52,sessionId:"b"},
+    {...base,exerciseId:"b",kg:80},{...base,kg:100}];
+  expect(topLoadPRs(sets).map(p=>[p.exerciseId??null,p.kg])).toEqual([[null,100],["b",80],["a",52]]);
+  expect(topPRs(sets).map(p=>[p.exerciseId??null,p.kg])).toEqual([[null,100],["b",80],["a",52]]);
+});

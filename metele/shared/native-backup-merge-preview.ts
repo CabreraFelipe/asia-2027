@@ -30,7 +30,12 @@ function childIndex(rows:SnapshotRow[],key:string) {
   }
   return grouped;
 }
-function childrenEqual(table:"workout_sets"|"routine_items"|"food_entries",a:SnapshotRow[],b:SnapshotRow[],parent:string) {
+function childrenEqual(table:"workout_sets"|"routine_items"|"food_entries",a:SnapshotRow[],b:SnapshotRow[],parent:string,catalogMatches?:ReadonlyMap<string,string>) {
+  // A linked child only matches after the catalog entry itself is verified.
+  if(catalogMatches){
+    if(a.some(row=>row.exercise_id!==null&&!catalogMatches.has(String(row.exercise_id))))return false;
+    a=a.map(row=>row.exercise_id===null?row:{...row,exercise_id:catalogMatches.get(String(row.exercise_id))!});
+  }
   const values=(rows:SnapshotRow[])=>rows.map(row=>signature(table,row,["id",parent])).sort();
   return JSON.stringify(values(a))===JSON.stringify(values(b));
 }
@@ -43,6 +48,7 @@ export function previewNativeMerge(input:unknown,current:unknown) {
   const sourceFoods=childIndex(source.tables.food_entries,"date"), destFoods=childIndex(destination.tables.food_entries,"date");
   const sourceDays=new Set(source.tables.daily_logs.map(row=>String(row.date)));
   const destDays=new Set(destination.tables.daily_logs.map(row=>String(row.date)));
+  const catalogMatches=new Map<string,string>();
   for(const table of Object.keys(KEYED) as Table[]) {
     const dest=destination.tables[table];
     const ids=new Map(dest.map(row=>[String(row.id),row]));
@@ -63,14 +69,20 @@ export function previewNativeMerge(input:unknown,current:unknown) {
         // Compare stored values, including raw JSON and timestamps. Different
         // import provenance is not proof of unequal user content.
         let equal=signature(table,row,["id","import_id"])===signature(table,matched,["id","import_id"]);
-        if(table==="workout_sessions") equal=equal&&childrenEqual("workout_sets",sourceSets.get(sourceId)??[],destSets.get(targetId)??[],"session_id");
-        if(table==="routines") equal=equal&&childrenEqual("routine_items",sourceItems.get(sourceId)??[],destItems.get(targetId)??[],"routine_id");
+        if(table==="workout_sessions") equal=equal&&childrenEqual("workout_sets",sourceSets.get(sourceId)??[],destSets.get(targetId)??[],"session_id",catalogMatches);
+        if(table==="routines") equal=equal&&childrenEqual("routine_items",sourceItems.get(sourceId)??[],destItems.get(targetId)??[],"routine_id",catalogMatches);
         if(table==="daily_logs") equal=equal&&childrenEqual("food_entries",sourceFoods.get(String(row.date))??[],destFoods.get(String(matched.date))??[],"date");
         state=equal?"matched":"conflict";
         // Photo metadata equality is not proof that the destination image exists.
         if(table==="photos"&&state==="matched") state="review";
       }
       decisions.push({table,sourceId,state,...(matched?{destinationId:String(matched.id)}:{})});
+    }
+    // exercises precedes routines and workout_sessions in KEYED. Reuse only
+    // unique, exact catalog matches (same ID or legacy unique key + same fields).
+    if(table==="exercises"){
+      const groups=Map.groupBy(decisions.filter(d=>d.table==="exercises"&&d.destinationId!==undefined),d=>d.destinationId!);
+      for(const [destinationId,group] of groups)if(group.length===1&&group[0]!.state==="matched")catalogMatches.set(group[0]!.sourceId,destinationId);
     }
   }
   // Food records without a day parent still need separate group-level review.

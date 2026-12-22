@@ -118,3 +118,12 @@ it("requires the exact selected catalog dependency and never silently unlinks a 
   expect(result.selectedSnapshot.tables.workout_sets[0]!.exercise_id).toBe("e1");
   expect(result.selectedSnapshot.tables.exercises).toEqual(a.tables.exercises);
 });
+
+it("does not join two exercises only because they share a name",()=>{
+  const a=fixture(),b=fixture();
+  b.tables.workout_sessions=[];b.tables.workout_sets=[];
+  a.tables.exercises.push(row("exercises",{id:"source",name:"Remo"}));
+  b.tables.exercises.push(row("exercises",{id:"dest",name:"Remo"}));
+  a.tables.workout_sets[0]!.exercise_id="source";
+  expect(()=>selectNativeMerge(a,b,[{table:"workout_sessions",sourceId:"s1"}])).toThrow("incluí también sus ejercicios");
+});

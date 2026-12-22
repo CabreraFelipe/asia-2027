@@ -9,7 +9,7 @@ export type Last = { sessionId: string; date: string; sessionName: string | null
 
 // Inputs stay strings while typing ("7," is valid mid-edit); parsed once on save.
 export type DraftSet = { kg: string; reps: string; rir: string; done: boolean };
-export type DraftExercise = { name: string; reps: string | null; restSec: number | null; group: string | null; note: string | null; sets: DraftSet[]; warmups: DraftSet[] };
+export type DraftExercise = { name: string; exerciseId?: string | null; reps: string | null; restSec: number | null; group: string | null; note: string | null; sets: DraftSet[]; warmups: DraftSet[] };
 export type Rest = { end: number; paused: number | null };
 export type Draft = {
   routineId: string; name: string; cardioPlan: string | null; date: string; start: number;
@@ -53,7 +53,7 @@ export const today = () => {
 
 export const draftFromRoutine = (r: Routine): Draft => ({
   routineId: r.id, name: r.name, cardioPlan: r.cardio, date: today(), start: Date.now(), cardio: "", rest: null, operationId: crypto.randomUUID(),
-  exercises: r.items.map((it) => ({ name: it.exerciseName, reps: it.reps, restSec: it.restSec, group: it.group, note: it.note, sets: Array.from({ length: Math.max(1, it.sets) }, emptySet), warmups: [] })),
+  exercises: r.items.map((it) => ({ name: it.exerciseName, exerciseId: it.exerciseId??null, reps: it.reps, restSec: it.restSec, group: it.group, note: it.note, sets: Array.from({ length: Math.max(1, it.sets) }, emptySet), warmups: [] })),
 });
 
 // Repetitions and RIR must be supplied as integers. Never silently round the user's log.
@@ -66,7 +66,7 @@ export function toSets(exercises: DraftExercise[]): SavedSet[] {
   return exercises.flatMap((e, exerciseOrder) => {
     const warm = e.warmups.filter((w) => w.kg.trim() || w.reps.trim() || w.done);
     return [...warm.map((s) => ({ s, kind: "warmup" as const })), ...e.sets.map((s) => ({ s, kind: "effective" as const }))].map(({ s, kind }, setOrder) => ({
-      exerciseName: e.name, exerciseOrder, setOrder, ...toSet(s), done: s.done, kind,
+      exerciseName: e.name, ...(e.exerciseId!==undefined?{exerciseId:e.exerciseId}:{}), exerciseOrder, setOrder, ...toSet(s), done: s.done, kind,
     }));
   });
 }
@@ -74,7 +74,7 @@ export function toSets(exercises: DraftExercise[]): SavedSet[] {
 export function exercisesFromSets(sets: SavedSet[]): DraftExercise[] {
   const groups = Map.groupBy(sets.toSorted((a, b) => a.exerciseOrder - b.exerciseOrder || a.setOrder - b.setOrder), (s) => s.exerciseOrder);
   return [...groups.values()].map((list) => ({
-    name: list[0]!.exerciseName, reps: null, restSec: null, group: null, note: null,
+    name: list[0]!.exerciseName, exerciseId: list[0]!.exerciseId??null, reps: null, restSec: null, group: null, note: null,
     warmups: list.filter((s) => s.kind === "warmup").map(fromSet),
     sets: list.filter((s) => s.kind === "effective").map(fromSet),
   }));

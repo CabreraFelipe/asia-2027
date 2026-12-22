@@ -112,7 +112,7 @@ describe("native selected restore transport",()=>{
   });
 });
 
-it("keeps public linked restores inactive until Gym editors preserve links, without modifying the account",async()=>{
+it("restores linked records through the public path with fresh destination ids and safe retries",async()=>{
   const {account,r}=await fixture();
   r.source.tables.exercises.push(row("exercises",{id:"e1",name:"Sentadilla"}));
   r.source.tables.workout_sessions.push(row("workout_sessions",{id:"s1",date:"2026-12-03",source:"app",created_at:1796083200123,revision:"initial"}));
@@ -120,7 +120,34 @@ it("keeps public linked restores inactive until Gym editors preserve links, with
   r.selection=[...r.selection,{table:"exercises",sourceId:"e1"},{table:"workout_sessions",sourceId:"s1"}];
   const blob=await encodeNativeRestoreRequest(r,new Map());
   const result=await account.api("/api/backup/native/restore",{method:"POST",headers:{[ACCOUNT_HEADER]:account.userId,"content-type":"application/octet-stream"},body:blob});
-  expect(result.status).toBe(409);
-  expect(await result.json()).toMatchObject({code:"exercise_links_not_active"});
-  expect(await captureNativeSnapshot(env.DB,account.userId)).toEqual(r.reviewed);
+  expect(result.status).toBe(200);
+  const restored=await captureNativeSnapshot(env.DB,account.userId);
+  const catalog=restored.tables.exercises[0]!,set=restored.tables.workout_sets[0]!;
+  expect(catalog.id).not.toBe("e1");expect(set.exercise_id).toBe(catalog.id);
+  const saved=await (await account.api("/api/gym/sessions/"+set.session_id)).json<{sets:{exerciseId?:string}[]}>();
+  expect(saved.sets[0]!.exerciseId).toBe(catalog.id);
+  const retry=await account.api("/api/backup/native/restore",{method:"POST",headers:{[ACCOUNT_HEADER]:account.userId,"content-type":"application/octet-stream"},body:blob});
+  expect(retry.status).toBe(200);
+  expect(await captureNativeSnapshot(env.DB,account.userId)).toEqual(restored);
+});
+
+it("reuses only a verified existing catalog exercise in a selected recovery, without duplicating it",async()=>{
+  const {account,r}=await fixture();
+  const destId=crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO exercises(id,user_id,legacy_ref,name,technique) VALUES (?,?,?,?,?)").bind(destId,account.userId,"legacy-remo","Remo","Polea").run();
+  r.reviewed=await captureNativeSnapshot(env.DB,account.userId);
+  const original={...r.reviewed.tables.exercises[0]!,id:"source-exercise"};
+  r.source.tables.exercises.push(original);
+  r.source.tables.workout_sessions.push(row("workout_sessions",{id:"s1",date:"2026-12-03",source:"app",created_at:1796083200123,revision:"initial"}));
+  r.source.tables.workout_sets.push(row("workout_sets",{id:"set1",session_id:"s1",exercise_name:"Remo",exercise_id:original.id,exercise_order:0,set_order:0,done:1,kind:"effective",kg:42,reps:8}));
+  r.selection=[...r.selection,{table:"workout_sessions",sourceId:"s1"}];
+  const altered=structuredClone(r);altered.source.tables.exercises[0]!.technique="Mancuerna";
+  await expect(encodeNativeRestoreRequest(altered,new Map())).rejects.toThrow("incluí también sus ejercicios");
+  const blob=await encodeNativeRestoreRequest(r,new Map());
+  const result=await account.api("/api/backup/native/restore",{method:"POST",headers:{[ACCOUNT_HEADER]:account.userId,"content-type":"application/octet-stream"},body:blob});
+  expect(result.status).toBe(200);
+  expect(await result.json()).toMatchObject({records:3});
+  const restored=await captureNativeSnapshot(env.DB,account.userId);
+  expect(restored.tables.exercises).toEqual(r.reviewed.tables.exercises);
+  expect(restored.tables.workout_sets[0]!.exercise_id).toBe(destId);
 });

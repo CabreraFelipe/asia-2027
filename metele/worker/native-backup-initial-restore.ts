@@ -55,7 +55,7 @@ function inserts(db: D1Database, table: InsertTable, userId: string, rows: Snaps
 // not an ID from the archive. No data may be silently omitted or truncated.
 type PhotoInput = { bucket: R2Bucket; bytes: ReadonlyMap<string, Uint8Array<ArrayBuffer>> };
 
-type RestoreMode = { kind: "empty" } | { kind: "selected"; reviewed: NativeSnapshot; profileSelected: boolean; historicalEvidence: ReturnType<typeof selectNativeMerge>["historicalEvidence"]; collectionKey?:string };
+type RestoreMode = { kind: "empty" } | { kind: "selected"; reviewed: NativeSnapshot; profileSelected: boolean; historicalEvidence: ReturnType<typeof selectNativeMerge>["historicalEvidence"]; exerciseMatches:ReadonlyMap<string,string>; collectionKey?:string };
 
 export async function restoreInitialNativeRecords(db: D1Database, userId: string, input: unknown, photoInput?: PhotoInput, operationId?:string) {
   const snapshot=validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
@@ -75,7 +75,7 @@ export async function restoreSelectedNativeRecords(db:D1Database,userId:string,i
   const selectionSignature=selection.map(row=>JSON.stringify([row.table,row.sourceId])).sort();
   const operation=operationId===undefined?undefined:await nativeRestoreOperation(operationId,JSON.stringify(["selected",snapshotSignature(source),snapshotSignature(current),selectionSignature,...(includeHistory?["archive-history"]:[])]));
   const collectionKey=includeHistory?await nativeHistoryKey(source):undefined;
-  const result=await writeWithReceipt(db,userId,selected.selectedSnapshot,{kind:"selected",reviewed:current,profileSelected:selected.profileSelected,historicalEvidence:selected.historicalEvidence,collectionKey},photoInput,operation);
+  const result=await writeWithReceipt(db,userId,selected.selectedSnapshot,{kind:"selected",reviewed:current,profileSelected:selected.profileSelected,historicalEvidence:selected.historicalEvidence,exerciseMatches:selected.exerciseMatches,collectionKey},photoInput,operation);
   return {...result,selectedGroups:selected.selectedGroups,retained:selected.retained,historyPending:includeHistory?Object.fromEntries(Object.keys(selected.historyCounts).map(key=>[key,0])):selected.historyCounts,historyArchived:includeHistory?selected.historyCounts:undefined};
 }
 
@@ -110,9 +110,9 @@ async function writeNativeRecords(db: D1Database, userId: string, input: unknown
   // Detach from mutable caller data before the first asynchronous operation.
   const snapshot = validateNativeRestoreValues(JSON.parse(JSON.stringify(validateNativeRestoreValues(input))));
   checkNativeOpaqueData(snapshot);
-  const rowCount = ORDER.reduce((sum, table) => sum + snapshot.tables[table].length, 0) + snapshot.tables.user_settings.length + snapshot.tables.photos.length;
+  const plan = planNativeRestore(snapshot,undefined,mode.kind==="selected"?mode.exerciseMatches:undefined);
+  const rowCount = ORDER.reduce((sum, table) => sum + plan.records[table].length, 0) + snapshot.tables.user_settings.length + plan.records.photos.length;
   checkNativeRestoreRows(rowCount);
-  const plan = planNativeRestore(snapshot);
   const photoRows = snapshot.tables.photos;
   if (photoRows.length > MAX_INITIAL_PHOTOS) throw new SnapshotError("Las fotos superan el límite de esta etapa.");
   if (photoRows.length !== (photoInput?.bytes.size ?? 0)) throw new SnapshotError("Faltan o sobran archivos de fotos.");

@@ -1,4 +1,4 @@
-import { planNativeRestore } from "./native-backup-restore-plan";
+import type { planNativeRestore } from "./native-backup-restore-plan";
 import { validateNativeRestoreValues } from "./native-backup-restore-values";
 import { SnapshotError, type SnapshotRow } from "./native-backup-snapshot";
 
@@ -44,7 +44,8 @@ export async function prepareNativeProvenance(input: unknown, plan: Plan) {
     }
   }
   for (const [table, rows] of Object.entries({...plan.records,legacy_blobs:plan.provenance.legacy_blobs})) {
-    const originals = snapshot.tables[table as keyof typeof snapshot.tables];
+    // Verified existing catalog matches are not new writes or new provenance.
+    const originals = snapshot.tables[table as keyof typeof snapshot.tables].filter(row=>table!=="exercises"||!plan.existingExerciseIds.has(String(row.id)));
     if (rows.length !== originals.length) throw new SnapshotError("Vínculos de respaldo no válidos.");
     for (const [i,row] of originals.entries()) {
       const mapped = rows[i]!;

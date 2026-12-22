@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
+import { clock, consistentExerciseLinks, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
 
 describe("plates", () => {
   it("loads an exact target with the fewest plates", () => {
@@ -81,4 +81,16 @@ describe("completion of each marked set", () => {
     expect(workoutCompletionIssue({ cardio: "10 min bici", sets: [warmup, base] })).toContain("Sentadilla · A1");
     expect(workoutCompletionIssue({ cardio: null, sets: [base, { ...warmup, done: false }, { ...base, done: false, kg: null, reps: null }] })).toBeNull();
   });
+});
+
+it("preserves missing link fields in pre-082 save receipts and rejects inconsistent linked groups",()=>{
+  const payload={date:"2026-12-21",name:"Rutina",durationSec:80,cardio:null,sets:[{exerciseName:"Remo",exerciseOrder:0,setOrder:0,kg:42,reps:8,rir:2,done:true,kind:"effective" as const}]};
+  const parsed=sessionInput.parse(payload);
+  expect(JSON.stringify(parsed)).toBe(JSON.stringify(payload));
+  const linked={...parsed.sets[0]!,exerciseId:"ex-a"};
+  expect(consistentExerciseLinks([linked,{...linked}])).toBe(true);
+  expect(consistentExerciseLinks([linked,{...linked,exerciseId:"ex-b"}])).toBe(false);
+  expect(consistentExerciseLinks([linked,{...linked,exerciseId:null}])).toBe(false);
+  expect(consistentExerciseLinks([linked,{...linked,exerciseName:"Otro"}])).toBe(false);
+  expect(consistentExerciseLinks([linked,{...linked,exerciseId:"ex-b",exerciseOrder:1}])).toBe(true);
 });

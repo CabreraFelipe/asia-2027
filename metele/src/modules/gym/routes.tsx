@@ -147,17 +147,42 @@ function RoutineDetailContent({ id }: { id: string }) {
   );
 }
 
-type ItemForm = { exerciseName: string; sets: string; reps: string; restSec: string; group: string; note: string };
-const toForm = (it: Item): ItemForm => ({ exerciseName: it.exerciseName, sets: String(it.sets), reps: it.reps ?? "", restSec: it.restSec === null ? "" : String(it.restSec), group: it.group ?? "", note: it.note ?? "" });
-const blankItem = (): ItemForm => ({ exerciseName: "", sets: "3", reps: "8–12", restSec: "90", group: "", note: "" });
+type ItemForm = { exerciseName: string; exerciseId: string | null; sets: string; reps: string; restSec: string; group: string; note: string };
+const toForm = (it: Item): ItemForm => ({ exerciseName: it.exerciseName, exerciseId: it.exerciseId??null, sets: String(it.sets), reps: it.reps ?? "", restSec: it.restSec === null ? "" : String(it.restSec), group: it.group ?? "", note: it.note ?? "" });
+const blankItem = (): ItemForm => ({ exerciseName: "", exerciseId: null, sets: "3", reps: "8–12", restSec: "90", group: "", note: "" });
 const orNull = (s: string) => s.trim() || null;
+
+// Explicit choices keep identical names distinct. Free text stays unlinked.
+function RoutineExerciseField({index,item,catalog,onChange}:{index:number;item:ItemForm;catalog:Exercise[];onChange:(patch:Partial<ItemForm>)=>void}) {
+  const [open,setOpen]=useState(false);
+  const matches=catalog.filter(x=>fold(`${x.name} ${x.muscles?.join(" ")??""}`).includes(fold(item.exerciseName.trim())));
+  const linked=catalog.find(x=>x.id===item.exerciseId);
+  return <div className="grid gap-2 min-w-0">
+    <Field id={`it-${index}-name`} label="Ejercicio (del catálogo o escrito)" required maxLength={200} autoComplete="off" value={item.exerciseName} onChange={e=>{
+      onChange({exerciseName:e.target.value,exerciseId:null});setOpen(true);
+    }} />
+    {(item.exerciseId||catalog.length>0)&&<div className="flex flex-wrap items-center justify-between gap-2">
+      {item.exerciseId&&<span className="text-sm text-soft">Vinculado al catálogo{linked?.muscles?.length?` · ${linked.muscles.join(", ")}`:""}</span>}
+      <Button type="button" variant="ghost" className="px-3 text-sm" aria-expanded={open} aria-controls={open?`exercise-options-${index}`:undefined} onClick={()=>setOpen(!open)}>{open?"Cerrar catálogo":item.exerciseId?"Cambiar ejercicio":"Elegir del catálogo"}</Button>
+      {item.exerciseId&&<Button type="button" variant="ghost" className="px-3 text-sm" onClick={()=>{onChange({exerciseId:null});setOpen(false);}}>Desvincular</Button>}
+    </div>}
+    {open&&catalog.length>0&&<div className="max-h-60 overflow-y-auto rounded-xl border border-line bg-night" id={`exercise-options-${index}`}>
+      {matches.slice(0,30).map(x=><button type="button" key={x.id} className="grid w-full min-h-11 gap-1 border-b border-line px-3 py-2 text-left last:border-b-0 hover:bg-line" onClick={()=>{onChange({exerciseName:x.name,exerciseId:x.id});setOpen(false);}}>
+        <span className="break-words font-bold">{x.name}</span>
+        <span className="break-words text-xs text-soft">{[x.muscles?.join(", "),x.technique?.slice(0,100),x.own?"Personalizado":"Importado"].filter(Boolean).join(" · ")}</span>
+      </button>)}
+      {!matches.length&&<p className="p-3 text-sm text-soft">No hay coincidencias. Podés escribir el ejercicio.</p>}
+      {matches.length>30&&<p className="p-3 text-sm text-soft">Escribí para filtrar más opciones.</p>}
+    </div>}
+  </div>;
+}
 
 function RoutineForm() {
   const api = useAccountApi();
   const { id } = useParams();
   const navigate = useNavigate();
   const existing = useLoad<Routine>(id ? `/gym/routines/${id}` : null);
-  const catalog = useLoad<{ exercises: { name: string }[] }>("/gym/exercises");
+  const catalog = useLoad<{ exercises: Exercise[] }>("/gym/exercises");
   const [form, setForm] = useState<{ name: string; cardio: string; items: ItemForm[] } | null>(id ? null : { name: "", cardio: "", items: [blankItem()] });
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -184,7 +209,7 @@ function RoutineForm() {
     const body = {
       name: form.name, cardio: orNull(form.cardio),
       items: form.items.map((it) => ({
-        exerciseName: it.exerciseName, sets: Number(it.sets), reps: orNull(it.reps),
+        exerciseName: it.exerciseName, exerciseId: it.exerciseId, sets: Number(it.sets), reps: orNull(it.reps),
         restSec: it.restSec.trim() === "" ? null : Number(it.restSec), group: orNull(it.group), note: orNull(it.note),
       })),
     };
@@ -210,7 +235,6 @@ function RoutineForm() {
           <Field id="r-cardio" label="Cardio pautado (opcional)" maxLength={300} placeholder="Ej.: 20 min · 5 km/h · pendiente 3 %" value={form.cardio} onChange={(e) => setForm({ ...form, cardio: e.target.value })} />
         </div>
       </Card>
-      <datalist id="gym-catalog">{catalog.data?.exercises.map((x) => <option key={x.name} value={x.name} />)}</datalist>
       {form.items.map((it, i) => (
         <Card key={i}>
           <fieldset className="grid gap-3">
@@ -222,7 +246,7 @@ function RoutineForm() {
                 <Button variant="ghost" type="button" className="px-3 text-danger" aria-label={`Quitar ejercicio ${i + 1}`} disabled={form.items.length === 1} onClick={() => setForm({ ...form, items: form.items.filter((_, j) => j !== i) })}>✕</Button>
               </span>
             </legend>
-            <Field id={`it-${i}-name`} label="Ejercicio (del catálogo o escrito)" list="gym-catalog" required maxLength={200} value={it.exerciseName} onChange={(e) => setItem(i, { exerciseName: e.target.value })} />
+            <RoutineExerciseField index={i} item={it} catalog={catalog.data?.exercises??[]} onChange={(patch)=>setItem(i,patch)} />
             <div className="grid grid-cols-3 gap-2">
               <Field id={`it-${i}-sets`} label="Series" inputMode="numeric" required value={it.sets} onChange={(e) => setItem(i, { sets: e.target.value })} />
               <Field id={`it-${i}-reps`} label="Reps" maxLength={40} value={it.reps} onChange={(e) => setItem(i, { reps: e.target.value })} />
