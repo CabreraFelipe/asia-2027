@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canReplaceDraftExercise, replaceDraftExercise, clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
+import { workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
 
 describe("plates", () => {
   it("loads an exact target with the fewest plates", () => {
@@ -128,5 +128,40 @@ describe("replacing a workout exercise", () => {
         expect(replaceDraftExercise(current, choice)).toBeNull();
       }
     }
+  });
+});
+
+describe("reordering workout blocks", () => {
+  const blank = { kg: "", reps: "", rir: "", done: false };
+  const item = (name: string, group: string | null = null) => ({ name, exerciseId: name, note: null, group, restSec: 90, sets: [blank], warmups: [] as typeof blank[] });
+  it("swaps whole contiguous groups and standalone exercises without changing any exercise object", () => {
+    const a = item("A"), b = item("B", "1"), c = item("C", "1"), d = item("D");
+    const original = [a, b, c, d];
+    expect(workoutBlockAt(original, 2)).toEqual({ start: 1, end: 2, movable: true });
+    const reordered = moveWorkoutBlock(original, 1, 1)!;
+    expect(reordered).toEqual([a, d, b, c]);
+    expect(reordered[2]).toBe(b);
+    expect(reordered[3]).toBe(c);
+    expect(original).toEqual([a, b, c, d]);
+    expect(moveWorkoutBlock(reordered, 2, -1)).toEqual(original);
+    expect(moveWorkoutBlock(original, 2, -1)).toBeNull();
+    expect(moveWorkoutBlock(original, 0, -1)).toBeNull();
+    expect(moveWorkoutBlock(original, 3, 1)).toBeNull();
+  });
+  it("keeps entered sets, partially entered warmups, and their entire grouped round fixed", () => {
+    const a = item("A"), b = item("B", "1"), c = { ...item("C", "1"), warmups: [{ ...blank, kg: "0" }] }, d = item("D");
+    const original = [a, b, c, d];
+    expect(moveWorkoutBlock(original, 0, 1)).toBeNull();
+    expect(moveWorkoutBlock(original, 1, 1)).toBeNull();
+    expect(moveWorkoutBlock(original, 3, -1)).toBeNull();
+    expect(moveWorkoutBlock([{ ...a, sets: [{ ...blank, done: true }] }, d], 1, -1)).toBeNull();
+  });
+  it("does not break up noncontiguous groups or permit invalid indices", () => {
+    const original = [item("A", "1"), item("B"), item("C", "1"), item("D")];
+    expect(workoutBlockAt(original, 0)?.movable).toBe(false);
+    expect(moveWorkoutBlock(original, 1, -1)).toBeNull();
+    expect(moveWorkoutBlock(original, 1, 1)).toBeNull();
+    expect(moveWorkoutBlock(original, -1, 1)).toBeNull();
+    expect(moveWorkoutBlock(original, 1.5, 1)).toBeNull();
   });
 });

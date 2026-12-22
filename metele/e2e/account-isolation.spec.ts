@@ -1666,3 +1666,68 @@ test("changes an untouched exercise only for this workout, without moving record
   const routines = (await (await page.request.get("/api/gym/routines")).json()).routines;
   expect(routines[0].items[0]).toMatchObject({ exerciseId: original, note: "Usá la polea", sets: 1, restSec: 180 });
 });
+
+test("reorders untouched exercises and superseries, keeps the active exercise and recorded work intact", async ({ page }, info) => {
+  await signIn(page, `order-workout-${info.project.name}-${Date.now()}@test.example`);
+  const headers = { Origin: "http://localhost:5287" };
+  const names = ["Sentadilla", "Remo", "Press", "Fondos"];
+  const items = names.map((exerciseName, i) => ({ exerciseName, sets: 1, reps: "8", restSec: 180, group: i === 1 || i === 2 ? "A" : null, note: null }));
+  const r = await page.request.post("/api/gym/routines", { headers, data: { name: "Rutina a ordenar", cardio: null, items } });
+  expect(r.status()).toBe(201);
+  await page.goto(`/gym/rutina/${(await r.json()).id}`);
+  await visibleAction(page.getByRole("button", { name: "Empezar entrenamiento" }));
+  const kg = page.getByLabel("S1 · kg", { exact: true });
+  const reps = page.getByLabel("S1 · repeticiones", { exact: true });
+  const made = page.getByLabel("S1 · hecha", { exact: true });
+  await kg.fill("42");
+  await reps.fill("8");
+  await made.check();
+  const pause = page.getByRole("button", { name: "Pausar", exact: true });
+  await expect(pause).toBeVisible();
+  await visibleAction(page.getByRole("button", { name: "Siguiente →", exact: true }));
+  await expect(page.getByRole("region", { name: "Ejercicio activo: Remo" })).toBeVisible();
+  await visibleAction(page.getByRole("button", { name: "Ver rutina", exact: true }));
+  const list = page.locator("#gym-exercise-list");
+  await expect(list.getByRole("button", { name: "Bajar superserie A (Remo)" })).toHaveCount(0);
+  await visibleAction(list.getByRole("button", { name: "Ordenar ejercicios", exact: true }));
+  await expect(list.getByRole("button", { name: "Bajar Sentadilla", exact: true })).toBeDisabled();
+  await expect(list.getByRole("button", { name: "Subir superserie A (Remo)", exact: true })).toBeDisabled();
+  await expect(list.getByRole("button", { name: "Subir Press", exact: true })).toHaveCount(0);
+  await visibleAction(list.getByRole("button", { name: "Bajar superserie A (Remo)", exact: true }));
+  await expect(list.locator("button[data-exercise]")).toHaveText([/Sentadilla/, /Fondos/, /Remo/, /Press/]);
+  await expect(page.getByRole("region", { name: "Ejercicio activo: Remo" })).toBeVisible();
+  await expect(list.locator("button[data-exercise][aria-current=step]")).toContainText("Remo");
+  await expect(kg).toHaveValue("");
+  await expect(pause).toBeVisible();
+  await expect(list.getByRole("button", { name: "Subir Fondos", exact: true })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await visibleAction(list.getByRole("button", { name: "Pronto", exact: true }));
+  await expect(list.getByRole("button", { name: "Bajar superserie A (Remo)" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Ejercicio activo: Fondos" })).toBeVisible();
+  await visibleAction(page.getByRole("button", { name: "Ver rutina", exact: true }));
+  await expect(list.locator("button[data-exercise]")).toHaveText([/Sentadilla/, /Fondos/, /Remo/, /Press/]);
+  await visibleAction(list.locator("button[data-exercise]").filter({ hasText: "Sentadilla" }));
+  await expect(kg).toHaveValue("42");
+  await expect(made).toBeChecked();
+  await visibleAction(page.getByRole("button", { name: "Siguiente →", exact: true }));
+  await expect(page.getByRole("region", { name: "Ejercicio activo: Fondos" })).toBeVisible();
+  await kg.fill("0");
+  await visibleAction(page.getByRole("button", { name: "Ver rutina", exact: true }));
+  await visibleAction(list.getByRole("button", { name: "Ordenar ejercicios", exact: true }));
+  await expect(list.getByRole("button", { name: "Bajar Fondos", exact: true })).toBeDisabled();
+  await expect(list.getByRole("button", { name: "Subir superserie A (Remo)", exact: true })).toBeDisabled();
+  await reps.fill("8");
+  await made.check();
+  await visibleAction(page.getByRole("button", { name: "Finalizar y guardar", exact: true }));
+  await confirmFinish(page);
+  const sessions = (await (await page.request.get("/api/gym/sessions")).json()).sessions;
+  expect(sessions[0].sets).toMatchObject([
+    { exerciseName: "Sentadilla", exerciseOrder: 0, kg: 42, reps: 8, done: true },
+    { exerciseName: "Fondos", exerciseOrder: 1, kg: 0, reps: 8, done: true },
+    { exerciseName: "Remo", exerciseOrder: 2, done: false },
+    { exerciseName: "Press", exerciseOrder: 3, done: false },
+  ]);
+  const routines = (await (await page.request.get("/api/gym/routines")).json()).routines;
+  expect(routines[0].items.map((it: { exerciseName: string }) => it.exerciseName)).toEqual(names);
+});
