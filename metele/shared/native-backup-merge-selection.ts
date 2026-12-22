@@ -1,3 +1,4 @@
+import { planRoutineIds, snapshotGymPlan } from "./gym-plan";
 import { snapshotRoutineOrigin } from "./gym-routine-origin";
 import { previewNativeMerge } from "./native-backup-merge-preview";
 import { checkNativeOpaqueData } from "./native-backup-opaque-data";
@@ -69,15 +70,22 @@ export function selectNativeMerge(input:unknown,current:unknown,selection:readon
   // A session's origin must be newly selected or an exact verified match.
   // A matched routine is a placeholder only; never copy its items or modify it.
   const routineMatches = new Map<string, string>();
-  for (const session of tables.workout_sessions) {
-    const origin = snapshotRoutineOrigin(session);
-    if (typeof origin !== "string" || routineIds.has(origin)) continue;
+  const includeRoutine = (origin: string, message: string) => {
+    if (routineIds.has(origin)) return;
     const match = available.get(selectionKey("routines", origin));
     const original = source.tables.routines.find(row => row.id === origin);
-    if (!original || match?.state !== "matched" || !match.destinationId) throw new SnapshotError("Para recuperar ese entrenamiento, incluí también la rutina que usaste.");
+    if (!original || match?.state !== "matched" || !match.destinationId) throw new SnapshotError(message);
     routineMatches.set(origin, match.destinationId);
     routineIds.add(origin);
     tables.routines.push({ ...original, import_id: null });
+  };
+  for (const session of tables.workout_sessions) {
+    const origin = snapshotRoutineOrigin(session);
+    if (typeof origin === "string") includeRoutine(origin, "Para recuperar ese entrenamiento, incluí también la rutina que usaste.");
+  }
+  for (const settings of tables.user_settings) {
+    const plan = snapshotGymPlan(settings.prefs);
+    if (plan) for (const origin of planRoutineIds(plan)) includeRoutine(origin, "Para recuperar tu planificación de gym, incluí también las rutinas que elegiste.");
   }
   tables.food_entries.push(...source.tables.food_entries.filter(row=>dates.has(row.date)).map(row=>({...row})));
   // A required exercise must be newly selected or an exact verified existing

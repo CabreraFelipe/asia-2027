@@ -127,6 +127,13 @@
       "when": 1797288900000,
       "tag": "0017_exercise_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797288960000,
+      "tag": "0018_gym_plan_coach_isolation",
+      "breakpoints": true
     }
   ]
 }

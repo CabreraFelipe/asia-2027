@@ -1,3 +1,4 @@
+import { GYM_PLAN_KEY, gymPlanOf, remapGymPlan } from "./gym-plan";
 import { remapSnapshotRoutineOrigin, snapshotRoutineOrigin } from "./gym-routine-origin";
 import { validateNativeSnapshot, SnapshotError, type SnapshotRow } from "./native-backup-snapshot";
 
@@ -92,10 +93,13 @@ export function planNativeRestore(input: unknown, allocate: () => string = () =>
       // when the exact source plan is part of this restore.
       if(typeof copy.prefs==="string") {
         const prefs:unknown=JSON.parse(copy.prefs);
+        const gymPlan = gymPlanOf(prefs);
         if(prefs && typeof prefs==="object" && !Array.isArray(prefs) && "dietaPlanId" in prefs && typeof prefs.dietaPlanId==="string") {
           const fresh=maps.get("nutrition_plans")?.get(prefs.dietaPlanId);
           if(fresh) copy.prefs=JSON.stringify({...prefs,dietaPlanId:fresh});
         }
+        // A new operational revision invalidates any pre-restore assignment.
+        if (gymPlan) copy.prefs=JSON.stringify({ ...JSON.parse(copy.prefs), [GYM_PLAN_KEY]: { ...remapGymPlan(gymPlan, id => mapped("routines", id)), revision: crypto.randomUUID() } });
       }
       return copy;
     }),

@@ -9,9 +9,11 @@ import { ROUTINE_ORIGIN_KEY, routineOriginOf } from "../../shared/gym-routine-or
 import { chunk } from "../data";
 import { exercises, routineItems, routines, workoutReceipts, workoutSessions, workoutSets } from "../db/schema";
 import { type AppEnv, db } from "../session";
+import { registerGymPlan } from "./gym-plan";
 
 // Mounted at /api/gym behind requireUser: c.get("userId") is always set. Every query must filter by it.
 export const gym = new Hono<AppEnv>();
+registerGymPlan(gym);
 
 type Db = ReturnType<typeof db>;
 type C = Context<AppEnv>;
