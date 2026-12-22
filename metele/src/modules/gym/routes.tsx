@@ -8,7 +8,8 @@ import { Button, Card, Field, Status } from "../../ui";
 import { EditSession, GymHistory } from "./history";
 import { WorkoutSummary } from "./summary";
 import { draftFromRoutine, draftLockName, fmtRest, type Item, keyFor, loadDraft, type Routine, sameDraft, saveDraft } from "./model";
-import { inputCls, PlateCalc, Train } from "./train";
+import { inputCls, Train } from "./train";
+import { PlateCalc } from "./plate-calculator";
 
 const linkCls = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 font-bold hover:bg-line";
 const primaryCls = "inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4 font-bold text-night hover:bg-accent-hi";

@@ -1731,3 +1731,71 @@ test("reorders untouched exercises and superseries, keeps the active exercise an
   const routines = (await (await page.request.get("/api/gym/routines")).json()).routines;
   expect(routines[0].items.map((it: { exerciseName: string }) => it.exerciseName)).toEqual(names);
 });
+
+test("custom plate counts determine attainable loads and warmups, persist only for the account, and work inside a session", async ({ page, context }, info) => {
+  const suffix = `${info.project.name}-${Date.now()}`;
+  const address = `plate-stock-a-${suffix}@test.example`;
+  await signIn(page, address);
+  await page.goto("/gym/discos");
+  const target = page.getByLabel("Carga total (kg)", { exact: true });
+  const bar = page.getByLabel("Barra (kg)", { exact: true });
+  const mode = page.getByRole("button", { name: /Discos disponibles/ });
+  await expect(mode).toContainText("Estándar");
+  await expect(bar).toHaveValue("20");
+  await target.fill("100");
+  await expect(page.getByRole("status").filter({ hasText: "Carga total" })).toContainText("100 kg");
+  await visibleAction(mode);
+  await page.getByLabel("Pares de 20 kg", { exact: true }).fill("51");
+  const save = page.getByRole("button", { name: "Guardar discos", exact: true });
+  await expect(save).toBeDisabled();
+  await page.getByLabel("Pares de 20 kg", { exact: true }).fill("1");
+  await page.getByLabel("Pares de 10 kg", { exact: true }).fill("1");
+  await visibleAction(save);
+  await expect(mode).toContainText("Personalizados");
+  const result = page.getByRole("status").filter({ hasText: "Carga más cercana por debajo" });
+  await expect(result).toContainText("80 kg");
+  await expect(result).toContainText("1 × 20 kg · 1 × 10 kg");
+  await expect(result.getByRole("listitem")).toHaveText([/20 kg.*8 reps/, /40 kg.*5 reps/, /60 kg.*3 reps/]);
+  await page.reload();
+  await expect(mode).toContainText("Personalizados");
+  await target.fill("100");
+  await expect(result).toContainText("80 kg");
+  await visibleAction(mode);
+  await expect(page.getByLabel("Pares de 20 kg", { exact: true })).toHaveValue("1");
+  await expect(page.getByLabel("Pares de 25 kg", { exact: true })).toHaveValue("0");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+  const routine = await page.request.post("/api/gym/routines", {
+    headers: { Origin: "http://localhost:5287" },
+    data: { name: "Rutina de discos", cardio: null, items: [{ exerciseName: "Press con barra", sets: 2, reps: "8", restSec: 90, group: null, note: null }] },
+  });
+  expect(routine.status()).toBe(201);
+  await page.goto(`/gym/rutina/${(await routine.json()).id}`);
+  await visibleAction(page.getByRole("button", { name: "Empezar entrenamiento" }));
+  await visibleAction(page.getByText("Discos y aproximación", { exact: true }));
+  await expect(mode).toContainText("Personalizados");
+  await target.fill("100");
+  await expect(result).toContainText("80 kg");
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("S1 · hecha", { exact: true })).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+  const other = await context.newPage();
+  await signIn(other, `plate-stock-b-${suffix}@test.example`);
+  await other.goto("/gym/discos");
+  await expect(other.getByRole("button", { name: /Discos disponibles/ })).toContainText("Estándar");
+  await other.getByLabel("Carga total (kg)", { exact: true }).fill("100");
+  await expect(other.getByRole("status").filter({ hasText: "Carga total" })).toContainText("100 kg");
+  await signIn(other, address);
+  await other.goto("/gym/discos");
+  const originalMode = other.getByRole("button", { name: /Discos disponibles/ });
+  await expect(originalMode).toContainText("Personalizados");
+  await other.getByLabel("Carga total (kg)", { exact: true }).fill("100");
+  await expect(other.getByRole("status").filter({ hasText: "Carga más cercana por debajo" })).toContainText("80 kg");
+  await visibleAction(originalMode);
+  await visibleAction(other.getByRole("button", { name: "Volver a discos estándar", exact: true }));
+  await expect(originalMode).toContainText("Estándar");
+  await expect(other.getByRole("status").filter({ hasText: "Carga total" })).toContainText("100 kg");
+  await other.reload();
+  await expect(originalMode).toContainText("Estándar");
+});

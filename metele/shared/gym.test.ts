@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
+import { PLATES, MAX_PLATE_PAIRS, validPlateInventory, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
 
 describe("plates", () => {
   it("loads an exact target with the fewest plates", () => {
@@ -163,5 +163,51 @@ describe("reordering workout blocks", () => {
     expect(moveWorkoutBlock(original, 1, 1)).toBeNull();
     expect(moveWorkoutBlock(original, -1, 1)).toBeNull();
     expect(moveWorkoutBlock(original, 1.5, 1)).toBeNull();
+  });
+});
+
+describe("finite plate inventory", () => {
+  it("never uses more pairs than available and finds the closest attainable lower load", () => {
+    const inventory = [0, 1, 0, 1, 0, 0, 0];
+    expect(plates(100, 20, inventory)).toEqual({ actual: 80, perSide: [20, 10], exact: false });
+    expect(plates(60, 20, inventory)).toEqual({ actual: 60, perSide: [20], exact: true });
+    expect(plates(100, 20, PLATES.map(() => 0))).toEqual({ actual: 20, perSide: [], exact: false });
+  });
+  it("chooses the exact load with fewest available plates, including non-greedy combinations and repeated pairs", () => {
+    expect(plates(100, 20, [1, 2, 0, 0, 0, 0, 0])).toEqual({ actual: 100, perSide: [20, 20], exact: true });
+    expect(plates(100, 20, [0, 2, 0, 2, 0, 0, 0])).toEqual({ actual: 100, perSide: [20, 20], exact: true });
+    expect(plates(140, 20, [0, 3, 0, 0, 0, 0, 0])).toEqual({ actual: 140, perSide: [20, 20, 20], exact: true });
+  });
+  it("keeps every approximation attainable with the same equipment and below the requested working load", () => {
+    const inventory = [0, 1, 0, 1, 0, 0, 0];
+    const rows = warmups(80, 20, inventory);
+    expect(rows).toEqual([{ kg: 20, reps: 8 }, { kg: 40, reps: 5 }, { kg: 60, reps: 3 }]);
+    for (const row of rows) expect(plates(row.kg, 20, inventory)?.exact).toBe(true);
+    expect(warmups(20, 20, PLATES.map(() => 0))).toEqual([]);
+  });
+  it("rejects malformed counts instead of reverting to assumed unlimited equipment", () => {
+    const bad = [[1, 2], [-1, 1, 1, 1, 1, 1, 1], [1.5, 1, 1, 1, 1, 1, 1], [MAX_PLATE_PAIRS + 1, 0, 0, 0, 0, 0, 0], [NaN, 0, 0, 0, 0, 0, 0]];
+    for (const value of bad) {
+      expect(validPlateInventory(value)).toBe(false);
+      expect(plates(100, 20, value)).toBeNull();
+      expect(warmups(100, 20, value)).toEqual([]);
+    }
+    expect(validPlateInventory([0, 0, 0, 0, 0, 0, MAX_PLATE_PAIRS])).toBe(true);
+    expect(validPlateInventory(["1", 0, 0, 0, 0, 0, 0])).toBe(false);
+    expect(validPlateInventory(null)).toBe(false);
+  });
+  it("matches exhaustive small-inventory combinations for maximum load and minimal pair count", () => {
+    const inventory = [1, 2, 1, 2, 1, 1, 1];
+    let all = [{ weight: 0, count: 0 }];
+    PLATES.forEach((p, i) => {
+      all = all.flatMap(x => Array.from({ length: inventory[i]! + 1 }, (_, n) => ({ weight: x.weight + 2 * p * n, count: x.count + n })));
+    });
+    for (let target = 20; target <= 190; target += 0.25) {
+      const best = all.filter(x => x.weight + 20 <= target).sort((a, b) => b.weight - a.weight || a.count - b.count)[0]!;
+      const p = plates(target, 20, inventory)!;
+      expect(p.actual).toBe(best.weight + 20);
+      expect(p.perSide.length).toBe(best.count);
+      expect(PLATES.every((weight, i) => p.perSide.filter(x => x === weight).length <= inventory[i]!)).toBe(true);
+    }
   });
 });
