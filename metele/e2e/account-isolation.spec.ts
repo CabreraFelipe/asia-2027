@@ -122,9 +122,11 @@ test("lost save response is recoverable after reload without a duplicate", async
   await expect(page.getByRole("button", { name: "Reintentar guardado" })).toBeEnabled();
   await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
   await test.step("Retry exact saved request", () => visibleAction(page.getByRole("button", { name: "Reintentar guardado" })));
-  await expect(page).toHaveURL(/\/gym\/historial$/);
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
   const data = await (await page.request.get("/api/gym/sessions")).json();
   expect(data.sessions).toHaveLength(1);
+  await expect(page).toHaveURL(new RegExp(`/gym/resumen/${data.sessions[0].id}$`));
+  await expect(page.getByRole("heading", { name: "Entrenamiento guardado", exact: true })).toBeVisible();
   expect(data.sessions[0].sets[0]).toMatchObject({ kg: 42, reps: 8, done: true });
 });
 
@@ -597,9 +599,14 @@ test("an empty or warmups-only workout stays editable; explicit cardio can be sa
   await page.getByLabel("Cardio realizado (opcional)").fill("15 min caminata");
   await visibleAction(finish);
   await confirmFinish(page);
-  await expect(page).toHaveURL(/\/gym\/historial$/);
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
   const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
   expect(sessions).toHaveLength(1);
+  await expect(page).toHaveURL(new RegExp(`/gym/resumen/${sessions[0].id}$`));
+  await expect(page.getByRole("heading", { name: "Entrenamiento guardado", exact: true })).toBeVisible();
+  await expect(page.getByTestId("summary-sets")).toHaveText("0");
+  await expect(page.getByTestId("summary-exercises")).toHaveText("0");
+  await expect(page.getByText("15 min caminata", { exact: true })).toBeVisible();
   expect(sessions[0].cardio).toBe("15 min caminata");
   expect(sessions[0].sets.some((s: { kind: string; done: boolean }) => s.kind === "effective" && s.done)).toBe(false);
 });
@@ -629,9 +636,11 @@ test("a rejected legacy pending request unlocks the saved draft without losing i
   await expect(page.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
   await visibleAction(page.getByRole("button", { name: "Finalizar y guardar" }));
   await confirmFinish(page);
-  await expect(page).toHaveURL(/\/gym\/historial$/);
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
   const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
   expect(sessions).toHaveLength(1);
+  await expect(page).toHaveURL(new RegExp(`/gym/resumen/${sessions[0].id}$`));
+  await expect(page.getByRole("heading", { name: "Entrenamiento guardado", exact: true })).toBeVisible();
   expect(sessions[0].sets[0]).toMatchObject({ kg: 42, reps: 8, done: true });
 });
 
@@ -657,9 +666,11 @@ test("an active workout rejects fractional repetitions and RIR without rounding 
   await page.getByLabel("S1 · kg", { exact: true }).fill("42,5");
   await visibleAction(finish);
   await confirmFinish(page);
-  await expect(page).toHaveURL(/\/gym\/historial$/);
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
   const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
   expect(sessions).toHaveLength(1);
+  await expect(page).toHaveURL(new RegExp(`/gym/resumen/${sessions[0].id}$`));
+  await expect(page.getByRole("heading", { name: "Entrenamiento guardado", exact: true })).toBeVisible();
   expect(sessions[0].sets[0]).toMatchObject({ kg: 42.5, reps: 8, rir: 2, done: true });
 });
 
@@ -718,9 +729,11 @@ test("the workout identifies every incomplete marked row before allowing a save"
   await page.getByLabel("A1 · repeticiones", { exact: true }).fill("8");
   await visibleAction(finish);
   await confirmFinish(page);
-  await expect(page).toHaveURL(/\/gym\/historial$/);
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
   const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
   expect(sessions).toHaveLength(1);
+  await expect(page).toHaveURL(new RegExp(`/gym/resumen/${sessions[0].id}$`));
+  await expect(page.getByRole("heading", { name: "Entrenamiento guardado", exact: true })).toBeVisible();
   expect(sessions[0].cardio).toBe("10 min caminata");
   expect(sessions[0].sets.slice(0, 3)).toMatchObject([
     { kind: "warmup", kg: 20, reps: 8, done: true },
@@ -797,9 +810,11 @@ test("focused workout navigation retains every exercise and reveals an error on 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await visibleAction(finish);
   await confirmFinish(page);
-  await expect(page).toHaveURL(/\/gym\/historial$/);
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
   const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
   expect(sessions).toHaveLength(1);
+  await expect(page).toHaveURL(new RegExp(`/gym/resumen/${sessions[0].id}$`));
+  await expect(page.getByRole("heading", { name: "Entrenamiento guardado", exact: true })).toBeVisible();
   expect(sessions[0].sets).toMatchObject([
     { exerciseName: "Sentadilla", kg: 42.5, reps: 8, done: true },
     { exerciseName: "Remo", kg: 25, reps: 8, rir: 2, done: true },
@@ -1369,4 +1384,68 @@ test("closing a goal uses a Metele confirmation without losing the form on cance
   await expect(edit).toHaveCount(0);
   expect(await state()).toMatchObject({ status: "Cerrada", result: "Resultado sintético", isPrimary: false });
   expect(native).toBe(0);
+});
+
+test("the saved recap uses the exact receipt id, excludes unmade and warmup sets, and stays account-scoped", async ({ page, context }, info) => {
+  const suffix = `${info.project.name}-${Date.now()}`;
+  await signIn(page, `recap-a-${suffix}@test.example`);
+  const name = "Rutina de resumen";
+  // A distinct session with the same name and a later date must never substitute for the saved receipt.
+  const decoy = await page.request.post("/api/gym/sessions", {
+    headers: { Origin: "http://localhost:5287" },
+    data: { name, date: "2099-01-01", durationSec: 91, cardio: null, sets: [{ exerciseName: "Sentadilla", exerciseOrder: 0, setOrder: 0, kg: 99, reps: 2, rir: null, done: true, kind: "effective" }] },
+  });
+  expect(decoy.status()).toBe(201);
+  const { id: decoyId } = await decoy.json();
+  await startDraft(page, name);
+  await visibleAction(page.getByRole("button", { name: "Agregar aproximación", exact: true }));
+  await page.getByLabel("A1 · kg", { exact: true }).fill("20");
+  await page.getByLabel("A1 · repeticiones", { exact: true }).fill("5");
+  await page.getByLabel("A1 · hecha", { exact: true }).check();
+  await page.getByLabel("S2 · kg", { exact: true }).fill("500");
+  await page.getByLabel("S2 · repeticiones", { exact: true }).fill("8");
+  await page.getByLabel("Cardio realizado (opcional)").fill("5 min caminata");
+  let failRecap = true;
+  await page.route("**/api/gym/sessions/*", async route => {
+    if (route.request().method() === "GET" && failRecap) {
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Error sintético de lectura" }) });
+    } else await route.continue();
+  });
+  await visibleAction(page.getByRole("button", { name: "Finalizar y guardar", exact: true }));
+  await confirmFinish(page);
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
+  const { sessions } = await (await page.request.get("/api/gym/sessions")).json();
+  expect(sessions).toHaveLength(2);
+  const saved = sessions.find((s: { id: string }) => s.id !== decoyId);
+  expect(saved).toBeDefined();
+  const url = `/gym/resumen/${saved.id}`;
+  await expect(page).toHaveURL(new RegExp(`${url}$`));
+  await expect(page.getByRole("alert")).toContainText("No pudimos cargar este resumen.");
+  await expect(page.getByRole("button", { name: "Reintentar guardado", exact: true })).toHaveCount(0);
+  failRecap = false;
+  await page.getByRole("button", { name: "Reintentar", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Entrenamiento guardado", exact: true })).toBeVisible();
+  await expect(page.getByTestId("summary-sets")).toHaveText("1");
+  await expect(page.getByTestId("summary-exercises")).toHaveText("1");
+  await expect(page.getByTestId("summary-exercise-list")).toContainText("42 kg × 8 reps");
+  await expect(page.getByTestId("summary-exercise-list")).not.toContainText(/99 kg|500 kg|20 kg/);
+  await expect(page.getByText("5 min caminata", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await page.reload();
+  await expect(page.getByTestId("summary-sets")).toHaveText("1");
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toHaveLength(2);
+  await page.getByRole("link", { name: "Ver historial", exact: true }).click();
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  const savedCard = page.locator("details").filter({ has: page.locator(`a[href="${url}"]`) });
+  await savedCard.locator("summary").click();
+  await visibleAction(savedCard.getByRole("link", { name: "Ver resumen", exact: true }));
+  await expect(page).toHaveURL(new RegExp(`${url}$`));
+  await expect(page.getByTestId("summary-sets")).toHaveText("1");
+  const other = await context.newPage();
+  await signIn(other, `recap-b-${suffix}@test.example`);
+  await other.goto(url);
+  await expect(other.getByRole("alert")).toContainText("No encontramos ese entrenamiento.");
+  await expect(other.getByText(name, { exact: true })).toHaveCount(0);
+  await expect(other.getByTestId("summary-sets")).toHaveCount(0);
+  expect((await (await other.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
 });

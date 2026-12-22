@@ -72,6 +72,7 @@ export function GymHistory() {
                   <p className="text-xs text-soft">{SOURCE[s.source]} · solo lectura.</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
+                    <Link to={`/gym/resumen/${encodeURIComponent(s.id)}`} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-bold hover:bg-line">Ver resumen</Link>
                     <Link to={`/gym/historial/${s.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-bold hover:bg-line">Editar</Link>
                     <Button variant="ghost" type="button" className="text-danger" onClick={() => remove(s)}>Borrar</Button>
                   </div>

@@ -53,9 +53,11 @@ test("log a food, a weigh-in and a workout, then see them on Inicio", async ({ p
   await page.getByLabel("S1 · hecha", { exact: true }).check();
   await page.getByRole("button", { name: "Finalizar y guardar" }).click();
   await page.getByRole("dialog", { name: "¿Finalizar entrenamiento?", exact: true }).getByRole("button", { name: "Guardar", exact: true }).click();
-  await expect(page).toHaveURL(/\/gym\/historial$/);
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
   const workouts = await (await page.request.get("/api/gym/sessions")).json();
   expect(workouts.sessions).toHaveLength(1);
+  await expect(page).toHaveURL(new RegExp(`/gym/resumen/${workouts.sessions[0].id}$`));
+  await expect(page.getByRole("heading", { name: "Entrenamiento guardado", exact: true })).toBeVisible();
   expect(workouts.sessions[0].sets[0]).toMatchObject({ kg: 20, reps: 8, done: true });
 
   await page.goto("/");

@@ -400,7 +400,7 @@ export function Train() {
       // If the route/account changed, leave the durable receipt request for a safe retry.
       if (lease.current !== token) return;
       if (!persist(null)) return;
-      navigate("/gym/historial");
+      navigate(`/gym/resumen/${encodeURIComponent(result.id)}`, { replace: true });
     } catch (e) {
       if (lease.current !== token) return;
       if (e instanceof ApiError && e.status === 422 && e.code === "workout_completion_required") {
