@@ -123,6 +123,7 @@ export const workoutSets = sqliteTable(
       .notNull()
       .references(() => workoutSessions.id, { onDelete: "cascade" }),
     exerciseName: text("exercise_name").notNull(),
+    exerciseId: text("exercise_id").references(() => exercises.id, { onDelete: "set null" }),
     exerciseOrder: integer("exercise_order").notNull(),
     setOrder: integer("set_order").notNull(),
     kg: real("kg"),
@@ -131,7 +132,7 @@ export const workoutSets = sqliteTable(
     done: integer("done", { mode: "boolean" }).notNull(),
     kind: text("kind", { enum: ["effective", "warmup"] }).notNull(),
   },
-  (t) => [index("sets_session").on(t.sessionId)],
+  (t) => [index("sets_session").on(t.sessionId), index("sets_exercise_user").on(t.exerciseId, t.userId)],
 );
 
 export const auditLog = sqliteTable("audit_log", {
@@ -350,13 +351,14 @@ export const routineItems = sqliteTable(
       .references(() => routines.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
     exerciseName: text("exercise_name").notNull(),
+    exerciseId: text("exercise_id").references(() => exercises.id, { onDelete: "set null" }),
     sets: integer("sets").notNull(),
     reps: text("reps"),
     restSec: integer("rest_sec"),
     group: text("group"),
     note: text("note"),
   },
-  (t) => [index("items_routine").on(t.routineId)],
+  (t) => [index("items_routine").on(t.routineId), index("items_exercise_user").on(t.exerciseId, t.userId)],
 );
 
 export const photos = sqliteTable(

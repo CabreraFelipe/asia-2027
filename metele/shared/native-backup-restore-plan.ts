@@ -53,6 +53,7 @@ export function planNativeRestore(input: unknown, allocate: () => string = () =>
     if (table === "legacy_blobs" && copy.import_id === null) throw invalid();
     if (table === "workout_sets") copy.session_id = mapped("workout_sessions", row.session_id);
     if (table === "routine_items") copy.routine_id = mapped("routines", row.routine_id);
+    if ((table === "workout_sets" || table === "routine_items") && row.exercise_id !== null) copy.exercise_id = mapped("exercises", row.exercise_id);
     return copy;
   }
   const records = Object.fromEntries(ACTIVE.map(table => [table, source.tables[table].map(row => remap(table, row))])) as Record<ActiveTable, SnapshotRow[]>;

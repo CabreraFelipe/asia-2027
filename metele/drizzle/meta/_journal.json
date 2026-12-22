@@ -120,6 +120,13 @@
       "when": 1797288840000,
       "tag": "0016_coach_events",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797288900000,
+      "tag": "0017_exercise_identity",
+      "breakpoints": true
     }
   ]
 }

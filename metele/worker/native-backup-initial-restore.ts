@@ -80,9 +80,12 @@ export async function restoreSelectedNativeRecords(db:D1Database,userId:string,i
 }
 
 function snapshotSignature(snapshot:NativeSnapshot) {
-  // Preserve old receipt signatures when every new goal field is null.
+  // Preserve v1/v2 receipt signatures when the new nullable fields have no values.
   const oldCompatible=snapshot.tables.goals.every(row=>row.target_weight_kg===null);
-  return JSON.stringify(NATIVE_SNAPSHOT_TABLES.map(spec=>snapshot.tables[spec.table].map(row=>spec.columns.filter(key=>!(oldCompatible&&spec.table==="goals"&&key==="target_weight_kg")).map(key=>row[key]))));
+  const oldExercises=[...snapshot.tables.workout_sets,...snapshot.tables.routine_items].every(row=>row.exercise_id===null);
+  return JSON.stringify(NATIVE_SNAPSHOT_TABLES.map(spec=>snapshot.tables[spec.table].map(row=>spec.columns.filter(key=>
+    !(oldCompatible&&spec.table==="goals"&&key==="target_weight_kg") &&
+    !(oldExercises&&(spec.table==="workout_sets"||spec.table==="routine_items")&&key==="exercise_id")).map(key=>row[key]))));
 }
 
 async function writeWithReceipt(db:D1Database,userId:string,input:unknown,mode:RestoreMode,photoInput?:PhotoInput,operation?:NativeRestoreOperation) {
