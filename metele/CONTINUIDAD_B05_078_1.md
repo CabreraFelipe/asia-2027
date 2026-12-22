@@ -1,0 +1,7 @@
+# B05 — 078.1 publicada y cerrada
+
+21/12/2026 (hora Uruguay). Candidata 951761e765ea3062e9accd1dbb05ee4dbcffa344, corrige únicamente selector de prueba de 078 original. CI 50929156554 success: jobs 157216809789 (385 unit/Worker fake AI + 8 fixtures), 157216809303 (148 Playwright teléfono/escritorio); 541/541, exacto SHA verificado. Producción b4013070ac9f522a4321fa79f24abb848a978525; raíz 6a19bd918d4f52c2fd4c0e3e3a5d81c010a9b447; subtree metele 622c7aca95b99196686c7fabd8fdb7249235534c. Cloudflare Workers Builds check 157225235392 completed/success, exacto SHA. CAS desde 0974ff181d7e7b4e91207c66d2093ad321a323c1. No cambios fuera de metele.
+
+Migración de confirmaciones de navegador finalizada en código (Gym, Dieta, Salud, Progreso), auditoría 31 archivos de src sin llamadas directas window.confirm/alert/prompt; el único cambio 078.1 respecto a 078 es test. Preserva paleta, tipografía, cancelación segura y permisos nativos del SO obligatorios. Playwright Chrome teléfono/escritorio, no prueba física iOS/Android o WebKit. No ampliar desvío de diseño por indicación del usuario.
+
+Retomar B05 funcional. Borrador 079 documentado en CONTINUIDAD_B05_078_1_079_BORRADOR.md; raíz bf1e2027ffad4957fe941ec60b2af11ff7f45e42, app 2d89b0405eb7abb22587a12215d0216f8b045a8f. Verificados el árbol exacto (fuera de metele idéntico), seis archivos esperados, archivos de pruebas sin duplicación; listo para crear candidato parent 951761e... después de confirmar refs y despliegue. 543 pruebas esperadas, aún no corridas. Resumen de sesión exacta después de guardado.
