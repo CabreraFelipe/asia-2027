@@ -1493,7 +1493,12 @@ test("chooses the exact catalog exercise, keeps it after reload and saves the li
   await expect(page.getByText(/Vinculado al catálogo/)).toBeVisible();
   await page.getByLabel("Series",{exact:true}).fill("1");
   await visibleAction(page.getByRole("button",{name:"Guardar rutina"}));
-  const routines=(await (await page.request.get("/api/gym/routines")).json()).routines;
+  // Clicking Save starts the async mutation; the detail's Start button appears only after success.
+  await expect(page.getByRole("button",{name:"Empezar entrenamiento"})).toBeVisible();
+  const response=await page.request.get("/api/gym/routines");
+  expect(response.ok()).toBe(true);
+  const routines=(await response.json()).routines;
+  expect(routines).toHaveLength(1);
   expect(routines[0].items[0].exerciseId).toBe(chosen);
   await visibleAction(page.getByRole("button",{name:"Empezar entrenamiento"}));
   await page.getByLabel("S1 · kg",{exact:true}).fill("42");
