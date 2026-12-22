@@ -143,6 +143,14 @@ function SummaryContent({ id, userId, feedbackToken }: { id: string; userId: str
         })}
       </ul>
     </Card>}
+    {Boolean(s.exerciseNotes?.length) && <Card title="Notas del entrenamiento">
+      <ul className="grid gap-3">
+        {s.exerciseNotes?.map(note => <li key={note.exerciseOrder} className="grid gap-1">
+          <p className="break-words font-bold">{s.sets.find(row => row.exerciseOrder === note.exerciseOrder)?.exerciseName}</p>
+          <p className="whitespace-pre-wrap break-words text-sm text-soft">{note.text}</p>
+        </li>)}
+      </ul>
+    </Card>}
     {s.cardio?.trim() && <Card title="Cardio"><p className="whitespace-pre-wrap break-words text-soft">{s.cardio}</p></Card>}
     {!count && !s.cardio?.trim() && <Card><p className="text-soft">No hay series de trabajo completas ni cardio registrado en esta sesión.</p></Card>}
     <SummaryLinks />

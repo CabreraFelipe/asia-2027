@@ -3,11 +3,13 @@ import { env } from "cloudflare:test";
 import { db } from "../worker/session";
 import { workoutReceipts, workoutSessions, workoutSets } from "../worker/db/schema";
 import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
-import { isRecordedEffectiveSet, type RoutineInput, type SessionInput } from "../shared/gym";
+import { SESSION_NOTES_KEY, isRecordedEffectiveSet, type RoutineInput, type SessionInput } from "../shared/gym";
 import { mapFullPayload } from "../shared/legacy-map";
 import full from "../tools/backup-fixtures/out/full.json";
 import manifest from "../tools/backup-fixtures/out/manifest.json";
 import { login } from "./helpers";
+import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
+import { restoreInitialNativeRecords } from "../worker/native-backup-initial-restore";
 
 type Api = Awaited<ReturnType<typeof login>>["api"];
 type Routine = { id: string; name: string; source: string; archived: boolean; items: RoutineInput["items"] };
@@ -512,5 +514,81 @@ describe("linked exercise guide", () => {
     expect(foreign.status).toBe(404); expect(missing.status).toBe(404); expect(await foreign.json()).toEqual(await missing.json());
     expect((await post(a.api, "/api/gym/exercises", { ...body, video: "javascript:alert(1)" })).status).toBe(400);
     expect((await post(a.api, "/api/gym/exercises", { ...body, video: "https://user:pass@example.invalid" })).status).toBe(400);
+  });
+});
+
+describe("session exercise notes", () => {
+  const noted = [{ exerciseOrder: 0, text: "Ajusté el banco" }, { exerciseOrder: 1, text: "Sin apuro" }];
+  it("stores notes per position, preserves receipts, and never exposes them to another account", async () => {
+    const a = await login("notes-a"), b = await login("notes-b");
+    const operationId = crypto.randomUUID();
+    const payload = { ...session, exerciseNotes: noted, operationId };
+    const created = await post(a.api, "/api/gym/sessions", payload);
+    expect(created.status).toBe(201);
+    const { id } = await created.json<{ id: string }>();
+    const path = `/api/gym/sessions/${id}`;
+    expect(await (await a.api(path)).json()).toMatchObject({ exerciseNotes: noted, cardio: session.cardio, sets: session.sets });
+    expect((await (await a.api("/api/gym/sessions")).json<{ sessions: { exerciseNotes?: unknown }[] }>()).sessions[0]?.exerciseNotes).toEqual(noted);
+    const replay = await post(a.api, "/api/gym/sessions", payload);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({ id });
+    expect((await post(a.api, "/api/gym/sessions", { ...payload, exerciseNotes: [{ exerciseOrder: 0, text: "Otra nota" }] })).status).toBe(409);
+    expect((await b.api(path)).status).toBe(404);
+    expect((await (await b.api("/api/gym/sessions")).json<{ sessions: unknown[] }>()).sessions).toEqual([]);
+  });
+  it("rejects orphaned, duplicate, oversized and ambiguous notes, and notes alone never qualify as a workout", async () => {
+    const { api } = await login("notes-invalid");
+    for (const exerciseNotes of [[{ exerciseOrder: 99, text: "No existe" }], [{ exerciseOrder: 1, text: "a" }, { exerciseOrder: 1, text: "b" }]]) {
+      const result = await post(api, "/api/gym/sessions", { ...session, exerciseNotes });
+      expect(result.status).toBe(422);
+      expect(await result.json()).toMatchObject({ code: "exercise_notes_invalid" });
+    }
+    for (const exerciseNotes of [[{ exerciseOrder: 0, text: " " }], [{ exerciseOrder: 0, text: "x".repeat(501) }]]) {
+      expect((await post(api, "/api/gym/sessions", { ...session, exerciseNotes })).status).toBe(400);
+    }
+    const mixed = session.sets.map((s, i) => i === 1 ? { ...s, exerciseName: "Otro ejercicio" } : s);
+    expect((await post(api, "/api/gym/sessions", { ...session, sets: mixed, exerciseNotes: [noted[0]] })).status).toBe(422);
+    const onlyNotes = { ...session, cardio: null, sets: session.sets.map(s => ({ ...s, done: false })), exerciseNotes: noted };
+    expect((await post(api, "/api/gym/sessions", onlyNotes)).status).toBe(422);
+  });
+  it("protects existing notes from old editors and stale writes; preserves unrelated JSON and allows explicit removal", async () => {
+    const { api, userId } = await login("notes-edit");
+    const created = await post(api, "/api/gym/sessions", { ...session, exerciseNotes: noted });
+    expect(created.status).toBe(201);
+    const { id } = await created.json<{ id: string }>();
+    const path = `/api/gym/sessions/${id}`;
+    await env.DB.prepare("UPDATE workout_sessions SET extra=? WHERE id=? AND user_id=?").bind(JSON.stringify({ cardio: session.cardio, [SESSION_NOTES_KEY]: noted, retained: { x: 1 } }), id, userId).run();
+    const before = await (await api(path)).json<{ revision: string }>();
+    const edit = (payload: unknown, revision = before.revision) => api(path, { method: "PUT", headers: { "If-Match": `"${revision}"` }, ...json(payload) });
+    const old = await edit(session);
+    expect(old.status).toBe(409);
+    expect(await old.json()).toMatchObject({ code: "exercise_notes_refresh" });
+    expect(await (await api(path)).json()).toMatchObject({ revision: before.revision, exerciseNotes: noted });
+    const changedNotes = [{ exerciseOrder: 1, text: "Editada" }];
+    const changed = await edit({ ...session, cardio: null, exerciseNotes: changedNotes });
+    expect(changed.status).toBe(200);
+    expect((await edit({ ...session, exerciseNotes: [] })).status).toBe(409);
+    const current = await (await api(path)).json<{ revision: string }>();
+    expect(current).toMatchObject({ cardio: null, exerciseNotes: changedNotes });
+    expect((await edit({ ...session, exerciseNotes: [] }, current.revision)).status).toBe(200);
+    expect(await (await api(path)).json()).not.toHaveProperty("exerciseNotes");
+    const raw = await env.DB.prepare("SELECT extra FROM workout_sessions WHERE id=? AND user_id=?").bind(id, userId).first<{ extra: string }>();
+    expect(JSON.parse(raw!.extra)).toEqual({ retained: { x: 1 }, cardio: session.cardio });
+  });
+  it("round trips notes through the existing native snapshot and restore without a schema change", async () => {
+    const a = await login("notes-backup-source"), b = await login("notes-backup-target");
+    const saved = await post(a.api, "/api/gym/sessions", { ...session, exerciseNotes: noted });
+    expect(saved.status).toBe(201);
+    const { id } = await saved.json<{ id: string }>();
+    const snapshot = await captureNativeSnapshot(env.DB, a.userId);
+    const extra = snapshot.tables.workout_sessions.find(row => row.id === id)?.extra;
+    expect(typeof extra).toBe("string");
+    expect(JSON.parse(String(extra))).toMatchObject({ [SESSION_NOTES_KEY]: noted });
+    await restoreInitialNativeRecords(env.DB, b.userId, snapshot);
+    const restored = (await (await b.api("/api/gym/sessions")).json<{ sessions: { exerciseNotes?: unknown; sets: unknown }[] }>()).sessions;
+    expect(restored).toHaveLength(1);
+    expect(restored[0]?.exerciseNotes).toEqual(noted);
+    expect(restored[0]?.sets).toEqual(session.sets);
+    expect((await (await a.api(`/api/gym/sessions/${id}`)).json())).toMatchObject({ exerciseNotes: noted });
   });
 });

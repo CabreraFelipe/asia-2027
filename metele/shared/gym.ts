@@ -34,12 +34,22 @@ export const setInput = z.object({
   kind: z.enum(["effective", "warmup"]),
 });
 
+export const MAX_SESSION_NOTE_LENGTH = 500;
+export const SESSION_NOTES_KEY = "meteleExerciseNotesV1";
+export const exerciseNoteInput = z.object({
+  exerciseOrder: z.number().int().min(0).max(100),
+  text: z.string().trim().min(1).max(MAX_SESSION_NOTE_LENGTH),
+});
+export const exerciseNotesInput = z.array(exerciseNoteInput).max(101);
+export type ExerciseNote = z.infer<typeof exerciseNoteInput>;
+
 export const sessionInput = z.object({
   date: day,
   name: z.string().trim().min(1).max(200),
   durationSec: z.number().int().min(0).max(86_400).nullable(),
   cardio: text(1000),
   sets: z.array(setInput).max(600),
+  exerciseNotes: exerciseNotesInput.optional(), // Absent remains distinct from explicit removal.
 });
 
 export const createSessionInput = sessionInput.extend({ operationId: z.uuid().optional() });
@@ -73,6 +83,20 @@ export function consistentExerciseLinks(sets: Pick<SetInput,"exerciseOrder"|"exe
   return [...groups.values()].every(group=>{
     const linked=group.find(s=>s.exerciseId!=null);
     return !linked||group.every(s=>s.exerciseId===linked.exerciseId&&s.exerciseName===linked.exerciseName);
+  });
+}
+
+// Notes belong to a single workout position, not to the exercise name or catalog globally.
+export function consistentExerciseNotes(sets: readonly Pick<SetInput, "exerciseOrder" | "exerciseName" | "exerciseId">[], notes: readonly ExerciseNote[] | undefined) {
+  if (notes === undefined) return true;
+  const groups = Map.groupBy(sets, s => s.exerciseOrder);
+  const seen = new Set<number>();
+  return notes.every(note => {
+    const group = groups.get(note.exerciseOrder);
+    if (!group?.length || seen.has(note.exerciseOrder)) return false;
+    seen.add(note.exerciseOrder);
+    const first = group[0]!;
+    return group.every(s => s.exerciseName === first.exerciseName && (s.exerciseId ?? null) === (first.exerciseId ?? null));
   });
 }
 
@@ -242,6 +266,7 @@ type ReplaceableDraftExercise = {
   name: string;
   exerciseId?: string | null;
   note: string | null;
+  sessionNote?: string;
   sets: { kg: string; reps: string; rir: string; done: boolean }[];
   warmups: { kg: string; reps: string; rir: string; done: boolean }[];
 };
@@ -251,7 +276,7 @@ function blankDraftSet(s: ReplaceableDraftExercise["sets"][number]) {
   return !s.done && s.kg === "" && s.reps === "" && s.rir === "";
 }
 export function canReplaceDraftExercise(exercise: ReplaceableDraftExercise) {
-  return [...exercise.sets, ...exercise.warmups].every(blankDraftSet);
+  return !exercise.sessionNote && [...exercise.sets, ...exercise.warmups].every(blankDraftSet);
 }
 
 export type WarmupSuggestion = { kg: number; reps: number };

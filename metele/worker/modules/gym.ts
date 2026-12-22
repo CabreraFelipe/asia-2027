@@ -3,7 +3,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
-import { consistentExerciseLinks, createSessionInput, exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput, workoutCompletionIssue } from "../../shared/gym";
+import { SESSION_NOTES_KEY, exerciseNotesInput, consistentExerciseNotes, type ExerciseNote, consistentExerciseLinks, createSessionInput, exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput, workoutCompletionIssue } from "../../shared/gym";
 import { detectLoadRecords, linkedLoadCandidates, type LoadBaseline, type LoadRecord, plausibleRecordDay } from "../../shared/gym-records";
 import { chunk } from "../data";
 import { exercises, routineItems, routines, workoutReceipts, workoutSessions, workoutSets } from "../db/schema";
@@ -171,7 +171,28 @@ const setRows = (userId: string, sessionId: string, sets: SetInput[]) => sets.ma
 const publicSet = ({ exerciseName, exerciseId, exerciseOrder, setOrder, kg, reps, rir, done, kind }: typeof workoutSets.$inferSelect) =>
   ({ exerciseName, ...(exerciseId===null?{}:{exerciseId}), exerciseOrder, setOrder, kg, reps, rir, done, kind });
 const cardioOf = (extra: Record<string, unknown> | null) =>
-  typeof extra?.cardio === "string" ? extra.cardio : extra?.cardioMin != null && extra.cardioMin !== "" ? `${extra.cardioMin} min` : null;
+  typeof extra?.cardio === "string" ? extra.cardio : extra?.cardio === null ? null : extra?.cardioMin != null && extra.cardioMin !== "" ? `${extra.cardioMin} min` : null;
+
+const wrongNotes = (c: C) => c.json({ error: "Revisá las notas de los ejercicios.", code: "exercise_notes_invalid" }, 422);
+const refreshNotes = (c: C) => c.json({ error: "Actualizá metele y volvé a abrir la sesión para no perder tus notas.", code: "exercise_notes_refresh" }, 409);
+const unreadableNotes = (c: C) => c.json({ error: "No pudimos verificar las notas guardadas. No cambiamos tu entrenamiento.", code: "exercise_notes_unreadable" }, 409);
+
+function publicNotes(extra: Record<string, unknown> | null, sets: readonly Pick<SetInput, "exerciseOrder" | "exerciseName" | "exerciseId">[]) {
+  const parsed = exerciseNotesInput.safeParse(extra?.[SESSION_NOTES_KEY]);
+  return parsed.success && parsed.data.length && consistentExerciseNotes(sets, parsed.data) ? { exerciseNotes: parsed.data } : {};
+}
+
+function sessionExtra(prior: Record<string, unknown> | null, cardio: string | null, notes: ExerciseNote[] | undefined) {
+  const extra = { ...prior };
+  if (cardio) extra.cardio = cardio;
+  else if ("cardioMin" in extra) extra.cardio = null; // Explicit clearing must not resurrect a legacy cardioMin.
+  else delete extra.cardio;
+  if (notes !== undefined) {
+    if (notes.length) extra[SESSION_NOTES_KEY] = notes;
+    else delete extra[SESSION_NOTES_KEY];
+  }
+  return Object.keys(extra).length ? extra : null;
+}
 
 async function setsFor(d: Db, userId: string, ids: string[]) {
   const out: (typeof workoutSets.$inferSelect)[] = [];
@@ -195,6 +216,7 @@ gym.get("/sessions", async (c) => {
     sessions: list.map((s) => ({
       id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra), revision: s.revision,
       sets: (sets.get(s.id) ?? []).map(publicSet),
+      ...publicNotes(s.extra, sets.get(s.id) ?? []),
     })),
   });
 });
@@ -209,17 +231,17 @@ gym.get("/sessions/:id", async (c) => {
   ]);
   const s = rows[0];
   if (!s) return notFound(c, "esa sesión");
-  return c.json({ id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra), revision: s.revision, sets: sets.map(publicSet) });
+  return c.json({ id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra), revision: s.revision, sets: sets.map(publicSet), ...publicNotes(s.extra, sets) });
 });
 
 gym.post("/sessions", async (c) => {
   const b = await body(c, createSessionInput);
   if (b.error) return b.error;
   const d = db(c.env), userId = c.get("userId"), id = crypto.randomUUID();
-  const { operationId, sets, cardio, ...s } = b.data;
+  const { operationId, sets, cardio, exerciseNotes, ...s } = b.data;
   // Zod produces a stable field order and normalized values. The receipt records the original request, not later edits.
   const payloadHash = operationId
-    ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ ...s, cardio, sets }))))].map((x) => x.toString(16).padStart(2, "0")).join("")
+    ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ ...s, ...(exerciseNotes === undefined ? {} : { exerciseNotes }), cardio, sets }))))].map((x) => x.toString(16).padStart(2, "0")).join("")
     : "";
   const replay = async () => {
     if (!operationId) return null;
@@ -234,6 +256,7 @@ gym.post("/sessions", async (c) => {
   const previous = await replay();
   if (previous) return previous;
   if(!consistentExerciseLinks(sets)||!await linksBelong(d,userId,sets))return wrongLink(c);
+  if (!consistentExerciseNotes(sets, exerciseNotes)) return wrongNotes(c);
   // Old completed operations must replay even if their payload would no longer qualify as a new workout.
   const completionIssue = workoutCompletionIssue({ sets, cardio });
   if (completionIssue) return c.json({ error: completionIssue, code: "workout_completion_required" }, 422);
@@ -255,7 +278,7 @@ gym.post("/sessions", async (c) => {
     const results = await batch(d, [
       ...(operationId ? [d.insert(workoutReceipts).values({ id: crypto.randomUUID(), userId, operationId, sessionId: id, payloadHash })] : []),
       ...baselines,
-      d.insert(workoutSessions).values({ ...s, id, userId, source: "app", extra: cardio ? { cardio } : null }),
+      d.insert(workoutSessions).values({ ...s, id, userId, source: "app", extra: sessionExtra(null, cardio, exerciseNotes) }),
       ...inserts(d, workoutSets, setRows(userId, id, sets)),
     ]);
     if (baselines.length) {
@@ -290,10 +313,23 @@ gym.put("/sessions/:id", async (c) => {
   if (b.error) return b.error;
   const denied = await ownApp(c, d, userId, id);
   if (denied) return denied;
-  const { sets, cardio, ...s } = b.data;
+  const { sets, cardio, exerciseNotes, ...s } = b.data;
   if(missingLinkField(sets)&&await sessionHasLinks(d,userId,id))return oldEditor(c);
   if(!consistentExerciseLinks(sets)||!await linksBelong(d,userId,sets))return wrongLink(c);
+  if (!consistentExerciseNotes(sets, exerciseNotes)) return wrongNotes(c);
   const expected = c.req.header("If-Match")!.slice(1, -1);
+  const current = await d.select({ revision: workoutSessions.revision, extra: workoutSessions.extra }).from(workoutSessions)
+    .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, id))).get();
+  if (!current || current.revision !== expected) return editConflict(c);
+  if (current.extra?.[SESSION_NOTES_KEY] !== undefined) {
+    if (exerciseNotes === undefined) return refreshNotes(c);
+    const oldNotes = exerciseNotesInput.safeParse(current.extra[SESSION_NOTES_KEY]);
+    if (!oldNotes.success) return unreadableNotes(c);
+    const previousSets = await d.select({ exerciseOrder: workoutSets.exerciseOrder, exerciseName: workoutSets.exerciseName, exerciseId: workoutSets.exerciseId }).from(workoutSets)
+      .where(and(eq(workoutSets.userId, userId), eq(workoutSets.sessionId, id)));
+    if (!consistentExerciseNotes(previousSets, oldNotes.data)) return unreadableNotes(c);
+  }
+  const extra = sessionExtra(current.extra, cardio, exerciseNotes);
   const revision = crypto.randomUUID();
   const database = c.env.DB;
   // Every child mutation is conditional on THIS transaction's new revision.
@@ -302,7 +338,7 @@ gym.put("/sessions/:id", async (c) => {
   const guardArgs = [id, userId, revision];
   const queries = [
     database.prepare("UPDATE workout_sessions SET date = ?, name = ?, duration_sec = ?, extra = ?, revision = ? WHERE id = ? AND user_id = ? AND revision = ? AND source = 'app'")
-      .bind(s.date, s.name, s.durationSec, cardio ? JSON.stringify({ cardio }) : null, revision, id, userId, expected),
+      .bind(s.date, s.name, s.durationSec, extra === null ? null : JSON.stringify(extra), revision, id, userId, expected),
     database.prepare(`DELETE FROM workout_sets WHERE session_id = ? AND user_id = ? AND ${guard}`).bind(id, userId, ...guardArgs),
     ...chunk(setRows(userId, id, sets), 13).map((part) => {
       const values = part.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");

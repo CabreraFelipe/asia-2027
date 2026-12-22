@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyDraftWarmups, warmupApplyBlock, PLATES, MAX_PLATE_PAIRS, validPlateInventory, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
+import { consistentExerciseNotes, exerciseNotesInput, applyDraftWarmups, warmupApplyBlock, PLATES, MAX_PLATE_PAIRS, validPlateInventory, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
 
 describe("plates", () => {
   it("loads an exact target with the fewest plates", () => {
@@ -245,5 +245,25 @@ describe("applying suggested warmups", () => {
     for (const rows of [[], [...suggestions, { kg: 70, reps: 1 }], [{ kg: 0, reps: 8 }], [{ kg: 20.1, reps: 8 }], [{ kg: 20, reps: 0 }], [{ kg: 20, reps: 1.5 }], [{ kg: 20, reps: 8 }, { kg: 20, reps: 5 }], [{ kg: 40, reps: 8 }, { kg: 20, reps: 5 }]]) {
       expect(applyDraftWarmups(planned, rows)).toBeNull();
     }
+  });
+});
+
+describe("exercise notes identities", () => {
+  const blank = { kg: "", reps: "", rir: "", done: false };
+  const a = { name: "Remo", exerciseId: "polea", note: "Indicación de rutina", sessionNote: "Anotación de sesión", group: null, sets: [blank], warmups: [] };
+  it("does not transfer a note to a substituted exercise and treats it as recorded work for reordering", () => {
+    expect(canReplaceDraftExercise(a)).toBe(false);
+    expect(replaceDraftExercise(a, { id: "mancuerna", name: "Remo" })).toBeNull();
+    expect(moveWorkoutBlock([a, { ...a, sessionNote: "" }], 0, 1)).toBeNull();
+    expect(canReplaceDraftExercise({ ...a, sessionNote: "" })).toBe(true);
+  });
+  it("matches notes to distinct positions even when names are identical", () => {
+    const sets = [{ exerciseOrder: 0, exerciseName: "Remo", exerciseId: "a" }, { exerciseOrder: 1, exerciseName: "Remo", exerciseId: "b" }];
+    const notes = exerciseNotesInput.parse([{ exerciseOrder: 1, text: "  Otra técnica  " }]);
+    expect(notes).toEqual([{ exerciseOrder: 1, text: "Otra técnica" }]);
+    expect(consistentExerciseNotes(sets, notes)).toBe(true);
+    expect(consistentExerciseNotes(sets, [...notes, ...notes])).toBe(false);
+    expect(consistentExerciseNotes(sets, [{ exerciseOrder: 2, text: "No existe" }])).toBe(false);
+    expect(consistentExerciseNotes([...sets, { ...sets[1]!, exerciseId: "a" }], notes)).toBe(false);
   });
 });
