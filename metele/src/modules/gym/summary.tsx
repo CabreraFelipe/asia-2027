@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useLocation, useNavigationType, useParams } from "react-router";
 import { clock, lastEffectiveSummary } from "../../../shared/gym";
 import { type RecordFeedbackTicket, recordWeights, takeRecordFeedback, verifiedLoadRecords } from "../../../shared/gym-record-feedback";
 import type { LoadRecord } from "../../../shared/gym-records";
@@ -24,9 +24,11 @@ export function WorkoutSummary() {
   const { id } = useParams();
   const userId = useAccountId();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const token: unknown = location.state?.recordFeedbackToken;
-  const feedbackToken = typeof token === "string" ? token : undefined;
-  return <SummaryContent key={JSON.stringify([userId, id, feedbackToken])} id={id!} userId={userId} feedbackToken={feedbackToken} />;
+  // Train replaces its route after a new save. POP (back/forward, reload) must never replay feedback.
+  const feedbackToken = navigationType === "REPLACE" && typeof token === "string" ? token : undefined;
+  return <SummaryContent key={JSON.stringify([userId, id, location.key, feedbackToken])} id={id!} userId={userId} feedbackToken={feedbackToken} />;
 }
 
 function RecordNotice({ records }: { records: LoadRecord[] }) {
@@ -51,6 +53,20 @@ function SummaryContent({ id, userId, feedbackToken }: { id: string; userId: str
   const feedback = useRef<RecordFeedbackTicket | null | undefined>(undefined);
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    // A browser back/forward cache can restore a document without remounting React.
+    const discardRestoredFeedback = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      feedback.current = null;
+      setState((previous) => previous.kind === "ready" && previous.records.length ? { ...previous, records: [] } : previous);
+    };
+    window.addEventListener("pagehide", discardRestoredFeedback);
+    window.addEventListener("pageshow", discardRestoredFeedback);
+    return () => {
+      window.removeEventListener("pagehide", discardRestoredFeedback);
+      window.removeEventListener("pageshow", discardRestoredFeedback);
+    };
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     // The effect can run twice in StrictMode; hold a consumed ticket only in this mounted summary.

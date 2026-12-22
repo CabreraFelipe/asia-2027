@@ -1547,9 +1547,13 @@ test("new linked load record appears once in the fresh summary, but not after na
   await expect(notice).toContainText("45 kg");
   await expect(notice).toContainText("Antes: 42 kg");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  const savedSummaryUrl = page.url();
   await visibleAction(page.getByRole("link", { name: "Volver a Gym", exact: true }));
   await expect(page).toHaveURL(/\/gym$/);
+  await expect(page.getByRole("heading", { name: "Gym", exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
   await page.goBack();
+  await expect(page).toHaveURL(savedSummaryUrl);
   await expect(page.getByTestId("summary-sets")).toHaveText("1");
   await expect(notice).toHaveCount(0);
   await page.reload();
