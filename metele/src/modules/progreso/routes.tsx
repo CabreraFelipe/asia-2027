@@ -7,6 +7,8 @@ import { fmt, fmtDay, WeekBars, WeightChart } from "./charts";
 import { Goals } from "./goals";
 import { Photos } from "./photos";
 
+const fmtLoggedLoad = (kg: number) => kg.toLocaleString("es-UY", { maximumFractionDigits: 2 });
+
 type Summary = {
   today: string;
   weights: { date: string; weight: number; avg: number }[];
@@ -20,6 +22,7 @@ type Summary = {
   adherence: { week: string; yes: number; rated: number; pct: number }[];
   training: { week: string; sessions: number; volume: number }[];
   prs: { exercise: string; kg: number; reps: number; e1rm: number; date: string }[];
+  loadPrs?: { exercise: string; kg: number; reps: number; date: string }[];
 };
 
 // Only these statuses carry a trustworthy rate (V10.6 does not extrapolate unsteady trends).
@@ -153,6 +156,7 @@ function Adherence({ s }: { s: Summary }) {
 
 function Training({ s }: { s: Summary }) {
   const weeks = s.training.slice(-WEEKS);
+  const loads = s.loadPrs ?? [];
   return (
     <Card title="Entrenamiento">
       {weeks.length ? (
@@ -165,18 +169,33 @@ function Training({ s }: { s: Summary }) {
       ) : (
         <p className="text-soft">Todavía no hay series registradas.</p>
       )}
-      {s.prs.length > 0 && (
+      {(loads.length > 0 || s.prs.length > 0) && <p className="mt-4 text-xs text-soft">Marcas agrupadas por nombre del ejercicio.</p>}
+      {loads.length > 0 && (
         <>
-          <h3 className="mt-4 mb-2 font-bold">Mejores marcas</h3>
-          <ol className="grid gap-2">
-            {s.prs.map((p) => (
+          <h3 className="mt-2 mb-2 font-bold">Mayor peso registrado</h3>
+          <ol className="grid gap-2" data-testid="load-marks">
+            {loads.map((p) => (
               <li key={p.exercise} className="flex min-w-0 items-baseline justify-between gap-3 border-b border-line pb-2">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{p.exercise}<span className="block text-xs text-soft">{fmt(p.kg)} kg × {p.reps} · {fmtDay(p.date, true)}</span></span>
-                <span className="shrink-0 text-right font-bold tabular-nums">{fmt(p.e1rm)} kg<span className="block text-xs font-normal text-soft">1RM estimado</span></span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{p.exercise}<span className="block text-xs text-soft">{p.reps} reps · {fmtDay(p.date, true)}</span></span>
+                <span className="shrink-0 text-right font-bold tabular-nums">{fmtLoggedLoad(p.kg)} kg</span>
               </li>
             ))}
           </ol>
         </>
+      )}
+      {s.prs.length > 0 && (
+        <details className="mt-4">
+          <summary className="min-h-11 cursor-pointer py-2.5 font-bold">1RM estimado</summary>
+          <p className="mb-2 text-xs text-soft">Estimación a partir de series de 1 a 10 repeticiones.</p>
+          <ol className="grid gap-2" data-testid="estimated-marks">
+            {s.prs.map((p) => (
+              <li key={p.exercise} className="flex min-w-0 items-baseline justify-between gap-3 border-b border-line pb-2">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{p.exercise}<span className="block text-xs text-soft">{fmtLoggedLoad(p.kg)} kg × {p.reps} · {fmtDay(p.date, true)}</span></span>
+                <span className="shrink-0 text-right font-bold tabular-nums">{fmt(p.e1rm)} kg</span>
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
     </Card>
   );

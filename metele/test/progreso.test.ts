@@ -19,7 +19,8 @@ type Summary = {
   projection: { status: string; message: string } | null;
   adherence: { week: string; yes: number; rated: number; pct: number }[];
   training: { week: string; sessions: number; volume: number }[];
-  prs: { exercise: string; e1rm: number }[];
+  prs: { exercise: string; kg: number; reps: number; e1rm: number; date: string }[];
+  loadPrs: { exercise: string; kg: number; reps: number; date: string }[];
 };
 type Goal = { id: string; title: string; status: string; isPrimary: boolean; closedOn: string | null; result: string | null };
 const json = (body: unknown) => ({ body: JSON.stringify(body) });
@@ -58,6 +59,25 @@ describe("progreso", () => {
 
     expect((await api("/api/progreso/summary?today=ayer")).status).toBe(400);
   }, 60_000);
+
+  it("separates actual load from eligible estimates, keeps raw comparison and scopes marks by account", async () => {
+    const a = await login("marks-a"), b = await login("marks-b");
+    const row = (kg: number, reps: number, setOrder = 0, kind: "effective" | "warmup" = "effective", done = true) =>
+      ({ exerciseName: "Sentadilla", exerciseOrder: 0, setOrder, kg, reps, rir: null, done, kind });
+    const save = (api: typeof a.api, date: string, sets: ReturnType<typeof row>[]) =>
+      api("/api/gym/sessions", { method: "POST", ...json({ date, name: "Sesión sintética", durationSec: 60, cardio: null, sets }) });
+    expect((await save(a.api, "2026-12-07", [row(100.04, 1)])).status).toBe(201);
+    expect((await save(a.api, "2026-12-08", [row(100.01, 1)])).status).toBe(201);
+    expect((await save(a.api, "2026-12-09", [row(150, 12), row(250, 2, 1, "warmup"), row(300, 2, 2, "effective", false)])).status).toBe(201);
+    expect((await save(b.api, "2026-12-09", [row(300, 1)])).status).toBe(201);
+    const data = await (await a.api("/api/progreso/summary?today=2026-12-20")).json<Summary>();
+    expect(data.prs).toEqual([{ exercise: "Sentadilla", kg: 100.04, reps: 1, e1rm: 100, date: "2026-12-07" }]);
+    expect(data.loadPrs).toEqual([{ exercise: "Sentadilla", kg: 150, reps: 12, date: "2026-12-09" }]);
+    expect(data.training).toEqual([{ week: "2026-12-07", sessions: 3, volume: 2000 }]);
+    const other = await (await b.api("/api/progreso/summary?today=2026-12-20")).json<Summary>();
+    expect(other.loadPrs).toEqual([{ exercise: "Sentadilla", kg: 300, reps: 1, date: "2026-12-09" }]);
+    expect(other.prs).toEqual([{ exercise: "Sentadilla", kg: 300, reps: 1, e1rm: 300, date: "2026-12-09" }]);
+  });
 
   it("creates, edits and closes goals; primary is unique and first", async () => {
     const { api } = await login("p");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { e1rm, goalInput, monday, movingAverage, project, type SetLike, shift, targetKg, topPRs, weeklyAdherence, weeklyTraining } from "./progreso";
+import { e1rm, goalInput, monday, movingAverage, project, type SetLike, shift, targetKg, topLoadPRs, topPRs, weeklyAdherence, weeklyTraining } from "./progreso";
 
 // Daily weigh-ins from `from` for `n` days, changing `perDay` kg each day.
 const line = (from: string, n: number, start: number, perDay: number) =>
@@ -115,6 +115,53 @@ describe("training", () => {
       { exercise: "Sentadilla", kg: 100, reps: 5, e1rm: 116.7, date: "2026-12-01" },
       { exercise: "Press banca", kg: 80, reps: 8, e1rm: 101.3, date: "2026-12-07" },
     ]);
+  });
+  it("compares unrounded estimates before rounding for display in both directions", () => {
+    expect(topPRs([set({ date: "2026-12-01", kg: 100.04, reps: 1 }), set({ date: "2026-12-02", kg: 100.01, reps: 1 })])[0])
+      .toEqual({ exercise: "Sentadilla", kg: 100.04, reps: 1, e1rm: 100, date: "2026-12-01" });
+    expect(topPRs([set({ date: "2026-12-01", kg: 100.06, reps: 1 }), set({ date: "2026-12-02", kg: 100.09, reps: 1 })])[0])
+      .toEqual({ exercise: "Sentadilla", kg: 100.09, reps: 1, e1rm: 100.1, date: "2026-12-02" });
+  });
+  it("estimates strength only for valid completed effective sets with positive load and 1–10 reps", () => {
+    const invalid = [
+      set({ kg: 200, reps: 11 }),
+      set({ kg: 200, reps: 5, kind: "warmup" }),
+      set({ kg: 200, reps: 5, done: false }),
+      set({ kg: 200, reps: 1.5 }),
+      set({ kg: 200, reps: 0 }),
+      set({ kg: 200, reps: null }),
+      set({ kg: Infinity, reps: 5 }),
+      set({ kg: 1001, reps: 5 }),
+      set({ kg: 0, reps: 5, exerciseName: "Sin carga" }),
+      set({ kg: -1, reps: 5 }),
+      set({ kg: null, reps: 5 }),
+      set({ exerciseName: "", kg: 200, reps: 5 }),
+    ];
+    expect(topPRs(invalid)).toEqual([]);
+    expect(topPRs([...invalid, set({ kg: 60, reps: 10 }), set({ kg: 70, reps: 1 })])[0])
+      .toMatchObject({ kg: 60, reps: 10, e1rm: 80 });
+  });
+  it("keeps maximum actual load separate from estimates and excludes invalid, unmade and warmup sets", () => {
+    const sets = [
+      set({ kg: 120.25, reps: 12, date: "2026-12-01" }),
+      set({ kg: 120.25, reps: 20, date: "2026-12-03" }),
+      set({ kg: 100, reps: 8 }),
+      set({ kg: 250, reps: 3, kind: "warmup" }),
+      set({ kg: 200, reps: 4, done: false }),
+      set({ kg: 200, reps: 1.5 }),
+      set({ kg: 200, reps: 1001 }),
+      set({ kg: 0, reps: 12, exerciseName: "Fondos" }),
+    ];
+    expect(topLoadPRs(sets)).toEqual([{ exercise: "Sentadilla", kg: 120.25, reps: 12, date: "2026-12-01" }]);
+    expect(topPRs(sets)).toEqual([{ exercise: "Sentadilla", kg: 100, reps: 8, e1rm: 126.7, date: "2026-12-07" }]);
+  });
+  it("does not merge differently named exercises and uses deterministic ties within a date", () => {
+    const marks = [set({ sessionId: "b", kg: 80, reps: 6 }), set({ sessionId: "a", kg: 80, reps: 8 }),
+      set({ exerciseName: "Sentadilla goblet", kg: 20, reps: 12 })];
+    const expected = [{ exercise: "Sentadilla", kg: 80, reps: 8, date: "2026-12-07" }, { exercise: "Sentadilla goblet", kg: 20, reps: 12, date: "2026-12-07" }];
+    expect(topLoadPRs(marks)).toEqual(expected);
+    expect(topLoadPRs([...marks].reverse())).toEqual(expected);
+    expect(topLoadPRs(marks, 1)).toEqual(expected.slice(0, 1));
   });
 });
 

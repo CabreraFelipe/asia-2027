@@ -167,15 +167,36 @@ export function weeklyTraining(sets: SetLike[]) {
   return [...weeks.values()].sort((a, b) => a.week.localeCompare(b.week)).map((w) => ({ week: w.week, sessions: w.sessions.size, volume: Math.round(w.volume) }));
 }
 
-// Best e1RM per exercise (earliest date wins a tie), strongest first.
-export function topPRs(sets: SetLike[], limit = 10) {
-  const best = new Map<string, { exercise: string; kg: number; reps: number; e1rm: number; date: string }>();
-  for (const s of sets.filter(counts).sort((a, b) => a.date.localeCompare(b.date))) {
-    const v = e1rm(s.kg, s.reps);
+// Historical marks still use exact logged names, not catalog identity. Never merge aliases
+// or trigger celebrations from these historical aggregates.
+type LoadedSet = SetLike & { kg: number; reps: number };
+const validLoadedSet = (s: SetLike): s is LoadedSet =>
+  counts(s) && Number.isFinite(s.kg) && s.kg > 0 && s.kg <= 1000 &&
+  Number.isInteger(s.reps) && s.reps <= 1000 && s.exerciseName.trim().length > 0;
+
+// Compare unrounded values. Earliest date wins a tie; deterministic within the same date.
+function bestLoggedMarks(sets: SetLike[], score: (s: LoadedSet) => number, limit: number, maxReps = 1000) {
+  const best = new Map<string, { set: LoadedSet; score: number }>();
+  const eligible = sets.filter(validLoadedSet).filter((s) => s.reps <= maxReps)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.sessionId.localeCompare(b.sessionId) || b.kg - a.kg || b.reps - a.reps);
+  for (const s of eligible) {
+    const value = score(s);
     const old = best.get(s.exerciseName);
-    if (!old || v > old.e1rm) best.set(s.exerciseName, { exercise: s.exerciseName, kg: s.kg, reps: s.reps, e1rm: Math.round(v * 10) / 10, date: s.date });
+    if (!old || value > old.score) best.set(s.exerciseName, { set: s, score: value });
   }
-  return [...best.values()].sort((a, b) => b.e1rm - a.e1rm).slice(0, limit);
+  return [...best.values()].sort((a, b) => b.score - a.score || a.set.exerciseName.localeCompare(b.set.exerciseName)).slice(0, limit);
+}
+
+// Estimate only for 1–10 reps with positive recorded load; round solely for display.
+export function topPRs(sets: SetLike[], limit = 10) {
+  return bestLoggedMarks(sets, (s) => e1rm(s.kg, s.reps), limit, 10)
+    .map(({ set: s, score }) => ({ exercise: s.exerciseName, kg: s.kg, reps: s.reps, e1rm: Math.round(score * 10) / 10, date: s.date }));
+}
+
+// Actual heaviest recorded load, regardless of rep count within valid set bounds.
+export function topLoadPRs(sets: SetLike[], limit = 10) {
+  return bestLoggedMarks(sets, (s) => s.kg, limit)
+    .map(({ set: s }) => ({ exercise: s.exerciseName, kg: s.kg, reps: s.reps, date: s.date }));
 }
 
 // V10.1 goals101 kinds and states. Alcanzada/Cerrada are terminal.

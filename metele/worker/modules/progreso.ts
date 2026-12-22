@@ -2,7 +2,7 @@ import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
-  goalInput, isClosed, movingAverage, project, targetKg, topPRs, weeklyAdherence, weeklyTraining, uniquePrimary, weightGoalView, weightGoalIssue,
+  goalInput, isClosed, movingAverage, project, targetKg, topLoadPRs, topPRs, weeklyAdherence, weeklyTraining, uniquePrimary, weightGoalView, weightGoalIssue,
 } from "../../shared/progreso";
 import { bodyMeasurements, dailyLogs, goals, userSettings, workoutSessions, workoutSets } from "../db/schema";
 import { coachDay } from "../../shared/coach-context";
@@ -71,6 +71,7 @@ export const progreso = new Hono<AppEnv>()
       adherence: weeklyAdherence(logs),
       training: weeklyTraining(sets),
       prs: topPRs(sets),
+      loadPrs: topLoadPRs(sets),
     });
   })
   .get("/goals", async (c) => {
