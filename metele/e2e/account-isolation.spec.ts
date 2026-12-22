@@ -1625,7 +1625,7 @@ test("changes an untouched exercise only for this workout, without moving record
   const routineId = (await routine.json()).id;
   await page.goto(`/gym/rutina/${routineId}`);
   await visibleAction(page.getByRole("button", { name: "Empezar entrenamiento" }));
-  const change = page.getByRole("button", { name: "Cambiar ejercicio", exact: true });
+  const change = page.getByRole("button", { name: "Máquina ocupada", exact: true });
   await expect(change).toBeEnabled();
   await page.getByLabel("S1 · kg", { exact: true }).fill("0");
   await expect(change).toHaveCount(0);
@@ -1640,7 +1640,8 @@ test("changes an untouched exercise only for this workout, without moving record
   await visibleAction(change);
   const picker = page.getByTestId("exercise-substitution");
   await expect(picker.getByText("Solo cambia en este entrenamiento.")).toBeVisible();
-  await picker.getByLabel("Elegí otro ejercicio").fill("mancuerna");
+  await expect(picker.getByTestId("exercise-alternatives")).toContainText("No encontramos alternativas claras.");
+  await picker.getByLabel("Buscá otro ejercicio").fill("mancuerna");
   const choice = picker.getByRole("button", { name: /Remo.*Mancuerna/ });
   await expect(choice).toBeVisible();
   await expect(picker.getByRole("button", { name: /Remo.*Polea baja/ })).toHaveCount(0);
@@ -1667,6 +1668,43 @@ test("changes an untouched exercise only for this workout, without moving record
   expect(sessions[0].sets.every((s: { exerciseId: string }) => s.exerciseId === alternative)).toBe(true);
   const routines = (await (await page.request.get("/api/gym/routines")).json()).routines;
   expect(routines[0].items[0]).toMatchObject({ exerciseId: original, note: "Usá la polea", sets: 1, restSec: 180 });
+});
+
+test("suggests compatible alternatives for an occupied machine and keeps manual search separate", async ({ page }, info) => {
+  await signIn(page, `machine-occupied-${info.project.name}-${Date.now()}@test.example`);
+  const headers = { Origin: "http://localhost:5287" };
+  const add = async (name: string, muscles: string[]) => {
+    const r = await page.request.post("/api/gym/exercises", { headers, data: { name, technique: null, muscles, video: null } });
+    expect(r.status()).toBe(201);
+    return (await r.json()).id;
+  };
+  const original = await add("Press de pecho en máquina", ["Pecho"]);
+  await add("Press banca con barra", ["Pecho"]);
+  await add("Press banca con mancuernas", ["Pecho"]);
+  await add("Press horizontal de pecho en máquina", ["Pecho"]);
+  await add("Aperturas con mancuernas", ["Pecho"]);
+  await add("Press inclinado con mancuernas", ["Pecho"]);
+  await add("Press de pecho en polea", ["Hombros"]);
+  const r = await page.request.post("/api/gym/routines", { headers, data: { name: "Rutina con máquina", cardio: null, items: [{ exerciseId: original, exerciseName: "Press de pecho en máquina", sets: 1, reps: "10", restSec: 60, group: null, note: null }] } });
+  expect(r.status()).toBe(201);
+  await page.goto(`/gym/rutina/${(await r.json()).id}`);
+  await visibleAction(page.getByRole("button", { name: "Empezar entrenamiento" }));
+  await visibleAction(page.getByRole("button", { name: "Máquina ocupada", exact: true }));
+  const picker = page.getByTestId("exercise-substitution");
+  const suggestions = picker.getByTestId("exercise-alternatives");
+  await expect(suggestions.getByRole("button")).toHaveCount(2);
+  await expect(suggestions.getByRole("button", { name: /Press banca con barra/ })).toContainText("Otro equipamiento");
+  await expect(suggestions.getByRole("button", { name: /Press banca con mancuernas/ })).toContainText("Pecho");
+  const search = picker.getByLabel("Buscá otro ejercicio");
+  await search.fill("aperturas");
+  await expect(suggestions).toHaveCount(0);
+  await expect(picker.getByRole("button", { name: /Aperturas con mancuernas/ })).toBeVisible();
+  await search.fill("");
+  await visibleAction(suggestions.getByRole("button", { name: /Press banca con barra/ }));
+  await expect(picker).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Press banca con barra/ })).toBeVisible();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
 test("reorders untouched exercises and superseries, keeps the active exercise and recorded work intact", async ({ page }, info) => {
@@ -1899,7 +1937,7 @@ test("exercise notes persist with the correct workout position without changing 
   await visibleAction(add);
   await note.fill("Ajusté el banco");
   await expect(note).toHaveValue("Ajusté el banco");
-  await expect(page.getByRole("button", { name: "Cambiar ejercicio", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Máquina ocupada", exact: true })).toHaveCount(0);
   await visibleAction(existing);
   await expect(note).toBeHidden();
   await page.reload();
