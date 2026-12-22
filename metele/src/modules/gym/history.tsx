@@ -4,7 +4,7 @@ import { clock } from "../../../shared/gym";
 import { useAccountApi } from "../../account";
 import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
-import { type DraftExercise, exercisesFromSets, fmtDay, invalid, type Session, setText, toSets } from "./model";
+import { type DraftExercise, exercisesFromSets, fmtDay, invalid, type Session, setText, toExerciseNotes, toSets } from "./model";
 import { ExerciseEditor, inputCls } from "./train";
 
 const SOURCE = { classic: "Sesión importada", pro: "Sesión importada · PRO", app: null };
@@ -65,6 +65,7 @@ export function GymHistory() {
                     <p className="text-soft">
                       {sets.map((x) => `${x.kind === "warmup" ? "Aprox. " : ""}${setText(x)}${x.done ? "" : " (no hecha)"}`).join(" · ")}
                     </p>
+                    {s.exerciseNotes?.find(n => n.exerciseOrder === sets[0]!.exerciseOrder) && <p className="mt-1 whitespace-pre-wrap break-words text-soft"><span className="font-bold text-ink">Nota: </span>{s.exerciseNotes.find(n => n.exerciseOrder === sets[0]!.exerciseOrder)!.text}</p>}
                   </div>
                 ))}
                 {s.cardio && <p><span className="font-bold">Cardio:</span> <span className="text-soft">{s.cardio}</span></p>}
@@ -106,7 +107,7 @@ function SessionEditor({ id }: { id: string }) {
     api<Session>(`/gym/sessions/${id}`, { signal: controller.signal }).then((x) => {
       if (controller.signal.aborted) return;
       setS(x);
-      setForm({ name: x.name ?? "", date: x.date, minutes: x.durationSec === null ? "" : String(x.durationSec / 60), cardio: x.cardio ?? "", exercises: exercisesFromSets(x.sets) });
+      setForm({ name: x.name ?? "", date: x.date, minutes: x.durationSec === null ? "" : String(x.durationSec / 60), cardio: x.cardio ?? "", exercises: exercisesFromSets(x.sets, x.exerciseNotes) });
     }, (e) => { if (!controller.signal.aborted) setMsg(e.message); });
     return () => controller.abort();
   }, [id, api]);
@@ -127,7 +128,7 @@ function SessionEditor({ id }: { id: string }) {
       await api(`/gym/sessions/${id}`, {
         method: "PUT",
         headers: { "If-Match": `"${s.revision}"` },
-        body: JSON.stringify({ name: form.name, date: form.date, durationSec: minutes === null ? null : Math.round(minutes * 60), cardio: form.cardio.trim() || null, sets: toSets(form.exercises) }),
+        body: JSON.stringify({ name: form.name, date: form.date, durationSec: minutes === null ? null : Math.round(minutes * 60), cardio: form.cardio.trim() || null, sets: toSets(form.exercises), exerciseNotes: toExerciseNotes(form.exercises) }),
       });
       navigate("/gym/historial");
     } catch (err) {
@@ -156,7 +157,7 @@ function SessionEditor({ id }: { id: string }) {
         </div>
       </Card>
       {form.exercises.map((ex, i) => (
-        <ExerciseEditor key={i} ex={ex} index={i} onChange={(x) => setForm({ ...form, exercises: form.exercises.map((y, j) => (j === i ? x : y)) })} />
+        <ExerciseEditor key={i} ex={ex} index={i} showSessionNote onChange={(x) => setForm({ ...form, exercises: form.exercises.map((y, j) => (j === i ? x : y)) })} />
       ))}
       </fieldset>
       {msg && <Status tone="error">{msg}</Status>}

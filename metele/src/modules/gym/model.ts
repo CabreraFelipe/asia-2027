@@ -1,15 +1,15 @@
 // Gym client model: API shapes, the in-progress session kept in localStorage, and conversions.
-import { parseDraftNumber as num, type RoutineInput, type SessionInput, type SetInput } from "../../../shared/gym";
+import { MAX_SESSION_NOTE_LENGTH, type ExerciseNote, parseDraftNumber as num, type RoutineInput, type SessionInput, type SetInput } from "../../../shared/gym";
 
 export type Item = RoutineInput["items"][number];
 export type Routine = { id: string; name: string; cardio: string | null; source: "original" | "custom" | "pro" | "app"; position: number; archived: boolean; items: Item[] };
 export type SavedSet = SetInput;
-export type Session = { id: string; date: string; name: string | null; source: "classic" | "pro" | "app"; durationSec: number | null; cardio: string | null; revision: string; sets: SavedSet[] };
+export type Session = { id: string; date: string; name: string | null; source: "classic" | "pro" | "app"; durationSec: number | null; cardio: string | null; revision: string; sets: SavedSet[]; exerciseNotes?: ExerciseNote[] };
 export type Last = { sessionId: string; date: string; sessionName: string | null; sets: { kg: number | null; reps: number | null; rir: number | null; done: boolean; kind: "effective" | "warmup" }[] };
 
 // Inputs stay strings while typing ("7," is valid mid-edit); parsed once on save.
 export type DraftSet = { kg: string; reps: string; rir: string; done: boolean };
-export type DraftExercise = { name: string; exerciseId?: string | null; reps: string | null; restSec: number | null; group: string | null; note: string | null; sets: DraftSet[]; warmups: DraftSet[] };
+export type DraftExercise = { name: string; exerciseId?: string | null; reps: string | null; restSec: number | null; group: string | null; note: string | null; sessionNote?: string; sets: DraftSet[]; warmups: DraftSet[] };
 export type Rest = { end: number; paused: number | null };
 export type Draft = {
   routineId: string; name: string; cardioPlan: string | null; date: string; start: number;
@@ -71,10 +71,18 @@ export function toSets(exercises: DraftExercise[]): SavedSet[] {
   });
 }
 
-export function exercisesFromSets(sets: SavedSet[]): DraftExercise[] {
+export function toExerciseNotes(exercises: DraftExercise[]): ExerciseNote[] {
+  return exercises.flatMap((ex, exerciseOrder) => {
+    const text = ex.sessionNote?.trim();
+    return text ? [{ exerciseOrder, text }] : [];
+  });
+}
+
+export function exercisesFromSets(sets: SavedSet[], notes?: ExerciseNote[]): DraftExercise[] {
   const groups = Map.groupBy(sets.toSorted((a, b) => a.exerciseOrder - b.exerciseOrder || a.setOrder - b.setOrder), (s) => s.exerciseOrder);
-  return [...groups.values()].map((list) => ({
+  return [...groups.entries()].map(([exerciseOrder, list]) => ({
     name: list[0]!.exerciseName, exerciseId: list[0]!.exerciseId??null, reps: null, restSec: null, group: null, note: null,
+    ...(notes?.find(n => n.exerciseOrder === exerciseOrder) ? { sessionNote: notes.find(n => n.exerciseOrder === exerciseOrder)!.text } : {}),
     warmups: list.filter((s) => s.kind === "warmup").map(fromSet),
     sets: list.filter((s) => s.kind === "effective").map(fromSet),
   }));
@@ -82,6 +90,7 @@ export function exercisesFromSets(sets: SavedSet[]): DraftExercise[] {
 
 // Reasons a set can't be saved, in Spanish, or null.
 export function invalid(exercises: DraftExercise[]) {
+  for (const e of exercises) if (e.sessionNote && e.sessionNote.trim().length > MAX_SESSION_NOTE_LENGTH) return `${e.name}: la nota es demasiado larga.`;
   for (const e of exercises)
     for (const s of [...e.warmups, ...e.sets]) {
       const kg = num(s.kg), reps = num(s.reps), rir = num(s.rir);

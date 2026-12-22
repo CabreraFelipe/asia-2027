@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { applyDraftWarmups, warmupApplyBlock, type WarmupSuggestion, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, workoutCompletionIssue } from "../../../shared/gym";
+import { MAX_SESSION_NOTE_LENGTH, applyDraftWarmups, warmupApplyBlock, type WarmupSuggestion, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, workoutCompletionIssue } from "../../../shared/gym";
 import { queueRecordFeedback } from "../../../shared/gym-record-feedback";
 import { linkedLoadCandidates } from "../../../shared/gym-records";
 import { useAccountApi, useAccountId } from "../../account";
@@ -10,7 +10,7 @@ import { ExerciseGuide } from "./guide";
 import { ExerciseSubstitution } from "./substitution";
 import { Button, Card, Status } from "../../ui";
 import { PlateCalc } from "./plate-calculator";
-import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, sameDraft, saveDraft, setText, today, toSets } from "./model";
+import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, sameDraft, saveDraft, setText, today, toExerciseNotes, toSets } from "./model";
 
 export const inputCls = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-night px-2 text-base text-ink";
 
@@ -81,8 +81,8 @@ function LastWorkout({ last }: { last: Last }) {
 
 const BAR_NAME = /barra/i;
 
-export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, onReplace, onApplyWarmups }: {
-  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; showGuide?: boolean; onReplace?: (choice: { id: string; name: string }) => boolean; onApplyWarmups?: (suggestions: readonly WarmupSuggestion[]) => boolean;
+export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, onReplace, onApplyWarmups, showSessionNote = false }: {
+  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; showGuide?: boolean; onReplace?: (choice: { id: string; name: string }) => boolean; onApplyWarmups?: (suggestions: readonly WarmupSuggestion[]) => boolean; showSessionNote?: boolean;
 }) {
   const setAt = (key: "sets" | "warmups", i: number) => (s: DraftSet) => {
     onChange({ ...ex, [key]: ex[key].map((x, j) => (j === i ? s : x)) });
@@ -149,6 +149,13 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, o
           </button>
         )}
       </div>
+      {showSessionNote && <details key={`note:${ex.exerciseId ?? ex.name}`} className="mt-3 rounded-xl border border-line px-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-bold text-accent">{ex.sessionNote?.trim() ? "Nota del ejercicio" : "+ Agregar nota"}</summary>
+        <label className="grid gap-1.5 pb-3 text-sm text-soft">
+          Nota de esta sesión
+          <textarea rows={3} maxLength={MAX_SESSION_NOTE_LENGTH} className={`${inputCls} px-3 py-2`} placeholder="Ej.: ajusté la posición del banco" value={ex.sessionNote ?? ""} onChange={e => onChange({ ...ex, sessionNote: e.target.value })} />
+        </label>
+      </details>}
     </Card>
   );
 }
@@ -391,7 +398,8 @@ export function Train() {
       selectExercise(draft.exercises.findIndex((ex) => invalid([ex]) !== null), false);
       return setMsg({ tone: "error", text: bad });
     }
-    const parsed = sessionInput.safeParse(draft.pending ?? { date: draft.date, name: draft.name, durationSec: Math.max(0, Math.min(86_400, Math.round((Date.now() - draft.start) / 1000))), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises) });
+    const exerciseNotes = toExerciseNotes(draft.exercises);
+    const parsed = sessionInput.safeParse(draft.pending ?? { date: draft.date, name: draft.name, durationSec: Math.max(0, Math.min(86_400, Math.round((Date.now() - draft.start) / 1000))), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises), ...(exerciseNotes.length ? { exerciseNotes } : {}) });
     if (!parsed.success) return setMsg({ tone: "error", text: "Revisá los datos de la sesión: " + parsed.error.issues[0]?.message });
     const completionIssue = draft.pending ? null : workoutCompletionIssue(parsed.data);
     if (completionIssue) {
@@ -540,6 +548,7 @@ export function Train() {
               ex={exercise}
               index={exerciseIndex}
               showGuide
+              showSessionNote
               onReplace={(choice) => {
                 const current = draftRef.current;
                 const previous = current?.exercises[exerciseIndex];
