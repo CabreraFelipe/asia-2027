@@ -144,9 +144,17 @@ gym.post("/routines/:id/duplicate", async (c) => {
 
 // ---------------- Exercise catalog ----------------
 
+const publicExercise = ({ id, name, technique, video, muscles, legacyRef }: typeof exercises.$inferSelect) =>
+  ({ id, name, technique, video, muscles, own: legacyRef === null });
+
 gym.get("/exercises", async (c) => {
   const rows = await db(c.env).select().from(exercises).where(eq(exercises.userId, c.get("userId"))).orderBy(asc(exercises.name));
-  return c.json({ exercises: rows.map(({ id, name, technique, video, muscles, legacyRef }) => ({ id, name, technique, video, muscles, own: legacyRef === null })) });
+  return c.json({ exercises: rows.map(publicExercise) });
+});
+
+gym.get("/exercises/:id", async (c) => {
+  const row = await db(c.env).select().from(exercises).where(and(eq(exercises.userId, c.get("userId")), eq(exercises.id, c.req.param("id")))).get();
+  return row ? c.json(publicExercise(row)) : notFound(c, "ese ejercicio");
 });
 
 gym.post("/exercises", async (c) => {

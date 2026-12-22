@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, consistentExerciseLinks, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
+import { clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
 
 describe("plates", () => {
   it("loads an exact target with the fewest plates", () => {
@@ -93,4 +93,18 @@ it("preserves missing link fields in pre-082 save receipts and rejects inconsist
   expect(consistentExerciseLinks([linked,{...linked,exerciseId:null}])).toBe(false);
   expect(consistentExerciseLinks([linked,{...linked,exerciseName:"Otro"}])).toBe(false);
   expect(consistentExerciseLinks([linked,{...linked,exerciseId:"ex-b",exerciseOrder:1}])).toBe(true);
+});
+
+describe("exercise video links", () => {
+  it("permits valid explicit web links only and never propagates credentials or executable schemes", () => {
+    expect(exerciseVideoUrl(" https://example.invalid/video?v=1 ")).toBe("https://example.invalid/video?v=1");
+    expect(exerciseVideoUrl("HTTP://example.invalid/video")).toBe("http://example.invalid/video");
+    for (const unsafe of [null, undefined, "", "javascript:alert(1)", "data:text/html,a", "//example.invalid/video", "https://", "https://user:pass@example.invalid/video", "ftp://example.invalid/video"])
+      expect(exerciseVideoUrl(unsafe)).toBeNull();
+    const base = { name: "Remo", technique: null, muscles: null };
+    expect(exerciseInput.safeParse({ ...base, video: null }).success).toBe(true);
+    expect(exerciseInput.safeParse({ ...base, video: "https://example.invalid/video" }).success).toBe(true);
+    expect(exerciseInput.safeParse({ ...base, video: "javascript:alert(1)" }).success).toBe(false);
+    expect(exerciseInput.safeParse({ ...base, video: "https://user:pass@example.invalid" }).success).toBe(false);
+  });
 });
