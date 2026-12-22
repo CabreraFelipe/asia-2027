@@ -1,3 +1,4 @@
+import { useArrowProtection } from "../../account-navigation";
 import { type FormEvent, type ReactNode, type SelectHTMLAttributes, useState } from "react";
 import { type Food, type FoodInput, MEALS } from "../../../shared/dieta";
 import { Button, Field } from "../../ui";
@@ -48,6 +49,7 @@ export function FoodForm({ id, initial, withMeal = true, submit, onSubmit, onCan
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useArrowProtection(busy ? "busy" : null);
   async function send(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { clock } from "../../../shared/gym";
 import { useAccountApi } from "../../account";
 import { useConfirmDialog } from "../../confirm-dialog";
+import { useArrowProtection } from "../../account-navigation";
 import { Button, Card, Field, Status } from "../../ui";
 import { type DraftExercise, exercisesFromSets, fmtDay, invalid, type Session, setText, toExerciseNotes, toSets } from "./model";
 import { ExerciseEditor, inputCls } from "./train";
@@ -101,6 +102,8 @@ function SessionEditor({ id }: { id: string }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
+  const original = s ? { name: s.name ?? "", date: s.date, minutes: s.durationSec === null ? "" : String(s.durationSec / 60), cardio: s.cardio ?? "", exercises: exercisesFromSets(s.sets, s.exerciseNotes) } : null;
+  useArrowProtection(saving ? "busy" : form && original && s?.source === "app" && JSON.stringify(form) !== JSON.stringify(original) ? "dirty" : null);
 
   useEffect(() => {
     const controller = new AbortController();

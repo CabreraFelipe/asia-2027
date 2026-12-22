@@ -6,6 +6,7 @@ import { useAccountApi, useAccountId } from "../../account";
 import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
 import { AppIcon } from "../../icons";
+import { useArrowProtection } from "../../account-navigation";
 import { EditSession, GymHistory } from "./history";
 import { WorkoutSummary } from "./summary";
 import { draftFromRoutine, draftLockName, fmtRest, type Item, keyFor, loadDraft, type Routine, sameDraft, saveDraft } from "./model";
@@ -94,7 +95,6 @@ function RoutineList() {
   const choosing = params.get("elegir") === "1";
   return (
     <>
-      <Link to="/gym" className="flex min-h-11 w-fit items-center gap-1 text-sm font-bold text-soft hover:text-accent"><AppIcon name="chevron-left" />Volver a Gym</Link>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-extrabold sm:text-3xl">{choosing ? "Elegí una rutina" : "Mis rutinas"}</h1>
         {data && data.routines.length > 0 && !choosing && <Link to="/gym/rutina/nueva" className={`${linkCls} gap-1 text-sm text-accent`}><AppIcon name="plus" />Nueva rutina</Link>}
@@ -231,6 +231,8 @@ function RoutineForm() {
   const [form, setForm] = useState<{ name: string; cardio: string; items: ItemForm[] } | null>(id ? null : { name: "", cardio: "", items: [blankItem()] });
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const initial = id ? existing.data ? { name: existing.data.name, cardio: existing.data.cardio ?? "", items: existing.data.items.map(toForm) } : null : { name: "", cardio: "", items: [blankItem()] };
+  useArrowProtection(saving ? "busy" : form && initial && JSON.stringify(form) !== JSON.stringify(initial) ? "dirty" : null);
 
   useEffect(() => {
     const r = existing.data;
@@ -321,6 +323,7 @@ function Catalog() {
   const { data, error, setData } = useLoad<{ exercises: Exercise[] }>("/gym/exercises");
   const [q, setQ] = useState("");
   const [add, setAdd] = useState({ name: "", technique: "", video: "", muscles: "" });
+  useArrowProtection(Object.values(add).some(v => v.trim()) ? "dirty" : null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
 
   async function create(e: React.FormEvent) {

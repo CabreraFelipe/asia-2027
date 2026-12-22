@@ -1,3 +1,4 @@
+import { useArrowProtection } from "./account-navigation";
 import { useEffect, useRef, useState } from "react";
 import { ACCOUNT_INVALIDATED, accountApi, useAccountId } from "./account";
 import { prepareNativeBackup } from "./native-backup";
@@ -9,6 +10,7 @@ export function NativeBackupExport() {
   const userId = useAccountId();
   const active = useRef<AbortController | null>(null);
   const [state, setState] = useState<ExportState>({});
+  useArrowProtection(state.busy ? "busy" : state.ready ? "dirty" : null);
 
   function cancel() {
     active.current?.abort();
