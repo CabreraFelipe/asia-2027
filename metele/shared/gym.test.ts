@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
+import { canReplaceDraftExercise, replaceDraftExercise, clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
 
 describe("plates", () => {
   it("loads an exact target with the fewest plates", () => {
@@ -106,5 +106,27 @@ describe("exercise video links", () => {
     expect(exerciseInput.safeParse({ ...base, video: "https://example.invalid/video" }).success).toBe(true);
     expect(exerciseInput.safeParse({ ...base, video: "javascript:alert(1)" }).success).toBe(false);
     expect(exerciseInput.safeParse({ ...base, video: "https://user:pass@example.invalid" }).success).toBe(false);
+  });
+});
+
+describe("replacing a workout exercise", () => {
+  const blank = { kg: "", reps: "", rir: "", done: false };
+  const planned = { name: "Remo", exerciseId: "old", note: "Usá la polea", reps: "8", restSec: 90, group: "A", sets: [blank, blank], warmups: [blank] };
+  const choice = { id: "new", name: "Remo" };
+  it("uses the explicit catalog identity, preserves the plan and removes the old exercise's note", () => {
+    expect(canReplaceDraftExercise(planned)).toBe(true);
+    expect(replaceDraftExercise(planned, choice)).toEqual({ ...planned, exerciseId: "new", note: null });
+    expect(planned.exerciseId).toBe("old");
+    expect(replaceDraftExercise(planned, { id: "old", name: "Remo" })).toBeNull();
+    expect(replaceDraftExercise({ ...planned, exerciseId: null }, choice)?.exerciseId).toBe("new");
+  });
+  it("blocks replacement for any typed value or marked row, including warmups", () => {
+    for (const row of [{ ...blank, kg: "0" }, { ...blank, kg: "7," }, { ...blank, reps: "8" }, { ...blank, rir: "0" }, { ...blank, done: true }]) {
+      for (const kind of ["sets", "warmups"] as const) {
+        const current = { ...planned, [kind]: [row] };
+        expect(canReplaceDraftExercise(current)).toBe(false);
+        expect(replaceDraftExercise(current, choice)).toBeNull();
+      }
+    }
   });
 });

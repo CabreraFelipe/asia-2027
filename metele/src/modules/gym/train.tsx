@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { adjustRest, clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, warmups, workoutCompletionIssue } from "../../../shared/gym";
+import { canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, warmups, workoutCompletionIssue } from "../../../shared/gym";
 import { queueRecordFeedback } from "../../../shared/gym-record-feedback";
 import { linkedLoadCandidates } from "../../../shared/gym-records";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { useConfirmDialog } from "../../confirm-dialog";
 import { ExerciseGuide } from "./guide";
+import { ExerciseSubstitution } from "./substitution";
 import { Button, Card, Field, Status } from "../../ui";
 import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, sameDraft, saveDraft, setText, today, toSets } from "./model";
 
@@ -79,8 +80,8 @@ function LastWorkout({ last }: { last: Last }) {
 
 const BAR_NAME = /barra/i;
 
-export function ExerciseEditor({ ex, index, onChange, last, showGuide = false }: {
-  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; showGuide?: boolean;
+export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, onReplace }: {
+  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; showGuide?: boolean; onReplace?: (choice: { id: string; name: string }) => boolean;
 }) {
   const setAt = (key: "sets" | "warmups", i: number) => (s: DraftSet) => {
     onChange({ ...ex, [key]: ex[key].map((x, j) => (j === i ? s : x)) });
@@ -97,7 +98,10 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false }:
         {[ex.reps && `${ex.reps} reps`, ex.restSec !== null && `descanso ${fmtRest(ex.restSec)}`, ex.group && `superserie ${ex.group}`].filter(Boolean).join(" · ")}
       </p>
       {ex.note && <p className="mt-1 text-sm text-soft">{ex.note}</p>}
-      {showGuide && ex.exerciseId && <ExerciseGuide exerciseId={ex.exerciseId} workoutName={ex.name} />}
+      {((showGuide && ex.exerciseId) || (onReplace && canReplaceDraftExercise(ex))) && <div className="mt-2 flex min-w-0 flex-wrap items-start gap-2">
+        {showGuide && ex.exerciseId && <ExerciseGuide exerciseId={ex.exerciseId} workoutName={ex.name} />}
+        {onReplace && canReplaceDraftExercise(ex) && <ExerciseSubstitution key={ex.exerciseId ?? ex.name} exerciseId={ex.exerciseId} onChoose={onReplace} />}
+      </div>}
       {last && <LastWorkout last={last} />}
 
       <div className="mt-4 grid min-w-0 gap-2">
@@ -509,6 +513,14 @@ export function Train() {
               ex={exercise}
               index={exerciseIndex}
               showGuide
+              onReplace={(choice) => {
+                const current = draftRef.current;
+                const previous = current?.exercises[exerciseIndex];
+                if (!current || !previous || current.pending || inFlight.current || !lease.current ||
+                    exerciseViewKey(current) !== viewKey || previous.name !== exercise.name || previous.exerciseId !== exercise.exerciseId) return false;
+                const next = replaceDraftExercise(previous, choice);
+                return next !== null && persist({ ...current, exercises: current.exercises.map((x, j) => j === exerciseIndex ? next : x) });
+              }}
               last={last ? (last[exercise.exerciseId?`id:${exercise.exerciseId}`:`name:${exercise.name}`] ?? null) : undefined}
               onChange={(e) => update((d) => {
                 const sec = restAfterExerciseChange(d.exercises, exerciseIndex, e);
