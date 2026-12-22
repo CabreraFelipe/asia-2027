@@ -1475,3 +1475,39 @@ test("Progreso separates actual maximum load from estimated strength", async ({ 
   await expect(estimate).not.toContainText(/120 kg|200 kg|140 kg/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
+
+test("chooses the exact catalog exercise, keeps it after reload and saves the linked series",async({page},info)=>{
+  await signIn(page,`catalog-choice-${info.project.name}-${Date.now()}@test.example`);
+  const add=async(technique:string)=>{
+    const r=await page.request.post("/api/gym/exercises",{headers:{Origin:"http://localhost:5287"},data:{name:"Remo",technique,video:null,muscles:["Espalda"]}});
+    expect(r.status()).toBe(201);return (await r.json()).id;
+  };
+  const chosen=await add("Polea baja"),other=await add("Mancuerna");
+  await page.goto("/gym");
+  await page.getByRole("link",{name:"Crear mi primera rutina"}).click();
+  await page.getByLabel("Nombre",{exact:true}).fill("Rutina vinculada");
+  await page.getByLabel("Ejercicio (del catálogo o escrito)").fill("Remo");
+  const pick=page.getByRole("button",{name:/Remo.*Polea baja/});
+  await expect(pick).toBeVisible();
+  await visibleAction(pick);
+  await expect(page.getByText(/Vinculado al catálogo/)).toBeVisible();
+  await page.getByLabel("Series",{exact:true}).fill("1");
+  await visibleAction(page.getByRole("button",{name:"Guardar rutina"}));
+  const routines=(await (await page.request.get("/api/gym/routines")).json()).routines;
+  expect(routines[0].items[0].exerciseId).toBe(chosen);
+  await visibleAction(page.getByRole("button",{name:"Empezar entrenamiento"}));
+  await page.getByLabel("S1 · kg",{exact:true}).fill("42");
+  await page.getByLabel("S1 · repeticiones",{exact:true}).fill("8");
+  await page.getByLabel("S1 · hecha",{exact:true}).check();
+  await page.reload();
+  await expect(page.getByLabel("S1 · kg",{exact:true})).toHaveValue("42");
+  await visibleAction(page.getByRole("button",{name:"Finalizar y guardar",exact:true}));
+  await confirmFinish(page);
+  await expect(page.getByTestId("summary-sets")).toHaveText("1");
+  const sessions=(await (await page.request.get("/api/gym/sessions")).json()).sessions;
+  expect(sessions[0].sets[0].exerciseId).toBe(chosen);expect(sessions[0].sets[0].exerciseId).not.toBe(other);
+  await page.goto("/progreso");
+  await expect(page.getByTestId("load-marks")).toContainText("Polea baja");
+  await expect(page.getByTestId("load-marks")).toContainText("42 kg");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});

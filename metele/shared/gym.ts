@@ -3,9 +3,12 @@ import { z } from "zod";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida.");
 const text = (max: number) => z.string().trim().max(max).nullable();
+// Missing is distinct from null: preserve the exact payload of pre-link receipts.
+export const exerciseIdInput = z.string().min(1).max(200).nullable().optional();
 
 export const routineItemInput = z.object({
   exerciseName: z.string().trim().min(1, "Cada ejercicio necesita un nombre.").max(200),
+  exerciseId: exerciseIdInput,
   sets: z.number().int().min(1).max(30),
   reps: text(40),
   restSec: z.number().int().min(0).max(3600).nullable(),
@@ -21,6 +24,7 @@ export const routineInput = z.object({
 
 export const setInput = z.object({
   exerciseName: z.string().trim().min(1).max(200),
+  exerciseId: exerciseIdInput,
   exerciseOrder: z.number().int().min(0).max(100),
   setOrder: z.number().int().min(0).max(100),
   kg: z.number().min(0).max(1000).nullable(),
@@ -51,6 +55,15 @@ export type RoutineInput = z.infer<typeof routineInput>;
 export type RoutineItemInput = z.infer<typeof routineItemInput>;
 export type SetInput = z.infer<typeof setInput>;
 export type SessionInput = z.infer<typeof sessionInput>;
+
+// A linked exercise group may not silently combine different catalog records or unlinked sets.
+export function consistentExerciseLinks(sets: Pick<SetInput,"exerciseOrder"|"exerciseName"|"exerciseId">[]) {
+  const groups = Map.groupBy(sets, s=>s.exerciseOrder);
+  return [...groups.values()].every(group=>{
+    const linked=group.find(s=>s.exerciseId!=null);
+    return !linked||group.every(s=>s.exerciseId===linked.exerciseId&&s.exerciseName===linked.exerciseName);
+  });
+}
 
 // New workouts need recorded activity; keep the base schema compatible with old receipts and history.
 export const WORKOUT_COMPLETION_REQUIRED = "Completá al menos una serie efectiva con peso (0 kg si es sin carga) y repeticiones, o anotá el cardio realizado.";

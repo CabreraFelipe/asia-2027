@@ -83,3 +83,14 @@ describe("native merge preview",()=>{
     expect(previewNativeMerge(a,b).decisions.find(d=>d.table==="food_entries")?.state).toBe("conflict");
   });
 });
+
+it("compares linked workout children only after the exact catalog entry is verified",()=>{
+  const a=fixture(),b=fixture();
+  a.tables.exercises.push(row("exercises",{id:"source-id",legacy_ref:"same-legacy",name:"Remo",technique:"Polea"}));
+  b.tables.exercises.push(row("exercises",{id:"destination-id",legacy_ref:"same-legacy",name:"Remo",technique:"Polea"}));
+  a.tables.workout_sets[0]!.exercise_id="source-id";a.tables.workout_sets[0]!.exercise_name="Remo";
+  b.tables.workout_sets[0]!.exercise_id="destination-id";b.tables.workout_sets[0]!.exercise_name="Remo";
+  expect(previewNativeMerge(a,b).decisions.find(d=>d.table==="workout_sessions")?.state).toBe("matched");
+  b.tables.exercises[0]!.technique="Mancuerna";
+  expect(previewNativeMerge(a,b).decisions.find(d=>d.table==="workout_sessions")?.state).toBe("conflict");
+});

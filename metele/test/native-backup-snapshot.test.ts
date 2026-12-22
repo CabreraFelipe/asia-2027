@@ -103,3 +103,13 @@ it("normalizes exact v2 snapshots without associating legacy names and rejects f
   const wrong=structuredClone(s);wrong.tables.routine_items[0]!.exercise_id=42;
   expect(()=>validateNativeSnapshot(wrong)).toThrow("Ejercicio vinculado");
 });
+
+it("rejects mixed linked exercise groups before restore",()=>{
+  const s=fixture();
+  s.tables.exercises.push(row("exercises",{id:"e1",name:"Remo"}),row("exercises",{id:"e2",name:"Remo"}));
+  s.tables.workout_sets[0]!.exercise_id="e1";s.tables.workout_sets[0]!.exercise_name="Remo";
+  s.tables.workout_sets.push({...s.tables.workout_sets[0]!,id:"set2",exercise_id:"e2"});
+  expect(()=>validateNativeSnapshot(s)).toThrow("ejercicio vinculado distinto");
+  s.tables.workout_sets[1]!.exercise_id=null;
+  expect(()=>validateNativeSnapshot(s)).toThrow("ejercicio vinculado distinto");
+});

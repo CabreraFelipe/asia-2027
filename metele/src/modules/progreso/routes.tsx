@@ -21,8 +21,8 @@ type Summary = {
   composition: { key: "fat" | "fatMass" | "muscle" | "waist"; last: { date: string; value: number } | null; delta: number | null }[];
   adherence: { week: string; yes: number; rated: number; pct: number }[];
   training: { week: string; sessions: number; volume: number }[];
-  prs: { exercise: string; kg: number; reps: number; e1rm: number; date: string }[];
-  loadPrs?: { exercise: string; kg: number; reps: number; date: string }[];
+  prs: { exercise: string; exerciseId?: string; catalogLabel?:string; kg: number; reps: number; e1rm: number; date: string }[];
+  loadPrs?: { exercise: string; exerciseId?: string; catalogLabel?:string; kg: number; reps: number; date: string }[];
 };
 
 // Only these statuses carry a trustworthy rate (V10.6 does not extrapolate unsteady trends).
@@ -157,6 +157,8 @@ function Adherence({ s }: { s: Summary }) {
 function Training({ s }: { s: Summary }) {
   const weeks = s.training.slice(-WEEKS);
   const loads = s.loadPrs ?? [];
+  const hasLinked=[...loads,...s.prs].some(p=>p.exerciseId);
+  const label=(p:{exerciseId?:string;catalogLabel?:string})=>p.exerciseId?(p.catalogLabel||"Del catálogo"):(hasLinked?"Sin vincular":null);
   return (
     <Card title="Entrenamiento">
       {weeks.length ? (
@@ -169,14 +171,14 @@ function Training({ s }: { s: Summary }) {
       ) : (
         <p className="text-soft">Todavía no hay series registradas.</p>
       )}
-      {(loads.length > 0 || s.prs.length > 0) && <p className="mt-4 text-xs text-soft">Marcas agrupadas por nombre del ejercicio.</p>}
+      {(loads.length > 0 || s.prs.length > 0) && <p className="mt-4 text-xs text-soft">{hasLinked?"Los ejercicios vinculados tienen sus propias marcas.":"Marcas agrupadas por nombre del ejercicio."}</p>}
       {loads.length > 0 && (
         <>
           <h3 className="mt-2 mb-2 font-bold">Mayor peso registrado</h3>
           <ol className="grid gap-2" data-testid="load-marks">
             {loads.map((p) => (
-              <li key={p.exercise} className="flex min-w-0 items-baseline justify-between gap-3 border-b border-line pb-2">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{p.exercise}<span className="block text-xs text-soft">{p.reps} reps · {fmtDay(p.date, true)}</span></span>
+              <li key={p.exerciseId?`id:${p.exerciseId}`:`name:${p.exercise}`} className="flex min-w-0 items-baseline justify-between gap-3 border-b border-line pb-2">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{p.exercise}{label(p)&&<span className="block text-xs text-soft">{label(p)}</span>}<span className="block text-xs text-soft">{p.reps} reps · {fmtDay(p.date, true)}</span></span>
                 <span className="shrink-0 text-right font-bold tabular-nums">{fmtLoggedLoad(p.kg)} kg</span>
               </li>
             ))}
@@ -189,8 +191,8 @@ function Training({ s }: { s: Summary }) {
           <p className="mb-2 text-xs text-soft">Estimación a partir de series de 1 a 10 repeticiones.</p>
           <ol className="grid gap-2" data-testid="estimated-marks">
             {s.prs.map((p) => (
-              <li key={p.exercise} className="flex min-w-0 items-baseline justify-between gap-3 border-b border-line pb-2">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{p.exercise}<span className="block text-xs text-soft">{fmtLoggedLoad(p.kg)} kg × {p.reps} · {fmtDay(p.date, true)}</span></span>
+              <li key={p.exerciseId?`id:${p.exerciseId}`:`name:${p.exercise}`} className="flex min-w-0 items-baseline justify-between gap-3 border-b border-line pb-2">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{p.exercise}{label(p)&&<span className="block text-xs text-soft">{label(p)}</span>}<span className="block text-xs text-soft">{fmtLoggedLoad(p.kg)} kg × {p.reps} · {fmtDay(p.date, true)}</span></span>
                 <span className="shrink-0 text-right font-bold tabular-nums">{fmt(p.e1rm)} kg</span>
               </li>
             ))}

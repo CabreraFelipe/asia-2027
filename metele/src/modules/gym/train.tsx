@@ -289,14 +289,18 @@ export function Train() {
     return true;
   }
 
-  const names = draft?.exercises.map((e) => e.name).join("\n") ?? "";
+  const lastQuery = new URLSearchParams(draft?.exercises.map((e) => e.exerciseId?["exerciseId",e.exerciseId]:["exercise",e.name]) ?? []).toString();
   useEffect(() => {
-    if (!names) return;
-    const q = new URLSearchParams(names.split("\n").map((n) => ["exercise", n]));
+    if (!lastQuery) return;
     const controller = new AbortController();
-    api<{ last: Record<string, Last | null> }>(`/gym/last?${q}`, { signal: controller.signal }).then((r) => { if (!controller.signal.aborted) setLast(r.last); }, () => { if (!controller.signal.aborted) setLast({}); });
+    api<{ last: Record<string, Last | null>; lastById?: Record<string, Last | null> }>(`/gym/last?${lastQuery}`, { signal: controller.signal }).then((r) => {
+      if (!controller.signal.aborted) setLast(Object.fromEntries([
+        ...Object.entries(r.last).map(([name,value])=>[`name:${name}`,value]),
+        ...Object.entries(r.lastById??{}).map(([id,value])=>[`id:${id}`,value]),
+      ]));
+    }, () => { if (!controller.signal.aborted) setLast({}); });
     return () => controller.abort();
-  }, [names, api]);
+  }, [lastQuery, api]);
 
   const rest = draft?.rest ?? null;
   const left = restSeconds(rest, now);
@@ -495,7 +499,7 @@ export function Train() {
             <ExerciseEditor
               ex={exercise}
               index={exerciseIndex}
-              last={last ? (last[exercise.name] ?? null) : undefined}
+              last={last ? (last[exercise.exerciseId?`id:${exercise.exerciseId}`:`name:${exercise.name}`] ?? null) : undefined}
               onChange={(e) => update((d) => {
                 const sec = restAfterExerciseChange(d.exercises, exerciseIndex, e);
                 const stamp = Date.now();
