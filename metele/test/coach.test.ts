@@ -665,3 +665,19 @@ describe("B04 integrated acceptance",()=>{
     expect(snapshot.tables).not.toHaveProperty("coach_consent");
   });
 });
+
+it("preserves a newly configured gym plan when undoing a Coach adjustment that started before it", async () => {
+  const {api}=await ready({kcal:2100,protein:150,reason:"Revisión sintética."});
+  const r=await api("/api/gym/routines",{method:"POST",body:JSON.stringify({name:"Gym",cardio:null,items:[{exerciseName:"Remo",sets:3,reps:"8",restSec:90,group:null,note:null}]})});
+  expect(r.status).toBe(201);
+  const {id:routineId}=await r.json<{id:string}>();
+  const proposal=await api("/api/coach/review",{method:"POST"});
+  expect(proposal.status).toBe(201);
+  const {id}=await proposal.json<{id:string}>();
+  expect((await api("/api/coach/proposals/"+id+"/apply",{method:"POST"})).status).toBe(200);
+  const saved=await api("/api/gym/plan",{method:"PUT",body:JSON.stringify({expectedRevision:null,config:{mode:"order",routineIds:[routineId],startIndex:0}})});
+  expect(saved.status).toBe(200);
+  const {plan}=await saved.json<{plan:unknown}>();
+  expect((await api("/api/coach/proposals/"+id+"/undo",{method:"POST"})).status).toBe(200);
+  expect(await (await api("/api/gym/plan?day=2026-12-21")).json()).toMatchObject({plan});
+});
