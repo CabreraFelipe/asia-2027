@@ -1456,13 +1456,14 @@ test("Progreso separates actual maximum load from estimated strength", async ({ 
   const set = (kg: number, reps: number, setOrder: number, kind: "effective" | "warmup" = "effective", done = true) => ({ exerciseName: "Sentadilla", exerciseOrder: 0, setOrder, kg, reps, rir: null, kind, done });
   const saved = await page.request.post("/api/gym/sessions", {
     headers: { Origin: "http://localhost:5287" },
-    data: { date: "2026-12-10", name: "Marcas sintéticas", durationSec: 90, cardio: null, sets: [set(200, 5, 0, "warmup"), set(120, 12, 1), set(100, 5, 2), set(140, 3, 3, "effective", false)] },
+    data: { date: "2026-12-10", name: "Marcas sintéticas", durationSec: 90, cardio: null, sets: [set(200, 5, 0, "warmup"), set(120, 12, 1), set(100, 5, 2), set(140, 3, 3, "effective", false), { ...set(82.25, 12, 0), exerciseName: "Remo", exerciseOrder: 1 }] },
   });
   expect(saved.status()).toBe(201);
   await page.goto("/progreso");
   const loads = page.getByTestId("load-marks");
   await expect(page.getByRole("heading", { name: "Mayor peso registrado", exact: true })).toBeVisible();
   await expect(loads).toContainText("120 kg");
+  await expect(loads).toContainText("82,25 kg");
   await expect(loads).toContainText("12 reps");
   await expect(loads).not.toContainText(/200 kg|140 kg/);
   const estimate = page.getByTestId("estimated-marks");

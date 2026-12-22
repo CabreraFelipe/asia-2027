@@ -7,6 +7,8 @@ import { fmt, fmtDay, WeekBars, WeightChart } from "./charts";
 import { Goals } from "./goals";
 import { Photos } from "./photos";
 
+const fmtLoggedLoad = (kg: number) => kg.toLocaleString("es-UY", { maximumFractionDigits: 2 });
+
 type Summary = {
   today: string;
   weights: { date: string; weight: number; avg: number }[];
@@ -175,7 +177,7 @@ function Training({ s }: { s: Summary }) {
             {loads.map((p) => (
               <li key={p.exercise} className="flex min-w-0 items-baseline justify-between gap-3 border-b border-line pb-2">
                 <span className="min-w-0 [overflow-wrap:anywhere]">{p.exercise}<span className="block text-xs text-soft">{p.reps} reps · {fmtDay(p.date, true)}</span></span>
-                <span className="shrink-0 text-right font-bold tabular-nums">{fmt(p.kg, 2)} kg</span>
+                <span className="shrink-0 text-right font-bold tabular-nums">{fmtLoggedLoad(p.kg)} kg</span>
               </li>
             ))}
           </ol>
@@ -188,7 +190,7 @@ function Training({ s }: { s: Summary }) {
           <ol className="grid gap-2" data-testid="estimated-marks">
             {s.prs.map((p) => (
               <li key={p.exercise} className="flex min-w-0 items-baseline justify-between gap-3 border-b border-line pb-2">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{p.exercise}<span className="block text-xs text-soft">{fmt(p.kg, 2)} kg × {p.reps} · {fmtDay(p.date, true)}</span></span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{p.exercise}<span className="block text-xs text-soft">{fmtLoggedLoad(p.kg)} kg × {p.reps} · {fmtDay(p.date, true)}</span></span>
                 <span className="shrink-0 text-right font-bold tabular-nums">{fmt(p.e1rm)} kg</span>
               </li>
             ))}
