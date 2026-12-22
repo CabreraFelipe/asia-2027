@@ -412,3 +412,83 @@ describe("catalog identity",()=>{
     expect(marks.loadPrs.filter(p=>p.exercise==="Remo").map(p=>[p.exerciseId??null,p.kg])).toEqual([[null,90],[second,65],[first,42]]);
   });
 });
+
+
+describe("fresh linked load records", () => {
+  const exercise = async (api: Api, technique: string) => {
+    const r = await post(api, "/api/gym/exercises", { name: "Remo", technique, video: null, muscles: ["Espalda"] });
+    expect(r.status).toBe(201);
+    return (await r.json<{ id: string }>()).id;
+  };
+  const utcDay = (offset = 0) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const row = (exerciseId: string | null, kg: number, exerciseOrder = 0) => ({ ...session.sets[1]!, exerciseName: "Remo", exerciseId, kg, exerciseOrder, setOrder: 0 });
+  const payload = (date: string, sets: SessionInput["sets"]) => ({ ...session, date, cardio: null, sets, operationId: crypto.randomUUID() });
+  const endpoint = (day: string) => `/api/gym/sessions?recordDay=${day}`;
+  const save = async (api: Api, path: string, data: ReturnType<typeof payload>) => {
+    const r = await post(api, path, data);
+    expect(r.status).toBe(201);
+    return r.json<{ id: string; loadRecords?: { exerciseId: string; kg: number; previousKg: number; reps: number }[] }>();
+  };
+
+  it("compares the complete account-scoped history by identity, excludes warmups and unfinished sets, and emits only once", async () => {
+    const a = await login("new-record-a"), b = await login("new-record-b");
+    const first = await exercise(a.api, "Polea"), second = await exercise(a.api, "Mancuerna"), foreign = await exercise(b.api, "Ajeno");
+    const today = utcDay(), earlier = utcDay(-2);
+    await save(a.api, "/api/gym/sessions", payload(earlier, [
+      row(first, 42.005), { ...row(first, 200), setOrder: 1, kind: "warmup" as const },
+      { ...row(first, 300), setOrder: 2, done: false }, row(null, 100, 1),
+      row(second, 80, 2),
+    ]));
+    await save(b.api, "/api/gym/sessions", payload(earlier, [row(foreign, 500)]));
+    const newId = await exercise(a.api, "Otro");
+    const data = payload(today, [row(first, 42.006), row(first, 43, 1), row(second, 80, 2), row(newId, 35, 3), row(null, 150, 4)]);
+    const result = await save(a.api, endpoint(today), data);
+    expect(result.loadRecords).toEqual([{ exerciseId: first, exerciseName: "Remo", kg: 43, reps: 8, previousKg: 42.005 }]);
+    const replay = await post(a.api, endpoint(today), data);
+    expect(replay.status).toBe(200); expect(await replay.json()).toEqual({ id: result.id });
+    const tie = await save(a.api, endpoint(today), payload(today, [row(first, 43)]));
+    expect(tie.loadRecords).toBeUndefined();
+    const precise = await save(a.api, endpoint(today), payload(today, [row(first, 43.001)]));
+    expect(precise.loadRecords).toMatchObject([{ exerciseId: first, previousKg: 43, kg: 43.001 }]);
+    const otherAccount = await post(b.api, endpoint(today), payload(today, [row(first, 1000)]));
+    expect(otherAccount.status).toBe(422);
+  });
+
+  it("does not emit for retroactive dates, old clients, first marks, edits, or dates preceding a later recorded session", async () => {
+    const { api } = await login("record-retroactive"), first = await exercise(api, "Polea"), second = await exercise(api, "Mancuerna");
+    const today = utcDay(), before = utcDay(-3), future = utcDay(3);
+    expect((await save(api, endpoint(today), payload(today, [row(first, 20)]))).loadRecords).toBeUndefined();
+    expect((await save(api, endpoint(before), payload(before, [row(first, 30)]))).loadRecords).toBeUndefined();
+    expect((await save(api, "/api/gym/sessions", payload(today, [row(first, 35)]))).loadRecords).toBeUndefined();
+    expect((await save(api, endpoint(today), payload(today, [row(second, 40)]))).loadRecords).toBeUndefined();
+    const futureSaved = await save(api, "/api/gym/sessions", payload(future, [row(second, 41)]));
+    expect((await save(api, endpoint(today), payload(today, [row(second, 80)]))).loadRecords).toBeUndefined();
+    const path = `/api/gym/sessions/${futureSaved.id}`;
+    const stored = await (await api(path)).json<{ revision: string }>();
+    const edit = await api(path, { method: "PUT", headers: { "If-Match": `"${stored.revision}"` }, ...json({ ...session, date: today, cardio: null, sets: [row(second, 100)] }) });
+    expect(edit.status).toBe(200);
+    expect(await edit.json()).not.toHaveProperty("loadRecords");
+    expect((await save(api, endpoint(today), payload(today, [row(second, 99)]))).loadRecords).toBeUndefined();
+  });
+
+  it("emits at most one result for concurrent identical operations and keeps the higher committed baseline", async () => {
+    const { api } = await login("record-concurrent"), first = await exercise(api, "Polea"), today = utcDay();
+    await save(api, "/api/gym/sessions", payload(utcDay(-2), [row(first, 50)]));
+    const data = payload(today, [row(first, 60)]);
+    const results = await Promise.all([post(api, endpoint(today), data), post(api, endpoint(today), data)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 201]);
+    const bodies = await Promise.all(results.map((r) => r.json<{ id: string; loadRecords?: unknown[] }>()));
+    expect(bodies[0]!.id).toBe(bodies[1]!.id);
+    expect(bodies.filter((b) => b.loadRecords?.length)).toHaveLength(1);
+    expect((await save(api, endpoint(today), payload(today, [row(first, 55)]))).loadRecords).toBeUndefined();
+    // Different receipts with equal higher load: both workouts save, only one breaks the same record.
+    const independent = await Promise.all([
+      post(api, endpoint(today), payload(today, [row(first, 65)])),
+      post(api, endpoint(today), payload(today, [row(first, 65)])),
+    ]);
+    expect(independent.map((r) => r.status)).toEqual([201, 201]);
+    const saved = await Promise.all(independent.map((r) => r.json<{ id: string; loadRecords?: unknown[] }>()));
+    expect(saved[0]!.id).not.toBe(saved[1]!.id);
+    expect(saved.filter((b) => b.loadRecords?.length)).toHaveLength(1);
+  });
+});

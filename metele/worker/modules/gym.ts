@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lte, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, max, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
 import { consistentExerciseLinks, createSessionInput, exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput, workoutCompletionIssue } from "../../shared/gym";
+import { detectLoadRecords, linkedLoadCandidates, type LoadBaseline, type LoadRecord, plausibleRecordDay } from "../../shared/gym-records";
 import { chunk } from "../data";
 import { exercises, routineItems, routines, workoutReceipts, workoutSessions, workoutSets } from "../db/schema";
 import { type AppEnv, db } from "../session";
@@ -228,19 +229,39 @@ gym.post("/sessions", async (c) => {
   // Old completed operations must replay even if their payload would no longer qualify as a new workout.
   const completionIssue = workoutCompletionIssue({ sets, cardio });
   if (completionIssue) return c.json({ error: completionIssue, code: "workout_completion_required" }, 422);
+  // Only the active client opts in, with its actual local date, and a durable operation id.
+  // The query parameter is presentation context, not part of the preserved receipt hash.
+  const recordDay = c.req.query("recordDay");
+  const candidates = operationId && recordDay === s.date && plausibleRecordDay(s.date) ? linkedLoadCandidates(sets) : [];
+  const baselines = chunk(candidates.map((x) => x.exerciseId), 2).map((ids) => d.select({
+    exerciseId: workoutSets.exerciseId, kg: max(workoutSets.kg), latestDate: max(workoutSessions.date),
+  }).from(workoutSets).innerJoin(workoutSessions, and(eq(workoutSessions.id, workoutSets.sessionId), eq(workoutSessions.userId, userId)))
+    .where(and(eq(workoutSets.userId, userId), inArray(workoutSets.exerciseId, ids),
+      eq(workoutSets.done, true), eq(workoutSets.kind, "effective"), gt(workoutSets.kg, 0), lte(workoutSets.kg, 1000),
+      gt(workoutSets.reps, 0), lte(workoutSets.reps, 1000), sql`${workoutSets.reps} = CAST(${workoutSets.reps} AS INTEGER)`,
+      sql`length(trim(${workoutSets.exerciseName})) > 0`)).groupBy(workoutSets.exerciseId));
+  let records: LoadRecord[] = [];
   try {
-    await batch(d, [
+    // Acquire the transaction's write lock with the receipt before reading the baseline.
+    // A concurrent or failed write cannot publish a record against a stale baseline.
+    const results = await batch(d, [
       ...(operationId ? [d.insert(workoutReceipts).values({ id: crypto.randomUUID(), userId, operationId, sessionId: id, payloadHash })] : []),
+      ...baselines,
       d.insert(workoutSessions).values({ ...s, id, userId, source: "app", extra: cardio ? { cardio } : null }),
       ...inserts(d, workoutSets, setRows(userId, id, sets)),
     ]);
+    if (baselines.length) {
+      // Opt-in requires a receipt; the following results are the typed aggregate queries.
+      const previous = results.slice(1, 1 + baselines.length).flat() as LoadBaseline[];
+      records = detectLoadRecords(s.date, candidates, previous);
+    }
   } catch (e) {
     // Concurrent identical requests race on the unique receipt. The failed batch rolls back completely.
     const committed = await replay();
     if (committed) return committed;
     throw e;
   }
-  return c.json({ id }, 201);
+  return c.json({ id, ...(records.length ? { loadRecords: records } : {}) }, 201);
 });
 
 const editConflict = (c: C) => c.json({ error: "Este entrenamiento cambió en otro dispositivo o pestaña. Tus cambios no se guardaron. Revisá la versión actual antes de volver a editar." }, 409);
