@@ -44,10 +44,21 @@ export const sessionInput = z.object({
 
 export const createSessionInput = sessionInput.extend({ operationId: z.uuid().optional() });
 
+// Only explicit web links are suitable for external navigation; never embed or auto-load them.
+export function exerciseVideoUrl(value: string | null | undefined): string | null {
+  if (typeof value !== "string" || !/^https?:\/\//i.test(value.trim())) return null;
+  try {
+    const url = new URL(value.trim());
+    return (url.protocol === "https:" || url.protocol === "http:") && url.hostname && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export const exerciseInput = z.object({
   name: z.string().trim().min(1, "Poné un nombre al ejercicio.").max(200),
   technique: text(2000),
-  video: z.string().trim().url("El video tiene que ser un enlace.").max(500).nullable(),
+  video: z.string().trim().url("El video tiene que ser un enlace.").max(500).refine((value) => exerciseVideoUrl(value) !== null, "Usá un enlace http o https para el video.").nullable(),
   muscles: z.array(z.string().trim().min(1).max(60)).max(20).nullable(),
 });
 

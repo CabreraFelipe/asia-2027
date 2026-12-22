@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, type RouteObject, useNavigate, useParams } from "react-router";
+import { exerciseVideoUrl } from "../../../shared/gym";
+import type { CatalogExercise as Exercise } from "./guide";
 import { useAccountApi, useAccountId } from "../../account";
 import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
@@ -269,7 +271,6 @@ function RoutineForm() {
   );
 }
 
-type Exercise = { id: string; name: string; technique: string | null; video: string | null; muscles: string[] | null; own: boolean };
 const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 function Catalog() {
@@ -305,18 +306,19 @@ function Catalog() {
       {data && data.exercises.length > 0 && (
         <Card title={`${list.length} ejercicios`}>
           <ul className="divide-y divide-line">
-            {list.map((x) => (
-              <li key={x.id}>
+            {list.map((x) => {
+              const video = exerciseVideoUrl(x.video);
+              return <li key={x.id}>
                 <details>
                   <summary className="flex min-h-11 cursor-pointer items-center py-2 font-bold">{x.name}</summary>
                   <div className="grid gap-1 pb-3 text-sm">
                     {x.muscles?.length ? <p className="text-soft">Músculos: {x.muscles.join(", ")}</p> : null}
                     <p className="whitespace-pre-line">{x.technique ?? "Sin técnica cargada."}</p>
-                    {x.video && /^https?:\/\//.test(x.video) && <a className="inline-flex min-h-11 items-center font-bold text-accent underline" href={x.video} target="_blank" rel="noopener noreferrer">Ver video</a>}
+                    {video && <a className="inline-flex min-h-11 items-center font-bold text-accent underline" href={video} target="_blank" rel="noopener noreferrer">Ver video</a>}
                   </div>
                 </details>
-              </li>
-            ))}
+              </li>;
+            })}
           </ul>
         </Card>
       )}

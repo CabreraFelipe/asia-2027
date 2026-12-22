@@ -6,6 +6,7 @@ import { linkedLoadCandidates } from "../../../shared/gym-records";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { useConfirmDialog } from "../../confirm-dialog";
+import { ExerciseGuide } from "./guide";
 import { Button, Card, Field, Status } from "../../ui";
 import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, sameDraft, saveDraft, setText, today, toSets } from "./model";
 
@@ -78,8 +79,8 @@ function LastWorkout({ last }: { last: Last }) {
 
 const BAR_NAME = /barra/i;
 
-export function ExerciseEditor({ ex, index, onChange, last }: {
-  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null;
+export function ExerciseEditor({ ex, index, onChange, last, showGuide = false }: {
+  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; showGuide?: boolean;
 }) {
   const setAt = (key: "sets" | "warmups", i: number) => (s: DraftSet) => {
     onChange({ ...ex, [key]: ex[key].map((x, j) => (j === i ? s : x)) });
@@ -96,6 +97,7 @@ export function ExerciseEditor({ ex, index, onChange, last }: {
         {[ex.reps && `${ex.reps} reps`, ex.restSec !== null && `descanso ${fmtRest(ex.restSec)}`, ex.group && `superserie ${ex.group}`].filter(Boolean).join(" · ")}
       </p>
       {ex.note && <p className="mt-1 text-sm text-soft">{ex.note}</p>}
+      {showGuide && ex.exerciseId && <ExerciseGuide exerciseId={ex.exerciseId} workoutName={ex.name} />}
       {last && <LastWorkout last={last} />}
 
       <div className="mt-4 grid min-w-0 gap-2">
@@ -506,6 +508,7 @@ export function Train() {
             <ExerciseEditor
               ex={exercise}
               index={exerciseIndex}
+              showGuide
               last={last ? (last[exercise.exerciseId?`id:${exercise.exerciseId}`:`name:${exercise.name}`] ?? null) : undefined}
               onChange={(e) => update((d) => {
                 const sec = restAfterExerciseChange(d.exercises, exerciseIndex, e);

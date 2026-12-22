@@ -492,3 +492,25 @@ describe("fresh linked load records", () => {
     expect(saved.filter((b) => b.loadRecords?.length)).toHaveLength(1);
   });
 });
+
+describe("linked exercise guide", () => {
+  it("reads exactly the requested exercise and never exposes another account's or a missing exercise", async () => {
+    const a = await login("guide-a"), b = await login("guide-b");
+    const body = { name: "Remo", technique: "Técnica sintética de polea", video: "https://example.invalid/polea", muscles: ["Espalda"] };
+    const first = await post(a.api, "/api/gym/exercises", body);
+    expect(first.status).toBe(201);
+    const { id } = await first.json<{ id: string }>();
+    const other = await post(a.api, "/api/gym/exercises", { ...body, technique: "Técnica sintética de mancuerna" });
+    expect(other.status).toBe(201);
+    const otherId = (await other.json<{ id: string }>()).id;
+    const found = await a.api(`/api/gym/exercises/${id}`);
+    expect(found.status).toBe(200);
+    expect(await found.json()).toEqual({ id, ...body, own: true });
+    expect(await (await a.api(`/api/gym/exercises/${otherId}`)).json()).toMatchObject({ id: otherId, technique: "Técnica sintética de mancuerna" });
+    const foreign = await b.api(`/api/gym/exercises/${id}`);
+    const missing = await b.api(`/api/gym/exercises/${crypto.randomUUID()}`);
+    expect(foreign.status).toBe(404); expect(missing.status).toBe(404); expect(await foreign.json()).toEqual(await missing.json());
+    expect((await post(a.api, "/api/gym/exercises", { ...body, video: "javascript:alert(1)" })).status).toBe(400);
+    expect((await post(a.api, "/api/gym/exercises", { ...body, video: "https://user:pass@example.invalid" })).status).toBe(400);
+  });
+});
