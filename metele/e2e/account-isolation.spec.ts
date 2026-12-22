@@ -1449,3 +1449,28 @@ test("the saved recap uses the exact receipt id, excludes unmade and warmup sets
   await expect(other.getByTestId("summary-sets")).toHaveCount(0);
   expect((await (await other.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
 });
+
+
+test("Progreso separates actual maximum load from estimated strength", async ({ page }, info) => {
+  await signIn(page, `strength-marks-${info.project.name}-${Date.now()}@test.example`);
+  const set = (kg: number, reps: number, setOrder: number, kind: "effective" | "warmup" = "effective", done = true) => ({ exerciseName: "Sentadilla", exerciseOrder: 0, setOrder, kg, reps, rir: null, kind, done });
+  const saved = await page.request.post("/api/gym/sessions", {
+    headers: { Origin: "http://localhost:5287" },
+    data: { date: "2026-12-10", name: "Marcas sintéticas", durationSec: 90, cardio: null, sets: [set(200, 5, 0, "warmup"), set(120, 12, 1), set(100, 5, 2), set(140, 3, 3, "effective", false)] },
+  });
+  expect(saved.status()).toBe(201);
+  await page.goto("/progreso");
+  const loads = page.getByTestId("load-marks");
+  await expect(page.getByRole("heading", { name: "Mayor peso registrado", exact: true })).toBeVisible();
+  await expect(loads).toContainText("120 kg");
+  await expect(loads).toContainText("12 reps");
+  await expect(loads).not.toContainText(/200 kg|140 kg/);
+  const estimate = page.getByTestId("estimated-marks");
+  await expect(estimate).not.toBeVisible();
+  await visibleAction(page.getByText("1RM estimado", { exact: true }));
+  await expect(estimate).toBeVisible();
+  await expect(estimate).toContainText("100 kg × 5");
+  await expect(estimate).toContainText("116,7 kg");
+  await expect(estimate).not.toContainText(/120 kg|200 kg|140 kg/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
