@@ -35,18 +35,18 @@ function LinkedGuide({ exerciseId, workoutName }: { exerciseId: string; workoutN
     return () => controller.abort();
   }, [api, exerciseId, open, attempt]);
 
-  return <div className="mt-2 grid min-w-0 gap-2">
+  return <>
     <button type="button" className="min-h-11 w-fit rounded-lg border border-line px-3 text-sm font-bold text-accent hover:bg-night"
       aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => { setState({ kind: "loading" }); setOpen(!open); }}>
       {open ? "Ocultar técnica y video" : "Técnica y video"}
     </button>
-    {open && <div id={id} data-testid="exercise-guide" className="grid min-w-0 gap-2 rounded-xl border border-line bg-night p-3 text-sm">
+    {open && <div id={id} data-testid="exercise-guide" className="order-1 grid w-full min-w-0 gap-2 rounded-xl border border-line bg-night p-3 text-sm">
       {state.kind === "loading" && <Status>Cargando la guía…</Status>}
       {state.kind === "missing" && <Status>No encontramos la guía de este ejercicio.</Status>}
       {state.kind === "error" && <><Status tone="error">No pudimos cargar la guía.</Status><Button variant="ghost" type="button" onClick={() => setAttempt((n) => n + 1)}>Reintentar</Button></>}
       {state.kind === "ready" && <GuideContent exercise={state.exercise} workoutName={workoutName} />}
     </div>}
-  </div>;
+  </>;
 }
 
 function GuideContent({ exercise, workoutName }: { exercise: CatalogExercise; workoutName: string }) {

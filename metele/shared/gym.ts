@@ -210,3 +210,22 @@ export const clock = (sec: number) => {
   const s = Math.max(0, Math.floor(sec));
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 };
+
+type ReplaceableDraftExercise = {
+  name: string;
+  exerciseId?: string | null;
+  note: string | null;
+  sets: { kg: string; reps: string; rir: string; done: boolean }[];
+  warmups: { kg: string; reps: string; rir: string; done: boolean }[];
+};
+
+// Never move even partially typed values (including zero) onto another exercise.
+export function canReplaceDraftExercise(exercise: ReplaceableDraftExercise) {
+  return [...exercise.sets, ...exercise.warmups].every(s => !s.done && s.kg === "" && s.reps === "" && s.rir === "");
+}
+
+export function replaceDraftExercise<T extends ReplaceableDraftExercise>(exercise: T, replacement: { id: string; name: string }): T | null {
+  if (!canReplaceDraftExercise(exercise) || replacement.id === exercise.exerciseId) return null;
+  // Keep the planned series, rest and round; the old exercise's cues are not transferable.
+  return { ...exercise, exerciseId: replacement.id, name: replacement.name, note: null };
+}
