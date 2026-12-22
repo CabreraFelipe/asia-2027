@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLATES, MAX_PLATE_PAIRS, validPlateInventory, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
+import { applyDraftWarmups, warmupApplyBlock, PLATES, MAX_PLATE_PAIRS, validPlateInventory, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
 
 describe("plates", () => {
   it("loads an exact target with the fewest plates", () => {
@@ -208,6 +208,42 @@ describe("finite plate inventory", () => {
       expect(p.actual).toBe(best.weight + 20);
       expect(p.perSide.length).toBe(best.count);
       expect(PLATES.every((weight, i) => p.perSide.filter(x => x === weight).length <= inventory[i]!)).toBe(true);
+    }
+  });
+});
+
+describe("applying suggested warmups", () => {
+  const blank = { kg: "", reps: "", rir: "", done: false };
+  const planned = { name: "Press con barra", exerciseId: "id1", note: "Controlá la bajada", group: "A", restSec: 90, sets: [{ ...blank, kg: "80", reps: "8" }], warmups: [blank, blank] };
+  const suggestions = [{ kg: 20, reps: 8 }, { kg: 40, reps: 5 }, { kg: 60, reps: 3 }];
+  it("fills blank rows and appends up to three, preserving the target, plan and original object", () => {
+    const next = applyDraftWarmups(planned, suggestions)!;
+    expect(next.warmups).toEqual([{ ...blank, kg: "20", reps: "8" }, { ...blank, kg: "40", reps: "5" }, { ...blank, kg: "60", reps: "3" }]);
+    expect(next.sets).toBe(planned.sets);
+    expect(next.group).toBe("A");
+    expect(next.note).toBe(planned.note);
+    expect(planned.warmups).toEqual([blank, blank]);
+    expect(applyDraftWarmups(next, suggestions)).toBeNull();
+  });
+  it("preserves surplus blank rows and formats decimal weights without marking them done", () => {
+    const initial = { ...planned, warmups: [blank, blank, blank] };
+    const next = applyDraftWarmups(initial, [{ kg: 22.5, reps: 8 }])!;
+    expect(next.warmups).toEqual([{ ...blank, kg: "22,5", reps: "8" }, blank, blank]);
+    expect(next.warmups[1]).toBe(initial.warmups[1]);
+  });
+  it("blocks any marked effective set or entered/marked warmup row, including zero and partial values", () => {
+    for (const s of [{ ...blank, kg: "0" }, { ...blank, kg: "7," }, { ...blank, reps: "8" }, { ...blank, rir: "0" }, { ...blank, done: true }]) {
+      const ex = { ...planned, warmups: [blank, s] };
+      expect(warmupApplyBlock(ex)).toBe("warmup");
+      expect(applyDraftWarmups(ex, suggestions)).toBeNull();
+    }
+    const started = { ...planned, sets: [{ ...blank, done: true }] };
+    expect(warmupApplyBlock(started)).toBe("effective");
+    expect(applyDraftWarmups(started, suggestions)).toBeNull();
+  });
+  it("rejects empty, excessive, invalid or non-increasing sequences instead of changing the draft", () => {
+    for (const rows of [[], [...suggestions, { kg: 70, reps: 1 }], [{ kg: 0, reps: 8 }], [{ kg: 20.1, reps: 8 }], [{ kg: 20, reps: 0 }], [{ kg: 20, reps: 1.5 }], [{ kg: 20, reps: 8 }, { kg: 20, reps: 5 }], [{ kg: 40, reps: 8 }, { kg: 20, reps: 5 }]]) {
+      expect(applyDraftWarmups(planned, rows)).toBeNull();
     }
   });
 });

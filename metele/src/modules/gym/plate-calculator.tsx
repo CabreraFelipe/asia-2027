@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DEFAULT_BAR, MAX_PLATE_PAIRS, PLATES, plates, validPlateInventory, warmups, type PlateInventory } from "../../../shared/gym";
+import { DEFAULT_BAR, MAX_PLATE_PAIRS, PLATES, plates, validPlateInventory, warmups, type PlateInventory, type WarmupSuggestion } from "../../../shared/gym";
 import { useAccountId } from "../../account";
 import { Button, Field, Status } from "../../ui";
 import { fmtKg } from "./model";
@@ -24,12 +24,15 @@ function saveInventory(userId: string, inventory: PlateInventory | null) {
 }
 const countFields = (inventory: PlateInventory | null) => PLATES.map((_, i) => String(inventory?.[i] ?? 0));
 
-export function PlateCalc({ id }: { id: string }) {
+type WarmupAction = { blocked: string | null; onApply: (suggestions: readonly WarmupSuggestion[]) => void };
+type PlateCalcProps = { id: string; warmupAction?: WarmupAction };
+
+export function PlateCalc({ id, warmupAction }: PlateCalcProps) {
   const userId = useAccountId();
-  return <AccountPlateCalc key={userId} id={id} userId={userId} />;
+  return <AccountPlateCalc key={userId} id={id} userId={userId} warmupAction={warmupAction} />;
 }
 
-function AccountPlateCalc({ id, userId }: { id: string; userId: string }) {
+function AccountPlateCalc({ id, userId, warmupAction }: PlateCalcProps & { userId: string }) {
   const [target, setTarget] = useState("");
   const [bar, setBar] = useState(String(DEFAULT_BAR));
   const [inventory, setInventory] = useState<PlateInventory | null>(() => loadInventory(userId));
@@ -89,6 +92,12 @@ function AccountPlateCalc({ id, userId }: { id: string; userId: string }) {
           </div>
         </div>}
     </div>
+    {warmupAction && w.length > 0 && <div className="grid gap-1">
+      <Button type="button" disabled={editing || warmupAction.blocked !== null} onClick={() => {
+        if (!editing && warmupAction.blocked === null) warmupAction.onApply(w);
+      }}>Usar aproximaciones</Button>
+      {(editing || warmupAction.blocked) && <p className="text-xs text-soft">{editing ? "Guardá o cerrá los discos primero." : warmupAction.blocked}</p>}
+    </div>}
     <p className="text-xs text-soft">{inventory === null ? "Solo barra libre. El modo estándar supone pares sin límite de todos los pesos." : "Solo barra libre. Usa los pares que configuraste en este dispositivo."} Verificá el equipo antes de cargarlo.</p>
   </div>;
 }

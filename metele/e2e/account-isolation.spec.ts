@@ -1755,6 +1755,7 @@ test("custom plate counts determine attainable loads and warmups, persist only f
   const result = page.getByRole("status").filter({ hasText: "Carga más cercana por debajo" });
   await expect(result).toContainText("80 kg");
   await expect(result).toContainText("1 × 20 kg · 1 × 10 kg");
+  await expect(page.getByRole("button", { name: "Usar aproximaciones", exact: true })).toHaveCount(0);
   await expect(result.getByRole("listitem")).toHaveText([/20 kg.*8 reps/, /40 kg.*5 reps/, /60 kg.*3 reps/]);
   await page.reload();
   await expect(mode).toContainText("Personalizados");
@@ -1798,4 +1799,85 @@ test("custom plate counts determine attainable loads and warmups, persist only f
   await expect(other.getByRole("status").filter({ hasText: "Carga total" })).toContainText("100 kg");
   await other.reload();
   await expect(originalMode).toContainText("Estándar");
+});
+
+test("explicitly applies attainable warmups to blank rows only, without changing effective sets or rest", async ({ page }, info) => {
+  await signIn(page, `warmup-apply-${info.project.name}-${Date.now()}@test.example`);
+  const headers = { Origin: "http://localhost:5287" };
+  const routine = await page.request.post("/api/gym/routines", { headers, data: { name: "Rutina de aproximaciones", cardio: null, items: [{ exerciseName: "Press con barra", sets: 1, reps: "8", restSec: 90, group: null, note: null }] } });
+  expect(routine.status()).toBe(201);
+  await page.goto(`/gym/rutina/${(await routine.json()).id}`);
+  await visibleAction(page.getByRole("button", { name: "Empezar entrenamiento" }));
+  const kg = page.getByLabel("S1 · kg", { exact: true });
+  const reps = page.getByLabel("S1 · repeticiones", { exact: true });
+  const done = page.getByLabel("S1 · hecha", { exact: true });
+  await kg.fill("80");
+  await reps.fill("8");
+  const add = page.getByRole("button", { name: "Agregar aproximación", exact: true });
+  await visibleAction(add);
+  await visibleAction(add);
+  await page.getByLabel("A1 · kg", { exact: true }).fill("0");
+  await visibleAction(page.getByRole("button", { name: "Descanso de 3 min", exact: true }));
+  await visibleAction(page.getByRole("button", { name: "Pausar", exact: true }));
+  await expect(page.getByRole("button", { name: "Seguir", exact: true })).toBeVisible();
+  const readRest = () => page.evaluate(() => {
+    const account = localStorage.getItem("metele-active-account");
+    return JSON.parse(localStorage.getItem(`metele-gym-draft:v2:${account}`) ?? "{}").draft?.rest;
+  });
+  const before = await readRest();
+  expect(before.paused).toBeGreaterThan(0);
+
+  const calculator = page.getByText("Discos y aproximación", { exact: true });
+  const target = page.getByLabel("Carga total (kg)", { exact: true });
+  const apply = page.getByRole("button", { name: "Usar aproximaciones", exact: true });
+  await visibleAction(calculator);
+  await target.fill("100");
+  await expect(apply).toBeDisabled();
+  await expect(page.getByText("Ya anotaste aproximaciones.", { exact: true })).toBeVisible();
+  await page.getByLabel("A1 · kg", { exact: true }).fill("");
+  await expect(apply).toBeEnabled();
+  await visibleAction(page.getByRole("button", { name: /Discos disponibles/ }));
+  await expect(apply).toBeDisabled();
+  await page.getByLabel("Pares de 20 kg", { exact: true }).fill("1");
+  await page.getByLabel("Pares de 10 kg", { exact: true }).fill("1");
+  await visibleAction(page.getByRole("button", { name: "Guardar discos", exact: true }));
+  await expect(page.getByRole("status").filter({ hasText: "Carga más cercana por debajo" })).toContainText("80 kg");
+  await visibleAction(apply);
+  await expect(apply).not.toBeVisible();
+  for (const [i, weight, count] of [[1, "20", "8"], [2, "40", "5"], [3, "60", "3"]] as const) {
+    await expect(page.getByLabel(`A${i} · kg`, { exact: true })).toHaveValue(weight);
+    await expect(page.getByLabel(`A${i} · repeticiones`, { exact: true })).toHaveValue(count);
+    await expect(page.getByLabel(`A${i} · hecha`, { exact: true })).not.toBeChecked();
+  }
+  await expect(kg).toHaveValue("80");
+  await expect(reps).toHaveValue("8");
+  await expect(done).not.toBeChecked();
+  expect(await readRest()).toEqual(before);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+  await page.reload();
+  await expect(kg).toBeEnabled();
+  await expect(page.getByLabel("A3 · kg", { exact: true })).toHaveValue("60");
+  expect(await readRest()).toEqual(before);
+  await visibleAction(calculator);
+  await target.fill("90");
+  await expect(apply).toBeDisabled();
+  await expect(page.getByText("Ya anotaste aproximaciones.", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("A1 · kg", { exact: true })).toHaveValue("20");
+  await visibleAction(calculator);
+  await page.getByLabel("A1 · hecha", { exact: true }).check();
+  await done.check();
+  await visibleAction(calculator);
+  await expect(apply).toBeDisabled();
+  await expect(page.getByText("Ya hiciste una serie efectiva.", { exact: true })).toBeVisible();
+  await visibleAction(calculator);
+  await visibleAction(page.getByRole("button", { name: "Finalizar y guardar", exact: true }));
+  await confirmFinish(page);
+  const sessions = (await (await page.request.get("/api/gym/sessions")).json()).sessions;
+  expect(sessions[0].sets).toMatchObject([
+    { kind: "warmup", kg: 20, reps: 8, done: true },
+    { kind: "warmup", kg: 40, reps: 5, done: false },
+    { kind: "warmup", kg: 60, reps: 3, done: false },
+    { kind: "effective", kg: 80, reps: 8, done: true },
+  ]);
 });
