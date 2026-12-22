@@ -1,5 +1,6 @@
 // Gym module: request schemas and pure helpers shared by the worker and the app.
 import { z } from "zod";
+import { validRoutineOriginId } from "./gym-routine-origin";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida.");
 const text = (max: number) => z.string().trim().max(max).nullable();
@@ -52,7 +53,10 @@ export const sessionInput = z.object({
   exerciseNotes: exerciseNotesInput.optional(), // Absent remains distinct from explicit removal.
 });
 
-export const createSessionInput = sessionInput.extend({ operationId: z.uuid().optional() });
+// Origin belongs to the initial save only, not editable history. Missing
+// remains distinct from supplied for older receipts and pending drafts.
+export const sessionSaveInput = sessionInput.extend({ routineId: z.string().refine(validRoutineOriginId, "Identidad de rutina no válida.").optional() });
+export const createSessionInput = sessionSaveInput.extend({ operationId: z.uuid().optional() });
 
 // Only explicit web links are suitable for external navigation; never embed or auto-load them.
 export function exerciseVideoUrl(value: string | null | undefined): string | null {
@@ -76,6 +80,7 @@ export type RoutineInput = z.infer<typeof routineInput>;
 export type RoutineItemInput = z.infer<typeof routineItemInput>;
 export type SetInput = z.infer<typeof setInput>;
 export type SessionInput = z.infer<typeof sessionInput>;
+export type SessionSaveInput = z.infer<typeof sessionSaveInput>;
 
 // A linked exercise group may not silently combine different catalog records or unlinked sets.
 export function consistentExerciseLinks(sets: Pick<SetInput,"exerciseOrder"|"exerciseName"|"exerciseId">[]) {

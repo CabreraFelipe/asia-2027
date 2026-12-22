@@ -5,6 +5,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 import { SESSION_NOTES_KEY, exerciseNotesInput, consistentExerciseNotes, type ExerciseNote, consistentExerciseLinks, createSessionInput, exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput, workoutCompletionIssue } from "../../shared/gym";
 import { detectLoadRecords, linkedLoadCandidates, type LoadBaseline, type LoadRecord, plausibleRecordDay } from "../../shared/gym-records";
+import { ROUTINE_ORIGIN_KEY, routineOriginOf } from "../../shared/gym-routine-origin";
 import { chunk } from "../data";
 import { exercises, routineItems, routines, workoutReceipts, workoutSessions, workoutSets } from "../db/schema";
 import { type AppEnv, db } from "../session";
@@ -182,8 +183,9 @@ function publicNotes(extra: Record<string, unknown> | null, sets: readonly Pick<
   return parsed.success && parsed.data.length && consistentExerciseNotes(sets, parsed.data) ? { exerciseNotes: parsed.data } : {};
 }
 
-function sessionExtra(prior: Record<string, unknown> | null, cardio: string | null, notes: ExerciseNote[] | undefined) {
+function sessionExtra(prior: Record<string, unknown> | null, cardio: string | null, notes: ExerciseNote[] | undefined, routineId?: string) {
   const extra = { ...prior };
+  if (routineId !== undefined) extra[ROUTINE_ORIGIN_KEY] = routineId;
   if (cardio) extra.cardio = cardio;
   else if ("cardioMin" in extra) extra.cardio = null; // Explicit clearing must not resurrect a legacy cardioMin.
   else delete extra.cardio;
@@ -202,6 +204,21 @@ async function setsFor(d: Db, userId: string, ids: string[]) {
   return Map.groupBy(out, (s) => s.sessionId);
 }
 
+type OriginRow = Pick<typeof workoutSessions.$inferSelect, "source" | "extra">;
+function originFor(row: OriginRow) {
+  return row.source === "app" ? routineOriginOf(row.extra) : undefined;
+}
+async function ownedRoutineOrigins(d: Db, userId: string, rows: readonly OriginRow[]) {
+  const ids = [...new Set(rows.flatMap(row => { const id = originFor(row); return typeof id === "string" ? [id] : []; }))];
+  if (!ids.length) return new Set<string>();
+  // One page contains at most 30 origins; archived routines still belong to the account.
+  const found = await d.select({ id: routines.id }).from(routines).where(and(eq(routines.userId, userId), inArray(routines.id, ids)));
+  return new Set(found.map(row => row.id));
+}
+function publicOrigin(row: OriginRow, owned: ReadonlySet<string>) {
+  const id = originFor(row);
+  return typeof id === "string" && owned.has(id) ? { routineId: id } : {};
+}
 const PAGE = 30;
 
 gym.get("/sessions", async (c) => {
@@ -210,13 +227,14 @@ gym.get("/sessions", async (c) => {
   const rows = await d.select().from(workoutSessions).where(eq(workoutSessions.userId, userId))
     .orderBy(desc(workoutSessions.date), desc(workoutSessions.createdAt)).limit(PAGE + 1).offset(page * PAGE);
   const list = rows.slice(0, PAGE);
-  const sets = await setsFor(d, userId, list.map((s) => s.id));
+  const [sets, origins] = await Promise.all([setsFor(d, userId, list.map((s) => s.id)), ownedRoutineOrigins(d, userId, list)]);
   return c.json({
     more: rows.length > PAGE,
     sessions: list.map((s) => ({
       id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra), revision: s.revision,
       sets: (sets.get(s.id) ?? []).map(publicSet),
       ...publicNotes(s.extra, sets.get(s.id) ?? []),
+      ...publicOrigin(s, origins),
     })),
   });
 });
@@ -231,17 +249,18 @@ gym.get("/sessions/:id", async (c) => {
   ]);
   const s = rows[0];
   if (!s) return notFound(c, "esa sesión");
-  return c.json({ id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra), revision: s.revision, sets: sets.map(publicSet), ...publicNotes(s.extra, sets) });
+  const origins = await ownedRoutineOrigins(d, userId, [s]);
+  return c.json({ id: s.id, date: s.date, name: s.name, source: s.source, durationSec: s.durationSec, cardio: cardioOf(s.extra), revision: s.revision, sets: sets.map(publicSet), ...publicNotes(s.extra, sets), ...publicOrigin(s, origins) });
 });
 
 gym.post("/sessions", async (c) => {
   const b = await body(c, createSessionInput);
   if (b.error) return b.error;
   const d = db(c.env), userId = c.get("userId"), id = crypto.randomUUID();
-  const { operationId, sets, cardio, exerciseNotes, ...s } = b.data;
+  const { operationId, sets, cardio, exerciseNotes, routineId, ...s } = b.data;
   // Zod produces a stable field order and normalized values. The receipt records the original request, not later edits.
   const payloadHash = operationId
-    ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ ...s, ...(exerciseNotes === undefined ? {} : { exerciseNotes }), cardio, sets }))))].map((x) => x.toString(16).padStart(2, "0")).join("")
+    ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ ...s, ...(exerciseNotes === undefined ? {} : { exerciseNotes }), ...(routineId === undefined ? {} : { routineId }), cardio, sets }))))].map((x) => x.toString(16).padStart(2, "0")).join("")
     : "";
   const replay = async () => {
     if (!operationId) return null;
@@ -255,6 +274,7 @@ gym.post("/sessions", async (c) => {
   };
   const previous = await replay();
   if (previous) return previous;
+  if (routineId !== undefined && !await d.select({ id: routines.id }).from(routines).where(and(eq(routines.userId, userId), eq(routines.id, routineId))).get()) return c.json({ error: "No encontramos la rutina de este entrenamiento.", code: "workout_routine_invalid" }, 422);
   if(!consistentExerciseLinks(sets)||!await linksBelong(d,userId,sets))return wrongLink(c);
   if (!consistentExerciseNotes(sets, exerciseNotes)) return wrongNotes(c);
   // Old completed operations must replay even if their payload would no longer qualify as a new workout.
@@ -278,7 +298,7 @@ gym.post("/sessions", async (c) => {
     const results = await batch(d, [
       ...(operationId ? [d.insert(workoutReceipts).values({ id: crypto.randomUUID(), userId, operationId, sessionId: id, payloadHash })] : []),
       ...baselines,
-      d.insert(workoutSessions).values({ ...s, id, userId, source: "app", extra: sessionExtra(null, cardio, exerciseNotes) }),
+      d.insert(workoutSessions).values({ ...s, id, userId, source: "app", extra: sessionExtra(null, cardio, exerciseNotes, routineId) }),
       ...inserts(d, workoutSets, setRows(userId, id, sets)),
     ]);
     if (baselines.length) {

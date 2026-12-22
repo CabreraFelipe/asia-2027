@@ -1,3 +1,4 @@
+import { snapshotRoutineOrigin } from "./gym-routine-origin";
 import { previewNativeMerge } from "./native-backup-merge-preview";
 import { checkNativeOpaqueData } from "./native-backup-opaque-data";
 import { validateNativeRestoreValues } from "./native-backup-restore-values";
@@ -65,6 +66,19 @@ export function selectNativeMerge(input:unknown,current:unknown,selection:readon
   const sessionIds=new Set(tables.workout_sessions.map(row=>row.id)),routineIds=new Set(tables.routines.map(row=>row.id)),dates=new Set(tables.daily_logs.map(row=>row.date));
   tables.workout_sets=source.tables.workout_sets.filter(row=>sessionIds.has(row.session_id)).map(row=>({...row}));
   tables.routine_items=source.tables.routine_items.filter(row=>routineIds.has(row.routine_id)).map(row=>({...row}));
+  // A session's origin must be newly selected or an exact verified match.
+  // A matched routine is a placeholder only; never copy its items or modify it.
+  const routineMatches = new Map<string, string>();
+  for (const session of tables.workout_sessions) {
+    const origin = snapshotRoutineOrigin(session);
+    if (typeof origin !== "string" || routineIds.has(origin)) continue;
+    const match = available.get(selectionKey("routines", origin));
+    const original = source.tables.routines.find(row => row.id === origin);
+    if (!original || match?.state !== "matched" || !match.destinationId) throw new SnapshotError("Para recuperar ese entrenamiento, incluí también la rutina que usaste.");
+    routineMatches.set(origin, match.destinationId);
+    routineIds.add(origin);
+    tables.routines.push({ ...original, import_id: null });
+  }
   tables.food_entries.push(...source.tables.food_entries.filter(row=>dates.has(row.date)).map(row=>({...row})));
   // A required exercise must be newly selected or an exact verified existing
   // match. A logical placeholder lets the selected snapshot validate without
@@ -94,5 +108,5 @@ export function selectNativeMerge(input:unknown,current:unknown,selection:readon
   // Original evidence is not lost or represented as successfully recovered.
   // It must be handled separately from the selected active rows before apply.
   const historyCounts=Object.fromEntries(ARCHIVED.map(table=>[table,source.tables[table].length]));
-  return {selectedSnapshot,profileSelected,retained,historyCounts,historicalEvidence,exerciseMatches,selectedGroups:chosen.size};
+  return {selectedSnapshot,profileSelected,retained,historyCounts,historicalEvidence,exerciseMatches,routineMatches,selectedGroups:chosen.size};
 }

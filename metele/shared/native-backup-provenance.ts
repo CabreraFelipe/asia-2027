@@ -44,8 +44,8 @@ export async function prepareNativeProvenance(input: unknown, plan: Plan) {
     }
   }
   for (const [table, rows] of Object.entries({...plan.records,legacy_blobs:plan.provenance.legacy_blobs})) {
-    // Verified existing catalog matches are not new writes or new provenance.
-    const originals = snapshot.tables[table as keyof typeof snapshot.tables].filter(row=>table!=="exercises"||!plan.existingExerciseIds.has(String(row.id)));
+    // Verified existing catalog or routine matches are not new writes or provenance.
+    const originals = snapshot.tables[table as keyof typeof snapshot.tables].filter(row => (table !== "exercises" || !plan.existingExerciseIds.has(String(row.id))) && (table !== "routines" || !plan.existingRoutineIds.has(String(row.id))));
     if (rows.length !== originals.length) throw new SnapshotError("Vínculos de respaldo no válidos.");
     for (const [i,row] of originals.entries()) {
       const mapped = rows[i]!;

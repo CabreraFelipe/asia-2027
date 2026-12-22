@@ -9,7 +9,8 @@ import full from "../tools/backup-fixtures/out/full.json";
 import manifest from "../tools/backup-fixtures/out/manifest.json";
 import { login } from "./helpers";
 import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
-import { restoreInitialNativeRecords } from "../worker/native-backup-initial-restore";
+import { restoreInitialNativeRecords, restoreSelectedNativeRecords } from "../worker/native-backup-initial-restore";
+import { ROUTINE_ORIGIN_KEY } from "../shared/gym-routine-origin";
 
 type Api = Awaited<ReturnType<typeof login>>["api"];
 type Routine = { id: string; name: string; source: string; archived: boolean; items: RoutineInput["items"] };
@@ -590,5 +591,83 @@ describe("session exercise notes", () => {
     expect(restored[0]?.exerciseNotes).toEqual(noted);
     expect(restored[0]?.sets).toEqual(session.sets);
     expect((await (await a.api(`/api/gym/sessions/${id}`)).json())).toMatchObject({ exerciseNotes: noted });
+  });
+});
+
+
+describe("routine origin of an app workout", () => {
+  it("keeps an exact owned origin across homonyms, archive, receipt retries and history edits", async () => {
+    const a = await login("routine-origin-a"), b = await login("routine-origin-b");
+    const first = (await (await post(a.api, "/api/gym/routines", routine)).json<{ id: string }>()).id;
+    const second = (await (await post(a.api, "/api/gym/routines", routine)).json<{ id: string }>()).id;
+    const foreign = (await (await post(b.api, "/api/gym/routines", routine)).json<{ id: string }>()).id;
+    expect(first).not.toBe(second);
+    expect((await post(a.api, `/api/gym/routines/${first}/archive`)).status).toBe(200);
+    const operationId = crypto.randomUUID();
+    const original = { ...session, name: "Sesión con otro nombre", routineId: first, operationId };
+    const wrong = await post(a.api, "/api/gym/sessions", { ...original, routineId: foreign });
+    expect(wrong.status).toBe(422);
+    expect(await wrong.json()).toMatchObject({ code: "workout_routine_invalid" });
+    expect((await (await a.api("/api/gym/sessions")).json<{ sessions: unknown[] }>()).sessions).toEqual([]);
+    const created = await post(a.api, "/api/gym/sessions", original);
+    expect(created.status).toBe(201);
+    const { id } = await created.json<{ id: string }>();
+    const replay = await post(a.api, "/api/gym/sessions", original);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({ id });
+    expect((await post(a.api, "/api/gym/sessions", { ...original, routineId: second })).status).toBe(409);
+    const path = `/api/gym/sessions/${id}`;
+    const before = await (await a.api(path)).json<{ revision: string; routineId?: string }>();
+    expect(before.routineId).toBe(first);
+    expect((await a.api(path, { method: "PUT", headers: { "If-Match": `"${before.revision}"` }, ...json({ ...session, name: "Renombrada", routineId: second }) })).status).toBe(200);
+    expect(await (await a.api(path)).json()).toMatchObject({ name: "Renombrada", routineId: first });
+    expect((await (await a.api("/api/gym/sessions")).json<{ sessions: { routineId?: string }[] }>()).sessions[0]?.routineId).toBe(first);
+    expect((await b.api(path)).status).toBe(404);
+    // Old clients keep the original receipt format and never infer an origin from a name.
+    const older = await post(a.api, "/api/gym/sessions", { ...session, operationId: crypto.randomUUID() });
+    expect(older.status).toBe(201);
+    const oldId = (await older.json<{ id: string }>()).id;
+    expect(await (await a.api(`/api/gym/sessions/${oldId}`)).json()).not.toHaveProperty("routineId");
+  });
+
+  it("remaps linked workouts with the correct fresh routine on full native recovery", async () => {
+    const a = await login("origin-full-source"), b = await login("origin-full-target");
+    const first = (await (await post(a.api, "/api/gym/routines", routine)).json<{ id: string }>()).id;
+    const second = (await (await post(a.api, "/api/gym/routines", routine)).json<{ id: string }>()).id;
+    const saved = await post(a.api, "/api/gym/sessions", { ...session, routineId: second, exerciseNotes: [{ exerciseOrder: 0, text: "Prueba de nota" }] });
+    expect(saved.status).toBe(201);
+    const originalId = (await saved.json<{ id: string }>()).id;
+    const snapshot = await captureNativeSnapshot(env.DB, a.userId);
+    expect(JSON.parse(String(snapshot.tables.workout_sessions[0]?.extra))).toMatchObject({ [ROUTINE_ORIGIN_KEY]: second });
+    await restoreInitialNativeRecords(env.DB, b.userId, snapshot);
+    const targetRoutines = (await (await b.api("/api/gym/routines")).json<{ routines: Routine[] }>()).routines;
+    expect(targetRoutines).toHaveLength(2);
+    expect(targetRoutines.every(r => r.id !== first && r.id !== second)).toBe(true);
+    const target = (await (await b.api("/api/gym/sessions")).json<{ sessions: { routineId?: string; exerciseNotes?: unknown }[] }>()).sessions;
+    expect(target).toHaveLength(1);
+    expect(target[0]?.routineId).toBe(targetRoutines[1]?.id);
+    expect(target[0]?.exerciseNotes).toEqual([{ exerciseOrder: 0, text: "Prueba de nota" }]);
+    expect(await (await a.api(`/api/gym/sessions/${originalId}`)).json()).toMatchObject({ routineId: second });
+  });
+
+  it("recovers only a chosen session against an exact existing routine without duplicating its items", async () => {
+    const a = await login("origin-merge-source"), b = await login("origin-merge-target");
+    const src = (await (await post(a.api, "/api/gym/routines", routine)).json<{ id: string }>()).id;
+    const dst = (await (await post(b.api, "/api/gym/routines", routine)).json<{ id: string }>()).id;
+    // Synthetic shared legacy identity: exact routine contents and unique key.
+    await env.DB.prepare("UPDATE routines SET legacy_ref=? WHERE id=? AND user_id=?").bind("exact-origin-fixture", src, a.userId).run();
+    await env.DB.prepare("UPDATE routines SET legacy_ref=? WHERE id=? AND user_id=?").bind("exact-origin-fixture", dst, b.userId).run();
+    const saved = await post(a.api, "/api/gym/sessions", { ...session, routineId: src });
+    expect(saved.status).toBe(201);
+    const { id } = await saved.json<{ id: string }>();
+    const source = await captureNativeSnapshot(env.DB, a.userId);
+    const current = await captureNativeSnapshot(env.DB, b.userId);
+    await restoreSelectedNativeRecords(env.DB, b.userId, source, current, [{ table: "workout_sessions", sourceId: id }]);
+    const routinesAfter = (await (await b.api("/api/gym/routines")).json<{ routines: Routine[] }>()).routines;
+    expect(routinesAfter).toHaveLength(1);
+    expect(routinesAfter[0]).toMatchObject({ id: dst, items: routine.items });
+    const restored = (await (await b.api("/api/gym/sessions")).json<{ sessions: { routineId?: string }[] }>()).sessions;
+    expect(restored).toHaveLength(1);
+    expect(restored[0]?.routineId).toBe(dst);
   });
 });

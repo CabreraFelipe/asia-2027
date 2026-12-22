@@ -1,3 +1,4 @@
+import { ROUTINE_ORIGIN_KEY } from "../shared/gym-routine-origin";
 import { describe, expect, it } from "vitest";
 import { NATIVE_SNAPSHOT_TABLES, NATIVE_SNAPSHOT_VERSION, SnapshotError, type NativeSnapshot, type SnapshotRow } from "../shared/native-backup-snapshot";
 import { planNativeRestore } from "../shared/native-backup-restore-plan";
@@ -108,4 +109,20 @@ it("remaps explicit exercise ids even when two catalog entries share a name",()=
   expect(plan.records.exercises[0]!.id).not.toBe(plan.records.exercises[1]!.id);
   expect(plan.records.exercises[0]!.id).not.toBe("e1");
   expect(JSON.stringify(s)).toBe(before);
+});
+
+
+it("remaps only versioned app routine origin while preserving other extra fields", () => {
+  const source = fixture();
+  source.tables.routines.push(row("routines", { id: "r1" }));
+  source.tables.workout_sessions[0]!.source = "app";
+  source.tables.workout_sessions[0]!.extra = JSON.stringify({ retained: { n: 1.25 }, [ROUTINE_ORIGIN_KEY]: "r1" });
+  const plan = planNativeRestore(source);
+  expect(JSON.parse(String(plan.records.workout_sessions[0]!.extra))).toEqual({ retained: { n: 1.25 }, [ROUTINE_ORIGIN_KEY]: plan.records.routines[0]!.id });
+  expect(JSON.parse(String(source.tables.workout_sessions[0]!.extra))[ROUTINE_ORIGIN_KEY]).toBe("r1");
+  const match = planNativeRestore(source, undefined, new Map(), new Map([["r1", "verified-destination"]]));
+  expect(match.records.routines).toEqual([]);
+  expect(JSON.parse(String(match.records.workout_sessions[0]!.extra))[ROUTINE_ORIGIN_KEY]).toBe("verified-destination");
+  source.tables.routine_items.push(row("routine_items", { id: "item", routine_id: "r1" }));
+  expect(() => planNativeRestore(source, undefined, new Map(), new Map([["r1", "verified-destination"]]))).toThrow("identidades");
 });
