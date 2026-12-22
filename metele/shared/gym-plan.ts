@@ -22,7 +22,8 @@ export const gymPlanState = z.discriminatedUnion("mode", [
 export const gymPlanUpdate = z.strictObject({ expectedRevision: z.uuid().nullable(), config: gymPlanConfig.nullable() });
 export type GymPlan = z.infer<typeof gymPlanState>;
 export type GymPlanConfig = z.infer<typeof gymPlanConfig>;
-export type PlanAssignment = { revision: string; day: string; routineId: string; cursor: number | null };
+export const planAssignmentInput = z.strictObject({ revision: z.uuid(), day: gymPlanDay, routineId: id, cursor: index.max(Number.MAX_SAFE_INTEGER - 1).nullable() });
+export type PlanAssignment = z.infer<typeof planAssignmentInput>;
 export type GymToday =
   | { status: "setup" | "rest" | "done" }
   | { status: "review"; routineId: string }
@@ -66,7 +67,7 @@ export function gymToday(plan: GymPlan | null | undefined, day: string, activeId
   return { status: "ready", assignment: { revision: plan.revision, day, routineId, cursor: plan.mode === "order" ? plan.cursor : null } };
 }
 
-// Pure transition for a future atomic session write. A manual workout does not
+// Pure transition for an atomic session write. A manual workout does not
 // receive an assignment. A stale or duplicate assignment cannot advance twice.
 export function advanceGymPlan(plan: GymPlan, assignment: PlanAssignment, activeIds: ReadonlySet<string>): GymPlan | null {
   const current = gymToday(plan, assignment.day, activeIds);

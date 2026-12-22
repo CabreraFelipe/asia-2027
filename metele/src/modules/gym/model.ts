@@ -1,6 +1,8 @@
 // Gym client model: API shapes, the in-progress session kept in localStorage, and conversions.
 import { MAX_SESSION_NOTE_LENGTH, type ExerciseNote, parseDraftNumber as num, type RoutineInput, type SessionSaveInput, type SetInput } from "../../../shared/gym";
 
+import type { PlanAssignment } from "../../../shared/gym-plan";
+
 export type Item = RoutineInput["items"][number];
 export type Routine = { id: string; name: string; cardio: string | null; source: "original" | "custom" | "pro" | "app"; position: number; archived: boolean; items: Item[] };
 export type SavedSet = SetInput;
@@ -15,6 +17,7 @@ export type Draft = {
   routineId: string; name: string; cardioPlan: string | null; date: string; start: number;
   exercises: DraftExercise[]; cardio: string; rest: Rest | null;
   operationId?: string;
+  planAssignment?: PlanAssignment;
   pending?: SessionSaveInput;
 };
 
@@ -51,10 +54,15 @@ export const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-export const draftFromRoutine = (r: Routine): Draft => ({
-  routineId: r.id, name: r.name, cardioPlan: r.cardio, date: today(), start: Date.now(), cardio: "", rest: null, operationId: crypto.randomUUID(),
-  exercises: r.items.map((it) => ({ name: it.exerciseName, exerciseId: it.exerciseId??null, reps: it.reps, restSec: it.restSec, group: it.group, note: it.note, sets: Array.from({ length: Math.max(1, it.sets) }, emptySet), warmups: [] })),
-});
+export function draftFromRoutine(r: Routine, planAssignment?: PlanAssignment): Draft {
+  const date = today();
+  if (planAssignment && (planAssignment.routineId !== r.id || planAssignment.day !== date)) throw new Error("Tu planificación cambió. Volvé a abrir Gym.");
+  return {
+    routineId: r.id, name: r.name, cardioPlan: r.cardio, date, start: Date.now(), cardio: "", rest: null, operationId: crypto.randomUUID(),
+    ...(planAssignment ? { planAssignment } : {}),
+    exercises: r.items.map((it) => ({ name: it.exerciseName, exerciseId: it.exerciseId??null, reps: it.reps, restSec: it.restSec, group: it.group, note: it.note, sets: Array.from({ length: Math.max(1, it.sets) }, emptySet), warmups: [] })),
+  };
+}
 
 // Repetitions and RIR must be supplied as integers. Never silently round the user's log.
 const toSet = (s: DraftSet) => ({ kg: num(s.kg), reps: num(s.reps), rir: num(s.rir) });

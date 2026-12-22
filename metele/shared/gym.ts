@@ -1,6 +1,7 @@
 // Gym module: request schemas and pure helpers shared by the worker and the app.
 import { z } from "zod";
 import { validRoutineOriginId } from "./gym-routine-origin";
+import { planAssignmentInput } from "./gym-plan";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida.");
 const text = (max: number) => z.string().trim().max(max).nullable();
@@ -55,7 +56,7 @@ export const sessionInput = z.object({
 
 // Origin belongs to the initial save only, not editable history. Missing
 // remains distinct from supplied for older receipts and pending drafts.
-export const sessionSaveInput = sessionInput.extend({ routineId: z.string().refine(validRoutineOriginId, "Identidad de rutina no válida.").optional() });
+export const sessionSaveInput = sessionInput.extend({ routineId: z.string().refine(validRoutineOriginId, "Identidad de rutina no válida.").optional(), planAssignment: planAssignmentInput.optional() });
 export const createSessionInput = sessionSaveInput.extend({ operationId: z.uuid().optional() });
 
 // Only explicit web links are suitable for external navigation; never embed or auto-load them.

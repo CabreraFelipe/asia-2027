@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { Hono } from "hono";
 import {
-  GYM_PLAN_KEY, gymPlanDay, gymPlanOf, gymPlanUpdate, gymToday, newGymPlan, planRoutineIds,
+  advanceGymPlan, GYM_PLAN_KEY, gymPlanDay, gymPlanOf, gymPlanUpdate, gymToday, newGymPlan, planRoutineIds, type PlanAssignment,
 } from "../../shared/gym-plan";
 import { routines } from "../db/schema";
 import { type AppEnv, db } from "../session";
@@ -19,6 +19,18 @@ async function currentSettings(env: Env, userId: string) {
 async function activeRoutines(env: Env, userId: string) {
   const rows = await db(env).select({ id: routines.id }).from(routines).where(and(eq(routines.userId, userId), eq(routines.archived, false)));
   return new Set(rows.map(row => row.id));
+}
+
+// Prepare only, never write here. The session batch guards the current
+// plan JSON and active origin again under the same transaction's write lock.
+export async function prepareGymPlanAdvance(env: Env, userId: string, assignment: PlanAssignment, routineId: string | undefined, date: string) {
+  if (routineId !== assignment.routineId || date !== assignment.day) return null;
+  const current = await currentSettings(env, userId);
+  if (!current.plan || typeof current.row?.prefs !== "string") return null;
+  const next = advanceGymPlan(current.plan, assignment, await activeRoutines(env, userId));
+  if (!next) return null;
+  // Configuration editors opened before this completion must not reset progress.
+  return { previousPrefs: current.row.prefs, next: { ...next, revision: crypto.randomUUID() } };
 }
 
 export function registerGymPlan(gym: Hono<AppEnv>) {

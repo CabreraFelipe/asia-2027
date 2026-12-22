@@ -7,9 +7,9 @@ import { SESSION_NOTES_KEY, exerciseNotesInput, consistentExerciseNotes, type Ex
 import { detectLoadRecords, linkedLoadCandidates, type LoadBaseline, type LoadRecord, plausibleRecordDay } from "../../shared/gym-records";
 import { ROUTINE_ORIGIN_KEY, routineOriginOf } from "../../shared/gym-routine-origin";
 import { chunk } from "../data";
-import { exercises, routineItems, routines, workoutReceipts, workoutSessions, workoutSets } from "../db/schema";
+import { exercises, routineItems, routines, userSettings, workoutReceipts, workoutSessions, workoutSets } from "../db/schema";
 import { type AppEnv, db } from "../session";
-import { registerGymPlan } from "./gym-plan";
+import { prepareGymPlanAdvance, registerGymPlan } from "./gym-plan";
 
 // Mounted at /api/gym behind requireUser: c.get("userId") is always set. Every query must filter by it.
 export const gym = new Hono<AppEnv>();
@@ -259,10 +259,10 @@ gym.post("/sessions", async (c) => {
   const b = await body(c, createSessionInput);
   if (b.error) return b.error;
   const d = db(c.env), userId = c.get("userId"), id = crypto.randomUUID();
-  const { operationId, sets, cardio, exerciseNotes, routineId, ...s } = b.data;
+  const { operationId, sets, cardio, exerciseNotes, routineId, planAssignment, ...s } = b.data;
   // Zod produces a stable field order and normalized values. The receipt records the original request, not later edits.
   const payloadHash = operationId
-    ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ ...s, ...(exerciseNotes === undefined ? {} : { exerciseNotes }), ...(routineId === undefined ? {} : { routineId }), cardio, sets }))))].map((x) => x.toString(16).padStart(2, "0")).join("")
+    ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ ...s, ...(exerciseNotes === undefined ? {} : { exerciseNotes }), ...(routineId === undefined ? {} : { routineId }), ...(planAssignment === undefined ? {} : { planAssignment }), cardio, sets }))))].map((x) => x.toString(16).padStart(2, "0")).join("")
     : "";
   const replay = async () => {
     if (!operationId) return null;
@@ -282,6 +282,19 @@ gym.post("/sessions", async (c) => {
   // Old completed operations must replay even if their payload would no longer qualify as a new workout.
   const completionIssue = workoutCompletionIssue({ sets, cardio });
   if (completionIssue) return c.json({ error: completionIssue, code: "workout_completion_required" }, 422);
+  const planChanged = () => c.json({ error: "Tu planificación cambió. Podés guardar este entrenamiento sin avanzar la rutina.", code: "workout_plan_changed" }, 422);
+  const advance = planAssignment && operationId ? await prepareGymPlanAdvance(c.env, userId, planAssignment, routineId, s.date) : null;
+  if (planAssignment && (!operationId || !advance)) {
+    // A concurrent identical request may have completed since the first read.
+    return await replay() ?? planChanged();
+  }
+  // NOT NULL receipt hash is the transaction guard. A concurrent changed
+  // assignment or archive aborts the entire batch, not just the plan write.
+  // Only the plan JSON is compared; unrelated preferences are preserved.
+  const guardedHash = advance ? sql<string>`CASE WHEN
+    EXISTS (SELECT 1 FROM user_settings WHERE user_id=${userId} AND CASE WHEN json_valid(prefs) THEN json_extract(prefs,'$.meteleGymPlanV1') IS json_extract(${advance.previousPrefs},'$.meteleGymPlanV1') ELSE 0 END)
+    AND EXISTS (SELECT 1 FROM routines WHERE user_id=${userId} AND id=${routineId} AND archived=0)
+    THEN ${payloadHash} ELSE NULL END` : payloadHash;
   // Only the active client opts in, with its actual local date, and a durable operation id.
   // The query parameter is presentation context, not part of the preserved receipt hash.
   const recordDay = c.req.query("recordDay");
@@ -298,10 +311,11 @@ gym.post("/sessions", async (c) => {
     // Acquire the transaction's write lock with the receipt before reading the baseline.
     // A concurrent or failed write cannot publish a record against a stale baseline.
     const results = await batch(d, [
-      ...(operationId ? [d.insert(workoutReceipts).values({ id: crypto.randomUUID(), userId, operationId, sessionId: id, payloadHash })] : []),
+      ...(operationId ? [d.insert(workoutReceipts).values({ id: crypto.randomUUID(), userId, operationId, sessionId: id, payloadHash: guardedHash })] : []),
       ...baselines,
       d.insert(workoutSessions).values({ ...s, id, userId, source: "app", extra: sessionExtra(null, cardio, exerciseNotes, routineId) }),
       ...inserts(d, workoutSets, setRows(userId, id, sets)),
+      ...(advance ? [d.update(userSettings).set({ prefs: sql`json_set(${userSettings.prefs}, '$.meteleGymPlanV1', json(${JSON.stringify(advance.next)}))` }).where(eq(userSettings.userId, userId))] : []),
     ]);
     if (baselines.length) {
       // Opt-in requires a receipt; the following results are the typed aggregate queries.
@@ -312,6 +326,7 @@ gym.post("/sessions", async (c) => {
     // Concurrent identical requests race on the unique receipt. The failed batch rolls back completely.
     const committed = await replay();
     if (committed) return committed;
+    if (planAssignment && !await prepareGymPlanAdvance(c.env, userId, planAssignment, routineId, s.date)) return planChanged();
     throw e;
   }
   return c.json({ id, ...(records.length ? { loadRecords: records } : {}) }, 201);
