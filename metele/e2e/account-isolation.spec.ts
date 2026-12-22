@@ -2062,3 +2062,69 @@ test("a stale routine link can be explicitly removed without losing the workout"
   expect(sessions[0]).not.toHaveProperty("routineId");
   expect(sessions[0].sets[0]).toMatchObject({ kg: 42, reps: 8, done: true });
 });
+
+async function seedPlannedDraft(page: Page, name: string) {
+  await startDraft(page, name);
+  const draft = await page.evaluate(() => {
+    const key=Object.keys(localStorage).find(k=>k.startsWith("metele-gym-draft:v2:"))!;
+    return JSON.parse(localStorage.getItem(key)!).draft as { routineId:string; date:string };
+  });
+  const headers={Origin:"http://localhost:5287"};
+  const configured=await page.request.put("/api/gym/plan",{headers,data:{expectedRevision:null,config:{mode:"order",routineIds:[draft.routineId],startIndex:0}}});
+  expect(configured.status()).toBe(200);
+  const state=await (await page.request.get("/api/gym/plan?day="+draft.date)).json();
+  expect(state.today.status).toBe("ready");
+  await page.evaluate(assignment=>{
+    const key=Object.keys(localStorage).find(k=>k.startsWith("metele-gym-draft:v2:"))!;
+    const stored=JSON.parse(localStorage.getItem(key)!);
+    stored.draft.planAssignment=assignment;
+    localStorage.setItem(key,JSON.stringify(stored));
+  },state.today.assignment);
+  await page.reload();
+  await expect(page.getByLabel("S1 · kg",{exact:true})).toHaveValue("42");
+  await expect(page.getByRole("button",{name:"Finalizar y guardar",exact:true})).toBeEnabled();
+  return {draft,revision:state.plan.revision};
+}
+
+test("a planned draft survives reloading and advances only when the save is confirmed",async({page},info)=>{
+  await signIn(page,`planned-draft-${info.project.name}-${Date.now()}@test.example`);
+  const {draft,revision}=await seedPlannedDraft(page,"Entrenamiento planificado");
+  const before=await (await page.request.get("/api/gym/plan?day="+draft.date)).json();
+  expect(before.plan).toMatchObject({cursor:0,revision});
+  await visibleAction(page.getByRole("button",{name:"Finalizar y guardar",exact:true}));
+  await confirmFinish(page);
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
+  const after=await (await page.request.get("/api/gym/plan?day="+draft.date)).json();
+  expect(after.today).toEqual({status:"done"});
+  expect(after.plan).toMatchObject({cursor:1,lastDoneDay:draft.date});
+  expect(after.plan.revision).not.toBe(revision);
+  const sessions=(await (await page.request.get("/api/gym/sessions")).json()).sessions;
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0]).toMatchObject({routineId:draft.routineId});
+});
+
+test("a stale planned draft can be kept apart without advancing the changed plan",async({page},info)=>{
+  await signIn(page,`planned-stale-${info.project.name}-${Date.now()}@test.example`);
+  const {draft,revision}=await seedPlannedDraft(page,"Plan que cambió");
+  const changed=await page.request.put("/api/gym/plan",{headers:{Origin:"http://localhost:5287"},data:{expectedRevision:revision,config:{mode:"order",routineIds:[draft.routineId],startIndex:0}}});
+  expect(changed.status()).toBe(200);
+  const {plan}=await changed.json();
+  await visibleAction(page.getByRole("button",{name:"Finalizar y guardar",exact:true}));
+  await confirmFinish(page);
+  const dialog=page.getByRole("dialog",{name:"Cambió tu planificación",exact:true});
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button",{name:"Cancelar",exact:true}).click();
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
+  await visibleAction(page.getByRole("button",{name:"Reintentar guardado",exact:true}));
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button",{name:"Guardar aparte",exact:true}).click();
+  await visibleAction(page.getByRole("button",{name:"Reintentar guardado",exact:true}));
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
+  const after=await (await page.request.get("/api/gym/plan?day="+draft.date)).json();
+  expect(after.plan).toEqual(plan);
+  expect(after.today.status).toBe("ready");
+  const sessions=(await (await page.request.get("/api/gym/sessions")).json()).sessions;
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0]).toMatchObject({routineId:draft.routineId});
+  expect(sessions[0].sets[0]).toMatchObject({kg:42,reps:8,done:true});
+});

@@ -403,7 +403,7 @@ export function Train() {
       return setMsg({ tone: "error", text: bad });
     }
     const exerciseNotes = toExerciseNotes(draft.exercises);
-    const parsed = sessionSaveInput.safeParse(draft.pending ?? { ...(validRoutineOriginId(draft.routineId) ? { routineId: draft.routineId } : {}), date: draft.date, name: draft.name, durationSec: Math.max(0, Math.min(86_400, Math.round((Date.now() - draft.start) / 1000))), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises), ...(exerciseNotes.length ? { exerciseNotes } : {}) });
+    const parsed = sessionSaveInput.safeParse(draft.pending ?? { ...(validRoutineOriginId(draft.routineId) ? { routineId: draft.routineId } : {}), ...(draft.planAssignment ? { planAssignment: draft.planAssignment } : {}), date: draft.date, name: draft.name, durationSec: Math.max(0, Math.min(86_400, Math.round((Date.now() - draft.start) / 1000))), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises), ...(exerciseNotes.length ? { exerciseNotes } : {}) });
     if (!parsed.success) return setMsg({ tone: "error", text: "Revisá los datos de la sesión: " + parsed.error.issues[0]?.message });
     const completionIssue = draft.pending ? null : workoutCompletionIssue(parsed.data);
     if (completionIssue) {
@@ -440,6 +440,18 @@ export function Train() {
       navigate(`/gym/resumen/${encodeURIComponent(result.id)}`, { replace: true, ...(feedbackToken ? { state: { recordFeedbackToken: feedbackToken } } : {}) });
     } catch (e) {
       if (lease.current !== token) return;
+      if (e instanceof ApiError && e.status === 422 && e.code === "workout_plan_changed" && pending.pending.planAssignment !== undefined) {
+        // The Worker checked the receipt and did not commit this operation.
+        // Preserve the log; detach its scheduling authority only on consent.
+        const withoutPlan = await requestConfirm({ title: "Cambió tu planificación", description: "Podés guardar este entrenamiento sin cambiar lo que te toca después.", confirmLabel: "Guardar aparte", tone: "normal" });
+        if (lease.current !== token) return;
+        if (withoutPlan) {
+          const detached = { ...pending.pending };
+          delete detached.planAssignment;
+          if (persist({ ...pending, planAssignment: undefined, operationId: crypto.randomUUID(), pending: detached })) setMsg({ tone: "info", text: "Tocá Reintentar guardado para guardar el entrenamiento." });
+        } else setMsg({ tone: "error", text: "No perdimos tu entrenamiento. Sigue pendiente." });
+        return;
+      }
       if (e instanceof ApiError && e.status === 422 && e.code === "workout_routine_invalid" && pending.pending.routineId !== undefined) {
         // Replay was checked before origin validation: this operation did not
         // create a workout. Only explicit consent may remove its association.
@@ -448,7 +460,8 @@ export function Train() {
         if (withoutLink) {
           const unlinked = { ...pending.pending };
           delete unlinked.routineId;
-          if (persist({ ...pending, operationId: crypto.randomUUID(), pending: unlinked })) setMsg({ tone: "info", text: "Tocá Reintentar guardado para guardar el entrenamiento." });
+          delete unlinked.planAssignment;
+          if (persist({ ...pending, planAssignment: undefined, operationId: crypto.randomUUID(), pending: unlinked })) setMsg({ tone: "info", text: "Tocá Reintentar guardado para guardar el entrenamiento." });
         } else setMsg({ tone: "error", text: "Tu entrenamiento sigue guardado en este dispositivo. Podés volver a intentar." });
         return;
       }
