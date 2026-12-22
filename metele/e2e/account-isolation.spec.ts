@@ -2128,3 +2128,138 @@ test("a stale planned draft can be kept apart without advancing the changed plan
   expect(sessions[0]).toMatchObject({routineId:draft.routineId});
   expect(sessions[0].sets[0]).toMatchObject({kg:42,reps:8,done:true});
 });
+
+async function planningRoutine(page: Page, name: string) {
+  const response=await page.request.post("/api/gym/routines",{headers:{Origin:"http://localhost:5287"},data:{name,cardio:null,items:[{exerciseName:"Sentadilla",sets:2,reps:"8",restSec:90,group:null,note:null}]}});
+  expect(response.status()).toBe(201);
+  return (await response.json()).id as string;
+}
+const planningToday = (page: Page) => page.evaluate(() => {
+  const d=new Date();
+  return {date:d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"),weekday:(d.getDay()+6)%7};
+});
+async function goPlanning(page: Page) {
+  await visibleAction(page.getByRole("link",{name:/Mi planificación/}));
+  await expect(page.getByRole("heading",{name:"Mi planificación",exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Por días",exact:true})).toBeVisible();
+}
+const fit = async (page: Page) => expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth+1)).toBe(true);
+
+test("Gym planning by order is configured, reordered and completed entirely from the interface",async({page},info)=>{
+  await signIn(page,`planning-order-${info.project.name}-${Date.now()}@test.example`);
+  const a=await planningRoutine(page,"Tren superior"), b=await planningRoutine(page,"Tren inferior");
+  const local=await planningToday(page);
+  await page.goto("/gym");
+  await goPlanning(page);
+  await visibleAction(page.getByRole("button",{name:"Por orden",exact:true}));
+  await visibleAction(page.getByRole("button",{name:"Agregar rutina",exact:true}));
+  await visibleAction(page.getByRole("group",{name:"Rutinas disponibles"}).getByRole("button",{name:"Tren superior",exact:true}));
+  await visibleAction(page.getByRole("button",{name:"Agregar rutina",exact:true}));
+  await visibleAction(page.getByRole("group",{name:"Rutinas disponibles"}).getByRole("button",{name:"Tren inferior",exact:true}));
+  await visibleAction(page.getByRole("button",{name:"Subir Tren inferior",exact:true}));
+  await visibleAction(page.getByRole("button",{name:"Próxima rutina Tren superior",exact:true}));
+  await visibleAction(page.getByRole("group",{name:"Elegir próxima rutina"}).getByRole("button",{name:"Tren inferior",exact:true}));
+  await fit(page);
+  await visibleAction(page.getByRole("button",{name:"Guardar planificación",exact:true}));
+  await expect(page).toHaveURL(/\/gym$/);
+  const hero=page.getByRole("region",{name:"Hoy",exact:true});
+  await expect(hero).toContainText("Tren inferior");
+  await expect(hero).toContainText("Rutina 1 de 2");
+  await expect(hero).not.toContainText("Tren superior");
+  await visibleAction(hero.getByRole("link",{name:"Elegir otra rutina",exact:true}));
+  await expect(page.getByRole("heading",{name:"Elegí una rutina",exact:true})).toBeVisible();
+  await visibleAction(page.getByRole("link",{name:/Tren superior.*ejercicio/}));
+  await visibleAction(page.getByRole("button",{name:"Empezar entrenamiento",exact:true}));
+  await expect(page.getByRole("heading",{name:"Tren superior",exact:true})).toBeVisible();
+  const manual=await page.evaluate(()=>{const key=Object.keys(localStorage).find(k=>k.startsWith("metele-gym-draft:v2:"))!;return JSON.parse(localStorage.getItem(key)!).draft;});
+  expect(manual).not.toHaveProperty("planAssignment");
+  // Finish the manual session; it must not consume the planned one.
+  await page.getByLabel("S1 · kg",{exact:true}).fill("30");
+  await page.getByLabel("S1 · repeticiones",{exact:true}).fill("8");
+  await page.getByLabel("S1 · hecha",{exact:true}).check();
+  await visibleAction(page.getByRole("button",{name:"Finalizar y guardar",exact:true}));
+  await confirmFinish(page);
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
+  await page.goto("/gym");
+  await expect(hero).toContainText("Tren inferior");
+  await visibleAction(hero.getByRole("button",{name:"Empezar entrenamiento",exact:true}));
+  await expect(page.getByRole("heading",{name:"Tren inferior",exact:true})).toBeVisible();
+  await page.getByLabel("S1 · kg",{exact:true}).fill("42");
+  await page.getByLabel("S1 · repeticiones",{exact:true}).fill("8");
+  await page.getByLabel("S1 · hecha",{exact:true}).check();
+  await page.goto("/gym");
+  await expect(hero).toContainText("Entrenamiento en curso");
+  await visibleAction(hero.getByRole("link",{name:"Seguir entrenando",exact:true}));
+  await expect(page.getByLabel("S1 · kg",{exact:true})).toHaveValue("42");
+  await visibleAction(page.getByRole("button",{name:"Finalizar y guardar",exact:true}));
+  await confirmFinish(page);
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
+  await page.goto("/gym");
+  await expect(hero).toContainText("¡Entrenamiento de hoy listo!");
+  await expect(hero).toContainText("La próxima vez: Tren superior");
+  const state=await (await page.request.get("/api/gym/plan?day="+local.date)).json();
+  expect(state.plan).toMatchObject({routineIds:[b,a],cursor:1,lastDoneDay:local.date});
+  await fit(page);
+});
+
+test("Gym planning by weekday shows rest, training and custom disable confirmation",async({page},info)=>{
+  await signIn(page,`planning-days-${info.project.name}-${Date.now()}@test.example`);
+  await planningRoutine(page,"Rutina semanal A"); await planningRoutine(page,"Rutina semanal B");
+  const local=await planningToday(page);
+  const days=["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
+  const weekday=days[local.weekday]!, following=days[(local.weekday+1)%7]!;
+  await page.goto("/gym");
+  await goPlanning(page);
+  await visibleAction(page.getByRole("button",{name:following+": Descanso",exact:true}));
+  await visibleAction(page.getByRole("group",{name:"Elegir rutina del "+following.toLowerCase()}).getByRole("button",{name:"Rutina semanal B",exact:true}));
+  await visibleAction(page.getByRole("button",{name:"Guardar planificación",exact:true}));
+  await expect(page).toHaveURL(/\/gym$/);
+  const hero=page.getByRole("region",{name:"Hoy",exact:true});
+  await expect(hero).toContainText("Hoy descansás");
+  await expect(hero.getByRole("list",{name:"Tu semana",exact:true})).toBeVisible();
+  await goPlanning(page);
+  await visibleAction(page.getByRole("button",{name:weekday+": Descanso",exact:true}));
+  await visibleAction(page.getByRole("group",{name:"Elegir rutina del "+weekday.toLowerCase()}).getByRole("button",{name:"Rutina semanal A",exact:true}));
+  await fit(page);
+  await visibleAction(page.getByRole("button",{name:"Guardar planificación",exact:true}));
+  await expect(hero).toContainText("Rutina semanal A");
+  await expect(hero.getByRole("button",{name:"Empezar entrenamiento",exact:true})).toBeEnabled();
+  await goPlanning(page);
+  await visibleAction(page.getByRole("button",{name:"Desactivar planificación",exact:true}));
+  const disable=page.getByRole("dialog",{name:"¿Desactivar la planificación?",exact:true});
+  await expect(disable).toBeVisible();
+  await disable.getByRole("button",{name:"Cancelar",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Mi planificación",exact:true})).toBeVisible();
+  await visibleAction(page.getByRole("button",{name:"Desactivar planificación",exact:true}));
+  await disable.getByRole("button",{name:"Desactivar",exact:true}).click();
+  await expect(page).toHaveURL(/\/gym$/);
+  await expect(hero.getByRole("link",{name:"Elegir rutina",exact:true})).toBeVisible();
+  await fit(page);
+});
+
+test("a planned routine archived elsewhere requires review; planner protects unsaved edits",async({page},info)=>{
+  await signIn(page,`planning-review-${info.project.name}-${Date.now()}@test.example`);
+  const id=await planningRoutine(page,"Rutina archivada"); await planningRoutine(page,"Rutina activa");
+  const headers={Origin:"http://localhost:5287"};
+  expect((await page.request.put("/api/gym/plan",{headers,data:{expectedRevision:null,config:{mode:"order",routineIds:[id],startIndex:0}}})).status()).toBe(200);
+  expect((await page.request.post("/api/gym/routines/"+id+"/archive",{headers})).status()).toBe(200);
+  await page.goto("/gym");
+  const hero=page.getByRole("region",{name:"Hoy",exact:true});
+  await expect(hero).toContainText("Revisá tu planificación");
+  await expect(hero.getByRole("button",{name:"Empezar entrenamiento",exact:true})).toHaveCount(0);
+  await visibleAction(hero.getByRole("link",{name:"Editar planificación",exact:true}));
+  await expect(page.getByText("Hay rutinas que ya no están disponibles.",{exact:false})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Guardar planificación",exact:true})).toBeDisabled();
+  await visibleAction(page.getByRole("button",{name:"Quitar Rutina no disponible",exact:true}));
+  await visibleAction(page.getByRole("button",{name:"Agregar rutina",exact:true}));
+  await visibleAction(page.getByRole("group",{name:"Rutinas disponibles"}).getByRole("button",{name:"Rutina activa",exact:true}));
+  const back=page.getByRole("navigation",{name:"Navegación interna"}).getByRole("button",{name:"Atrás",exact:true});
+  await visibleAction(back);
+  const confirm=page.getByRole("dialog",{name:"¿Salir sin guardar?",exact:true});
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button",{name:"Cancelar",exact:true}).click();
+  await visibleAction(page.getByRole("button",{name:"Guardar planificación",exact:true}));
+  await expect(page).toHaveURL(/\/gym$/);
+  await expect(hero).toContainText("Rutina activa");
+  await fit(page);
+});

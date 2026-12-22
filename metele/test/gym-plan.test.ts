@@ -219,3 +219,16 @@ describe("planned workout commit", () => {
     expect((await statusPlan(api)).plan).toMatchObject({cursor:1});
   });
 });
+
+it("keeps today's completion when editing the plan and explicitly choosing the next starting routine",async()=>{
+  const {api}=await login("gym-plan-edit-completed");
+  const a=await routine(api,"A"), b=await routine(api,"B");
+  expect((await put(api,{expectedRevision:null,config:config([a,b])})).status).toBe(200);
+  expect((await saveWorkout(api,workout(a,monday,await assignment(api)))).status).toBe(201);
+  const before=await statusPlan(api,monday);
+  expect((await put(api,{expectedRevision:before.plan.revision,config:config([b,a],0)})).status).toBe(200);
+  const edited=await statusPlan(api,monday);
+  expect(edited.today).toEqual({status:"done"});
+  expect(edited.plan).toMatchObject({cursor:0,lastDoneDay:monday,routineIds:[b,a]});
+  expect((await assignment(api,tuesday)).routineId).toBe(b);
+});

@@ -1,5 +1,5 @@
 // Small, original line icons shared by the app. The adjacent label conveys the action.
-type IconName = "chevron-left" | "chevron-right" | "plus" | "play" | "list" | "history" | "dumbbell" | "plates" | "edit";
+type IconName = "chevron-left" | "chevron-right" | "plus" | "play" | "list" | "history" | "dumbbell" | "plates" | "edit" | "calendar" | "check" | "rest" | "chevron-up" | "chevron-down" | "close";
 export function AppIcon({ name, className = "" }: { name: IconName; className?: string }) {
   const paths: Record<IconName, string> = {
     "chevron-left": "M15 6l-6 6 6 6",
@@ -11,6 +11,12 @@ export function AppIcon({ name, className = "" }: { name: IconName; className?: 
     dumbbell: "M2 12h3m14 0h3M5 8v8h3V8H5Zm11 0v8h3V8h-3ZM8 12h8",
     plates: "M3 12h18M6 6v12h3V6H6Zm9 0v12h3V6h-3Z",
     edit: "M5 19l4-.8L19 8l-4-4L5 14l-1 5zM13 6l4 4",
+    calendar: "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m3 0h.01M7 17h2m3 0h2",
+    check: "M5 12l5 5L20 7",
+    rest: "M12 3a9 9 0 1 0 9 9 7.5 7.5 0 0 1-9-9Z",
+    "chevron-up": "M6 15l6-6 6 6",
+    "chevron-down": "M6 9l6 6 6-6",
+    close: "M6 6l12 12M18 6L6 18",
   };
   return <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}><path d={paths[name]} /></svg>;
 }

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, type RouteObject, useNavigate, useParams, useSearchParams } from "react-router";
 import { exerciseVideoUrl } from "../../../shared/gym";
+import type { PlanAssignment } from "../../../shared/gym-plan";
 import type { CatalogExercise as Exercise } from "./guide";
 import { useAccountApi, useAccountId } from "../../account";
 import { useConfirmDialog } from "../../confirm-dialog";
@@ -9,9 +10,10 @@ import { AppIcon } from "../../icons";
 import { useArrowProtection } from "../../account-navigation";
 import { EditSession, GymHistory } from "./history";
 import { WorkoutSummary } from "./summary";
-import { draftFromRoutine, draftLockName, fmtRest, type Item, keyFor, loadDraft, type Routine, sameDraft, saveDraft } from "./model";
+import { draftFromRoutine, draftLockName, fmtRest, type Item, keyFor, loadDraft, type Routine, sameDraft, saveDraft, today } from "./model";
 import { inputCls, Train } from "./train";
 import { PlateCalc } from "./plate-calculator";
+import { GymPlanning, PLAN_PATH, type PlanOverview, PlanWeek, planModeLabel, useLocalGymDay, usePlanToday } from "./planning";
 
 const linkCls = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 font-bold hover:bg-line";
 const primaryCls = "inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4 font-bold text-night hover:bg-accent-hi";
@@ -30,9 +32,20 @@ function useLoad<T>(path: string | null) {
 }
 
 function GymHome() {
-  const { data, error } = useLoad<{ routines: Routine[] }>("/gym/routines");
   const userId = useAccountId();
+  const api = useAccountApi();
+  const navigate = useNavigate();
+  const day = useLocalGymDay();
+  const planState = usePlanToday(day);
+  const data = planState.routines, error = planState.routineError;
+  const plan = planState.data?.plan;
+  const projection = planState.data?.today;
   const [draft, setDraft] = useState(() => loadDraft(userId));
+  const [starting, setStarting] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const startLock = useRef(false), live = useRef(true);
+  useArrowProtection(starting ? "busy" : null);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => {
     const refresh = (event: StorageEvent) => { if (event.key === keyFor(userId) || event.key === null) setDraft(loadDraft(userId)); };
     window.addEventListener("storage", refresh);
@@ -40,13 +53,52 @@ function GymHome() {
   }, [userId]);
   const total = draft?.exercises.reduce((n, ex) => n + ex.sets.length, 0) ?? 0;
   const done = draft?.exercises.reduce((n, ex) => n + ex.sets.filter(s => s.done).length, 0) ?? 0;
+  const routines = data?.routines ?? [];
+  const assignment = projection?.status === "ready" ? projection.assignment : null;
+  const scheduled = assignment ? routines.find(r => r.id === assignment.routineId) : undefined;
+  const next = plan?.mode === "order" ? routines.find(r => r.id === plan.routineIds[plan.cursor % plan.routineIds.length]) : undefined;
+  const manual = <Link to="/gym/rutinas?elegir=1" className="flex min-h-11 items-center justify-center gap-1 rounded-xl text-sm font-bold text-soft hover:bg-line">Elegir otra rutina<AppIcon name="chevron-right" className="size-4" /></Link>;
+
+  async function startPlanned(token: PlanAssignment) {
+    if (startLock.current) return;
+    if (!navigator.locks) { setMessage("Abrí metele. en un navegador actualizado para iniciar un entrenamiento seguro."); return; }
+    startLock.current = true; setStarting(true); setMessage(null);
+    try {
+      const outcome = await navigator.locks.request(draftLockName(userId), { ifAvailable: true }, async held => {
+        if (!held) return "busy";
+        if (!live.current) return "cancel";
+        // Never discard or replace a draft from the suggested workout.
+        if (loadDraft(userId)) return "open";
+        if (today() !== token.day) return "changed";
+        const [fresh, routine] = await Promise.all([
+          api<PlanOverview>("/gym/plan?day=" + token.day),
+          api<Routine>("/gym/routines/" + encodeURIComponent(token.routineId)),
+        ]);
+        if (!live.current) return "cancel";
+        const current = fresh.today;
+        if (today() !== token.day || current.status !== "ready" || current.assignment.revision !== token.revision ||
+            current.assignment.routineId !== token.routineId || current.assignment.cursor !== token.cursor ||
+            routine.id !== token.routineId || routine.archived || !routine.items.length) return "changed";
+        if (loadDraft(userId)) return "open";
+        return saveDraft(userId, draftFromRoutine(routine, token)) ? "open" : "error";
+      });
+      if (!live.current) return;
+      if (outcome === "open") navigate("/gym/entrenar");
+      else if (outcome === "busy") setMessage("Hay un entrenamiento abierto en otra pestaña. Cerralo ahí antes de empezar otro.");
+      else if (outcome === "changed") { setMessage("Cambió lo que te toca. Revisá tu planificación."); planState.reload(); }
+      else if (outcome === "error") setMessage("No pudimos guardar el entrenamiento en este dispositivo.");
+    } catch (e) {
+      if (live.current) { setMessage((e as Error).message || "No pudimos empezar el entrenamiento."); planState.reload(); }
+    } finally { startLock.current = false; if (live.current) setStarting(false); }
+  }
+
   return (
     <>
       <h1 className="text-2xl font-extrabold sm:text-3xl">Gym</h1>
       <section aria-labelledby="gym-today" className="grid min-w-0 gap-3 rounded-card border border-accent bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="gym-today" className="text-base font-extrabold text-accent">Hoy</h2>
-          <span className="text-xs text-soft capitalize">{new Date().toLocaleDateString("es-UY", { weekday: "long", day: "numeric", month: "short" })}</span>
+          <span className="text-xs text-soft capitalize">{new Date(day + "T12:00:00").toLocaleDateString("es-UY", { weekday: "long", day: "numeric", month: "short" })}</span>
         </div>
         {draft ? <>
           <p className="text-sm font-bold text-soft">{draft.pending ? "Guardado pendiente" : "Entrenamiento en curso"}</p>
@@ -58,18 +110,55 @@ function GymHome() {
             </div>
           </div>}
           <Link to="/gym/entrenar" className={`${primaryCls} w-full gap-2`}><AppIcon name="play" />{draft.pending ? "Revisar guardado" : "Seguir entrenando"}</Link>
-        </> : data && data.routines.length > 0 ? <>
+        </> : planState.error ? <>
+          <p className="text-xl font-extrabold">No pudimos cargar tu planificación</p>
+          <Status tone="error">{planState.error}</Status>
+          <Button variant="ghost" onClick={planState.reload}>Reintentar</Button>
+          {manual}
+        </> : !projection ? <Status>Cargando tu entrenamiento de hoy…</Status>
+        : projection.status === "ready" && scheduled && assignment ? <>
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-night text-accent"><AppIcon name="dumbbell" className="size-7" /></span>
+            <div className="grid min-w-0 flex-1 gap-1">
+              <p className="text-xs font-bold text-soft">{plan?.mode === "order" ? `Rutina ${plan.cursor % plan.routineIds.length + 1} de ${plan.routineIds.length}` : "Te toca entrenar"}</p>
+              <p className="min-w-0 break-words text-xl font-extrabold">{scheduled.name}</p>
+              <p className="text-sm text-soft">{scheduled.items.length} {scheduled.items.length === 1 ? "ejercicio" : "ejercicios"}{scheduled.cardio ? " · Incluye cardio" : ""}</p>
+            </div>
+          </div>
+          {plan?.mode === "days" && <PlanWeek plan={plan} day={day} routines={routines} completed={false} />}
+          <Button onClick={() => void startPlanned(assignment)} disabled={starting || !scheduled.items.length} className="flex w-full items-center justify-center gap-2"><AppIcon name="play" />{starting ? "Preparando…" : "Empezar entrenamiento"}</Button>
+          {manual}
+        </> : projection.status === "review" || (projection.status === "ready" && data && !scheduled) ? <>
+          <p className="text-xl font-extrabold">Revisá tu planificación</p>
+          <p className="text-sm text-soft">La rutina que te toca ya no está disponible.</p>
+          <Link to={PLAN_PATH} className={`${primaryCls} w-full gap-2`}><AppIcon name="calendar" />Editar planificación</Link>
+          {manual}
+        </> : projection.status === "done" || projection.status === "rest" ? <>
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-night text-accent"><AppIcon name={projection.status === "done" ? "check" : "rest"} className="size-7" /></span>
+            <div className="min-w-0 flex-1"><p className="text-xl font-extrabold">{projection.status === "done" ? "¡Entrenamiento de hoy listo!" : "Hoy descansás"}</p>
+              {projection.status === "done" && next && <p className="mt-1 break-words text-sm text-soft">La próxima vez: {next.name}</p>}</div>
+          </div>
+          {plan?.mode === "days" && <PlanWeek plan={plan} day={day} routines={routines} completed={projection.status === "done"} />}
+          {manual}
+        </> : projection.status === "setup" && data && routines.length > 0 ? <>
           <p className="text-xl font-extrabold">¿Qué entrenás hoy?</p>
           <Link to="/gym/rutinas?elegir=1" className={`${primaryCls} w-full gap-2`}><AppIcon name="play" />Elegir rutina</Link>
-        </> : data ? <>
+        </> : projection.status === "setup" && data ? <>
           <p className="text-xl font-extrabold">Todavía no tenés rutinas</p>
           <Link to="/gym/rutina/nueva" className={`${primaryCls} w-full gap-2`}><AppIcon name="plus" />Crear mi primera rutina</Link>
-        </> : error ? <Status tone="error">{error}</Status> : <Status>Cargando tus rutinas…</Status>}
+        </> : error ? <><Status tone="error">{error}</Status><Button variant="ghost" onClick={planState.reload}>Reintentar</Button></> : <Status>Cargando tus rutinas…</Status>}
+        {message && <Status tone="error">{message}</Status>}
       </section>
       <nav aria-label="Mi entrenamiento" className="grid min-w-0 gap-2">
+        <Link to={PLAN_PATH} className="flex min-h-16 min-w-0 items-center gap-3 rounded-card border border-line bg-card p-3 hover:border-accent">
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-night text-accent"><AppIcon name="calendar" /></span>
+          <span className="min-w-0 flex-1"><span className="block font-extrabold">Mi planificación</span><span className="block text-sm text-soft">{plan ? planModeLabel(plan.mode) : "Organizá tus entrenamientos"}</span></span>
+          <AppIcon name="chevron-right" className="shrink-0 text-soft" />
+        </Link>
         <Link to="/gym/rutinas" className="flex min-h-16 min-w-0 items-center gap-3 rounded-card border border-line bg-card p-3 hover:border-accent">
           <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-night text-accent"><AppIcon name="list" /></span>
-          <span className="min-w-0 flex-1"><span className="block font-extrabold">Mis rutinas</span>{data && <span className="block text-sm text-soft">{data.routines.length} {data.routines.length === 1 ? "rutina" : "rutinas"}</span>}</span>
+          <span className="min-w-0 flex-1"><span className="block font-extrabold">Mis rutinas</span>{data && <span className="block text-sm text-soft">{routines.length} {routines.length === 1 ? "rutina" : "rutinas"}</span>}</span>
           <AppIcon name="chevron-right" className="shrink-0 text-soft" />
         </Link>
         <Link to="/gym/historial" className="flex min-h-16 min-w-0 items-center gap-3 rounded-card border border-line bg-card p-3 hover:border-accent">
@@ -398,6 +487,7 @@ function Plates() {
 export const routes: RouteObject[] = [
   { index: true, element: <GymHome /> },
   { path: "rutinas", element: <RoutineList /> },
+  { path: "planificacion", element: <GymPlanning /> },
   { path: "rutina/nueva", element: <RoutineForm /> },
   { path: "rutina/:id", element: <RoutineDetail /> },
   { path: "rutina/:id/editar", element: <RoutineForm /> },
