@@ -1,0 +1,6 @@
+# Metele V12.0 — B05 / 080.1 cerrada y publicada
+21/12/2026 (Uruguay).
+- Candidata ae8f7e54ab4c01e21821929b2b054eab5ea3393e, CI 50934205997 success exacto: baseline 157233902956, 390 pruebas de unidad/Worker + 8 fixtures; navegador 157233903388, 152. 550/550, logs y árbol confirmados.
+- Promoción por CAS desde 47cf1f7d7ccef5f0a0507eda50080bbe8353583a a fc1503aea3b2fae4ec9e40c5e5b7d0f1ab80c4b4, raíz ef270022d40dd4cabc674ab4a91092fcd6626f0b, árbol metele 53d9e5291d3767988431de903d89b18172d445a4. Diferencia directa de árboles limitada a los seis archivos previstos, sin cambios externos. Cloudflare Workers Builds: metele, check 157239698975 completed/success SHA exacto.
+- Máximo peso real y 1RM estimado separados, formato de peso con hasta dos decimales sin ceros innecesarios. Aproximaciones/series incompletas no cuentan. Historial aún agrupado por nombre exacto, no por ID. Sin avisos ni celebración. No se probó hardware iOS/Android ni WebKit.
+- Próximo: 081, base aditiva de identidad y respaldo compatible como describe DISENO_B05_IDENTIDAD_EJERCICIO_081.md; no asociación automática ni pérdida de historial. No activar referencias públicas hasta preservar todos los paths de edición, borrador, rutina, sesión y progreso.
