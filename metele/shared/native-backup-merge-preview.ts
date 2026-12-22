@@ -1,3 +1,4 @@
+import { remapSnapshotRoutineOrigin, snapshotRoutineOrigin } from "./gym-routine-origin";
 import { validateNativeRestoreValues } from "./native-backup-restore-values";
 import { NATIVE_SNAPSHOT_TABLES, type NativeSnapshot, type SnapshotRow } from "./native-backup-snapshot";
 
@@ -49,6 +50,7 @@ export function previewNativeMerge(input:unknown,current:unknown) {
   const sourceDays=new Set(source.tables.daily_logs.map(row=>String(row.date)));
   const destDays=new Set(destination.tables.daily_logs.map(row=>String(row.date)));
   const catalogMatches=new Map<string,string>();
+  const routineMatches = new Map<string, string>();
   for(const table of Object.keys(KEYED) as Table[]) {
     const dest=destination.tables[table];
     const ids=new Map(dest.map(row=>[String(row.id),row]));
@@ -68,7 +70,17 @@ export function previewNativeMerge(input:unknown,current:unknown) {
         const targetId=String(matched.id);
         // Compare stored values, including raw JSON and timestamps. Different
         // import provenance is not proof of unequal user content.
-        let equal=signature(table,row,["id","import_id"])===signature(table,matched,["id","import_id"]);
+        let comparable = row;
+        let validOrigin = true;
+        if (table === "workout_sessions") {
+          const origin = snapshotRoutineOrigin(row);
+          if (typeof origin === "string") {
+            const verified = routineMatches.get(origin);
+            validOrigin = verified !== undefined && snapshotRoutineOrigin(matched) === verified;
+            if (verified !== undefined && validOrigin && verified !== origin) comparable = { ...row, extra: remapSnapshotRoutineOrigin(row, verified) };
+          }
+        }
+        let equal=validOrigin&&signature(table,comparable,["id","import_id"])===signature(table,matched,["id","import_id"]);
         if(table==="workout_sessions") equal=equal&&childrenEqual("workout_sets",sourceSets.get(sourceId)??[],destSets.get(targetId)??[],"session_id",catalogMatches);
         if(table==="routines") equal=equal&&childrenEqual("routine_items",sourceItems.get(sourceId)??[],destItems.get(targetId)??[],"routine_id",catalogMatches);
         if(table==="daily_logs") equal=equal&&childrenEqual("food_entries",sourceFoods.get(String(row.date))??[],destFoods.get(String(matched.date))??[],"date");
@@ -80,9 +92,10 @@ export function previewNativeMerge(input:unknown,current:unknown) {
     }
     // exercises precedes routines and workout_sessions in KEYED. Reuse only
     // unique, exact catalog matches (same ID or legacy unique key + same fields).
-    if(table==="exercises"){
-      const groups=Map.groupBy(decisions.filter(d=>d.table==="exercises"&&d.destinationId!==undefined),d=>d.destinationId!);
-      for(const [destinationId,group] of groups)if(group.length===1&&group[0]!.state==="matched")catalogMatches.set(group[0]!.sourceId,destinationId);
+    if (table === "exercises" || table === "routines") {
+      const exactMatches = table === "exercises" ? catalogMatches : routineMatches;
+      const groups = Map.groupBy(decisions.filter(d => d.table === table && d.destinationId !== undefined), d => d.destinationId!);
+      for (const [destinationId, group] of groups) if (group.length === 1 && group[0]!.state === "matched") exactMatches.set(group[0]!.sourceId, destinationId);
     }
   }
   // Food records without a day parent still need separate group-level review.

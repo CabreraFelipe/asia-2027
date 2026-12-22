@@ -1,3 +1,4 @@
+import { ROUTINE_ORIGIN_KEY } from "../shared/gym-routine-origin";
 import { describe, expect, it } from "vitest";
 import { NATIVE_SNAPSHOT_TABLES, NATIVE_SNAPSHOT_VERSION, type NativeSnapshot, type SnapshotRow } from "../shared/native-backup-snapshot";
 import { selectNativeMerge } from "../shared/native-backup-merge-selection";
@@ -126,4 +127,29 @@ it("does not join two exercises only because they share a name",()=>{
   b.tables.exercises.push(row("exercises",{id:"dest",name:"Remo"}));
   a.tables.workout_sets[0]!.exercise_id="source";
   expect(()=>selectNativeMerge(a,b,[{table:"workout_sessions",sourceId:"s1"}])).toThrow("incluí también sus ejercicios");
+});
+
+
+it("requires the exact workout origin and does not substitute a routine with the same name", () => {
+  const a = fixture(), b = fixture();
+  b.tables.workout_sessions = []; b.tables.workout_sets = [];
+  const linked = row("routines", { id: "origin", name: "Mismo nombre", source: "app", archived: 0, position: 4 });
+  a.tables.routines.push(linked);
+  a.tables.workout_sessions[0]!.extra = JSON.stringify({ [ROUTINE_ORIGIN_KEY]: "origin", test: 1 });
+  const session = { table: "workout_sessions", sourceId: "s1" } as const;
+  expect(() => selectNativeMerge(a, b, [session])).toThrow("incluí también la rutina");
+  const all = selectNativeMerge(a, b, [session, { table: "routines", sourceId: "origin" }]);
+  expect(all.selectedSnapshot.tables.routines).toEqual([linked]);
+  b.tables.routines.push({ ...linked, id: "other" });
+  expect(() => selectNativeMerge(a, b, [session])).toThrow("incluí también la rutina");
+});
+
+it("refuses a corrupt or dangling app origin without changing legacy opaque extras", () => {
+  const a = fixture(), b = fixture();
+  b.tables.workout_sessions = []; b.tables.workout_sets = [];
+  a.tables.workout_sessions[0]!.extra = JSON.stringify({ [ROUTINE_ORIGIN_KEY]: "unknown", untouched: 9 });
+  expect(() => selectNativeMerge(a, b, [{ table: "workout_sessions", sourceId: "s1" }])).toThrow("rutina válida");
+  a.tables.workout_sessions[0]!.source = "classic";
+  const selected = selectNativeMerge(a, b, [{ table: "workout_sessions", sourceId: "s1" }]);
+  expect(selected.selectedSnapshot.tables.workout_sessions[0]?.extra).toBe(a.tables.workout_sessions[0]?.extra);
 });

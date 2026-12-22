@@ -1,3 +1,4 @@
+import { snapshotRoutineOrigin } from "./gym-routine-origin";
 export const NATIVE_SNAPSHOT_VERSION = "metele-native-snapshot-v3" as const;
 const LEGACY_SNAPSHOT_VERSION="metele-native-snapshot-v1";
 const PREVIOUS_SNAPSHOT_VERSION="metele-native-snapshot-v2";
@@ -49,6 +50,10 @@ function validateLinks(t: NativeSnapshot["tables"]) {
   const sessionIds = ids("workout_sessions"), routineIds = ids("routines"), photoIds = ids("photos");
   for (const row of t.workout_sets) if (!sessionIds.has(row.session_id)) throw new SnapshotError("Serie sin sesión en la cuenta.");
   for (const row of t.routine_items) if (!routineIds.has(row.routine_id)) throw new SnapshotError("Ejercicio sin rutina en la cuenta.");
+  for (const row of t.workout_sessions) {
+    const origin = snapshotRoutineOrigin(row);
+    if (origin !== undefined && (origin === null || !routineIds.has(origin))) throw new SnapshotError("Entrenamiento vinculado sin rutina válida en el respaldo.");
+  }
   const exerciseIds = ids("exercises");
   for (const row of [...t.workout_sets, ...t.routine_items]) {
     if (row.exercise_id !== null && (typeof row.exercise_id !== "string" || !exerciseIds.has(row.exercise_id))) {

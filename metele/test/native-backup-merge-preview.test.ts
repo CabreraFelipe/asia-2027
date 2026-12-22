@@ -1,3 +1,4 @@
+import { ROUTINE_ORIGIN_KEY } from "../shared/gym-routine-origin";
 import { describe, expect, it } from "vitest";
 import { NATIVE_SNAPSHOT_TABLES, NATIVE_SNAPSHOT_VERSION, type NativeSnapshot, type SnapshotRow } from "../shared/native-backup-snapshot";
 import { previewNativeMerge } from "../shared/native-backup-merge-preview";
@@ -93,4 +94,17 @@ it("compares linked workout children only after the exact catalog entry is verif
   expect(previewNativeMerge(a,b).decisions.find(d=>d.table==="workout_sessions")?.state).toBe("matched");
   b.tables.exercises[0]!.technique="Mancuerna";
   expect(previewNativeMerge(a,b).decisions.find(d=>d.table==="workout_sessions")?.state).toBe("conflict");
+});
+
+
+it("compares linked sessions only with the verified remapped routine origin", () => {
+  const a = fixture(), b = fixture();
+  const linked = row("routines", { id: "source-routine", legacy_ref: "stable-key", name: "Rutina", source: "app", archived: 0, position: 4 });
+  a.tables.routines.push(linked);
+  b.tables.routines.push({ ...linked, id: "dest-routine" });
+  a.tables.workout_sessions[0]!.extra = JSON.stringify({ test: 1, [ROUTINE_ORIGIN_KEY]: "source-routine" });
+  b.tables.workout_sessions[0]!.extra = JSON.stringify({ test: 1, [ROUTINE_ORIGIN_KEY]: "dest-routine" });
+  expect(previewNativeMerge(a, b).decisions.find(d => d.table === "workout_sessions")?.state).toBe("matched");
+  b.tables.routines[0]!.name = "Otra rutina";
+  expect(previewNativeMerge(a, b).decisions.find(d => d.table === "workout_sessions")?.state).toBe("conflict");
 });

@@ -1,3 +1,4 @@
+import { remapSnapshotRoutineOrigin, snapshotRoutineOrigin } from "./gym-routine-origin";
 import { validateNativeSnapshot, SnapshotError, type SnapshotRow } from "./native-backup-snapshot";
 
 // Intermediate logical plan only. No database writes, no account credentials.
@@ -21,26 +22,31 @@ function id(value: unknown): string {
   return value;
 }
 
-// existingExerciseIds is an internal, previously verified match map from the guarded selected restore.
-export function planNativeRestore(input: unknown, allocate: () => string = () => crypto.randomUUID(), existingExerciseIds: ReadonlyMap<string,string> = new Map()) {
+// Existing matches are internal, previously verified by the guarded selected restore.
+export function planNativeRestore(input: unknown, allocate: () => string = () => crypto.randomUUID(), existingExerciseIds: ReadonlyMap<string,string> = new Map(), existingRoutineIds: ReadonlyMap<string,string> = new Map()) {
   const source = validateNativeSnapshot(input);
   const maps = new Map<IdTable, Map<string, string>>();
   // Reject destination ID reuse even across tables. Source IDs are table-scoped.
   const originals = new Set<string>();
   for (const table of ID_TABLES) for (const row of source.tables[table]) originals.add(id(row.id));
-  const exerciseSources=new Set(source.tables.exercises.map(row=>row.id));
+  const exerciseSources = new Set(source.tables.exercises.map(row => row.id));
+  const routineSources = new Set(source.tables.routines.map(row => row.id));
   const allocated = new Set<string>();
-  for(const [from,to] of existingExerciseIds){
-    const target=id(to);
-    if(!exerciseSources.has(id(from))||allocated.has(target))throw invalid();
-    allocated.add(target);
+  for (const [matches, sourceIds] of [[existingExerciseIds, exerciseSources], [existingRoutineIds, routineSources]] as const) {
+    for (const [from, to] of matches) {
+      const target = id(to);
+      if (!sourceIds.has(id(from)) || allocated.has(target)) throw invalid();
+      allocated.add(target);
+    }
   }
+  // A matched routine placeholder does not authorize changing its child items.
+  if (source.tables.routine_items.some(row => existingRoutineIds.has(String(row.routine_id)))) throw invalid();
   for (const table of ID_TABLES) {
     const map = new Map<string, string>();
     maps.set(table, map);
     for (const row of source.tables[table]) {
       const old = id(row.id);
-      const verified=table==="exercises"?existingExerciseIds.get(old):undefined;
+      const verified = table === "exercises" ? existingExerciseIds.get(old) : table === "routines" ? existingRoutineIds.get(old) : undefined;
       if(verified!==undefined){map.set(old,id(verified));continue;}
       const fresh = id(allocate());
       if (allocated.has(fresh) || originals.has(fresh)) throw invalid();
@@ -62,18 +68,22 @@ export function planNativeRestore(input: unknown, allocate: () => string = () =>
     }
     if (table === "legacy_blobs" && copy.import_id === null) throw invalid();
     if (table === "workout_sets") copy.session_id = mapped("workout_sessions", row.session_id);
+    if (table === "workout_sessions") {
+      const origin = snapshotRoutineOrigin(row);
+      if (typeof origin === "string") copy.extra = remapSnapshotRoutineOrigin(row, mapped("routines", origin));
+    }
     if (table === "routine_items") copy.routine_id = mapped("routines", row.routine_id);
     if ((table === "workout_sets" || table === "routine_items") && row.exercise_id !== null) copy.exercise_id = mapped("exercises", row.exercise_id);
     return copy;
   }
-  const records = Object.fromEntries(ACTIVE.map(table => [table, source.tables[table].filter(row=>table!=="exercises"||!existingExerciseIds.has(String(row.id))).map(row => remap(table, row))])) as Record<ActiveTable, SnapshotRow[]>;
+  const records = Object.fromEntries(ACTIVE.map(table => [table, source.tables[table].filter(row => (table !== "exercises" || !existingExerciseIds.has(String(row.id))) && (table !== "routines" || !existingRoutineIds.has(String(row.id)))).map(row => remap(table, row))])) as Record<ActiveTable, SnapshotRow[]>;
   const provenance = Object.fromEntries(PROVENANCE.map(table => [table, source.tables[table].map(row => remap(table, row))])) as Record<ProvenanceTable, SnapshotRow[]>;
   const history = Object.fromEntries(HISTORY.map(table => [table, source.tables[table].map(row => ({ ...row }))])) as Record<HistoryTable, SnapshotRow[]>;
   // Keep original historical evidence separately; never insert it into live
   // receipt, coach, audit or progress tables. Source-to-new maps are internal.
   const photoLinks = source.tables.photos.map(row => ({ sourceId: id(row.id), destinationId: mapped("photos", row.id) }));
   return {
-    records, provenance, history, photoLinks, existingExerciseIds:new Map(existingExerciseIds),
+    records, provenance, history, photoLinks, existingExerciseIds:new Map(existingExerciseIds), existingRoutineIds:new Map(existingRoutineIds),
     profile: { ...source.tables.users[0]! },
     settings: source.tables.user_settings.map(row => {
       const copy={...row};

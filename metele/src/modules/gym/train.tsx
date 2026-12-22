@@ -1,6 +1,7 @@
+import { validRoutineOriginId } from "../../../shared/gym-routine-origin";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { MAX_SESSION_NOTE_LENGTH, applyDraftWarmups, warmupApplyBlock, type WarmupSuggestion, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, workoutCompletionIssue } from "../../../shared/gym";
+import { MAX_SESSION_NOTE_LENGTH, applyDraftWarmups, warmupApplyBlock, type WarmupSuggestion, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, restAfterExerciseChange, restSeconds, sessionSaveInput, toggleRestPause, workoutCompletionIssue } from "../../../shared/gym";
 import { queueRecordFeedback } from "../../../shared/gym-record-feedback";
 import { linkedLoadCandidates } from "../../../shared/gym-records";
 import { useAccountApi, useAccountId } from "../../account";
@@ -402,7 +403,7 @@ export function Train() {
       return setMsg({ tone: "error", text: bad });
     }
     const exerciseNotes = toExerciseNotes(draft.exercises);
-    const parsed = sessionInput.safeParse(draft.pending ?? { date: draft.date, name: draft.name, durationSec: Math.max(0, Math.min(86_400, Math.round((Date.now() - draft.start) / 1000))), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises), ...(exerciseNotes.length ? { exerciseNotes } : {}) });
+    const parsed = sessionSaveInput.safeParse(draft.pending ?? { ...(validRoutineOriginId(draft.routineId) ? { routineId: draft.routineId } : {}), date: draft.date, name: draft.name, durationSec: Math.max(0, Math.min(86_400, Math.round((Date.now() - draft.start) / 1000))), cardio: draft.cardio.trim() || null, sets: toSets(draft.exercises), ...(exerciseNotes.length ? { exerciseNotes } : {}) });
     if (!parsed.success) return setMsg({ tone: "error", text: "Revisá los datos de la sesión: " + parsed.error.issues[0]?.message });
     const completionIssue = draft.pending ? null : workoutCompletionIssue(parsed.data);
     if (completionIssue) {
@@ -439,6 +440,18 @@ export function Train() {
       navigate(`/gym/resumen/${encodeURIComponent(result.id)}`, { replace: true, ...(feedbackToken ? { state: { recordFeedbackToken: feedbackToken } } : {}) });
     } catch (e) {
       if (lease.current !== token) return;
+      if (e instanceof ApiError && e.status === 422 && e.code === "workout_routine_invalid" && pending.pending.routineId !== undefined) {
+        // Replay was checked before origin validation: this operation did not
+        // create a workout. Only explicit consent may remove its association.
+        const withoutLink = await requestConfirm({ title: "No encontramos la rutina", description: "Podés recuperar el entrenamiento sin asociarlo a una rutina.", confirmLabel: "Desvincular", tone: "normal" });
+        if (lease.current !== token) return;
+        if (withoutLink) {
+          const unlinked = { ...pending.pending };
+          delete unlinked.routineId;
+          if (persist({ ...pending, operationId: crypto.randomUUID(), pending: unlinked })) setMsg({ tone: "info", text: "Tocá Reintentar guardado para guardar el entrenamiento." });
+        } else setMsg({ tone: "error", text: "Tu entrenamiento sigue guardado en este dispositivo. Podés volver a intentar." });
+        return;
+      }
       if (e instanceof ApiError && e.status === 422 && e.code === "workout_completion_required") {
         // The Worker checked the receipt first and confirmed it did not commit this operation.
         // An older pending request can now be corrected, while network errors still retain the exact payload.

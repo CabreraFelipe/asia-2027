@@ -128,6 +128,8 @@ test("lost save response is recoverable after reload without a duplicate", async
   await expect(page).toHaveURL(new RegExp(`/gym/resumen/${data.sessions[0].id}$`));
   await expect(page.getByRole("heading", { name: "Entrenamiento guardado", exact: true })).toBeVisible();
   expect(data.sessions[0].sets[0]).toMatchObject({ kg: 42, reps: 8, done: true });
+  const routines = (await (await page.request.get("/api/gym/routines")).json()).routines;
+  expect(data.sessions[0].routineId).toBe(routines[0].id);
 });
 
 
@@ -2029,4 +2031,34 @@ test("internal arrows move through committed pages, protect edits and preserve a
   await expect(page).toHaveURL(/\/gym$/);
   await expect(page.getByRole("link", { name: "Seguir entrenando", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
+
+test("a stale routine link can be explicitly removed without losing the workout", async ({ page }, info) => {
+  await signIn(page, `origin-missing-${info.project.name}-${Date.now()}@test.example`);
+  await startDraft(page, "Rutina que ya no está disponible");
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(k => k.startsWith("metele-gym-draft:v2:"))!;
+    const stored = JSON.parse(localStorage.getItem(key)!);
+    stored.draft.routineId = crypto.randomUUID();
+    localStorage.setItem(key, JSON.stringify(stored));
+  });
+  await page.reload();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await visibleAction(page.getByRole("button", { name: "Finalizar y guardar", exact: true }));
+  await confirmFinish(page);
+  const recover = page.getByRole("dialog", { name: "No encontramos la rutina", exact: true });
+  await expect(recover).toBeVisible();
+  await recover.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Reintentar guardado", exact: true })).toBeEnabled();
+  expect((await (await page.request.get("/api/gym/sessions")).json()).sessions).toEqual([]);
+  await visibleAction(page.getByRole("button", { name: "Reintentar guardado", exact: true }));
+  await expect(recover).toBeVisible();
+  await recover.getByRole("button", { name: "Desvincular", exact: true }).click();
+  await visibleAction(page.getByRole("button", { name: "Reintentar guardado", exact: true }));
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
+  const sessions = (await (await page.request.get("/api/gym/sessions")).json()).sessions;
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0]).not.toHaveProperty("routineId");
+  expect(sessions[0].sets[0]).toMatchObject({ kg: 42, reps: 8, done: true });
 });
