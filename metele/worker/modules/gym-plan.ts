@@ -56,7 +56,8 @@ export function registerGymPlan(gym: Hono<AppEnv>) {
       const active = await activeRoutines(c.env, userId);
       if (planRoutineIds(config).some(id => !active.has(id))) return c.json({ error: "Elegí rutinas activas de tu cuenta." }, 422);
     }
-    const plan = config ? newGymPlan(config, crypto.randomUUID()) : null;
+    // Reorganizing after a workout must not reopen a day already completed.
+    const plan = config ? newGymPlan(config, crypto.randomUUID(), current.plan?.lastDoneDay ?? null) : null;
     if (!config && !current.plan) return c.json({ plan: null });
     const next = { ...current.prefs };
     if (plan) next[GYM_PLAN_KEY] = plan;

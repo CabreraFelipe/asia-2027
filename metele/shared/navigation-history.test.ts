@@ -33,6 +33,7 @@ describe("account-local navigation history", () => {
   });
   it("uses only known internal parents on a direct entry", () => {
     expect(sectionParent("/gym/rutinas")).toBe("/gym");
+    expect(sectionParent("/gym/planificacion")).toBe("/gym");
     expect(sectionParent("/gym/rutina/nueva")).toBe("/gym/rutinas");
     expect(sectionParent("/gym/rutina/abc/editar")).toBe("/gym/rutina/abc");
     expect(sectionParent("/gym/historial/abc")).toBe("/gym/historial");

@@ -32,7 +32,7 @@ export function sectionParent(path: string): string | null {
   if (edit) return "/gym/rutina/" + edit[1];
   if (/^\/gym\/rutina\/[^/]+$/.test(clean)) return "/gym/rutinas";
   if (/^\/gym\/historial\/[^/]+$/.test(clean)) return "/gym/historial";
-  if (/^\/gym\/(rutinas|entrenar|historial|ejercicios|discos|resumen\/[^/]+)$/.test(clean)) return "/gym";
+  if (/^\/gym\/(rutinas|planificacion|entrenar|historial|ejercicios|discos|resumen\/[^/]+)$/.test(clean)) return "/gym";
   if (clean === "/dieta/meta" || clean === "/dieta/planes") return "/dieta";
   if (clean === "/perfil" || clean === "/historial" || clean === "/importar") return "/";
   return null;

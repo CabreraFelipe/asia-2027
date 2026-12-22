@@ -18,7 +18,7 @@ const state = { revision: z.uuid(), lastDoneDay: gymPlanDay.nullable() };
 export const gymPlanState = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("days"), days, ...state }),
   z.strictObject({ mode: z.literal("order"), routineIds: ordered, cursor: index.max(Number.MAX_SAFE_INTEGER - 1), ...state }),
-]).refine(value => value.mode !== "order" || value.lastDoneDay === null || value.cursor > 0, "Avance no válido.");
+]);
 export const gymPlanUpdate = z.strictObject({ expectedRevision: z.uuid().nullable(), config: gymPlanConfig.nullable() });
 export type GymPlan = z.infer<typeof gymPlanState>;
 export type GymPlanConfig = z.infer<typeof gymPlanConfig>;
@@ -44,8 +44,8 @@ export function snapshotGymPlan(raw: unknown): GymPlan | undefined | null {
   try { return gymPlanOf(JSON.parse(raw)); }
   catch { return undefined; } // Invalid unrelated JSON is handled by restore-value validation.
 }
-export function newGymPlan(config: GymPlanConfig, revision: string): GymPlan {
-  const common = { revision, lastDoneDay: null };
+export function newGymPlan(config: GymPlanConfig, revision: string, lastDoneDay: string | null = null): GymPlan {
+  const common = { revision, lastDoneDay };
   return config.mode === "days"
     ? { mode: "days", days: [...config.days], ...common }
     : { mode: "order", routineIds: [...config.routineIds], cursor: config.startIndex, ...common };
