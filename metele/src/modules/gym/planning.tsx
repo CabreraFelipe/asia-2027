@@ -187,12 +187,12 @@ function PlanEditor({ data, reload }: { data: EditorData; reload: () => void }) 
     {confirmation}
     <fieldset disabled={saving} className="grid min-w-0 gap-4">
       <legend className="mb-2 text-sm font-bold text-soft">¿Cómo preferís entrenar?</legend>
-      <div role="group" aria-label="Tipo de planificación" className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-night p-1">
+      <fieldset aria-label="Tipo de planificación" className="grid min-w-0 grid-cols-2 gap-1 rounded-xl border border-line bg-night p-1">
         {(["days", "order"] as const).map(value => <button type="button" key={value} aria-pressed={mode === value} onClick={() => setModeTo(value)}
           className={"flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-extrabold transition-colors " + (mode === value ? "bg-accent text-night" : "text-soft hover:bg-line")}>
           <AppIcon name={value === "days" ? "calendar" : "list"} />{modeLabel(value)}
         </button>)}
-      </div>
+      </fieldset>
       <p className="text-sm text-soft">{mode === "days" ? "Elegí qué rutina te toca cada día de la semana." : "Si faltás un día, la próxima rutina sigue pendiente."}</p>
       {!routines.length && <div className="grid gap-2 rounded-card border border-line bg-card p-4"><p className="font-bold">No tenés rutinas activas</p><Link to="/gym/rutina/nueva" className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-3 font-bold text-night"><AppIcon name="plus" />Crear rutina</Link></div>}
 
@@ -205,10 +205,10 @@ function PlanEditor({ data, reload }: { data: EditorData; reload: () => void }) 
             <span className={"min-w-0 flex-1 break-words text-right text-sm " + (days[i] ? "font-bold text-ink" : "text-soft")}>{nameOf(days[i] ?? null)}</span>
             <AppIcon name="chevron-right" className={"shrink-0 text-soft " + (openDay === i ? "rotate-90" : "")} />
           </button>
-          {openDay === i && <div role="group" aria-label={"Elegir rutina del " + day.toLowerCase()} className="metele-motion-enter grid max-h-64 gap-1 overflow-y-auto border-t border-line p-2">
+          {openDay === i && <fieldset aria-label={"Elegir rutina del " + day.toLowerCase()} className="metele-motion-enter grid min-w-0 max-h-64 gap-1 overflow-y-auto border-t border-line p-2">
             <button type="button" aria-pressed={!days[i]} className={selectedChoice(!days[i])} onClick={() => { setDays(previous => previous.map((id, j) => j === i ? null : id)); setOpenDay(null); }}>Descanso{!days[i] && <AppIcon name="check" />}</button>
             {routines.map(r => <button type="button" key={r.id} aria-pressed={days[i] === r.id} className={selectedChoice(days[i] === r.id)} onClick={() => { setDays(previous => previous.map((id, j) => j === i ? r.id : id)); setOpenDay(null); }}><span className="min-w-0 break-words">{r.name}</span>{days[i] === r.id && <AppIcon name="check" className="shrink-0" />}</button>)}
-          </div>}
+          </fieldset>}
         </div>)}
       </section> : <section aria-labelledby="plan-order" className="grid min-w-0 gap-3 rounded-card border border-line bg-card p-3 sm:p-4">
         <h2 id="plan-order" className="font-extrabold">Orden de entrenamiento</h2>
@@ -225,17 +225,17 @@ function PlanEditor({ data, reload }: { data: EditorData; reload: () => void }) 
           </li>)}
         </ol>
         <Button variant="ghost" className="flex items-center justify-center gap-2 text-sm" disabled={!available.length || order.length >= 60} aria-expanded={adding} onClick={() => { setAdding(!adding); setChoosingFirst(false); }}><AppIcon name="plus" />Agregar rutina</Button>
-        {adding && <div role="group" aria-label="Rutinas disponibles" className="metele-motion-enter grid max-h-64 gap-1 overflow-y-auto rounded-xl border border-line bg-night p-2">
+        {adding && <fieldset aria-label="Rutinas disponibles" className="metele-motion-enter grid min-w-0 max-h-64 gap-1 overflow-y-auto rounded-xl border border-line bg-night p-2">
           {available.map(r => <button type="button" key={r.id} className={choiceClass} onClick={() => add(r.id)}><span className="min-w-0 break-words">{r.name}</span><AppIcon name="plus" className="shrink-0 text-accent" /></button>)}
-        </div>}
+        </fieldset>}
         {order.length > 0 && <div className="grid gap-1.5 border-t border-line pt-3">
           <span id="plan-start-label" className="text-sm font-bold text-soft">Próxima rutina</span>
           <button type="button" aria-labelledby="plan-start-label plan-start-value" aria-expanded={choosingFirst} className="flex min-h-12 min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-night px-3 text-left font-bold" onClick={() => { setChoosingFirst(!choosingFirst); setAdding(false); }}>
             <span id="plan-start-value" className="min-w-0 break-words">{first ? nameOf(first) : "Elegí por dónde empezar"}</span><AppIcon name="chevron-right" className={"shrink-0 text-soft " + (choosingFirst ? "rotate-90" : "")} />
           </button>
-          {choosingFirst && <div role="group" aria-label="Elegir próxima rutina" className="metele-motion-enter grid max-h-64 gap-1 overflow-y-auto rounded-xl border border-line bg-night p-2">
+          {choosingFirst && <fieldset aria-label="Elegir próxima rutina" className="metele-motion-enter grid min-w-0 max-h-64 gap-1 overflow-y-auto rounded-xl border border-line bg-night p-2">
             {order.map(id => <button type="button" key={id} aria-pressed={first === id} className={selectedChoice(first === id)} onClick={() => { setFirst(id); setChoosingFirst(false); }}><span className="min-w-0 break-words">{nameOf(id)}</span>{first === id && <AppIcon name="check" className="shrink-0" />}</button>)}
-          </div>}
+          </fieldset>}
         </div>}
       </section>}
       {invalidRefs && <Status tone="error">Hay rutinas que ya no están disponibles. Cambialas o quitalas para guardar.</Status>}

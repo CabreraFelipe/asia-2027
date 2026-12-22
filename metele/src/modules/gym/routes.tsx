@@ -125,7 +125,7 @@ function GymHome() {
               <p className="text-sm text-soft">{scheduled.items.length} {scheduled.items.length === 1 ? "ejercicio" : "ejercicios"}{scheduled.cardio ? " · Incluye cardio" : ""}</p>
             </div>
           </div>
-          {plan?.mode === "days" && <PlanWeek plan={plan} day={day} routines={routines} completed={false} />}
+          {plan?.mode === "days" && data && <PlanWeek plan={plan} day={day} routines={routines} completed={false} />}
           <Button onClick={() => void startPlanned(assignment)} disabled={starting || !scheduled.items.length} className="flex w-full items-center justify-center gap-2"><AppIcon name="play" />{starting ? "Preparando…" : "Empezar entrenamiento"}</Button>
           {manual}
         </> : projection.status === "review" || (projection.status === "ready" && data && !scheduled) ? <>
@@ -139,7 +139,7 @@ function GymHome() {
             <div className="min-w-0 flex-1"><p className="text-xl font-extrabold">{projection.status === "done" ? "¡Entrenamiento de hoy listo!" : "Hoy descansás"}</p>
               {projection.status === "done" && next && <p className="mt-1 break-words text-sm text-soft">La próxima vez: {next.name}</p>}</div>
           </div>
-          {plan?.mode === "days" && <PlanWeek plan={plan} day={day} routines={routines} completed={projection.status === "done"} />}
+          {plan?.mode === "days" && data && <PlanWeek plan={plan} day={day} routines={routines} completed={projection.status === "done"} />}
           {manual}
         </> : projection.status === "setup" && data && routines.length > 0 ? <>
           <p className="text-xl font-extrabold">¿Qué entrenás hoy?</p>
