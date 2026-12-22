@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, type RouteObject, useNavigate, useParams } from "react-router";
+import { Link, type RouteObject, useNavigate, useParams, useSearchParams } from "react-router";
 import { exerciseVideoUrl } from "../../../shared/gym";
 import type { CatalogExercise as Exercise } from "./guide";
 import { useAccountApi, useAccountId } from "../../account";
 import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
+import { AppIcon } from "../../icons";
 import { EditSession, GymHistory } from "./history";
 import { WorkoutSummary } from "./summary";
 import { draftFromRoutine, draftLockName, fmtRest, type Item, keyFor, loadDraft, type Routine, sameDraft, saveDraft } from "./model";
@@ -27,7 +28,7 @@ function useLoad<T>(path: string | null) {
   return { data, error, setData };
 }
 
-function RoutineList() {
+function GymHome() {
   const { data, error } = useLoad<{ routines: Routine[] }>("/gym/routines");
   const userId = useAccountId();
   const [draft, setDraft] = useState(() => loadDraft(userId));
@@ -36,44 +37,85 @@ function RoutineList() {
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
   }, [userId]);
+  const total = draft?.exercises.reduce((n, ex) => n + ex.sets.length, 0) ?? 0;
+  const done = draft?.exercises.reduce((n, ex) => n + ex.sets.filter(s => s.done).length, 0) ?? 0;
   return (
     <>
-      <h1 className="text-3xl font-extrabold">Gym</h1>
-      {draft && (
-        <Card title="Entrenamiento en curso">
-          <p className="mb-3 text-soft">{draft.name} · empezado {new Date(draft.start).toLocaleTimeString("es-UY", { hour: "2-digit", minute: "2-digit" })}</p>
-          <Link to="/gym/entrenar" className={primaryCls}>Seguir entrenando</Link>
-        </Card>
-      )}
-      <nav aria-label="Herramientas de gym" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Link to="/gym/rutina/nueva" className={linkCls}>Nueva rutina</Link>
-        <Link to="/gym/historial" className={linkCls}>Sesiones</Link>
-        <Link to="/gym/ejercicios" className={linkCls}>Ejercicios</Link>
-        <Link to="/gym/discos" className={linkCls}>Discos</Link>
+      <h1 className="text-2xl font-extrabold sm:text-3xl">Gym</h1>
+      <section aria-labelledby="gym-today" className="grid min-w-0 gap-3 rounded-card border border-accent bg-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="gym-today" className="text-base font-extrabold text-accent">Hoy</h2>
+          <span className="text-xs text-soft capitalize">{new Date().toLocaleDateString("es-UY", { weekday: "long", day: "numeric", month: "short" })}</span>
+        </div>
+        {draft ? <>
+          <p className="text-sm font-bold text-soft">{draft.pending ? "Guardado pendiente" : "Entrenamiento en curso"}</p>
+          <p className="min-w-0 break-words text-xl font-extrabold">{draft.name}</p>
+          {!draft.pending && total > 0 && <div className="grid gap-2">
+            <p className="text-sm text-soft">{done} de {total} series marcadas</p>
+            <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Series marcadas" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+              <div className="metele-motion-progress h-full bg-accent" style={{ width: `${100 * done / total}%` }} />
+            </div>
+          </div>}
+          <Link to="/gym/entrenar" className={`${primaryCls} w-full gap-2`}><AppIcon name="play" />{draft.pending ? "Revisar guardado" : "Seguir entrenando"}</Link>
+        </> : data && data.routines.length > 0 ? <>
+          <p className="text-xl font-extrabold">¿Qué entrenás hoy?</p>
+          <Link to="/gym/rutinas?elegir=1" className={`${primaryCls} w-full gap-2`}><AppIcon name="play" />Elegir rutina</Link>
+        </> : data ? <>
+          <p className="text-xl font-extrabold">Todavía no tenés rutinas</p>
+          <Link to="/gym/rutina/nueva" className={`${primaryCls} w-full gap-2`}><AppIcon name="plus" />Crear mi primera rutina</Link>
+        </> : error ? <Status tone="error">{error}</Status> : <Status>Cargando tus rutinas…</Status>}
+      </section>
+      <nav aria-label="Mi entrenamiento" className="grid min-w-0 gap-2">
+        <Link to="/gym/rutinas" className="flex min-h-16 min-w-0 items-center gap-3 rounded-card border border-line bg-card p-3 hover:border-accent">
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-night text-accent"><AppIcon name="list" /></span>
+          <span className="min-w-0 flex-1"><span className="block font-extrabold">Mis rutinas</span>{data && <span className="block text-sm text-soft">{data.routines.length} {data.routines.length === 1 ? "rutina" : "rutinas"}</span>}</span>
+          <AppIcon name="chevron-right" className="shrink-0 text-soft" />
+        </Link>
+        <Link to="/gym/historial" className="flex min-h-16 min-w-0 items-center gap-3 rounded-card border border-line bg-card p-3 hover:border-accent">
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-night text-accent"><AppIcon name="history" /></span>
+          <span className="min-w-0 flex-1 font-extrabold">Historial de entrenamientos</span>
+          <AppIcon name="chevron-right" className="shrink-0 text-soft" />
+        </Link>
       </nav>
+      <section aria-labelledby="gym-tools" className="grid gap-2">
+        <h2 id="gym-tools" className="text-base font-bold text-soft">Herramientas</h2>
+        <nav aria-label="Herramientas de gym" className="grid grid-cols-2 gap-2">
+          <Link to="/gym/ejercicios" className="flex min-h-14 min-w-0 items-center justify-center gap-2 rounded-xl border border-line bg-card px-2 text-sm font-bold hover:bg-line"><AppIcon name="dumbbell" className="shrink-0 text-accent" />Ejercicios</Link>
+          <Link to="/gym/discos" className="flex min-h-14 min-w-0 items-center justify-center gap-2 rounded-xl border border-line bg-card px-2 text-sm font-bold hover:bg-line"><AppIcon name="plates" className="shrink-0 text-accent" />Discos</Link>
+        </nav>
+      </section>
+    </>
+  );
+}
+
+function RoutineList() {
+  const { data, error } = useLoad<{ routines: Routine[] }>("/gym/routines");
+  const [params] = useSearchParams();
+  const choosing = params.get("elegir") === "1";
+  return (
+    <>
+      <Link to="/gym" className="flex min-h-11 w-fit items-center gap-1 text-sm font-bold text-soft hover:text-accent"><AppIcon name="chevron-left" />Volver a Gym</Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-extrabold sm:text-3xl">{choosing ? "Elegí una rutina" : "Mis rutinas"}</h1>
+        {data && data.routines.length > 0 && !choosing && <Link to="/gym/rutina/nueva" className={`${linkCls} gap-1 text-sm text-accent`}><AppIcon name="plus" />Nueva rutina</Link>}
+      </div>
       {error && <Status tone="error">{error}</Status>}
       {!data && !error && <Status>Cargando tus rutinas…</Status>}
-      {data && data.routines.length === 0 && (
-        <Card title="Todavía no tenés rutinas">
-          <p className="mb-4 text-soft">Armá tu primera rutina con tus ejercicios o recuperá las que tengas guardadas en una copia de seguridad.</p>
-          <Link to="/gym/rutina/nueva" className={linkCls}>Crear mi primera rutina</Link>
-        </Card>
-      )}
-      {data && data.routines.length > 0 && (
-        <ul className="grid gap-3">
-          {data.routines.map((r) => (
-            <li key={r.id}>
-              <Link to={`/gym/rutina/${r.id}`} className="block rounded-card border border-line bg-card p-5 hover:border-accent">
-                <span className="flex items-baseline justify-between gap-3">
-                  <span className="font-bold">{r.name}</span>
-                  <span className="shrink-0 text-sm text-soft tabular-nums">{r.items.length} ejercicios</span>
-                </span>
-                <span className="mt-1 block text-sm text-soft">{r.cardio ? `Cardio: ${r.cardio}` : "Sin cardio pautado"}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      {data && data.routines.length === 0 && <Card title="Todavía no tenés rutinas">
+        <Link to="/gym/rutina/nueva" className={`${primaryCls} w-full sm:w-auto`}>Crear mi primera rutina</Link>
+      </Card>}
+      {data && data.routines.length > 0 && <ul className="grid min-w-0 gap-3 sm:grid-cols-2">
+        {data.routines.map(r => <li key={r.id} className="grid min-w-0 rounded-card border border-line bg-card hover:border-accent">
+          <Link to={`/gym/rutina/${r.id}`} className="grid min-w-0 gap-2 p-4">
+            <span className="flex min-w-0 items-start justify-between gap-2">
+              <span className="min-w-0 break-words font-extrabold">{r.name}</span><AppIcon name="chevron-right" className="shrink-0 text-accent" />
+            </span>
+            <span className="text-sm text-soft">{r.items.length} {r.items.length === 1 ? "ejercicio" : "ejercicios"}{r.cardio ? " · Incluye cardio" : ""}</span>
+          </Link>
+          {!choosing && r.source !== "original" && <Link to={`/gym/rutina/${r.id}/editar`} aria-label={`Editar ${r.name}`} className="flex min-h-11 items-center gap-2 border-t border-line px-4 text-sm font-bold text-accent hover:bg-night"><AppIcon name="edit" />Editar</Link>}
+        </li>)}
+      </ul>}
+      {choosing && data && data.routines.length > 0 && <Link to="/gym/rutinas" className={linkCls}>Administrar mis rutinas</Link>}
     </>
   );
 }
@@ -139,7 +181,7 @@ function RoutineDetailContent({ id }: { id: string }) {
         <Button variant="ghost" type="button" onClick={act(`/gym/routines/${r.id}/duplicate`, (x) => navigate(`/gym/rutina/${x.id}/editar`))}>Duplicar</Button>
         {!original && (
           <Button variant="ghost" type="button" onClick={async () => {
-            if (await requestConfirm({ title: "¿Archivar esta rutina?", description: `«${r.name}» deja de aparecer en la lista. Tus sesiones se mantienen.`, confirmLabel: "Archivar", tone: "danger" })) await act(`/gym/routines/${r.id}/archive`, () => navigate("/gym"))();
+            if (await requestConfirm({ title: "¿Archivar esta rutina?", description: `«${r.name}» deja de aparecer en la lista. Tus sesiones se mantienen.`, confirmLabel: "Archivar", tone: "danger" })) await act(`/gym/routines/${r.id}/archive`, () => navigate("/gym/rutinas"))();
           }}>
             Archivar
           </Button>
@@ -266,7 +308,7 @@ function RoutineForm() {
       {msg && <Status tone="error">{msg}</Status>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar rutina"}</Button>
-        <Link to={id ? `/gym/rutina/${id}` : "/gym"} className={linkCls}>Cancelar</Link>
+        <Link to={id ? `/gym/rutina/${id}` : "/gym/rutinas"} className={linkCls}>Cancelar</Link>
       </div>
     </form>
   );
@@ -351,7 +393,8 @@ function Plates() {
 
 // Owned by the gym module. Paths are relative to "/gym".
 export const routes: RouteObject[] = [
-  { index: true, element: <RoutineList /> },
+  { index: true, element: <GymHome /> },
+  { path: "rutinas", element: <RoutineList /> },
   { path: "rutina/nueva", element: <RoutineForm /> },
   { path: "rutina/:id", element: <RoutineDetail /> },
   { path: "rutina/:id/editar", element: <RoutineForm /> },

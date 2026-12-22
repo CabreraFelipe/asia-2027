@@ -1215,7 +1215,7 @@ test("session deletion and routine archive use Metele dialogs and cancellation p
   expect((await (await page.request.get("/api/gym/routines")).json()).routines.some((r: { id: string }) => r.id === routineId)).toBe(true);
   await visibleAction(archive);
   await archiveDialog.getByRole("button", { name: "Archivar", exact: true }).click();
-  await expect(page).toHaveURL(/\/gym$/);
+  await expect(page).toHaveURL(/\/gym\/rutinas$/);
   expect((await (await page.request.get("/api/gym/routines")).json()).routines.some((r: { id: string }) => r.id === routineId)).toBe(false);
   expect((await (await page.request.get("/api/gym/sessions")).json()).sessions.map((s: { id: string }) => s.id)).toEqual([sessionId]);
   await page.goto("/gym/historial");
@@ -1942,4 +1942,40 @@ test("exercise notes persist with the correct workout position without changing 
   const after = (await (await page.request.get("/api/gym/sessions")).json()).sessions;
   expect(after[0].exerciseNotes).toEqual([{ exerciseOrder: 0, text: "Banco ajustado" }, { exerciseOrder: 1, text: "Máquina ocupada" }]);
   expect(after[0].sets).toEqual(sessions[0].sets);
+});
+
+
+test("gym home shows today's training and keeps routine management on its own screen", async ({ page }, info) => {
+  await signIn(page, `gym-home-${info.project.name}-${Date.now()}@test.example`);
+  await page.goto("/gym");
+  const today = page.getByRole("region", { name: "Hoy", exact: true });
+  await expect(today.getByRole("link", { name: "Crear mi primera rutina", exact: true })).toBeVisible();
+  const headers = { Origin: "http://localhost:5287" };
+  const item = (exerciseName: string) => ({ exerciseName, sets: 2, reps: "8", restSec: 90, group: null, note: null });
+  const response = await page.request.post("/api/gym/routines", { headers, data: { name: "Tren superior", cardio: null, items: [item("Remo"), item("Press")] } });
+  expect(response.status()).toBe(201);
+  await page.reload();
+  await expect(today.getByRole("link", { name: "Elegir rutina", exact: true })).toBeVisible();
+  await expect(page.getByText("Tren superior", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Herramientas de gym" }).getByRole("link", { name: "Discos" })).toBeVisible();
+  await visibleAction(page.getByRole("link", { name: /Mis rutinas/ }));
+  await expect(page.getByRole("heading", { name: "Mis rutinas", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Editar Tren superior", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Tren superior.*2 ejercicios/ })).toBeVisible();
+  await visibleAction(page.getByRole("link", { name: "Volver a Gym", exact: true }));
+  await visibleAction(today.getByRole("link", { name: "Elegir rutina", exact: true }));
+  await expect(page.getByRole("heading", { name: "Elegí una rutina", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Editar Tren superior", exact: true })).toHaveCount(0);
+  await visibleAction(page.getByRole("link", { name: /Tren superior.*2 ejercicios/ }));
+  await visibleAction(page.getByRole("button", { name: "Empezar entrenamiento", exact: true }));
+  await page.getByLabel("S1 · kg", { exact: true }).fill("30");
+  await page.getByLabel("S1 · repeticiones", { exact: true }).fill("8");
+  await page.getByLabel("S1 · hecha", { exact: true }).check();
+  await page.goto("/gym");
+  await expect(today).toContainText("Tren superior");
+  await expect(today).toContainText("1 de 4 series marcadas");
+  await expect(today.getByRole("progressbar", { name: "Series marcadas" })).toHaveAttribute("aria-valuenow", "1");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await visibleAction(today.getByRole("link", { name: "Seguir entrenando", exact: true }));
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("30");
 });
