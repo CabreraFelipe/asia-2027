@@ -170,7 +170,7 @@ export function weeklyTraining(sets: SetLike[]) {
 // Linked marks compare catalog IDs; unlinked historic marks compare only exact names.
 // Distinct namespaces prevent accidental merging. Celebrations are a separate feature.
 const markKey=(s:SetLike)=>s.exerciseId?`id:${s.exerciseId}`:`name:${s.exerciseName}`;
-const markIdentity=(s:SetLike)=>s.exerciseId?{exerciseId:s.exerciseId,...(s.catalogLabel?{catalogLabel:s.catalogLabel}:{})}:{};
+const markIdentity=(s:SetLike):{exerciseId?:string;catalogLabel?:string}=>s.exerciseId?{exerciseId:s.exerciseId,...(s.catalogLabel?{catalogLabel:s.catalogLabel}:{})}:{};
 type LoadedSet = SetLike & { kg: number; reps: number };
 const validLoadedSet = (s: SetLike): s is LoadedSet =>
   counts(s) && Number.isFinite(s.kg) && s.kg > 0 && s.kg <= 1000 &&

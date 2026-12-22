@@ -1,4 +1,4 @@
-import { planNativeRestore } from "./native-backup-restore-plan";
+import type { planNativeRestore } from "./native-backup-restore-plan";
 import { validateNativeRestoreValues } from "./native-backup-restore-values";
 import { SnapshotError, type SnapshotRow } from "./native-backup-snapshot";
 

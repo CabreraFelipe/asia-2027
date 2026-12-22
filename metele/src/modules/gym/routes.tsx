@@ -166,7 +166,7 @@ function RoutineExerciseField({index,item,catalog,onChange}:{index:number;item:I
       <Button type="button" variant="ghost" className="px-3 text-sm" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?"Cerrar catálogo":item.exerciseId?"Cambiar ejercicio":"Elegir del catálogo"}</Button>
       {item.exerciseId&&<Button type="button" variant="ghost" className="px-3 text-sm" onClick={()=>{onChange({exerciseId:null});setOpen(false);}}>Desvincular</Button>}
     </div>}
-    {open&&catalog.length>0&&<div className="max-h-60 overflow-y-auto rounded-xl border border-line bg-night" aria-label={`Opciones de ejercicio ${index+1}`}>
+    {open&&catalog.length>0&&<div className="max-h-60 overflow-y-auto rounded-xl border border-line bg-night" role="group" aria-label={`Opciones de ejercicio ${index+1}`}>
       {matches.slice(0,30).map(x=><button type="button" key={x.id} className="grid w-full min-h-11 gap-1 border-b border-line px-3 py-2 text-left last:border-b-0 hover:bg-line" onClick={()=>{onChange({exerciseName:x.name,exerciseId:x.id});setOpen(false);}}>
         <span className="break-words font-bold">{x.name}</span>
         <span className="break-words text-xs text-soft">{[x.muscles?.join(", "),x.technique?.slice(0,100),x.own?"Personalizado":"Importado"].filter(Boolean).join(" · ")}</span>

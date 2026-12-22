@@ -1,4 +1,4 @@
-import { validateNativeSnapshot, SnapshotError, type NativeSnapshot, type SnapshotRow } from "./native-backup-snapshot";
+import { validateNativeSnapshot, SnapshotError, type SnapshotRow } from "./native-backup-snapshot";
 
 // Intermediate logical plan only. No database writes, no account credentials.
 // Fresh rows receive fresh IDs; only verified existing catalog matches keep a destination ID.
