@@ -2170,6 +2170,8 @@ test("Gym planning by order is configured, reordered and completed entirely from
   await expect(page.getByRole("heading",{name:"Elegí una rutina",exact:true})).toBeVisible();
   await visibleAction(page.getByRole("link",{name:/Tren superior.*ejercicio/}));
   await visibleAction(page.getByRole("button",{name:"Empezar entrenamiento",exact:true}));
+  await expect(page).toHaveURL(/\/gym\/entrenar$/);
+  await expect(page.getByLabel("S1 · kg",{exact:true})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Tren superior",exact:true})).toBeVisible();
   const manual=await page.evaluate(()=>{const key=Object.keys(localStorage).find(k=>k.startsWith("metele-gym-draft:v2:"))!;return JSON.parse(localStorage.getItem(key)!).draft;});
   expect(manual).not.toHaveProperty("planAssignment");
@@ -2183,6 +2185,7 @@ test("Gym planning by order is configured, reordered and completed entirely from
   await page.goto("/gym");
   await expect(hero).toContainText("Tren inferior");
   await visibleAction(hero.getByRole("button",{name:"Empezar entrenamiento",exact:true}));
+  await expect(page).toHaveURL(/\/gym\/entrenar$/);
   await expect(page.getByRole("heading",{name:"Tren inferior",exact:true})).toBeVisible();
   await page.getByLabel("S1 · kg",{exact:true}).fill("42");
   await page.getByLabel("S1 · repeticiones",{exact:true}).fill("8");
