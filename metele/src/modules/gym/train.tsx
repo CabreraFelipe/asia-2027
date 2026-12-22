@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { adjustRest, clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, warmups, workoutCompletionIssue } from "../../../shared/gym";
+import { queueRecordFeedback } from "../../../shared/gym-record-feedback";
+import { linkedLoadCandidates } from "../../../shared/gym-records";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
-import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, sameDraft, saveDraft, setText, toSets } from "./model";
+import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, sameDraft, saveDraft, setText, today, toSets } from "./model";
 
 export const inputCls = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-night px-2 text-base text-ink";
 
@@ -396,7 +398,10 @@ export function Train() {
     setSaveConflict(false);
     setMsg(null);
     try {
-      const result = await api<{ id: string }>("/gym/sessions", {
+      const localDay = today();
+      const wantsFeedback = !draft.pending && parsed.data.date === localDay && linkedLoadCandidates(parsed.data.sets).length > 0;
+      const endpoint = wantsFeedback ? `/gym/sessions?recordDay=${encodeURIComponent(localDay)}` : "/gym/sessions";
+      const result = await api<{ id: string; loadRecords?: unknown }>(endpoint, {
         method: "POST",
         body: JSON.stringify({ ...pending.pending, operationId: pending.operationId }),
       });
@@ -404,7 +409,9 @@ export function Train() {
       // If the route/account changed, leave the durable receipt request for a safe retry.
       if (lease.current !== token) return;
       if (!persist(null)) return;
-      navigate(`/gym/resumen/${encodeURIComponent(result.id)}`, { replace: true });
+      const feedbackToken = wantsFeedback && today() === localDay
+        ? queueRecordFeedback(userId, result.id, localDay, result.loadRecords, parsed.data.sets) : undefined;
+      navigate(`/gym/resumen/${encodeURIComponent(result.id)}`, { replace: true, ...(feedbackToken ? { state: { recordFeedbackToken: feedbackToken } } : {}) });
     } catch (e) {
       if (lease.current !== token) return;
       if (e instanceof ApiError && e.status === 422 && e.code === "workout_completion_required") {

@@ -1516,3 +1516,45 @@ test("chooses the exact catalog exercise, keeps it after reload and saves the li
   await expect(page.getByTestId("load-marks")).toContainText("42 kg");
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
 });
+
+
+test("new linked load record appears once in the fresh summary, but not after navigation or a tie", async ({ page }, info) => {
+  await signIn(page, `record-feedback-${info.project.name}-${Date.now()}@test.example`);
+  const headers = { Origin: "http://localhost:5287" };
+  const exercise = await page.request.post("/api/gym/exercises", { headers, data: { name: "Remo sintético", technique: "Polea", muscles: ["Espalda"], video: null } });
+  expect(exercise.status()).toBe(201);
+  const exerciseId = (await exercise.json()).id;
+  const routine = await page.request.post("/api/gym/routines", { headers, data: { name: "Rutina de récord", cardio: null, items: [{ exerciseId, exerciseName: "Remo sintético", sets: 1, reps: "8", restSec: 60, group: null, note: null }] } });
+  expect(routine.status()).toBe(201);
+  const routineId = (await routine.json()).id;
+  const complete = async (kg: string) => {
+    await page.goto(`/gym/rutina/${routineId}`);
+    await visibleAction(page.getByRole("button", { name: "Empezar entrenamiento" }));
+    await page.getByLabel("S1 · kg", { exact: true }).fill(kg);
+    await page.getByLabel("S1 · repeticiones", { exact: true }).fill("8");
+    await page.getByLabel("S1 · hecha", { exact: true }).check();
+    await visibleAction(page.getByRole("button", { name: "Finalizar y guardar", exact: true }));
+    await confirmFinish(page);
+    await expect(page.getByTestId("summary-sets")).toHaveText("1");
+  };
+  const notice = page.getByTestId("summary-load-records");
+  await complete("42");
+  await expect(notice).toHaveCount(0);
+  await complete("45");
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText("¡Nuevo récord!");
+  await expect(notice).toContainText("Remo sintético");
+  await expect(notice).toContainText("45 kg");
+  await expect(notice).toContainText("Antes: 42 kg");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await visibleAction(page.getByRole("link", { name: "Volver a Gym", exact: true }));
+  await expect(page).toHaveURL(/\/gym$/);
+  await page.goBack();
+  await expect(page.getByTestId("summary-sets")).toHaveText("1");
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("summary-sets")).toHaveText("1");
+  await expect(notice).toHaveCount(0);
+  await complete("45");
+  await expect(notice).toHaveCount(0);
+});

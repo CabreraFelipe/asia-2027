@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useParams } from "react-router";
 import { clock, lastEffectiveSummary } from "../../../shared/gym";
-import { useAccountApi } from "../../account";
+import { type RecordFeedbackTicket, recordWeights, takeRecordFeedback, verifiedLoadRecords } from "../../../shared/gym-record-feedback";
+import type { LoadRecord } from "../../../shared/gym-records";
+import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Status } from "../../ui";
-import { fmtDay, fmtKg, type Session } from "./model";
+import { fmtDay, fmtKg, type Session, today } from "./model";
 
-type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error" } | { kind: "ready"; session: Session };
+type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error" } | { kind: "ready"; session: Session; records: LoadRecord[] };
 
 const back = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 font-bold hover:bg-line";
 const primary = "inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4 font-bold text-night hover:bg-accent-hi";
@@ -20,26 +22,57 @@ function SummaryLinks() {
 
 export function WorkoutSummary() {
   const { id } = useParams();
-  return <SummaryContent key={id} id={id!} />;
+  const userId = useAccountId();
+  const location = useLocation();
+  const token: unknown = location.state?.recordFeedbackToken;
+  const feedbackToken = typeof token === "string" ? token : undefined;
+  return <SummaryContent key={JSON.stringify([userId, id, feedbackToken])} id={id!} userId={userId} feedbackToken={feedbackToken} />;
 }
 
-function SummaryContent({ id }: { id: string }) {
+function RecordNotice({ records }: { records: LoadRecord[] }) {
+  if (!records.length) return null;
+  return <section className="rounded-card border border-accent/50 bg-card p-5" aria-labelledby="workout-record-title" data-testid="summary-load-records">
+    <h2 id="workout-record-title" className="text-lg font-extrabold text-accent">{records.length === 1 ? "¡Nuevo récord!" : "¡Nuevos récords!"}</h2>
+    <ul className="divide-y divide-line">
+      {records.map((record) => {
+        const { before, after } = recordWeights(record.previousKg, record.kg);
+        return <li key={record.exerciseId} className="grid gap-1 py-3 last:pb-0">
+          <p className="break-words text-sm font-bold">{record.exerciseName}</p>
+          <p className="break-words text-2xl font-extrabold tabular-nums">{after} kg</p>
+          <p className="break-words text-sm text-soft">Antes: {before} kg</p>
+        </li>;
+      })}
+    </ul>
+  </section>;
+}
+
+function SummaryContent({ id, userId, feedbackToken }: { id: string; userId: string; feedbackToken?: string }) {
   const api = useAccountApi();
+  const feedback = useRef<RecordFeedbackTicket | null | undefined>(undefined);
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    // The effect can run twice in StrictMode; hold a consumed ticket only in this mounted summary.
+    if (feedback.current === undefined) feedback.current = takeRecordFeedback(feedbackToken, userId, id, today());
     setState({ kind: "loading" });
     api<Session>(`/gym/sessions/${encodeURIComponent(id)}`, { signal: controller.signal }).then(
       (session) => {
-        if (!controller.signal.aborted) setState(session.id === id ? { kind: "ready", session } : { kind: "error" });
+        if (controller.signal.aborted) return;
+        const ticket = feedback.current;
+        feedback.current = null;
+        const records = ticket && ticket.date === session.date && ticket.date === today() && ticket.expiresAt > Date.now()
+          ? verifiedLoadRecords(ticket.records, session.sets) : [];
+        setState(session.id === id ? { kind: "ready", session, records } : { kind: "error" });
       },
       (error: unknown) => {
-        if (!controller.signal.aborted) setState({ kind: error instanceof ApiError && error.status === 404 ? "missing" : "error" });
+        if (controller.signal.aborted) return;
+        feedback.current = null;
+        setState({ kind: error instanceof ApiError && error.status === 404 ? "missing" : "error" });
       },
     );
     return () => controller.abort();
-  }, [api, id, attempt]);
+  }, [api, id, attempt, userId, feedbackToken]);
 
   if (state.kind !== "ready") return <>
     <h1 className="text-3xl font-extrabold">Resumen del entrenamiento</h1>
@@ -65,6 +98,7 @@ function SummaryContent({ id }: { id: string }) {
       <h1 className="text-3xl font-extrabold">Entrenamiento guardado</h1>
       <p className="text-soft first-letter:uppercase">{fmtDay(s.date)}</p>
     </div>
+    <RecordNotice records={state.records} />
     <Card>
       <h2 className="mb-4 break-words text-xl font-extrabold">{s.name ?? "Entrenamiento"}</h2>
       <dl className="grid grid-cols-3 gap-2">
