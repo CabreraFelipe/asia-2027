@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, warmups, workoutCompletionIssue } from "../../../shared/gym";
+import { workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, DEFAULT_BAR, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, plates, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, warmups, workoutCompletionIssue } from "../../../shared/gym";
 import { queueRecordFeedback } from "../../../shared/gym-record-feedback";
 import { linkedLoadCandidates } from "../../../shared/gym-records";
 import { useAccountApi, useAccountId } from "../../account";
@@ -182,7 +182,7 @@ const PRESETS = [30, 60, 90, 120, 180];
 // Switching exercise doesn't change the draft, receipts, timer, or session history.
 const exerciseViewKey = (d: Draft | null) => d ? `${d.routineId}:${d.start}` : "";
 function initialExerciseView(d: Draft | null) {
-  return { key: exerciseViewKey(d), index: Math.max(0, d?.exercises.findIndex((e) => e.sets.some((s) => !s.done)) ?? 0), overview: false };
+  return { key: exerciseViewKey(d), index: Math.max(0, d?.exercises.findIndex((e) => e.sets.some((s) => !s.done)) ?? 0), overview: false, ordering: false };
 }
 
 export function Train() {
@@ -197,6 +197,8 @@ export function Train() {
   const currentView = view.key === viewKey ? view : initialExerciseView(draft);
   const panel = useRef<HTMLElement>(null);
   const focusPanel = useRef(false);
+  const orderList = useRef<HTMLUListElement>(null);
+  const orderFocus = useRef<{ index: number; direction: -1 | 1 } | null>(null);
   const message = useRef<HTMLDivElement>(null);
   const lease = useRef<object | null>(null);
   const [lock, setLock] = useState<"checking" | "owned" | "busy" | "interrupted" | "unsupported">("checking");
@@ -214,6 +216,13 @@ export function Train() {
     if (view.key !== viewKey) setView(initialExerciseView(draftRef.current));
   }, [view.key, viewKey]);
   useEffect(() => {
+    const target = orderFocus.current;
+    if (target) {
+      orderFocus.current = null;
+      const row = orderList.current?.children.item(target.index);
+      const arrow = row?.querySelector<HTMLButtonElement>(`button[data-move="${target.direction}"]:not(:disabled)`);
+      (arrow ?? row?.querySelector<HTMLButtonElement>("button[data-exercise]"))?.focus({ preventScroll: true });
+    }
     if (!focusPanel.current) return;
     focusPanel.current = false;
     panel.current?.scrollIntoView({ block: "start", behavior: "auto" });
@@ -357,8 +366,21 @@ export function Train() {
   const selectExercise = (index: number, moveFocus = true) => {
     if (index < 0 || index >= draft.exercises.length) return;
     focusPanel.current = moveFocus;
-    setView({ key: viewKey, index, overview: false });
+    setView({ key: viewKey, index, overview: false, ordering: false });
   };
+  const canOrder = lock === "owned" && !draft.pending && !saving;
+  function moveExerciseBlock(index: number, direction: -1 | 1) {
+    const current = draftRef.current;
+    if (!canOrder || !current || current.pending || inFlight.current || !lease.current ||
+      exerciseViewKey(current) !== viewKey || current.exercises !== draft?.exercises) return;
+    const next = moveWorkoutBlock(current.exercises, index, direction);
+    if (!next) return;
+    const active = current.exercises[exerciseIndex]!;
+    const moving = current.exercises[index]!;
+    if (!persist({ ...current, exercises: next })) return;
+    orderFocus.current = { index: next.indexOf(moving), direction };
+    setView({ key: viewKey, index: next.indexOf(active), overview: true, ordering: true });
+  }
   const total = draft.exercises.reduce((t, e) => t + e.sets.length, 0);
   const done = draft.exercises.reduce((t, e) => t + e.sets.filter((s) => s.done).length, 0);
 
@@ -490,16 +512,35 @@ export function Train() {
         <section aria-label="Rutina en curso" className="min-w-0 rounded-card border border-line bg-card px-4 py-3">
           <div className="flex min-w-0 items-center justify-between gap-2">
             <p className="text-sm font-bold text-soft tabular-nums">Ejercicio {exerciseIndex + 1} de {draft.exercises.length}</p>
-            <Button variant="ghost" type="button" aria-expanded={currentView.overview} aria-controls="gym-exercise-list" onClick={() => setView({ ...currentView, key: viewKey, index: exerciseIndex, overview: !currentView.overview })}>
+            <Button variant="ghost" type="button" aria-expanded={currentView.overview} aria-controls="gym-exercise-list" onClick={() => setView({ ...currentView, key: viewKey, index: exerciseIndex, overview: !currentView.overview, ordering: false })}>
               {currentView.overview ? "Ocultar rutina" : "Ver rutina"}
             </Button>
           </div>
           <div id="gym-exercise-list" className="metele-motion-collapse min-w-0" data-open={currentView.overview} inert={!currentView.overview}>
             <div className="min-h-0 min-w-0 overflow-hidden">
-              <ul className="grid gap-2 pt-3">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pt-2">
+                <Button variant="ghost" type="button" disabled={!canOrder} aria-pressed={currentView.ordering}
+                  onClick={() => setView({ ...currentView, ordering: !currentView.ordering })}>{currentView.ordering ? "Pronto" : "Ordenar ejercicios"}</Button>
+              </div>
+              {currentView.ordering && <p className="pb-2 text-xs text-soft">Mové los ejercicios que todavía no empezaste. Las superseries se mueven juntas.</p>}
+              <ul ref={orderList} className="grid gap-2 pt-1">
                 {draft.exercises.map((ex, i) => {
                   const completed = ex.sets.filter((s) => s.done).length;
-                  return <li key={i}><button type="button" aria-current={i === exerciseIndex ? "step" : undefined} onClick={() => selectExercise(i)} className={`flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${i === exerciseIndex ? "border-accent bg-night text-accent" : "border-line text-ink hover:bg-line"}`}><span className="min-w-0 break-words font-bold">{ex.name}</span><span className="shrink-0 text-xs text-soft tabular-nums">{completed}/{ex.sets.length}</span></button></li>;
+                  const block = currentView.ordering ? workoutBlockAt(draft.exercises, i) : null;
+                  const controls = currentView.ordering && block?.start === i;
+                  const name = block && block.end > i ? `superserie ${ex.group?.trim()} (${ex.name})` : ex.name;
+                  return <li key={i} className="flex min-w-0 items-center gap-1.5">
+                    <button data-exercise type="button" aria-current={i === exerciseIndex ? "step" : undefined} onClick={() => selectExercise(i)} className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${i === exerciseIndex ? "border-accent bg-night text-accent" : "border-line text-ink hover:bg-line"}`}>
+                      <span className="grid min-w-0 gap-0.5"><span className="break-words font-bold">{ex.name}</span>{currentView.ordering && ex.group?.trim() && <span className="break-words text-xs text-soft">Superserie {ex.group.trim()}</span>}</span>
+                      <span className="shrink-0 text-xs text-soft tabular-nums">{completed}/{ex.sets.length}</span>
+                    </button>
+                    {controls && <div className="flex shrink-0 rounded-lg border border-line bg-night">
+                      {([-1, 1] as const).map(direction => <button type="button" key={direction} data-move={direction}
+                        aria-label={`${direction === -1 ? "Subir" : "Bajar"} ${name}`} disabled={!canOrder || moveWorkoutBlock(draft.exercises, i, direction) === null}
+                        className="flex size-11 items-center justify-center rounded-lg text-xl text-accent hover:bg-line disabled:text-soft/40 disabled:hover:bg-transparent"
+                        onClick={() => moveExerciseBlock(i, direction)}>{direction === -1 ? "↑" : "↓"}</button>)}
+                    </div>}
+                  </li>;
                 })}
               </ul>
             </div>

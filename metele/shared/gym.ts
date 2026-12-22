@@ -229,3 +229,35 @@ export function replaceDraftExercise<T extends ReplaceableDraftExercise>(exercis
   // Keep the planned series, rest and round; the old exercise's cues are not transferable.
   return { ...exercise, exerciseId: replacement.id, name: replacement.name, note: null };
 }
+
+type OrderedDraftExercise = ReplaceableDraftExercise & { group: string | null };
+const workoutGroup = (exercise: OrderedDraftExercise) => exercise.group?.trim() || null;
+
+// A contiguous superseries is one block. Disjoint groups and started blocks stay fixed.
+export function workoutBlockAt(exercises: readonly OrderedDraftExercise[], index: number) {
+  if (!Number.isInteger(index) || index < 0 || index >= exercises.length) return null;
+  const group = workoutGroup(exercises[index]!);
+  let start = index, end = index;
+  if (group !== null) {
+    while (start > 0 && workoutGroup(exercises[start - 1]!) === group) start--;
+    while (end < exercises.length - 1 && workoutGroup(exercises[end + 1]!) === group) end++;
+  }
+  const disjoint = group !== null && exercises.some((x, i) => (i < start || i > end) && workoutGroup(x) === group);
+  const movable = !disjoint && exercises.slice(start, end + 1).every(canReplaceDraftExercise);
+  return { start, end, movable };
+}
+
+export function moveWorkoutBlock<T extends OrderedDraftExercise>(exercises: readonly T[], index: number, direction: -1 | 1): T[] | null {
+  const block = workoutBlockAt(exercises, index);
+  if (!block?.movable || block.start !== index || (direction !== -1 && direction !== 1)) return null;
+  const adjacent = workoutBlockAt(exercises, direction === -1 ? block.start - 1 : block.end + 1);
+  if (!adjacent?.movable) return null;
+  const first = direction === -1 ? adjacent : block;
+  const second = direction === -1 ? block : adjacent;
+  return [
+    ...exercises.slice(0, first.start),
+    ...exercises.slice(second.start, second.end + 1),
+    ...exercises.slice(first.start, first.end + 1),
+    ...exercises.slice(second.end + 1),
+  ];
+}
