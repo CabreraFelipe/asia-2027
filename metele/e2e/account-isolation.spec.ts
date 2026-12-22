@@ -1896,11 +1896,15 @@ test("exercise notes persist with the correct workout position without changing 
   await expect(page.getByText("Controlá la bajada", { exact: true })).toBeVisible();
   await visibleAction(add);
   await note.fill("Ajusté el banco");
+  await expect(note).toHaveValue("Ajusté el banco");
   await expect(page.getByRole("button", { name: "Cambiar ejercicio", exact: true })).toHaveCount(0);
   await visibleAction(existing);
+  await expect(note).toBeHidden();
   await page.reload();
   await expect(page.getByLabel("S1 · kg", { exact: true })).toBeEnabled();
-  await visibleAction(existing);
+  await expect(existing).toBeVisible();
+  if (!(await note.isVisible())) await visibleAction(existing);
+  await expect(note).toBeVisible();
   await expect(note).toHaveValue("Ajusté el banco");
   await expect(page.getByText("Controlá la bajada", { exact: true })).toBeVisible();
   await page.getByLabel("S1 · kg", { exact: true }).fill("42");
@@ -1930,6 +1934,7 @@ test("exercise notes persist with the correct workout position without changing 
   const first = page.locator("section").filter({ has: page.getByRole("heading", { name: "1. Press con barra", exact: true }) });
   await visibleAction(first.getByText("Nota del ejercicio", { exact: true }));
   const edit = first.getByLabel("Nota de esta sesión", { exact: true });
+  await expect(edit).toBeVisible();
   await expect(edit).toHaveValue("Ajusté el banco");
   await edit.fill("Banco ajustado");
   await visibleAction(page.getByRole("button", { name: "Guardar cambios", exact: true }));

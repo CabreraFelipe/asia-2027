@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { MAX_SESSION_NOTE_LENGTH, applyDraftWarmups, warmupApplyBlock, type WarmupSuggestion, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, workoutCompletionIssue } from "../../../shared/gym";
 import { queueRecordFeedback } from "../../../shared/gym-record-feedback";
@@ -87,6 +87,7 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, o
   const setAt = (key: "sets" | "warmups", i: number) => (s: DraftSet) => {
     onChange({ ...ex, [key]: ex[key].map((x, j) => (j === i ? s : x)) });
   };
+  const noteId = useId();
   const calculatorDetails = useRef<HTMLDetailsElement>(null);
   const calculatorSummary = useRef<HTMLElement>(null);
   const blocked = warmupApplyBlock(ex);
@@ -151,10 +152,10 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, o
       </div>
       {showSessionNote && <details key={`note:${ex.exerciseId ?? ex.name}`} className="mt-3 rounded-xl border border-line px-3">
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-bold text-accent">{ex.sessionNote?.trim() ? "Nota del ejercicio" : "+ Agregar nota"}</summary>
-        <label className="grid gap-1.5 pb-3 text-sm text-soft">
-          Nota de esta sesión
-          <textarea rows={3} maxLength={MAX_SESSION_NOTE_LENGTH} className={`${inputCls} px-3 py-2`} placeholder="Ej.: ajusté la posición del banco" value={ex.sessionNote ?? ""} onChange={e => onChange({ ...ex, sessionNote: e.target.value })} />
-        </label>
+        <div className="grid gap-1.5 pb-3 text-sm text-soft">
+          <label htmlFor={noteId}>Nota de esta sesión</label>
+          <textarea id={noteId} rows={3} maxLength={MAX_SESSION_NOTE_LENGTH} className={`${inputCls} px-3 py-2`} placeholder="Ej.: ajusté la posición del banco" value={ex.sessionNote ?? ""} onChange={e => onChange({ ...ex, sessionNote: e.target.value })} />
+        </div>
       </details>}
     </Card>
   );
