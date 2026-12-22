@@ -106,3 +106,15 @@ it("does not substitute an unselected active nutrition plan and reuses only an e
   expect(matched.selectedSnapshot.tables.nutrition_plans).toHaveLength(0);
   expect(JSON.parse(String(a.tables.user_settings[0]?.prefs)).dietaPlanId).toBe("chosen");
 });
+
+it("requires the exact selected catalog dependency and never silently unlinks a workout",()=>{
+  const a=fixture(), b=fixture();
+  b.tables.workout_sessions=[];b.tables.workout_sets=[];
+  a.tables.exercises.push(row("exercises",{id:"e1",name:"Sentadilla"}));
+  a.tables.workout_sets[0]!.exercise_id="e1";
+  const workout={table:"workout_sessions",sourceId:"s1"} as const;
+  expect(()=>selectNativeMerge(a,b,[workout])).toThrow("incluí también sus ejercicios");
+  const result=selectNativeMerge(a,b,[workout,{table:"exercises",sourceId:"e1"}]);
+  expect(result.selectedSnapshot.tables.workout_sets[0]!.exercise_id).toBe("e1");
+  expect(result.selectedSnapshot.tables.exercises).toEqual(a.tables.exercises);
+});

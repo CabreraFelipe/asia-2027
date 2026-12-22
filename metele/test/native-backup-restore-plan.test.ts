@@ -95,3 +95,17 @@ describe("native restore logical plan", () => {
     expect(() => planNativeRestore(s)).toThrow(SnapshotError);
   });
 });
+
+it("remaps explicit exercise ids even when two catalog entries share a name",()=>{
+  const s=fixture();
+  s.tables.exercises.push(row("exercises",{id:"e1",name:"Remo"}),row("exercises",{id:"e2",name:"Remo"}));
+  s.tables.workout_sets[0]!.exercise_id="e1";
+  s.tables.routines.push(row("routines",{id:"r1"}));
+  s.tables.routine_items.push(row("routine_items",{id:"i1",routine_id:"r1",exercise_name:"Remo",exercise_id:"e2"}));
+  const before=JSON.stringify(s), plan=planNativeRestore(s);
+  expect(plan.records.workout_sets[0]!.exercise_id).toBe(plan.records.exercises[0]!.id);
+  expect(plan.records.routine_items[0]!.exercise_id).toBe(plan.records.exercises[1]!.id);
+  expect(plan.records.exercises[0]!.id).not.toBe(plan.records.exercises[1]!.id);
+  expect(plan.records.exercises[0]!.id).not.toBe("e1");
+  expect(JSON.stringify(s)).toBe(before);
+});

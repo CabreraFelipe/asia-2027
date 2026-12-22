@@ -41,6 +41,6 @@ describe("native backup schema coverage", () => {
       const result = await env.DB.prepare(`PRAGMA table_info("${table}")`).all<{ name: string }>();
       expect(result.results.map(row => row.name).sort(), table).toEqual([...columns].sort());
     }
-    expect(NATIVE_SNAPSHOT_VERSION).toBe("metele-native-snapshot-v2");
+    expect(NATIVE_SNAPSHOT_VERSION).toBe("metele-native-snapshot-v3");
   });
 });

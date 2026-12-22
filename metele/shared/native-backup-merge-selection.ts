@@ -66,6 +66,12 @@ export function selectNativeMerge(input:unknown,current:unknown,selection:readon
   tables.workout_sets=source.tables.workout_sets.filter(row=>sessionIds.has(row.session_id)).map(row=>({...row}));
   tables.routine_items=source.tables.routine_items.filter(row=>routineIds.has(row.routine_id)).map(row=>({...row}));
   tables.food_entries.push(...source.tables.food_entries.filter(row=>dates.has(row.date)).map(row=>({...row})));
+  // The selected snapshot must resolve every catalog reference locally.
+  // Do not silently unlink or adopt an existing catalog item by its name.
+  const exerciseIds = new Set(tables.exercises.map(row=>row.id));
+  if ([...tables.workout_sets,...tables.routine_items].some(row=>row.exercise_id!==null&&!exerciseIds.has(row.exercise_id))) {
+    throw new SnapshotError("Para recuperar esos entrenamientos o rutinas, incluí también sus ejercicios vinculados.");
+  }
   const importIds=new Set(Object.values(tables).flatMap(rows=>rows.map(row=>row.import_id)).filter(id=>typeof id==="string"));
   tables.imports=source.tables.imports.filter(row=>includeHistory||importIds.has(String(row.id))).map(row=>({...row}));
   if(includeHistory) tables.legacy_blobs=source.tables.legacy_blobs.map(row=>({...row}));

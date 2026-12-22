@@ -4,6 +4,7 @@ import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
 import { isEmptyNativeDestination } from "../worker/native-backup-destination";
 import { restoreInitialNativeRecords, restoreSelectedNativeRecords } from "../worker/native-backup-initial-restore";
 import { login } from "./helpers";
+import { NATIVE_SNAPSHOT_TABLES } from "../shared/native-backup-snapshot";
 
 async function source() {
   const a = await login("native-records-source");
@@ -375,4 +376,37 @@ describe("partially overlapping historical collections",()=>{
     expect(result.historyArchived?.audit_log).toBe(1);
     expect((await captureNativeSnapshot(env.DB,b.userId)).tables.legacy_blobs.filter(row=>String(row.key).startsWith("native-history-v1:evidence:"))).toHaveLength(2);
   });
+});
+
+it("restores linked exercise ids in the internal writer without retaining source ids or joining homonyms",async()=>{
+  const {a}=await source(), b=await login("native-linked-destination");
+  const first=crypto.randomUUID(),second=crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO exercises(id,user_id,name) VALUES(?,?,?),(?,?,?)").bind(first,a.userId,"Sentadilla",second,a.userId,"Sentadilla"),
+    env.DB.prepare("UPDATE workout_sets SET exercise_id=? WHERE user_id=?").bind(first,a.userId),
+    env.DB.prepare("UPDATE routine_items SET exercise_id=? WHERE user_id=?").bind(second,a.userId),
+  ]);
+  const snapshot=await captureNativeSnapshot(env.DB,a.userId);
+  const restored=await restoreInitialNativeRecords(env.DB,b.userId,snapshot);
+  expect(restored.records).toBe(8);
+  const result=await captureNativeSnapshot(env.DB,b.userId),ids=new Set(result.tables.exercises.map(e=>e.id));
+  expect(ids.size).toBe(2);
+  expect(ids.has(first)||ids.has(second)).toBe(false);
+  expect(ids.has(result.tables.workout_sets[0]!.exercise_id)).toBe(true);
+  expect(ids.has(result.tables.routine_items[0]!.exercise_id)).toBe(true);
+  expect(result.tables.workout_sets[0]!.exercise_id).not.toBe(result.tables.routine_items[0]!.exercise_id);
+  expect(await captureNativeSnapshot(env.DB,a.userId)).toEqual(snapshot);
+});
+
+it("retains the pre-081 native restore receipt hash for unlinked data and v2 retries",async()=>{
+  const {snapshot}=await source(), b=await login("native-pre-081-receipt"), operation=crypto.randomUUID();
+  const result=await restoreInitialNativeRecords(env.DB,b.userId,snapshot,undefined,operation);
+  const oldSignature=JSON.stringify(NATIVE_SNAPSHOT_TABLES.map(spec=>snapshot.tables[spec.table].map(row=>spec.columns.filter(key=>!((spec.table==="workout_sets"||spec.table==="routine_items")&&key==="exercise_id")&&!(spec.table==="goals"&&key==="target_weight_kg")).map(key=>row[key]))));
+  const oldHash=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(["empty",oldSignature]))))].map(x=>x.toString(16).padStart(2,"0")).join("");
+  const receipt=await env.DB.prepare("SELECT detail FROM audit_log WHERE user_id=? AND action='backup.native.receipt'").bind(b.userId).first<{detail:string}>();
+  expect(JSON.parse(receipt!.detail).requestHash).toBe(oldHash);
+  const v2={version:"metele-native-snapshot-v2",tables:{...snapshot.tables,workout_sets:snapshot.tables.workout_sets.map(({exercise_id,...r})=>r),routine_items:snapshot.tables.routine_items.map(({exercise_id,...r})=>r)}};
+  const before=await captureNativeSnapshot(env.DB,b.userId);
+  expect(await restoreInitialNativeRecords(env.DB,b.userId,v2,undefined,operation)).toEqual(result);
+  expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(before);
 });

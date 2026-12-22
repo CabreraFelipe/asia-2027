@@ -111,3 +111,16 @@ describe("native selected restore transport",()=>{
     expect((await captureNativeSnapshot(env.DB,other.userId)).tables.body_measurements).toHaveLength(0);
   });
 });
+
+it("keeps public linked restores inactive until Gym editors preserve links, without modifying the account",async()=>{
+  const {account,r}=await fixture();
+  r.source.tables.exercises.push(row("exercises",{id:"e1",name:"Sentadilla"}));
+  r.source.tables.workout_sessions.push(row("workout_sessions",{id:"s1",date:"2026-12-03",source:"app",created_at:1796083200123,revision:"initial"}));
+  r.source.tables.workout_sets.push(row("workout_sets",{id:"set1",session_id:"s1",exercise_name:"Sentadilla",exercise_id:"e1",exercise_order:0,set_order:0,done:1,kind:"effective",kg:12.5,reps:8}));
+  r.selection=[...r.selection,{table:"exercises",sourceId:"e1"},{table:"workout_sessions",sourceId:"s1"}];
+  const blob=await encodeNativeRestoreRequest(r,new Map());
+  const result=await account.api("/api/backup/native/restore",{method:"POST",headers:{[ACCOUNT_HEADER]:account.userId,"content-type":"application/octet-stream"},body:blob});
+  expect(result.status).toBe(409);
+  expect(await result.json()).toMatchObject({code:"exercise_links_not_active"});
+  expect(await captureNativeSnapshot(env.DB,account.userId)).toEqual(r.reviewed);
+});
