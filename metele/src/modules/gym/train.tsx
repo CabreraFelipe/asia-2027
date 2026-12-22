@@ -1,7 +1,7 @@
 import { validRoutineOriginId } from "../../../shared/gym-routine-origin";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { MAX_SESSION_NOTE_LENGTH, applyDraftWarmups, warmupApplyBlock, type WarmupSuggestion, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, restAfterExerciseChange, restSeconds, sessionSaveInput, toggleRestPause, workoutCompletionIssue } from "../../../shared/gym";
+import { MAX_SESSION_NOTE_LENGTH, applyDraftWarmups, warmupApplyBlock, type WarmupSuggestion, workoutBlockAt, moveWorkoutBlock, draftReplacementMode, replaceWorkoutExercise, type DraftReplacementMode, adjustRest, clock, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, restAfterExerciseChange, restSeconds, sessionSaveInput, toggleRestPause, workoutCompletionIssue } from "../../../shared/gym";
 import { queueRecordFeedback } from "../../../shared/gym-record-feedback";
 import { linkedLoadCandidates } from "../../../shared/gym-records";
 import { useAccountApi, useAccountId } from "../../account";
@@ -83,8 +83,8 @@ function LastWorkout({ last }: { last: Last }) {
 
 const BAR_NAME = /barra/i;
 
-export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, onReplace, onApplyWarmups, showSessionNote = false }: {
-  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; showGuide?: boolean; onReplace?: (choice: { id: string; name: string }) => boolean; onApplyWarmups?: (suggestions: readonly WarmupSuggestion[]) => boolean; showSessionNote?: boolean;
+export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, replacementMode, onReplace, onApplyWarmups, showSessionNote = false }: {
+  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; showGuide?: boolean; replacementMode?: DraftReplacementMode | null; onReplace?: (choice: { id: string; name: string }) => boolean; onApplyWarmups?: (suggestions: readonly WarmupSuggestion[]) => boolean; showSessionNote?: boolean;
 }) {
   const setAt = (key: "sets" | "warmups", i: number) => (s: DraftSet) => {
     onChange({ ...ex, [key]: ex[key].map((x, j) => (j === i ? s : x)) });
@@ -105,9 +105,9 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, o
         {[ex.reps && `${ex.reps} reps`, ex.restSec !== null && `descanso ${fmtRest(ex.restSec)}`, ex.group && `superserie ${ex.group}`].filter(Boolean).join(" · ")}
       </p>
       {ex.note && <p className="mt-1 text-sm text-soft">{ex.note}</p>}
-      {((showGuide && ex.exerciseId) || (onReplace && canReplaceDraftExercise(ex))) && <div className="mt-2 flex min-w-0 flex-wrap items-start gap-2">
+      {((showGuide && ex.exerciseId) || (onReplace && replacementMode)) && <div className="mt-2 flex min-w-0 flex-wrap items-start gap-2">
         {showGuide && ex.exerciseId && <ExerciseGuide exerciseId={ex.exerciseId} workoutName={ex.name} />}
-        {onReplace && canReplaceDraftExercise(ex) && <ExerciseSubstitution key={ex.exerciseId ?? ex.name} exerciseId={ex.exerciseId} onChoose={onReplace} />}
+        {onReplace && replacementMode && <ExerciseSubstitution key={`${ex.exerciseId ?? ex.name}:${replacementMode.kind}:${replacementMode.kind === "remaining" ? replacementMode.count : 0}`} exerciseId={ex.exerciseId} remaining={replacementMode.kind === "remaining" ? replacementMode.count : undefined} onChoose={onReplace} />}
       </div>}
       {last && <LastWorkout last={last} />}
 
@@ -578,13 +578,19 @@ export function Train() {
               index={exerciseIndex}
               showGuide
               showSessionNote
+              replacementMode={draftReplacementMode(draft.exercises, exerciseIndex)}
               onReplace={(choice) => {
                 const current = draftRef.current;
                 const previous = current?.exercises[exerciseIndex];
                 if (!current || !previous || current.pending || inFlight.current || !lease.current ||
-                    exerciseViewKey(current) !== viewKey || previous.name !== exercise.name || previous.exerciseId !== exercise.exerciseId) return false;
-                const next = replaceDraftExercise(previous, choice);
-                return next !== null && persist({ ...current, exercises: current.exercises.map((x, j) => j === exerciseIndex ? next : x) });
+                    exerciseViewKey(current) !== viewKey || previous !== exercise) return false;
+                const next = replaceWorkoutExercise(current.exercises, exerciseIndex, choice);
+                if (!next || !persist({ ...current, exercises: next.exercises })) return false;
+                if (next.activeIndex !== exerciseIndex) {
+                  focusPanel.current = true;
+                  setView({ key: viewKey, index: next.activeIndex, overview: false, ordering: false });
+                }
+                return true;
               }}
               onApplyWarmups={(suggestions) => {
                 const current = draftRef.current;

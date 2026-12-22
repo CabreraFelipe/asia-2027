@@ -8,7 +8,7 @@ import { foldExerciseSearch, suggestExerciseAlternatives } from "../../../shared
 type Choice = Pick<CatalogExercise, "id" | "name">;
 type CatalogState = { kind: "loading" | "error" } | { kind: "ready"; exercises: CatalogExercise[] };
 
-export function ExerciseSubstitution({ exerciseId, onChoose }: { exerciseId?: string | null; onChoose: (choice: Choice) => boolean }) {
+export function ExerciseSubstitution({ exerciseId, remaining, onChoose }: { exerciseId?: string | null; remaining?: number; onChoose: (choice: Choice) => boolean }) {
   const api = useAccountApi();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -41,8 +41,8 @@ export function ExerciseSubstitution({ exerciseId, onChoose }: { exerciseId?: st
       {open ? "Cerrar catálogo" : "Máquina ocupada"}
     </button>
     {open && <div id={id} data-testid="exercise-substitution" className="order-2 grid w-full min-w-0 gap-2 rounded-xl border border-line bg-night p-3">
-      <h3 className="font-bold">Cambiá de ejercicio</h3>
-      <p className="text-xs text-soft">Solo cambia en este entrenamiento.</p>
+      <h3 className="font-bold">{remaining ? "Cambiá las series que faltan" : "Cambiá de ejercicio"}</h3>
+      {remaining ? <p className="text-sm text-soft">{remaining} {remaining === 1 ? "serie pendiente" : "series pendientes"}. Las que hiciste quedan en el ejercicio original.</p> : <p className="text-xs text-soft">Solo cambia en este entrenamiento.</p>}
       {state.kind === "ready" && !searching && <section aria-label="Sugerencias" data-testid="exercise-alternatives" className="grid gap-2">
         <h4 className="text-sm font-bold text-accent">Alternativas sugeridas</h4>
         {suggestions.length ? <>

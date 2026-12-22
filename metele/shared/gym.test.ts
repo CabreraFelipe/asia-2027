@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consistentExerciseNotes, exerciseNotesInput, applyDraftWarmups, warmupApplyBlock, PLATES, MAX_PLATE_PAIRS, validPlateInventory, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
+import { consistentExerciseNotes, exerciseNotesInput, applyDraftWarmups, warmupApplyBlock, PLATES, MAX_PLATE_PAIRS, validPlateInventory, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, draftReplacementMode, replaceWorkoutExercise, clock, consistentExerciseLinks, exerciseInput, exerciseVideoUrl, hasWorkoutActivity, plates, restOrDefault, routineInput, sessionInput, warmups, workoutCompletionIssue } from "./gym";
 
 describe("plates", () => {
   it("loads an exact target with the fewest plates", () => {
@@ -128,6 +128,58 @@ describe("replacing a workout exercise", () => {
         expect(replaceDraftExercise(current, choice)).toBeNull();
       }
     }
+  });
+});
+
+describe("replacing only the pending series of a workout", () => {
+  const blank = { kg: "", reps: "", rir: "", done: false };
+  const completed = { kg: "0", reps: "8", rir: "2", done: true };
+  const original = { name: "Press máquina", exerciseId: "old", note: "Ajustá el asiento", sessionNote: "Asiento alto", reps: "8", restSec: 120, group: null as string | null, sets: [completed, blank, blank], warmups: [{ ...completed, kg: "10" }] };
+  const later = { ...original, exerciseId: "later", name: "Remo" };
+  const choice = { id: "new", name: "Press banca" };
+
+  it("splits only blank remaining series and keeps the original recorded rows, warmups, notes and next position", () => {
+    const exercises = [original, later];
+    expect(draftReplacementMode(exercises, 0)).toEqual({ kind: "remaining", count: 2 });
+    const result = replaceWorkoutExercise(exercises, 0, choice);
+    expect(result?.activeIndex).toBe(1);
+    expect(result?.exercises).toEqual([
+      { ...original, sets: [completed] },
+      { ...original, name: choice.name, exerciseId: choice.id, note: null, sessionNote: "", sets: [blank, blank], warmups: [] },
+      later,
+    ]);
+    expect(result?.exercises[2]).toBe(later);
+    expect(original.sets).toEqual([completed, blank, blank]);
+    expect(replaceWorkoutExercise(exercises, 0, { id: "old", name: "Otro nombre" })).toBeNull();
+  });
+
+  it("does not split an incomplete, noncontiguous or finished exercise or a started superseries", () => {
+    for (const ex of [
+      { ...original, group: "A" },
+      { ...original, sets: [completed, { ...blank, kg: "0" }, blank] },
+      { ...original, sets: [completed, { ...blank, reps: "8" }] },
+      { ...original, sets: [completed, { ...blank, rir: "0" }] },
+      { ...original, sets: [blank, completed, blank] },
+      { ...original, sets: [{ ...completed, reps: "" }, blank] },
+      { ...original, sets: [completed, completed] },
+      { ...original, sets: [blank, blank] },
+    ]) {
+      expect(draftReplacementMode([ex], 0)).toBeNull();
+      expect(replaceWorkoutExercise([ex], 0, choice)).toBeNull();
+    }
+  });
+
+  it("retains untouched exercise replacement (even in a group or at the 60-position cap)", () => {
+    const untouched = { ...original, group: "A", sets: [blank], warmups: [], sessionNote: "" };
+    const exercises = Array.from({ length: 60 }, () => untouched);
+    expect(draftReplacementMode(exercises, 0)).toEqual({ kind: "replace" });
+    const result = replaceWorkoutExercise(exercises, 0, choice);
+    expect(result?.activeIndex).toBe(0);
+    expect(result?.exercises).toHaveLength(60);
+    expect(result?.exercises[0]).toEqual({ ...untouched, name: choice.name, exerciseId: choice.id, note: null });
+    expect(draftReplacementMode([original, ...exercises.slice(1)], 0)).toBeNull();
+    expect(draftReplacementMode(exercises, -1)).toBeNull();
+    expect(draftReplacementMode(exercises, 0.5)).toBeNull();
   });
 });
 

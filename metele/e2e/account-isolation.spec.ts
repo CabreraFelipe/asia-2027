@@ -1707,6 +1707,91 @@ test("suggests compatible alternatives for an occupied machine and keeps manual 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
+test("finishes the remaining series with a different exercise without moving recorded sets or notes", async ({ page }, info) => {
+  await signIn(page, `machine-remaining-${info.project.name}-${Date.now()}@test.example`);
+  const headers = { Origin: "http://localhost:5287" };
+  const add = async (name: string) => {
+    const r = await page.request.post("/api/gym/exercises", { headers, data: { name, technique: null, muscles: ["Pecho"], video: null } });
+    expect(r.status()).toBe(201); return (await r.json()).id;
+  };
+  const originalName = "Press de pecho en máquina", alternativeName = "Press banca con mancuernas";
+  const original = await add(originalName), alternative = await add(alternativeName);
+  const r = await page.request.post("/api/gym/routines", { headers, data: { name: "Rutina con cambio parcial", cardio: null, items: [
+    { exerciseId: original, exerciseName: originalName, sets: 3, reps: "8", restSec: 180, group: null, note: "Ajustá el asiento" },
+    { exerciseName: "Elevaciones laterales", sets: 1, reps: "10", restSec: 90, group: null, note: null },
+  ] } });
+  expect(r.status()).toBe(201);
+  await page.goto(`/gym/rutina/${(await r.json()).id}`);
+  await visibleAction(page.getByRole("button", { name: "Empezar entrenamiento" }));
+  await visibleAction(page.getByRole("button", { name: "Agregar aproximación", exact: true }));
+  await page.getByLabel("A1 · kg", { exact: true }).fill("10");
+  await page.getByLabel("A1 · repeticiones", { exact: true }).fill("8");
+  await page.getByLabel("A1 · hecha", { exact: true }).check();
+  await visibleAction(page.getByText("+ Agregar nota", { exact: true }));
+  await page.getByLabel("Nota de esta sesión", { exact: true }).fill("Asiento alto");
+  const change = page.getByRole("button", { name: "Máquina ocupada", exact: true });
+  await expect(change).toHaveCount(0);
+  await page.getByLabel("S1 · kg", { exact: true }).fill("42");
+  await page.getByLabel("S1 · repeticiones", { exact: true }).fill("8");
+  await page.getByLabel("S1 · RIR (opcional)", { exact: true }).fill("2");
+  await page.getByLabel("S1 · hecha", { exact: true }).check();
+  await expect(change).toBeVisible();
+  await page.getByLabel("S2 · kg", { exact: true }).fill("0");
+  await expect(change).toHaveCount(0);
+  await page.getByLabel("S2 · kg", { exact: true }).fill("");
+  await visibleAction(page.getByRole("button", { name: "Pausar", exact: true }));
+  await visibleAction(change);
+  const picker = page.getByTestId("exercise-substitution");
+  await expect(picker.getByText("2 series pendientes.", { exact: false })).toBeVisible();
+  await visibleAction(picker.getByTestId("exercise-alternatives").getByRole("button", { name: /Press banca con mancuernas/ }));
+  await expect(page.getByRole("heading", { name: `2. ${alternativeName}`, exact: true })).toBeVisible();
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("S2 · kg", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("S3 · kg", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("A1 · kg", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Ajustá el asiento", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Seguir", exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Series hechas" })).toHaveAttribute("aria-valuemax", "4");
+  await expect(page.getByRole("progressbar", { name: "Series hechas" })).toHaveAttribute("aria-valuenow", "1");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: `2. ${alternativeName}`, exact: true })).toBeVisible();
+  await visibleAction(page.getByRole("button", { name: "← Anterior", exact: true }));
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
+  await expect(page.getByLabel("S1 · hecha", { exact: true })).toBeChecked();
+  await expect(page.getByLabel("A1 · kg", { exact: true })).toHaveValue("10");
+  await expect(page.getByLabel("S2 · kg", { exact: true })).toHaveCount(0);
+  await visibleAction(page.getByText("Nota del ejercicio", { exact: true }));
+  await expect(page.getByLabel("Nota de esta sesión", { exact: true })).toHaveValue("Asiento alto");
+  await visibleAction(page.getByRole("button", { name: "Siguiente →", exact: true }));
+  for (const series of [1, 2]) {
+    await page.getByLabel(`S${series} · kg`, { exact: true }).fill("18");
+    await page.getByLabel(`S${series} · repeticiones`, { exact: true }).fill("8");
+    await page.getByLabel(`S${series} · hecha`, { exact: true }).check();
+  }
+  await visibleAction(page.getByRole("button", { name: "Siguiente →", exact: true }));
+  await visibleAction(page.getByText("+ Agregar nota", { exact: true }));
+  await page.getByLabel("Nota de esta sesión", { exact: true }).fill("Nota del último ejercicio");
+  await page.getByLabel("S1 · kg", { exact: true }).fill("6");
+  await page.getByLabel("S1 · repeticiones", { exact: true }).fill("10");
+  await page.getByLabel("S1 · hecha", { exact: true }).check();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await visibleAction(page.getByRole("button", { name: "Finalizar y guardar", exact: true }));
+  await confirmFinish(page);
+  await expect(page.getByTestId("summary-sets")).toHaveText("4");
+  const sessions = (await (await page.request.get("/api/gym/sessions")).json()).sessions;
+  expect(sessions[0].sets).toMatchObject([
+    { exerciseId: original, exerciseOrder: 0, kind: "warmup", kg: 10, reps: 8, done: true },
+    { exerciseId: original, exerciseOrder: 0, kind: "effective", kg: 42, reps: 8, rir: 2, done: true },
+    { exerciseId: alternative, exerciseOrder: 1, kind: "effective", kg: 18, done: true },
+    { exerciseId: alternative, exerciseOrder: 1, kind: "effective", kg: 18, done: true },
+    { exerciseName: "Elevaciones laterales", exerciseOrder: 2, kind: "effective", kg: 6, done: true },
+  ]);
+  expect(sessions[0].exerciseNotes).toEqual([{ exerciseOrder: 0, text: "Asiento alto" }, { exerciseOrder: 2, text: "Nota del último ejercicio" }]);
+  const routines = (await (await page.request.get("/api/gym/routines")).json()).routines;
+  expect(routines[0].items).toHaveLength(2);
+  expect(routines[0].items[0]).toMatchObject({ exerciseId: original, sets: 3, note: "Ajustá el asiento" });
+});
+
 test("reorders untouched exercises and superseries, keeps the active exercise and recorded work intact", async ({ page }, info) => {
   await signIn(page, `order-workout-${info.project.name}-${Date.now()}@test.example`);
   const headers = { Origin: "http://localhost:5287" };
