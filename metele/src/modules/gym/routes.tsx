@@ -4,6 +4,7 @@ import { useAccountApi, useAccountId } from "../../account";
 import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
 import { EditSession, GymHistory } from "./history";
+import { WorkoutSummary } from "./summary";
 import { draftFromRoutine, draftLockName, fmtRest, type Item, keyFor, loadDraft, type Routine, sameDraft, saveDraft } from "./model";
 import { inputCls, PlateCalc, Train } from "./train";
 
@@ -328,6 +329,7 @@ export const routes: RouteObject[] = [
   { path: "rutina/:id", element: <RoutineDetail /> },
   { path: "rutina/:id/editar", element: <RoutineForm /> },
   { path: "entrenar", element: <Train /> },
+  { path: "resumen/:id", element: <WorkoutSummary /> },
   { path: "historial", element: <GymHistory /> },
   { path: "historial/:id", element: <EditSession /> },
   { path: "ejercicios", element: <Catalog /> },
