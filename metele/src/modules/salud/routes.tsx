@@ -1,3 +1,4 @@
+import { useArrowProtection } from "../../account-navigation";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { RouteObject } from "react-router";
 import type { StepsPreference } from "../../../shared/profile";
@@ -26,6 +27,7 @@ function StepsGoal({ onSaved }: { onSaved: (goal: number) => void }) {
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  useArrowProtection(saving ? "busy" : editing && data && value !== (data.preferredStepsGoal?.toString() ?? "") ? "dirty" : null);
   const busy = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
@@ -172,6 +174,9 @@ function Weighins() {
   const [editing, setEditing] = useState(false);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const originalBody = editing ? bodies?.find(b => b.date === form.date) : null;
+  const initialBody = originalBody ? Object.fromEntries(Object.entries(originalBody).map(([k, v]) => [k, v === null ? "" : String(v)])) : empty();
+  useArrowProtection(busy ? "busy" : Object.keys({ ...form, ...initialBody }).some(k => (form[k] ?? "") !== (initialBody[k] ?? "")) ? "dirty" : null);
   const load = useCallback(() => api<{ bodies: Body[] }>("/salud/body").then((r) => setBodies(r.bodies), (e) => setMsg({ tone: "error", text: e.message })), [api]);
   useEffect(() => { load(); }, [load]);
 
@@ -272,6 +277,7 @@ function Connect() {
   const url = `${location.origin}/api/ingest/health`;
   const [status, setStatus] = useState<{ exists: boolean; createdAt: string | null } | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  useArrowProtection(busy ? "busy" : token ? "dirty" : null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   useEffect(() => { api<{ exists: boolean; createdAt: string | null }>("/salud/token").then(setStatus, (e) => setMsg({ tone: "error", text: e.message })); }, [api]);
 

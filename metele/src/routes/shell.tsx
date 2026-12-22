@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, redirect, useLocation, useRevalidator } from "re
 import { ACCOUNT_INVALIDATED, accountApi, useAccountId } from "../account";
 import { ApiError, api } from "../api";
 import { Status, Wordmark } from "../ui";
+import { AccountNavigation } from "../account-navigation";
 
 const ACCOUNT_MARKER = "metele-active-account";
 
@@ -117,10 +118,12 @@ export function Shell() {
         </button>
         </div>
       </header>
-      <main ref={mainRef} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-        {error && <Status tone="error">{error}</Status>}
-        <Outlet key={userId} />
-      </main>
+      <AccountNavigation key={userId} mainRef={mainRef}>
+        <main ref={mainRef} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+          {error && <Status tone="error">{error}</Status>}
+          <Outlet key={userId} />
+        </main>
+      </AccountNavigation>
       <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 border-t border-line bg-night/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <ul className="mx-auto flex max-w-3xl justify-around">
           {tabs.map((t) => (

@@ -1,3 +1,4 @@
+import { useArrowProtection } from "../../account-navigation";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { canReviewNutrition, type CoachPermissions } from "../../../shared/coach-consent";
@@ -32,6 +33,7 @@ function ProposalReview({pending,busy,onApprove,onDismiss}:{pending:NonNullable<
   const next={kcal:Number(kcal),protein:Number(protein)};
   const comparison=pending.comparison;
   const edited=next.kcal!==pending.kcal||next.protein!==pending.protein;
+  useArrowProtection(busy ? "busy" : edited ? "dirty" : null);
   const valid=Boolean(comparison&&kcal.trim()&&protein.trim()&&proposalWithinBounds(next,comparison.bounds));
   return <div className="grid gap-3">
     <p className="text-xl font-extrabold tabular-nums">Te propongo {fmt(pending.kcal)} kcal · {fmt(pending.protein)} g de proteína</p>
@@ -67,6 +69,7 @@ export function Meta() {
   const [s, setS] = useState<State | null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  useArrowProtection(busy ? "busy" : null);
   const requestKey = useRef<string | null>(null);
   useEffect(() => { requestKey.current = null; }, [api]);
   const load = useCallback(() => api<State>("/coach").then(setS, (e) => setMsg({ tone: "error", text: e.message })), [api]);

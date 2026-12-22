@@ -1,3 +1,4 @@
+import { useArrowProtection } from "../../account-navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { NavLink, type RouteObject, useSearchParams } from "react-router";
 import { ADHERENCE, type FoodInput, type IntakeMetric, type IntakeSummary, intakeSummary, MEALS, targetLabel, type NutritionTarget } from "../../../shared/dieta";
@@ -277,6 +278,7 @@ function RecipeEditor({ recipe, onDone, act }: { recipe: Saved | null; onDone: (
   const [ingredients, setIngredients] = useState<FoodInput[]>(() => (Array.isArray(recipe?.data.ingredients) ? (recipe.data.ingredients as Record<string, unknown>[]).map((x) => ({ ...num(x), name: String(x.name ?? "Ingrediente") })) : []));
   const [k, setK] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  useArrowProtection("dirty");
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);

@@ -1,3 +1,4 @@
+import { useArrowProtection } from "../account-navigation";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { AVATARS, AVATAR_GROUPS } from "../../shared/avatars";
@@ -14,6 +15,7 @@ export function Profile() {
   const [name, setName] = useState("");
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  useArrowProtection(saving ? "busy" : data && name !== (data.preferredName ?? "") ? "dirty" : null);
   const busy = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
@@ -99,6 +101,7 @@ function AvatarPicker({ name }: { name: string | null }) {
   }, [api]);
 
   const changed = saved !== undefined && (selected.avatarId !== saved.avatarId || selected.avatarPhoto !== saved.avatarPhoto);
+  useArrowProtection(saving || reading ? "busy" : changed || crop ? "dirty" : null);
   async function save() {
     if (!changed || busy.current || reading || crop) return;
     busy.current = true;

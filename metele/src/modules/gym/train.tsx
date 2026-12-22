@@ -6,6 +6,7 @@ import { linkedLoadCandidates } from "../../../shared/gym-records";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { useConfirmDialog } from "../../confirm-dialog";
+import { useArrowProtection } from "../../account-navigation";
 import { ExerciseGuide } from "./guide";
 import { ExerciseSubstitution } from "./substitution";
 import { Button, Card, Status } from "../../ui";
@@ -200,6 +201,7 @@ export function Train() {
   const [last, setLast] = useState<Record<string, Last | null> | null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  useArrowProtection(saving ? "busy" : null);
   const [saveConflict, setSaveConflict] = useState(false);
   const inFlight = useRef(false);
   const header = useRef<HTMLDivElement>(null);

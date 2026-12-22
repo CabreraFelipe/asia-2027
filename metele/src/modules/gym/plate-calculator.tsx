@@ -1,3 +1,4 @@
+import { useArrowProtection } from "../../account-navigation";
 import { useState } from "react";
 import { DEFAULT_BAR, MAX_PLATE_PAIRS, PLATES, plates, validPlateInventory, warmups, type PlateInventory, type WarmupSuggestion } from "../../../shared/gym";
 import { useAccountId } from "../../account";
@@ -39,6 +40,7 @@ function AccountPlateCalc({ id, userId, warmupAction }: PlateCalcProps & { userI
   const [editing, setEditing] = useState(false);
   const [counts, setCounts] = useState(() => countFields(inventory));
   const [saveError, setSaveError] = useState(false);
+  useArrowProtection(editing && counts.some((v, i) => v !== countFields(inventory)[i]) ? "dirty" : null);
   const parsed = counts.map(x => /^\d+$/.test(x.trim()) ? Number(x) : NaN);
   const valid = validPlateInventory(parsed);
   const t = Number(target.replace(",", ".")), b = Number(bar.replace(",", "."));

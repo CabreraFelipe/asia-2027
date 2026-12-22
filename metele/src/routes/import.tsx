@@ -1,3 +1,4 @@
+import { useArrowProtection } from "../account-navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { BackupError, decryptBackup, plainCopy, sha256Hex } from "../../shared/backup-crypto";
@@ -98,6 +99,7 @@ export function Import() {
     return ()=>{reviewGeneration.current++;window.removeEventListener(ACCOUNT_INVALIDATED,invalidate);window.removeEventListener("storage",storage);};
   },[userId,closeNative]);
   const [state, setState] = useState<ImportState>({});
+  useArrowProtection(state.busy || nativeLocked ? "busy" : preview || nativePreview ? "dirty" : null);
   const navigate = useNavigate();
   const receiptMismatch = Boolean(preview?.receipt?.manifestSha256 && preview.receipt.manifestSha256 !== preview.manifest.manifestSha256);
 
