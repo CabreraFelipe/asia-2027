@@ -247,8 +247,31 @@ type ReplaceableDraftExercise = {
 };
 
 // Never move even partially typed values (including zero) onto another exercise.
+function blankDraftSet(s: ReplaceableDraftExercise["sets"][number]) {
+  return !s.done && s.kg === "" && s.reps === "" && s.rir === "";
+}
 export function canReplaceDraftExercise(exercise: ReplaceableDraftExercise) {
-  return [...exercise.sets, ...exercise.warmups].every(s => !s.done && s.kg === "" && s.reps === "" && s.rir === "");
+  return [...exercise.sets, ...exercise.warmups].every(blankDraftSet);
+}
+
+export type WarmupSuggestion = { kg: number; reps: number };
+
+// Applying a whole calculated sequence is only safe before any warmup or effective series was performed.
+// Typed target weights/reps in unfinished effective series are preserved exactly.
+export function warmupApplyBlock(exercise: ReplaceableDraftExercise): "warmup" | "effective" | null {
+  if (exercise.sets.some(s => s.done)) return "effective";
+  if (exercise.warmups.length > 3 || exercise.warmups.some(s => !blankDraftSet(s))) return "warmup";
+  return null;
+}
+
+export function applyDraftWarmups<T extends ReplaceableDraftExercise>(exercise: T, suggestions: readonly WarmupSuggestion[]): T | null {
+  if (warmupApplyBlock(exercise) !== null || suggestions.length === 0 || suggestions.length > 3) return null;
+  if (!suggestions.every((s, i) => Number.isInteger(s.kg * 4) && s.kg > 0 && s.kg <= 1000 &&
+    Number.isInteger(s.reps) && s.reps > 0 && s.reps <= 1000 && (i === 0 || s.kg > suggestions[i - 1]!.kg))) return null;
+  // Fill existing blank rows first, append if needed, and preserve surplus blank rows.
+  // Suggested values are never marked done or transferred to effective series.
+  const rows = suggestions.map(s => ({ kg: String(s.kg).replace(".", ","), reps: String(s.reps), rir: "", done: false }));
+  return { ...exercise, warmups: [...rows, ...exercise.warmups.slice(rows.length)] };
 }
 
 export function replaceDraftExercise<T extends ReplaceableDraftExercise>(exercise: T, replacement: { id: string; name: string }): T | null {

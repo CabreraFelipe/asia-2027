@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, workoutCompletionIssue } from "../../../shared/gym";
+import { applyDraftWarmups, warmupApplyBlock, type WarmupSuggestion, workoutBlockAt, moveWorkoutBlock, canReplaceDraftExercise, replaceDraftExercise, adjustRest, clock, firstIncompleteMarkedSetIndex, lastEffectiveSummary, nextCopy, restAfterExerciseChange, restSeconds, sessionInput, toggleRestPause, workoutCompletionIssue } from "../../../shared/gym";
 import { queueRecordFeedback } from "../../../shared/gym-record-feedback";
 import { linkedLoadCandidates } from "../../../shared/gym-records";
 import { useAccountApi, useAccountId } from "../../account";
@@ -81,12 +81,15 @@ function LastWorkout({ last }: { last: Last }) {
 
 const BAR_NAME = /barra/i;
 
-export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, onReplace }: {
-  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; showGuide?: boolean; onReplace?: (choice: { id: string; name: string }) => boolean;
+export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, onReplace, onApplyWarmups }: {
+  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; showGuide?: boolean; onReplace?: (choice: { id: string; name: string }) => boolean; onApplyWarmups?: (suggestions: readonly WarmupSuggestion[]) => boolean;
 }) {
   const setAt = (key: "sets" | "warmups", i: number) => (s: DraftSet) => {
     onChange({ ...ex, [key]: ex[key].map((x, j) => (j === i ? s : x)) });
   };
+  const calculatorDetails = useRef<HTMLDetailsElement>(null);
+  const calculatorSummary = useRef<HTMLElement>(null);
+  const blocked = warmupApplyBlock(ex);
   const copy = nextCopy(ex.sets);
   const done = ex.sets.filter((s) => s.done).length;
   return (
@@ -110,6 +113,22 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, o
           canAdd={ex.warmups.length < 3} canRemove={ex.warmups.length > 0 && !ex.warmups.at(-1)?.done}
           onAdd={() => { if (ex.warmups.length < 3) onChange({ ...ex, warmups: [...ex.warmups, emptySet()] }); }}
           onRemove={() => { if (ex.warmups.length > 0 && !ex.warmups.at(-1)?.done) onChange({ ...ex, warmups: ex.warmups.slice(0, -1) }); }} />
+        {BAR_NAME.test(ex.name) && (
+          <details key={ex.exerciseId ? `id:${ex.exerciseId}` : `name:${ex.name}`} ref={calculatorDetails} className="rounded-xl border border-line bg-card px-3">
+            <summary ref={calculatorSummary} className="min-h-11 cursor-pointer py-3 text-sm font-bold text-accent">Discos y aproximación</summary>
+            <div className="pb-3">
+              <PlateCalc id={`plates-${index}`} warmupAction={onApplyWarmups ? {
+                blocked: blocked === "effective" ? "Ya hiciste una serie efectiva." : blocked === "warmup" ? "Ya anotaste aproximaciones." : null,
+                onApply: (suggestions) => {
+                  if (!onApplyWarmups(suggestions)) return;
+                  if (calculatorDetails.current) calculatorDetails.current.open = false;
+                  calculatorSummary.current?.focus({ preventScroll: true });
+                  calculatorSummary.current?.scrollIntoView({ block: "nearest", behavior: "auto" });
+                },
+              } : undefined} />
+            </div>
+          </details>
+        )}
         {ex.warmups.length > 0 && (
           <div className="metele-motion-enter grid min-w-0 gap-1.5">
             <SetColumns rir={false} />
@@ -130,12 +149,6 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, o
           </button>
         )}
       </div>
-      {BAR_NAME.test(ex.name) && (
-        <details className="mt-3">
-          <summary className="min-h-11 cursor-pointer py-3 font-bold">Discos y aproximación</summary>
-          <PlateCalc id={`plates-${index}`} />
-        </details>
-      )}
     </Card>
   );
 }
@@ -533,6 +546,14 @@ export function Train() {
                 if (!current || !previous || current.pending || inFlight.current || !lease.current ||
                     exerciseViewKey(current) !== viewKey || previous.name !== exercise.name || previous.exerciseId !== exercise.exerciseId) return false;
                 const next = replaceDraftExercise(previous, choice);
+                return next !== null && persist({ ...current, exercises: current.exercises.map((x, j) => j === exerciseIndex ? next : x) });
+              }}
+              onApplyWarmups={(suggestions) => {
+                const current = draftRef.current;
+                const previous = current?.exercises[exerciseIndex];
+                if (!current || !previous || current.pending || inFlight.current || !lease.current ||
+                    exerciseViewKey(current) !== viewKey || previous !== exercise) return false;
+                const next = applyDraftWarmups(previous, suggestions);
                 return next !== null && persist({ ...current, exercises: current.exercises.map((x, j) => j === exerciseIndex ? next : x) });
               }}
               last={last ? (last[exercise.exerciseId?`id:${exercise.exerciseId}`:`name:${exercise.name}`] ?? null) : undefined}
