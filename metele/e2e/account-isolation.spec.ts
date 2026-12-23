@@ -27,7 +27,7 @@ async function startDraft(page: Page, name: string) {
   await page.goto("/gym");
   await page.getByRole("link", { name: "Crear mi primera rutina" }).click();
   await page.getByLabel("Nombre", { exact: true }).fill(name);
-  await page.getByLabel("Ejercicio (del catálogo o escrito)").fill("Sentadilla");
+  await page.getByLabel("Ejercicio", { exact: true }).fill("Sentadilla");
   await page.getByLabel("Series", { exact: true }).fill("3");
   await page.getByRole("button", { name: "Guardar rutina" }).click();
   await page.getByRole("button", { name: "Empezar entrenamiento" }).click();
@@ -261,7 +261,7 @@ test("an empty training screen does not block starting a workout in another tab"
   await other.goto("/gym");
   await other.getByRole("link", { name: "Crear mi primera rutina" }).click();
   await other.getByLabel("Nombre", { exact: true }).fill("Rutina desde otra pestaña");
-  await other.getByLabel("Ejercicio (del catálogo o escrito)").fill("Sentadilla");
+  await other.getByLabel("Ejercicio", { exact: true }).fill("Sentadilla");
   await other.getByRole("button", { name: "Guardar rutina" }).click();
   await other.getByRole("button", { name: "Empezar entrenamiento" }).click();
   await expect(other.getByRole("heading", { name: "Rutina desde otra pestaña", exact: true })).toBeVisible();
@@ -1489,11 +1489,11 @@ test("chooses the exact catalog exercise, keeps it after reload and saves the li
   await page.goto("/gym");
   await page.getByRole("link",{name:"Crear mi primera rutina"}).click();
   await page.getByLabel("Nombre",{exact:true}).fill("Rutina vinculada");
-  await page.getByLabel("Ejercicio (del catálogo o escrito)").fill("Remo");
+  await page.getByLabel("Ejercicio", { exact: true }).fill("Remo");
   const pick=page.getByRole("button",{name:/Remo.*Polea baja/});
   await expect(pick).toBeVisible();
   await visibleAction(pick);
-  await expect(page.getByText(/Vinculado al catálogo/)).toBeVisible();
+  await expect(page.getByText(/De mis ejercicios/)).toBeVisible();
   await page.getByLabel("Series",{exact:true}).fill("1");
   await visibleAction(page.getByRole("button",{name:"Guardar rutina"}));
   // Clicking Save starts the async mutation; the detail's Start button appears only after success.
@@ -2254,7 +2254,7 @@ test("internal arrows move through committed pages, protect edits and preserve a
   await expect(modal).toBeVisible();
   await modal.getByRole("button", { name: "Cancelar", exact: true }).click();
   await expect(name).toHaveValue("Rutina para conservar");
-  await page.getByLabel("Ejercicio (del catálogo o escrito)").fill("Sentadilla");
+  await page.getByLabel("Ejercicio", { exact: true }).fill("Sentadilla");
   await visibleAction(page.getByRole("button", { name: "Guardar rutina" }));
   await visibleAction(page.getByRole("button", { name: "Empezar entrenamiento" }));
   await page.getByLabel("S1 · kg", { exact: true }).fill("42");
@@ -2535,6 +2535,44 @@ test("Metele exercise library has opt-in visual references in catalog and workou
   await visibleAction(page.getByRole("button", { name: /Siguiente/ }));
   await visibleAction(page.getByRole("button", { name: "Guía visual", exact: true }));
   await expect(page.getByTestId("general-workout-guide").getByRole("img", { name: "Imagen ilustrativa de Sentadilla con barra" })).toBeVisible();
+  expect((await (await page.request.get("/api/gym/exercises")).json()).exercises).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
+test("can use the visual library directly in a routine without populating personal exercises", async ({ page }, info) => {
+  await signIn(page, `routine-library-${info.project.name}-${Date.now()}@test.example`);
+  const headers = { Origin: "http://localhost:5287" };
+  await page.goto("/gym/rutina/nueva");
+  await page.getByLabel("Nombre", { exact: true }).fill("Rutina desde biblioteca");
+  await visibleAction(page.getByRole("button", { name: "Elegir ejercicio", exact: true }));
+  const library = page.getByRole("region", { name: "Biblioteca Metele" });
+  await expect(library.getByRole("button")).toHaveCount(4);
+  await expect(library.getByRole("img")).toHaveCount(4);
+  await page.getByLabel("Ejercicio", { exact: true }).fill("banca");
+  await expect(library.getByRole("button")).toHaveCount(1);
+  await visibleAction(library.getByRole("button", { name: "Press banca con barra", exact: true }));
+  await expect(page.getByLabel("Ejercicio", { exact: true })).toHaveValue("Press banca con barra");
+  await visibleAction(page.getByRole("button", { name: "Guardar rutina", exact: true }));
+  await expect(page.getByRole("button", { name: "Empezar entrenamiento" })).toBeVisible();
+  const id = page.url().split("/").at(-1)!;
+  const current = await (await page.request.get(`/api/gym/routines/${id}`)).json();
+  expect(current.items[0]).toMatchObject({ exerciseName: "Press banca con barra" });
+  expect(current.items[0]).not.toHaveProperty("exerciseId");
+  expect((await (await page.request.get("/api/gym/exercises")).json()).exercises).toEqual([]);
+
+  const personal = await page.request.post("/api/gym/exercises", { headers, data: { name: "Press de banca con barra", technique: "Mi técnica de prueba", video: null, muscles: ["Pecho"] } });
+  expect(personal.status()).toBe(201);
+  const exerciseId = (await personal.json()).id;
+  await page.goto(`/gym/rutina/${id}/editar`);
+  await page.getByLabel("Ejercicio", { exact: true }).fill("press banca");
+  await expect(library).toHaveCount(0);
+  const mine = page.getByRole("region", { name: "Mis ejercicios" });
+  await visibleAction(mine.getByRole("button", { name: /Press de banca con barra.*Mi técnica de prueba/ }));
+  await expect(page.getByText(/De mis ejercicios/)).toBeVisible();
+  await visibleAction(page.getByRole("button", { name: "Guardar rutina", exact: true }));
+  await expect(page.getByRole("button", { name: "Empezar entrenamiento" })).toBeVisible();
+  const edited = await (await page.request.get(`/api/gym/routines/${id}`)).json();
+  expect(edited.items[0]).toMatchObject({ exerciseName: "Press de banca con barra", exerciseId });
   expect((await (await page.request.get("/api/gym/exercises")).json()).exercises).toHaveLength(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
