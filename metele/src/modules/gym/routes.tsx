@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, type RouteObject, useNavigate, useParams, useSearchParams } from "react-router";
-import { exerciseVideoUrl } from "../../../shared/gym";
 import type { PlanAssignment } from "../../../shared/gym-plan";
-import type { CatalogExercise as Exercise } from "./guide";
+import { ExerciseGuide, type CatalogExercise as Exercise } from "./guide";
 import { useAccountApi, useAccountId } from "../../account";
 import { useConfirmDialog } from "../../confirm-dialog";
 import { Button, Card, Field, Status } from "../../ui";
@@ -411,65 +410,83 @@ function Catalog() {
   const api = useAccountApi();
   const { data, error, setData } = useLoad<{ exercises: Exercise[] }>("/gym/exercises");
   const [q, setQ] = useState("");
+  const [muscle, setMuscle] = useState("");
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [add, setAdd] = useState({ name: "", technique: "", video: "", muscles: "" });
-  useArrowProtection(Object.values(add).some(v => v.trim()) ? "dirty" : null);
+  useArrowProtection(saving ? "busy" : Object.values(add).some(v => v.trim()) ? "dirty" : null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    const body = { name: add.name, technique: orNull(add.technique), video: orNull(add.video), muscles: add.muscles.trim() ? add.muscles.split(",").map((m) => m.trim()).filter(Boolean) : null };
+    if (saving || !data) return;
+    setSaving(true);
+    const body = { name: add.name.trim(), technique: orNull(add.technique), video: orNull(add.video), muscles: add.muscles.trim() ? add.muscles.split(",").map((m) => m.trim()).filter(Boolean) : null };
     try {
       const { id } = await api<{ id: string }>("/gym/exercises", { method: "POST", body: JSON.stringify(body) });
-      setData((d) => ({ exercises: [...(d?.exercises ?? []), { id, ...body, own: true }].toSorted((a, b) => a.name.localeCompare(b.name, "es")) }));
+      setData((d) => ({ exercises: [...(d?.exercises ?? []), { id, ...body, own: true }].toSorted((a, b) => a.name.localeCompare(b.name, "es-UY")) }));
       setAdd({ name: "", technique: "", video: "", muscles: "" });
+      setQ("");
+      setMuscle("");
+      setExpanded(id);
+      setShowAdd(false);
       setMsg({ tone: "info", text: "Ejercicio agregado." });
     } catch (err) {
       setMsg({ tone: "error", text: (err as Error).message });
+    } finally {
+      setSaving(false);
     }
   }
 
-  const list = (data?.exercises ?? []).filter((x) => fold(`${x.name} ${x.muscles?.join(" ") ?? ""}`).includes(fold(q.trim())));
+  const all = data?.exercises ?? [];
+  const muscles = [...new Map(all.flatMap(x => x.muscles ?? []).map(m => m.trim()).filter(Boolean).map(m => [fold(m), m])).entries()].sort((a, b) => a[1].localeCompare(b[1], "es-UY"));
+  const list = all.filter(x => (!muscle || x.muscles?.some(m => fold(m.trim()) === muscle)) && fold(`${x.name} ${x.muscles?.join(" ") ?? ""}`).includes(fold(q.trim())));
   return (
     <>
-      <h1 className="text-3xl font-extrabold">Ejercicios</h1>
-      <Card>
-        <Field id="ex-q" label="Buscar por nombre o músculo" type="search" value={q} onChange={(e) => setQ(e.target.value)} />
-      </Card>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <h1 className="text-3xl font-extrabold">Ejercicios</h1>
+        <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line px-3 text-sm font-bold text-accent hover:bg-card disabled:opacity-50"
+          aria-expanded={showAdd} aria-controls={showAdd ? "new-exercise" : undefined} disabled={!data || saving}
+          onClick={() => { setShowAdd(!showAdd); setMsg(null); }}><AppIcon name={showAdd ? "close" : "plus"} />{showAdd ? "Cerrar" : "Nuevo ejercicio"}</button>
+      </div>
+      {showAdd && <div id="new-exercise" className="metele-motion-enter"><Card title="Nuevo ejercicio">
+        <form onSubmit={create} className="grid gap-3">
+          <fieldset disabled={saving} className="grid min-w-0 gap-3">
+            <Field id="ex-name" label="Nombre" required maxLength={200} value={add.name} onChange={e => setAdd({ ...add, name: e.target.value })} />
+            <Field id="ex-muscles" label="Músculos (separados por coma)" value={add.muscles} onChange={e => setAdd({ ...add, muscles: e.target.value })} />
+            <Field id="ex-video" label="Video (enlace, opcional)" type="url" value={add.video} onChange={e => setAdd({ ...add, video: e.target.value })} />
+            <label htmlFor="ex-tech" className="grid gap-1.5 text-sm text-soft">
+              Técnica (opcional)
+              <textarea id="ex-tech" rows={3} maxLength={2000} className={`${inputCls} px-3 py-2`} value={add.technique} onChange={e => setAdd({ ...add, technique: e.target.value })} />
+            </label>
+            <Button type="submit">{saving ? "Guardando…" : "Agregar"}</Button>
+          </fieldset>
+        </form>
+      </Card></div>}
+      {msg && <Status tone={msg.tone}>{msg.text}</Status>}
+      <div className="grid min-w-0 gap-2">
+        <Field id="ex-q" label="Buscar por nombre o músculo" type="search" value={q} onChange={e => { setQ(e.target.value); setExpanded(null); }} />
+        {!!muscles.length && <fieldset aria-label="Filtrar por músculo" className="flex min-w-0 gap-2 overflow-x-auto pb-1">
+          {[["", "Todos"], ...muscles].map(([key, label]) => <button type="button" key={key}
+            aria-pressed={muscle === key} onClick={() => { setMuscle(key!); setExpanded(null); }}
+            className={`min-h-11 shrink-0 rounded-xl border px-3 text-sm font-bold transition-colors ${muscle === key ? "border-accent bg-accent text-night" : "border-line bg-card text-soft hover:bg-line"}`}>{label}</button>)}
+        </fieldset>}
+      </div>
       {error && <Status tone="error">{error}</Status>}
       {!data && !error && <Status>Cargando el catálogo…</Status>}
-      {data && !data.exercises.length && <Card><p className="text-soft">Tu catálogo está vacío. <Link className="font-bold text-accent underline" to="/importar">Recuperá tus datos</Link> desde una copia de seguridad o agregá ejercicios acá abajo.</p></Card>}
-      {data && data.exercises.length > 0 && (
-        <Card title={`${list.length} ejercicios`}>
-          <ul className="divide-y divide-line">
-            {list.map((x) => {
-              const video = exerciseVideoUrl(x.video);
-              return <li key={x.id}>
-                <details>
-                  <summary className="flex min-h-11 cursor-pointer items-center py-2 font-bold">{x.name}</summary>
-                  <div className="grid gap-1 pb-3 text-sm">
-                    {x.muscles?.length ? <p className="text-soft">Músculos: {x.muscles.join(", ")}</p> : null}
-                    <p className="whitespace-pre-line">{x.technique ?? "Sin técnica cargada."}</p>
-                    {video && <a className="inline-flex min-h-11 items-center font-bold text-accent underline" href={video} target="_blank" rel="noopener noreferrer">Ver video</a>}
-                  </div>
-                </details>
-              </li>;
-            })}
+      {data && !all.length && <Card><p className="text-soft">Todavía no tenés ejercicios. Agregá uno o <Link className="font-bold text-accent underline" to="/importar">recuperá tus datos</Link>.</p></Card>}
+      {data && !!all.length && (
+        <>
+          <p className="text-sm text-soft">{list.length} {list.length === 1 ? "ejercicio" : "ejercicios"}</p>
+          {!list.length && <Card><p className="text-soft">No encontramos ejercicios con esos filtros.</p></Card>}
+          <ul className="grid min-w-0 gap-2">
+            {list.map(x => <li key={x.id} className="min-w-0 rounded-xl border border-line bg-card p-1">
+              <ExerciseGuide exerciseId={x.id} workoutName={x.name} catalog={{ muscles: x.muscles, open: expanded === x.id, onToggle: () => setExpanded(expanded === x.id ? null : x.id) }} />
+            </li>)}
           </ul>
-        </Card>
+        </>
       )}
-      <Card title="Agregar ejercicio">
-        <form onSubmit={create} className="grid gap-3">
-          <Field id="ex-name" label="Nombre" required maxLength={200} value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} />
-          <Field id="ex-muscles" label="Músculos (separados por coma)" value={add.muscles} onChange={(e) => setAdd({ ...add, muscles: e.target.value })} />
-          <Field id="ex-video" label="Video (enlace, opcional)" type="url" value={add.video} onChange={(e) => setAdd({ ...add, video: e.target.value })} />
-          <label htmlFor="ex-tech" className="grid gap-1.5 text-sm text-soft">
-            Técnica (opcional)
-            <textarea id="ex-tech" rows={3} maxLength={2000} className={`${inputCls} px-3 py-2`} value={add.technique} onChange={(e) => setAdd({ ...add, technique: e.target.value })} />
-          </label>
-          {msg && <Status tone={msg.tone}>{msg.text}</Status>}
-          <Button type="submit">Agregar</Button>
-        </form>
-      </Card>
     </>
   );
 }
