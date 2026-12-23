@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, type RouteObject, useNavigate, useParams, useSearchParams } from "react-router";
 import type { PlanAssignment } from "../../../shared/gym-plan";
+import { GENERAL_EXERCISES, generalExerciseFor } from "../../../shared/gym-reference-library";
+import { ReferenceLibrary } from "./reference-library";
 import { ExerciseGuide, type CatalogExercise as Exercise } from "./guide";
 import { useAccountApi, useAccountId } from "../../account";
 import { useConfirmDialog } from "../../confirm-dialog";
@@ -413,14 +415,16 @@ function Catalog() {
   const [muscle, setMuscle] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState<boolean | null>(null);
+  const [libraryBusy, setLibraryBusy] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [add, setAdd] = useState({ name: "", technique: "", video: "", muscles: "" });
-  useArrowProtection(saving ? "busy" : Object.values(add).some(v => v.trim()) ? "dirty" : null);
+  useArrowProtection(saving || libraryBusy ? "busy" : Object.values(add).some(v => v.trim()) ? "dirty" : null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    if (saving || !data) return;
+    if (saving || libraryBusy || !data) return;
     setSaving(true);
     const body = { name: add.name.trim(), technique: orNull(add.technique), video: orNull(add.video), muscles: add.muscles.trim() ? add.muscles.split(",").map((m) => m.trim()).filter(Boolean) : null };
     try {
@@ -439,8 +443,27 @@ function Catalog() {
     }
   }
 
+  async function addReference(key: string) {
+    if (libraryBusy || saving || !data) return;
+    setLibraryOpen(true);
+    setLibraryBusy(key);
+    setMsg(null);
+    try {
+      const exercise = await api<Exercise>(`/gym/exercises/library/${encodeURIComponent(key)}`, { method: "POST" });
+      setData(d => ({ exercises: [...(d?.exercises ?? []).filter(x => x.id !== exercise.id), exercise].toSorted((a, b) => a.name.localeCompare(b.name, "es-UY")) }));
+      setMsg({ tone: "info", text: "Ejercicio agregado." });
+    } catch (err) {
+      setMsg({ tone: "error", text: (err as Error).message });
+    } finally {
+      setLibraryBusy(null);
+    }
+  }
+
   const all = data?.exercises ?? [];
-  const muscles = [...new Map<string, string>(all.flatMap(x => x.muscles ?? []).map(m => m.trim()).filter(Boolean).map(m => [fold(m), m] as const)).entries()].sort((a, b) => a[1].localeCompare(b[1], "es-UY"));
+  const showLibrary = libraryOpen ?? (all.length === 0);
+  const existing = new Set(all.flatMap(x => { const entry = generalExerciseFor(x.name); return entry ? [entry.key] : []; }));
+  const referenceEntries = GENERAL_EXERCISES.filter(entry => (!muscle || entry.muscles.some(m => fold(m) === muscle)) && fold([entry.name, ...entry.aliases, ...entry.muscles].join(" ")).includes(fold(q.trim())));
+  const muscles = [...new Map<string, string>([...all.flatMap(x => x.muscles ?? []), ...(showLibrary ? GENERAL_EXERCISES.flatMap(x => x.muscles) : [])].map(m => m.trim()).filter(Boolean).map(m => [fold(m), m] as const)).entries()].sort((a, b) => a[1].localeCompare(b[1], "es-UY"));
   const filters: [string, string][] = [["", "Todos"], ...muscles];
   const list = all.filter(x => (!muscle || x.muscles?.some(m => fold(m.trim()) === muscle)) && fold(`${x.name} ${x.muscles?.join(" ") ?? ""}`).includes(fold(q.trim())));
   return (
@@ -448,7 +471,7 @@ function Catalog() {
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <h1 className="text-3xl font-extrabold">Ejercicios</h1>
         <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line px-3 text-sm font-bold text-accent hover:bg-card disabled:opacity-50"
-          aria-expanded={showAdd} aria-controls={showAdd ? "new-exercise" : undefined} disabled={!data || saving}
+          aria-expanded={showAdd} aria-controls={showAdd ? "new-exercise" : undefined} disabled={!data || saving || libraryBusy !== null}
           onClick={() => { setShowAdd(!showAdd); setMsg(null); }}><AppIcon name={showAdd ? "close" : "plus"} />{showAdd ? "Ocultar" : "Nuevo ejercicio"}</button>
       </div>
       {showAdd && <div id="new-exercise" className="metele-motion-enter"><Card title="Nuevo ejercicio">
@@ -476,10 +499,11 @@ function Catalog() {
       </div>
       {error && <Status tone="error">{error}</Status>}
       {!data && !error && <Status>Cargando el catálogo…</Status>}
+      {data && <ReferenceLibrary open={showLibrary} onToggle={() => { setLibraryOpen(!showLibrary); setMuscle(""); }} entries={referenceEntries} existing={existing} busy={libraryBusy ?? (saving ? "manual" : null)} onAdd={addReference} />}
       {data && !all.length && <Card><p className="text-soft">Todavía no tenés ejercicios. Agregá uno o <Link className="font-bold text-accent underline" to="/importar">recuperá tus datos</Link>.</p></Card>}
       {data && !!all.length && (
         <>
-          <p className="text-sm text-soft">{list.length} {list.length === 1 ? "ejercicio" : "ejercicios"}</p>
+          <p className="text-sm font-bold text-soft">Mis ejercicios · {list.length}</p>
           {!list.length && <Card><p className="text-soft">No encontramos ejercicios con esos filtros.</p></Card>}
           <ul className="grid min-w-0 gap-2">
             {list.map(x => <li key={x.id} className="min-w-0 rounded-xl border border-line bg-card p-1">

@@ -706,3 +706,34 @@ describe("routine origin of an app workout", () => {
     expect(restored[0]?.routineId).toBe(dst);
   });
 });
+
+describe("Metele exercise library", () => {
+  it("adds a reference only on request, idempotently and separately by account", async () => {
+    const a = await login("gym");
+    const b = await login("gym");
+    const path = "/api/gym/exercises/library/bench-barbell";
+    expect((await (await a.api("/api/gym/exercises")).json<{ exercises: unknown[] }>()).exercises).toEqual([]);
+    expect((await post(a.api, "/api/gym/exercises/library/unknown")).status).toBe(404);
+    const results = await Promise.all([post(a.api, path), post(a.api, path)]);
+    expect(results.map(r => r.status).sort()).toEqual([200, 201]);
+    const [first, second] = await Promise.all(results.map(r => r.json<{ id: string; name: string }>()));
+    expect(first).toEqual(second);
+    expect(first!.name).toBe("Press banca con barra");
+    expect((await (await a.api("/api/gym/exercises")).json<{ exercises: unknown[] }>()).exercises).toHaveLength(1);
+    expect((await (await b.api("/api/gym/exercises")).json<{ exercises: unknown[] }>()).exercises).toEqual([]);
+    expect((await b.api(`/api/gym/exercises/${first!.id}`)).status).toBe(404);
+    const other = await (await post(b.api, path)).json<{ id: string }>();
+    expect(other.id).not.toBe(first!.id);
+    expect((await (await a.api("/api/gym/routines")).json<{ routines: unknown[] }>()).routines).toEqual([]);
+  });
+
+  it("reuses a matching existing exercise without overwriting private fields", async () => {
+    const { api } = await login("gym");
+    const data = { name: "Press de banca con barra", technique: "Mi técnica", video: "https://example.invalid/press", muscles: ["Pecho"] };
+    const { id } = await (await post(api, "/api/gym/exercises", data)).json<{ id: string }>();
+    const res = await post(api, "/api/gym/exercises/library/bench-barbell");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id, ...data });
+    expect((await (await api("/api/gym/exercises")).json<{ exercises: unknown[] }>()).exercises).toHaveLength(1);
+  });
+});

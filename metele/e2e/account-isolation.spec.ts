@@ -1615,7 +1615,7 @@ test("the active exercise opens only its linked guide and keeps the workout and 
 test("shows private reference photos, technique and video in the catalog and the workout, with muscle filters", async ({ page }, info) => {
   await signIn(page, `catalog-photos-${info.project.name}-${Date.now()}@test.example`);
   const headers = { Origin: "http://localhost:5287" };
-  const name = "Press de pecho", px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const name = "Press banca con barra", px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
   const mapped = mapFullPayload({ legacy: {}, gym: { library: [
     { id: "test-press", name, technique: "Guía de prueba", video: "https://example.invalid/press", muscles: ["Pecho"] },
     { id: "test-row", name: "Remo sentado", muscles: ["Espalda"] },
@@ -1637,6 +1637,7 @@ test("shows private reference photos, technique and video in the catalog and the
   await visibleAction(row);
   const guide = page.getByTestId("exercise-guide");
   await expect(guide).toContainText("De tu respaldo");
+  await expect(guide.getByRole("region", { name: "Guía visual Metele" })).toHaveCount(0);
   await expect(guide).toContainText("Guía de prueba");
   const image = guide.getByRole("img", { name: /Foto de referencia importada/ });
   await expect(image).toBeVisible();
@@ -2504,4 +2505,36 @@ test("a planned routine archived elsewhere requires review; planner protects uns
   await expect(page).toHaveURL(/\/gym$/);
   await expect(hero).toContainText("Rutina activa");
   await fit(page);
+});
+
+test("Metele exercise library has opt-in visual references in catalog and workout", async ({ page }, info) => {
+  await signIn(page, `visual-library-${info.project.name}-${Date.now()}@test.example`);
+  const headers = { Origin: "http://localhost:5287" };
+  await page.goto("/gym/ejercicios");
+  const library = page.getByRole("region", { name: "Biblioteca Metele" });
+  await expect(library.getByRole("img")).toHaveCount(4);
+  const press = library.getByRole("img", { name: "Imagen ilustrativa de Press banca con barra" });
+  await press.scrollIntoViewIfNeeded();
+  await expect.poll(() => press.evaluate(el => el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0)).toBe(true);
+  await page.getByLabel("Buscar por nombre o músculo").fill("banca");
+  await expect(library.getByRole("img")).toHaveCount(1);
+  await visibleAction(library.getByRole("button", { name: "Agregar Press banca con barra" }));
+  await expect(library.getByRole("button", { name: "Press banca con barra agregado" })).toBeDisabled();
+  const row = page.getByRole("button", { name: "Press banca con barra", exact: true });
+  await visibleAction(row);
+  await expect(page.getByTestId("exercise-guide").getByRole("region", { name: "Guía visual Metele" })).toBeVisible();
+  const saved = (await (await page.request.get("/api/gym/exercises")).json()).exercises as { id: string; name: string }[];
+  expect(saved).toHaveLength(1);
+  const item = (exerciseName: string, exerciseId: string | null) => ({ exerciseId, exerciseName, sets: 1, reps: "8", restSec: 90, group: null, note: null });
+  const routine = await page.request.post("/api/gym/routines", { headers, data: { name: "Rutina biblioteca", cardio: null, items: [item(saved[0]!.name, saved[0]!.id), item("Sentadilla con barra", null)] } });
+  expect(routine.status()).toBe(201);
+  await page.goto(`/gym/rutina/${(await routine.json()).id}`);
+  await visibleAction(page.getByRole("button", { name: "Empezar entrenamiento" }));
+  await visibleAction(page.getByRole("button", { name: "Fotos y video", exact: true }));
+  await expect(page.getByTestId("exercise-guide").getByRole("img")).toBeVisible();
+  await visibleAction(page.getByRole("button", { name: /Siguiente/ }));
+  await visibleAction(page.getByRole("button", { name: "Guía visual", exact: true }));
+  await expect(page.getByTestId("general-workout-guide").getByRole("img", { name: "Imagen ilustrativa de Sentadilla con barra" })).toBeVisible();
+  expect((await (await page.request.get("/api/gym/exercises")).json()).exercises).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
