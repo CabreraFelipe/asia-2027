@@ -83,7 +83,9 @@ function snapshotSignature(snapshot:NativeSnapshot) {
   // Preserve v1/v2 receipt signatures when the new nullable fields have no values.
   const oldCompatible=snapshot.tables.goals.every(row=>row.target_weight_kg===null);
   const oldExercises=[...snapshot.tables.workout_sets,...snapshot.tables.routine_items].every(row=>row.exercise_id===null);
+  const oldMeasurements=snapshot.tables.workout_sets.every(row=>row.measurement===null)&&snapshot.tables.routine_items.every(row=>row.tracking===null);
   return JSON.stringify(NATIVE_SNAPSHOT_TABLES.map(spec=>snapshot.tables[spec.table].map(row=>spec.columns.filter(key=>
+    !(oldMeasurements&&((spec.table==="workout_sets"&&key==="measurement")||(spec.table==="routine_items"&&key==="tracking"))) &&
     !(oldCompatible&&spec.table==="goals"&&key==="target_weight_kg") &&
     !(oldExercises&&(spec.table==="workout_sets"||spec.table==="routine_items")&&key==="exercise_id")).map(key=>row[key]))));
 }

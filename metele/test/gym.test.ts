@@ -761,3 +761,57 @@ describe("exercise performance", () => {
     expect((await a.api(`/api/gym/performance/detail?exerciseId=${id}&exercise=${encodeURIComponent(name)}`)).status).toBe(400);
   });
 });
+
+describe("sport-specific measurements", () => {
+  const tracked: RoutineInput = { name: "Velocidad", cardio: null, items: [{ ...routine.items[0]!, exerciseName: "Sprint 20 m", reps: "20 m", tracking: "time-distance" }] };
+  const sprint: SessionInput = { ...session, name: "Velocidad", cardio: null, sets: [
+    { exerciseName: "Sprint 20 m", exerciseOrder: 0, setOrder: 0, kg: null, reps: null, rir: null, done: true, kind: "effective", measurement: { mode: "time-distance", seconds: 3.42, meters: 20 } },
+  ] };
+  it("saves, edits and restores measured sessions without changing strength records", async () => {
+    const a = await login("sport-source"), b = await login("sport-target");
+    const routineResponse = await post(a.api, "/api/gym/routines", tracked);
+    expect(routineResponse.status).toBe(201);
+    const { id: routineId } = await routineResponse.json<{ id: string }>();
+    expect(await (await a.api(`/api/gym/routines/${routineId}`)).json()).toMatchObject(tracked);
+    const oldRoutine = { ...tracked, items: tracked.items.map(({ tracking, ...row }) => row) };
+    expect((await put(a.api, `/api/gym/routines/${routineId}`, oldRoutine)).status).toBe(409);
+    expect((await post(a.api, "/api/gym/sessions", { ...session, routineId })).status).toBe(409);
+    const operationId = crypto.randomUUID();
+    const created = await post(a.api, "/api/gym/sessions", { ...sprint, routineId, operationId });
+    expect(created.status).toBe(201);
+    const { id } = await created.json<{ id: string }>();
+    expect((await post(a.api, "/api/gym/sessions", { ...sprint, routineId, operationId })).status).toBe(200);
+    const path = `/api/gym/sessions/${id}`;
+    expect(await (await a.api(path)).json()).toMatchObject({ ...sprint, routineId });
+    const oldEdit = await a.api(path, { method: "PUT", headers: { "If-Match": '"initial"' }, ...json({ ...sprint, sets: sprint.sets.map(({ measurement, ...row }) => row) }) });
+    expect(oldEdit.status).toBe(409);
+    expect(await oldEdit.json()).toMatchObject({ code: "exercise_measurements_refresh" });
+    const edited = { ...sprint, sets: [{ ...sprint.sets[0]!, measurement: { mode: "time-distance", seconds: 3.21, meters: 20 } }] };
+    expect((await a.api(path,{ method:"PUT", headers:{"If-Match":'"initial"'}, ...json(edited) })).status).toBe(200);
+    expect(await (await a.api(path)).json()).toMatchObject(edited);
+    expect((await post(a.api, "/api/gym/sessions", session)).status).toBe(201);
+    const last = await (await a.api("/api/gym/last?exercise=Sprint%2020%20m")).json();
+    expect(last).toEqual({ last: { "Sprint 20 m": null } });
+    const snapshot = await captureNativeSnapshot(env.DB, a.userId);
+    await restoreInitialNativeRecords(env.DB, b.userId, snapshot);
+    const restored = await captureNativeSnapshot(env.DB, b.userId);
+    expect(restored.tables.routine_items).toEqual(expect.arrayContaining([expect.objectContaining({tracking:"time-distance"})]));
+    expect(restored.tables.workout_sets.filter(row=>row.measurement!==null)).toHaveLength(1);
+    expect(JSON.parse(String(restored.tables.workout_sets.find(row=>row.measurement!==null)?.measurement))).toEqual(edited.sets[0]!.measurement);
+  });
+
+  it("rejects incompatible values and modes without accepting an incomplete completed set", async () => {
+    const { api } = await login("sport-invalid");
+    const base = sprint.sets[0]!;
+    const badSets = [
+      [{ ...base, kg: 5 }],
+      [{ ...base, measurement: { mode: "time-distance", seconds: null, meters: 20 } }],
+      [{ ...base, measurement: { mode: "attempts-successes", attempts: 3, successes: 4 } }],
+      [base, { ...base, setOrder: 1, measurement: { mode: "seconds", seconds: 20 } }],
+      [base, { ...base, setOrder: 1, measurement: null }],
+      [base, { ...base }],
+    ];
+    for (const sets of badSets) expect((await post(api, "/api/gym/sessions", { ...sprint, sets })).status).toBe(422);
+    expect((await post(api, "/api/gym/sessions", { ...sprint, sets: [{ ...base, measurement: { mode: "attempts-successes", attempts: 3, successes: 0 } }] })).status).toBe(201);
+  });
+});

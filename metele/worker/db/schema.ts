@@ -1,3 +1,4 @@
+import type { ExerciseMeasurement, MeasurementMode } from "../../shared/gym-measurements";
 import { sql } from "drizzle-orm";
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -131,6 +132,7 @@ export const workoutSets = sqliteTable(
     rir: integer("rir"),
     done: integer("done", { mode: "boolean" }).notNull(),
     kind: text("kind", { enum: ["effective", "warmup"] }).notNull(),
+    measurement: text("measurement", { mode: "json" }).$type<ExerciseMeasurement>(),
   },
   (t) => [index("sets_session").on(t.sessionId), index("sets_exercise_user").on(t.exerciseId, t.userId)],
 );
@@ -352,6 +354,7 @@ export const routineItems = sqliteTable(
     position: integer("position").notNull(),
     exerciseName: text("exercise_name").notNull(),
     exerciseId: text("exercise_id").references(() => exercises.id, { onDelete: "set null" }),
+    tracking: text("tracking").$type<MeasurementMode>(),
     sets: integer("sets").notNull(),
     reps: text("reps"),
     restSec: integer("rest_sec"),

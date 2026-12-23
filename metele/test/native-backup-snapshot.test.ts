@@ -78,7 +78,7 @@ it("accepts only the exact old goal schema, not missing current columns or extra
   s.tables.goals.push(row("goals",{id:"g",title:"Prueba",target:"74 kg",kind:"Peso corporal"}));
   const before=JSON.stringify(s);
   expect(()=>validateNativeSnapshot({...s,version:"metele-native-snapshot-v1"})).toThrow(SnapshotError);
-  const old={version:"metele-native-snapshot-v1",tables:{...s.tables,goals:s.tables.goals.map(g=>Object.fromEntries(Object.entries(g).filter(([k])=>k!=="target_weight_kg"))),workout_sets:s.tables.workout_sets.map(({exercise_id,...r})=>r),routine_items:s.tables.routine_items.map(({exercise_id,...r})=>r)}};
+  const old={version:"metele-native-snapshot-v1",tables:{...s.tables,goals:s.tables.goals.map(g=>Object.fromEntries(Object.entries(g).filter(([k])=>k!=="target_weight_kg"))),workout_sets:s.tables.workout_sets.map(({exercise_id,measurement,...r})=>r),routine_items:s.tables.routine_items.map(({exercise_id,tracking,...r})=>r)}};
   expect(validateNativeSnapshot(old)).toEqual(s);
   expect(JSON.stringify(s)).toBe(before);
   expect(()=>validateNativeSnapshot({...old,version:NATIVE_SNAPSHOT_VERSION})).toThrow(SnapshotError);
@@ -92,7 +92,7 @@ it("normalizes exact v2 snapshots without associating legacy names and rejects f
   s.tables.workout_sets[0]!.exercise_name="Sentadilla";
   s.tables.routines.push(row("routines",{id:"r1"}));
   s.tables.routine_items.push(row("routine_items",{id:"i1",routine_id:"r1",exercise_name:"Sentadilla"}));
-  const old={version:"metele-native-snapshot-v2",tables:{...s.tables,workout_sets:s.tables.workout_sets.map(({exercise_id,...r})=>r),routine_items:s.tables.routine_items.map(({exercise_id,...r})=>r)}};
+  const old={version:"metele-native-snapshot-v2",tables:{...s.tables,workout_sets:s.tables.workout_sets.map(({exercise_id,measurement,...r})=>r),routine_items:s.tables.routine_items.map(({exercise_id,tracking,...r})=>r)}};
   expect(validateNativeSnapshot(old)).toEqual(s);
   expect(()=>validateNativeSnapshot({...s,version:"metele-native-snapshot-v2"})).toThrow(SnapshotError);
   expect(()=>validateNativeSnapshot({...old,version:NATIVE_SNAPSHOT_VERSION})).toThrow(SnapshotError);
@@ -112,4 +112,21 @@ it("rejects mixed linked exercise groups before restore",()=>{
   expect(()=>validateNativeSnapshot(s)).toThrow("ejercicio vinculado distinto");
   s.tables.workout_sets[1]!.exercise_id=null;
   expect(()=>validateNativeSnapshot(s)).toThrow("ejercicio vinculado distinto");
+});
+
+it("upgrades v3 without losing links and validates v4 measurements", () => {
+  const s = fixture();
+  s.tables.exercises.push(row("exercises", { id: "e1", name: "Sprint" }));
+  const set = s.tables.workout_sets[0]!;
+  set.exercise_id = "e1";
+  const v3 = { version: "metele-native-snapshot-v3", tables: { ...s.tables, workout_sets: s.tables.workout_sets.map(({ measurement, ...r }) => r), routine_items: s.tables.routine_items.map(({ tracking, ...r }) => r) } };
+  expect(validateNativeSnapshot(v3)).toEqual(s);
+  set.kg = null;
+  set.done = 1;
+  set.measurement = JSON.stringify({ mode: "time-distance", seconds: 3.2, meters: 20 });
+  expect(validateNativeSnapshot(s)).toEqual(s);
+  set.measurement = JSON.stringify({ mode: "time-distance", seconds: null, meters: 20 });
+  expect(() => validateNativeSnapshot(s)).toThrow(SnapshotError);
+  set.measurement = JSON.stringify({ mode: "time-distance", seconds: 3.2, meters: 20, arbitrary: "x" });
+  expect(() => validateNativeSnapshot(s)).toThrow(SnapshotError);
 });

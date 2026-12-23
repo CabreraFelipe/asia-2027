@@ -401,11 +401,11 @@ it("restores linked exercise ids in the internal writer without retaining source
 it("retains the pre-081 native restore receipt hash for unlinked data and v2 retries",async()=>{
   const {snapshot}=await source(), b=await login("native-pre-081-receipt"), operation=crypto.randomUUID();
   const result=await restoreInitialNativeRecords(env.DB,b.userId,snapshot,undefined,operation);
-  const oldSignature=JSON.stringify(NATIVE_SNAPSHOT_TABLES.map(spec=>snapshot.tables[spec.table].map(row=>spec.columns.filter(key=>!((spec.table==="workout_sets"||spec.table==="routine_items")&&key==="exercise_id")&&!(spec.table==="goals"&&key==="target_weight_kg")).map(key=>row[key]))));
+  const oldSignature=JSON.stringify(NATIVE_SNAPSHOT_TABLES.map(spec=>snapshot.tables[spec.table].map(row=>spec.columns.filter(key=>key!=="measurement"&&key!=="tracking"&&!((spec.table==="workout_sets"||spec.table==="routine_items")&&key==="exercise_id")&&!(spec.table==="goals"&&key==="target_weight_kg")).map(key=>row[key]))));
   const oldHash=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(["empty",oldSignature]))))].map(x=>x.toString(16).padStart(2,"0")).join("");
   const receipt=await env.DB.prepare("SELECT detail FROM audit_log WHERE user_id=? AND action='backup.native.receipt'").bind(b.userId).first<{detail:string}>();
   expect(JSON.parse(receipt!.detail).requestHash).toBe(oldHash);
-  const v2={version:"metele-native-snapshot-v2",tables:{...snapshot.tables,workout_sets:snapshot.tables.workout_sets.map(({exercise_id,...r})=>r),routine_items:snapshot.tables.routine_items.map(({exercise_id,...r})=>r)}};
+  const v2={version:"metele-native-snapshot-v2",tables:{...snapshot.tables,workout_sets:snapshot.tables.workout_sets.map(({exercise_id,measurement,...r})=>r),routine_items:snapshot.tables.routine_items.map(({exercise_id,tracking,...r})=>r)}};
   const before=await captureNativeSnapshot(env.DB,b.userId);
   expect(await restoreInitialNativeRecords(env.DB,b.userId,v2,undefined,operation)).toEqual(result);
   expect(await captureNativeSnapshot(env.DB,b.userId)).toEqual(before);
