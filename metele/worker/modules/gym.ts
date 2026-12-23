@@ -4,10 +4,11 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
 import { SESSION_NOTES_KEY, exerciseNotesInput, consistentExerciseNotes, type ExerciseNote, consistentExerciseLinks, createSessionInput, exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput, workoutCompletionIssue } from "../../shared/gym";
+import { foldExerciseSearch } from "../../shared/gym-alternatives";
 import { detectLoadRecords, linkedLoadCandidates, type LoadBaseline, type LoadRecord, plausibleRecordDay } from "../../shared/gym-records";
 import { ROUTINE_ORIGIN_KEY, routineOriginOf } from "../../shared/gym-routine-origin";
 import { chunk } from "../data";
-import { exercises, routineItems, routines, userSettings, workoutReceipts, workoutSessions, workoutSets } from "../db/schema";
+import { exercises, photos, routineItems, routines, userSettings, workoutReceipts, workoutSessions, workoutSets } from "../db/schema";
 import { type AppEnv, db } from "../session";
 import { prepareGymPlanAdvance, registerGymPlan } from "./gym-plan";
 
@@ -156,8 +157,26 @@ gym.get("/exercises", async (c) => {
 });
 
 gym.get("/exercises/:id", async (c) => {
-  const row = await db(c.env).select().from(exercises).where(and(eq(exercises.userId, c.get("userId")), eq(exercises.id, c.req.param("id")))).get();
-  return row ? c.json(publicExercise(row)) : notFound(c, "ese ejercicio");
+  const d = db(c.env), userId = c.get("userId");
+  const row = await d.select().from(exercises).where(and(eq(exercises.userId, userId), eq(exercises.id, c.req.param("id")))).get();
+  if (!row) return notFound(c, "ese ejercicio");
+
+  // Legacy exercise photos had only a name, not an exercise ID. Show them only
+  // for an imported exercise with an exact name match and no normalized homonyms.
+  // New custom exercises never inherit old photos by name. No external imageRef
+  // is used as a URL, and progress/scale photos cannot enter a guide.
+  let photoIds: string[] = [];
+  if (row.legacyRef !== null) {
+    const candidates = await d.select({ id: photos.id }).from(photos)
+      .where(and(eq(photos.userId, userId), eq(photos.kind, "exercise"), eq(photos.exerciseName, row.name)))
+      .orderBy(desc(photos.createdAt), asc(photos.id)).limit(6);
+    if (candidates.length) {
+      const names = await d.select({ name: exercises.name }).from(exercises).where(eq(exercises.userId, userId));
+      const key = (name: string) => foldExerciseSearch(name).trim().replace(/\s+/g, " ");
+      if (names.filter(x => key(x.name) === key(row.name)).length === 1) photoIds = candidates.map(x => x.id);
+    }
+  }
+  return c.json({ ...publicExercise(row), photoIds });
 });
 
 gym.post("/exercises", async (c) => {

@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { mapFullPayload } from "../shared/legacy-map";
 
 async function signIn(page: Page, email: string) {
   await page.goto("/entrar");
@@ -1586,7 +1587,7 @@ test("the active exercise opens only its linked guide and keeps the workout and 
   await expect(pause).toBeVisible();
   const guide = page.getByTestId("exercise-guide");
   await expect(guide).toHaveCount(0);
-  await visibleAction(page.getByRole("button", { name: "Técnica y video", exact: true }));
+  await visibleAction(page.getByRole("button", { name: "Fotos y video", exact: true }));
   await expect(guide).toContainText("Guía sintética de polea");
   await expect(guide).not.toContainText("Guía sintética de mancuerna");
   const video = guide.getByRole("link", { name: "Ver video", exact: true });
@@ -1595,19 +1596,78 @@ test("the active exercise opens only its linked guide and keeps the workout and 
   await expect(video).toHaveAttribute("rel", /noopener/);
   await expect(pause).toBeVisible();
   await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("42");
-  await visibleAction(page.getByRole("button", { name: "Ocultar técnica y video", exact: true }));
+  await visibleAction(page.getByRole("button", { name: "Cerrar guía", exact: true }));
   await expect(guide).toHaveCount(0);
-  await visibleAction(page.getByRole("button", { name: "Técnica y video", exact: true }));
+  await visibleAction(page.getByRole("button", { name: "Fotos y video", exact: true }));
   await expect(guide).toContainText("Guía sintética de polea");
   await visibleAction(page.getByRole("button", { name: /Siguiente/ }));
   await expect(guide).toHaveCount(0);
-  await visibleAction(page.getByRole("button", { name: "Técnica y video", exact: true }));
+  await visibleAction(page.getByRole("button", { name: "Fotos y video", exact: true }));
   await expect(guide).toContainText("Guía sintética de mancuerna");
   await expect(guide).not.toContainText("Guía sintética de polea");
   await expect(guide.getByRole("link", { name: "Ver video" })).toHaveCount(0);
   await visibleAction(page.getByRole("button", { name: /Siguiente/ }));
   await expect(guide).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Técnica y video", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Fotos y video", exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
+test("shows private reference photos, technique and video in the catalog and the workout, with muscle filters", async ({ page }, info) => {
+  await signIn(page, `catalog-photos-${info.project.name}-${Date.now()}@test.example`);
+  const headers = { Origin: "http://localhost:5287" };
+  const name = "Press de pecho", px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const mapped = mapFullPayload({ legacy: {}, gym: { library: [
+    { id: "test-press", name, technique: "Guía de prueba", video: "https://example.invalid/press", muscles: ["Pecho"] },
+    { id: "test-row", name: "Remo sentado", muscles: ["Espalda"] },
+  ] } });
+  const imported = await page.request.post("/api/import", { headers, data: { format: "asia84-portable-v1", fileSha256: crypto.randomUUID().replaceAll("-", "").repeat(2), ...mapped.request } });
+  expect(imported.status()).toBe(200);
+  const id = ((await (await page.request.get("/api/gym/exercises")).json()).exercises as { id: string; name: string }[]).find(x => x.name === name)!.id;
+  const photoIds: string[] = [];
+  for (const view of [null, "Otra"]) {
+    const res = await page.request.post("/api/photos", { headers, data: { kind: "exercise", exerciseName: name, date: null, view, dataUrl: px } });
+    expect(res.status()).toBe(200); photoIds.push((await res.json()).id);
+  }
+  await page.goto("/gym/ejercicios");
+  const row = page.getByRole("button", { name: name, exact: true });
+  await expect(row).toBeVisible();
+  await expect(page.getByLabel("Nombre", { exact: true })).toHaveCount(0);
+  await visibleAction(page.getByRole("button", { name: "Pecho", exact: true }));
+  await expect(page.getByRole("button", { name: "Remo sentado", exact: true })).toHaveCount(0);
+  await visibleAction(row);
+  const guide = page.getByTestId("exercise-guide");
+  await expect(guide).toContainText("De tu respaldo");
+  await expect(guide).toContainText("Guía de prueba");
+  const image = guide.getByRole("img", { name: /Foto de referencia importada/ });
+  await expect(image).toBeVisible();
+  await expect.poll(async () => image.evaluate(el => el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0)).toBe(true);
+  const src = await image.getAttribute("src");
+  expect(photoIds.some(photo => src === `/api/photos/${photo}`)).toBe(true);
+  await visibleAction(guide.getByRole("button", { name: "Foto siguiente" }));
+  await expect(image).not.toHaveAttribute("src", src!);
+  await expect(guide.getByText("2 de 2", { exact: true })).toBeVisible();
+  await expect(guide.getByRole("link", { name: "Ver video", exact: true })).toHaveAttribute("href", "https://example.invalid/press");
+  await visibleAction(page.getByRole("button", { name: "Todos", exact: true }));
+  await expect(page.getByRole("button", { name: "Remo sentado", exact: true })).toBeVisible();
+  await visibleAction(page.getByRole("button", { name: "Remo sentado", exact: true }));
+  await expect(guide).toContainText("Sin fotos por ahora.");
+  await expect(guide.getByRole("img")).toHaveCount(0);
+  await visibleAction(page.getByRole("button", { name: "Nuevo ejercicio", exact: true }));
+  await page.getByLabel("Nombre", { exact: true }).fill("Ejercicio propio");
+  await page.getByLabel("Músculos (separados por coma)").fill("Hombros");
+  await visibleAction(page.getByRole("button", { name: "Agregar", exact: true }));
+  await expect(page.getByRole("button", { name: "Ejercicio propio", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Nombre", { exact: true })).toHaveCount(0);
+  await expect(guide).toContainText("Sin fotos por ahora.");
+  const routine = await page.request.post("/api/gym/routines", { headers, data: { name: "Rutina con fotos", cardio: null, items: [
+    { exerciseId: id, exerciseName: name, sets: 1, reps: "8", restSec: 90, group: null, note: null },
+  ] } });
+  expect(routine.status()).toBe(201);
+  await page.goto(`/gym/rutina/${(await routine.json()).id}`);
+  await visibleAction(page.getByRole("button", { name: "Empezar entrenamiento" }));
+  await visibleAction(page.getByRole("button", { name: "Fotos y video", exact: true }));
+  await expect(guide.getByRole("img")).toBeVisible();
+  await expect(guide).toContainText("Guía de prueba");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
@@ -1653,7 +1713,7 @@ test("changes an untouched exercise only for this workout, without moving record
   await expect(pause).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("A1 · kg", { exact: true })).toHaveValue("");
-  await visibleAction(page.getByRole("button", { name: "Técnica y video", exact: true }));
+  await visibleAction(page.getByRole("button", { name: "Fotos y video", exact: true }));
   await expect(page.getByTestId("exercise-guide")).toContainText("Mancuerna");
   await expect(page.getByTestId("exercise-guide")).not.toContainText("Polea baja");
   await page.getByLabel("S1 · kg", { exact: true }).fill("42");

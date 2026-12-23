@@ -1,7 +1,7 @@
 // Maps a decrypted V10.6 payload (asia84-portable-v1) to rows for the new DB.
 // Pure: no DOM, no network. Field names follow index.html, gym826.js, gym84.mjs on main.
 import type { BodyRow, DailyRow, FoodRow, FullImportRequest, PhotoUpload, RoutineRow, SetRow, WorkoutRow } from "./import-schema";
-import ORIGINALS from "./v106-original-routines.json";
+import ORIGINALS from "./v106-original-routines.json" with { type: "json" };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 import { db } from "../worker/session";
-import { workoutReceipts, workoutSessions, workoutSets } from "../worker/db/schema";
+import { exercises, workoutReceipts, workoutSessions, workoutSets } from "../worker/db/schema";
 import { decryptBackup, sha256Hex } from "../shared/backup-crypto";
 import { SESSION_NOTES_KEY, isRecordedEffectiveSet, type RoutineInput, type SessionInput } from "../shared/gym";
 import { mapFullPayload } from "../shared/legacy-map";
@@ -508,13 +508,48 @@ describe("linked exercise guide", () => {
     const otherId = (await other.json<{ id: string }>()).id;
     const found = await a.api(`/api/gym/exercises/${id}`);
     expect(found.status).toBe(200);
-    expect(await found.json()).toEqual({ id, ...body, own: true });
+    expect(await found.json()).toEqual({ id, ...body, own: true, photoIds: [] });
     expect(await (await a.api(`/api/gym/exercises/${otherId}`)).json()).toMatchObject({ id: otherId, technique: "Técnica sintética de mancuerna" });
     const foreign = await b.api(`/api/gym/exercises/${id}`);
     const missing = await b.api(`/api/gym/exercises/${crypto.randomUUID()}`);
     expect(foreign.status).toBe(404); expect(missing.status).toBe(404); expect(await foreign.json()).toEqual(await missing.json());
     expect((await post(a.api, "/api/gym/exercises", { ...body, video: "javascript:alert(1)" })).status).toBe(400);
     expect((await post(a.api, "/api/gym/exercises", { ...body, video: "https://user:pass@example.invalid" })).status).toBe(400);
+  });
+});
+
+describe("private imported exercise photos", () => {
+  const px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  it("matches only imported, unambiguous names in the same account; never uses progress photos or external references", async () => {
+    const a = await login("exercise-photos-a"), b = await login("exercise-photos-b");
+    const name = "Press de pecho";
+    const insert = async (userId: string, value: string, legacyRef: string | null) => {
+      const id = crypto.randomUUID();
+      await db(env).insert(exercises).values({ id, userId, legacyRef, name: value, technique: null, video: null, muscles: ["Pecho"], imageRef: "https://example.invalid/no-photo.jpg" });
+      return id;
+    };
+    const id = await insert(a.userId, name, "legacy-photo-press");
+    const foreign = await insert(b.userId, name, "legacy-photo-press");
+    const upload = async (api: Api, kind: "exercise" | "progress", exerciseName: string, view: string | null = null) => {
+      const res = await post(api, "/api/photos", { kind, date: kind === "progress" ? "2026-12-10" : null, view, exerciseName, dataUrl: px });
+      expect(res.status).toBe(200);
+      return (await res.json<{ id: string }>()).id;
+    };
+    const first = await upload(a.api, "exercise", name);
+    const second = await upload(a.api, "exercise", name, "Otra");
+    await upload(a.api, "progress", name);
+    await upload(a.api, "exercise", "Otro ejercicio");
+    const other = await upload(b.api, "exercise", name);
+    const read = async (api: Api, exerciseId: string) => (await (await api(`/api/gym/exercises/${exerciseId}`)).json<{ photoIds: string[] }>()).photoIds;
+    expect((await read(a.api, id)).sort()).toEqual([first, second].sort());
+    expect(await read(b.api, foreign)).toEqual([other]);
+    expect((await b.api(`/api/photos/${first}`)).status).toBe(404);
+    expect((await a.api(`/api/gym/exercises/${foreign}`)).status).toBe(404);
+    const custom = await insert(a.userId, "Prèss de pecho", null);
+    expect(await read(a.api, id)).toEqual([]);
+    expect(await read(a.api, custom)).toEqual([]);
+    const customOnly = await insert(a.userId, "Otro ejercicio", null);
+    expect(await read(a.api, customOnly)).toEqual([]);
   });
 });
 
