@@ -737,3 +737,27 @@ describe("Metele exercise library", () => {
     expect((await (await api("/api/gym/exercises")).json<{ exercises: unknown[] }>()).exercises).toHaveLength(1);
   });
 });
+
+describe("exercise performance", () => {
+  it("keeps linked identities and unlinked names separate, aggregates actual effective sets and isolates accounts", async () => {
+    const a=await login("performance"),b=await login("performance");
+    const name="Curl de bíceps con mancuernas";
+    const add=async()=> (await (await post(a.api,"/api/gym/exercises",{name,technique:null,video:null,muscles:["Bíceps"]})).json<{id:string}>()).id;
+    const id=await add(),other=await add();
+    const row=(exerciseId:string|null,kg:number,reps:number,order=0)=>({exerciseName:name,exerciseId,exerciseOrder:order,setOrder:0,kg,reps,rir:null,done:true,kind:"effective" as const});
+    const save=async(date:string,sets:SessionInput["sets"])=>{expect((await post(a.api,"/api/gym/sessions",{date,name:"Rendimiento",durationSec:60,cardio:null,sets})).status).toBe(201);};
+    await save("2026-12-10",[row(id,12,8),{...row(id,50,8),setOrder:1,kind:"warmup"},{...row(id,90,9),setOrder:2,done:false},row(other,30,6,1),row(null,40,7,2)]);
+    await save("2026-12-10",[row(id,15,6)]);
+    await save("2026-12-11",[row(id,18,5)]);
+    const list=await (await a.api("/api/gym/performance?q=biceps")).json<{options:{exerciseId:string|null;maxKg:number}[]}>();
+    expect(list.options).toHaveLength(3);
+    expect(list.options.find(x=>x.exerciseId===id)?.maxKg).toBe(18);
+    expect(list.options.find(x=>x.exerciseId===other)?.maxKg).toBe(30);
+    expect(list.options.find(x=>x.exerciseId===null)?.maxKg).toBe(40);
+    const detail=await (await a.api(`/api/gym/performance/detail?exerciseId=${id}`)).json();
+    expect(detail).toEqual({name,maxKg:18,days:2,history:[{date:"2026-12-11",maxKg:18,reps:5,sets:1},{date:"2026-12-10",maxKg:15,reps:14,sets:2}]});
+    expect(await (await b.api(`/api/gym/performance/detail?exerciseId=${id}`)).json()).toEqual({name:null,maxKg:null,days:0,history:[]});
+    expect(await (await b.api("/api/gym/performance")).json()).toEqual({options:[],more:false});
+    expect((await a.api(`/api/gym/performance/detail?exerciseId=${id}&exercise=${encodeURIComponent(name)}`)).status).toBe(400);
+  });
+});

@@ -1,5 +1,5 @@
 // Small, original line icons shared by the app. The adjacent label conveys the action.
-type IconName = "chevron-left" | "chevron-right" | "plus" | "play" | "list" | "history" | "dumbbell" | "plates" | "edit" | "calendar" | "check" | "rest" | "chevron-up" | "chevron-down" | "close" | "swap" | "image" | "video";
+type IconName = "chevron-left" | "chevron-right" | "plus" | "play" | "list" | "history" | "dumbbell" | "plates" | "edit" | "calendar" | "check" | "rest" | "chevron-up" | "chevron-down" | "close" | "swap" | "image" | "video" | "chart";
 export function AppIcon({ name, className = "" }: { name: IconName; className?: string }) {
   const paths: Record<IconName, string> = {
     "chevron-left": "M15 6l-6 6 6 6",
@@ -19,6 +19,7 @@ export function AppIcon({ name, className = "" }: { name: IconName; className?: 
     close: "M6 6l12 12M18 6L6 18",
     swap: "M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4",
     image: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm-1 12 5-5 4 4 3-3 4 4M15 8h.01",
+    chart: "M4 19h16M5 16v-4m5 4V9m5 7V6m5 10V3",
     video: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm5 4 5 3-5 3z",
   };
   return <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}><path d={paths[name]} /></svg>;
