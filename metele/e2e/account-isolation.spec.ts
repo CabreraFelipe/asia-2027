@@ -1917,6 +1917,58 @@ test("reorders untouched exercises and superseries, keeps the active exercise an
   expect(routines[0].items.map((it: { exerciseName: string }) => it.exerciseName)).toEqual(names);
 });
 
+test("draws an empty bar and updates both sides with the exact achievable load", async ({ page }, info) => {
+  await signIn(page, `barbell-preview-${info.project.name}-${Date.now()}@test.example`);
+  await page.goto("/gym/discos");
+  const target = page.getByLabel("Carga total (kg)", { exact: true });
+  const bar = page.getByLabel("Barra (kg)", { exact: true });
+  const image = page.getByTestId("plate-bar");
+  const left = image.locator('[data-side="left"] [data-weight]');
+  const right = image.locator('[data-side="right"] [data-weight]');
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute("data-state", "empty");
+  await expect(image).toHaveAccessibleName("Barra vacía de 20 kg");
+  await expect(page.getByText("Barra vacía · 20 kg", { exact: true })).toBeVisible();
+  await expect(left).toHaveCount(0);
+  await expect(right).toHaveCount(0);
+  await target.fill("100");
+  await expect(image).toHaveAttribute("data-state", "loaded");
+  await expect(image).toHaveAccessibleName("Barra de 20 kg con 2 discos por lado");
+  await expect(left).toHaveCount(2);
+  await expect(right).toHaveCount(2);
+  expect(await left.evaluateAll(items => items.map(el => el.getAttribute("data-weight")))).toEqual(["15", "25"]);
+  expect(await right.evaluateAll(items => items.map(el => el.getAttribute("data-weight")))).toEqual(["25", "15"]);
+  await expect(page.getByRole("status").filter({ hasText: "Carga total" })).toContainText("100 kg");
+  await expect(page.getByText("1 × 25 kg · 1 × 15 kg", { exact: false })).toBeVisible();
+  for (const disks of [left, right]) {
+    for (const disk of await disks.all()) {
+      await expect(disk).toBeVisible();
+      const box = await disk.boundingBox();
+      expect(box?.width).toBeGreaterThan(0);
+      expect(box?.height).toBeGreaterThan(20);
+    }
+  }
+  await target.fill("60");
+  await expect(left).toHaveCount(1);
+  await expect(right).toHaveCount(1);
+  await expect(left.first()).toHaveAttribute("data-weight", "20");
+  await expect(right.first()).toHaveAttribute("data-weight", "20");
+  await target.fill("20");
+  await expect(image).toHaveAttribute("data-state", "empty");
+  await expect(left).toHaveCount(0);
+  await target.fill("10");
+  await expect(image).toHaveAttribute("data-state", "empty");
+  await expect(page.getByText("La carga total no puede ser menor al peso de la barra.")).toBeVisible();
+  await target.fill("");
+  await bar.fill("15");
+  await expect(image).toHaveAccessibleName("Barra vacía de 15 kg");
+  await target.fill("95");
+  await expect(image).toHaveAccessibleName("Barra de 15 kg con 2 discos por lado");
+  await target.fill("1000");
+  await expect(page.getByText("Vista resumida de los discos.", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
 test("custom plate counts determine attainable loads and warmups, persist only for the account, and work inside a session", async ({ page, context }, info) => {
   const suffix = `${info.project.name}-${Date.now()}`;
   const address = `plate-stock-a-${suffix}@test.example`;
@@ -1937,9 +1989,12 @@ test("custom plate counts determine attainable loads and warmups, persist only f
   await page.getByLabel("Pares de 10 kg", { exact: true }).fill("1");
   await visibleAction(save);
   await expect(mode).toContainText("Personalizados");
-  const result = page.getByRole("status").filter({ hasText: "Carga más cercana por debajo" });
+  const result = page.getByRole("status").filter({ hasText: "Carga posible con tus discos" });
   await expect(result).toContainText("80 kg");
   await expect(result).toContainText("1 × 20 kg · 1 × 10 kg");
+  await expect(result).toContainText("No llegás a 100 kg con estos discos.");
+  expect(await page.getByTestId("plate-bar").locator('[data-side="left"] [data-weight]').evaluateAll(items => items.map(el => el.getAttribute("data-weight")))).toEqual(["10", "20"]);
+  expect(await page.getByTestId("plate-bar").locator('[data-side="right"] [data-weight]').evaluateAll(items => items.map(el => el.getAttribute("data-weight")))).toEqual(["20", "10"]);
   await expect(page.getByRole("button", { name: "Usar aproximaciones", exact: true })).toHaveCount(0);
   await expect(result.getByRole("listitem")).toHaveText([/20 kg.*8 reps/, /40 kg.*5 reps/, /60 kg.*3 reps/]);
   await page.reload();
@@ -1962,6 +2017,7 @@ test("custom plate counts determine attainable loads and warmups, persist only f
   await expect(mode).toContainText("Personalizados");
   await target.fill("100");
   await expect(result).toContainText("80 kg");
+  await expect(page.getByTestId("plate-bar")).toHaveAccessibleName("Barra de 20 kg con 2 discos por lado");
   await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveValue("");
   await expect(page.getByLabel("S1 · hecha", { exact: true })).not.toBeChecked();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -1977,7 +2033,7 @@ test("custom plate counts determine attainable loads and warmups, persist only f
   const originalMode = other.getByRole("button", { name: /Discos disponibles/ });
   await expect(originalMode).toContainText("Personalizados");
   await other.getByLabel("Carga total (kg)", { exact: true }).fill("100");
-  await expect(other.getByRole("status").filter({ hasText: "Carga más cercana por debajo" })).toContainText("80 kg");
+  await expect(other.getByRole("status").filter({ hasText: "Carga posible con tus discos" })).toContainText("80 kg");
   await visibleAction(originalMode);
   await visibleAction(other.getByRole("button", { name: "Volver a discos estándar", exact: true }));
   await expect(originalMode).toContainText("Estándar");
@@ -2026,7 +2082,7 @@ test("explicitly applies attainable warmups to blank rows only, without changing
   await page.getByLabel("Pares de 20 kg", { exact: true }).fill("1");
   await page.getByLabel("Pares de 10 kg", { exact: true }).fill("1");
   await visibleAction(page.getByRole("button", { name: "Guardar discos", exact: true }));
-  await expect(page.getByRole("status").filter({ hasText: "Carga más cercana por debajo" })).toContainText("80 kg");
+  await expect(page.getByRole("status").filter({ hasText: "Carga posible con tus discos" })).toContainText("80 kg");
   await visibleAction(apply);
   await expect(apply).not.toBeVisible();
   for (const [i, weight, count] of [[1, "20", "8"], [2, "40", "5"], [3, "60", "3"]] as const) {
