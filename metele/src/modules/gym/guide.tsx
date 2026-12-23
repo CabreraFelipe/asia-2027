@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { generalExerciseFor } from "../../../shared/gym-reference-library";
-import { GeneralExerciseImage, GeneralReference } from "./reference-library";
+import { GeneralExerciseImage, GeneralReference, GeneralVideoLink } from "./reference-library";
 import { exerciseVideoUrl } from "../../../shared/gym";
 import { useAccountApi } from "../../account";
 import { ApiError } from "../../api";
@@ -101,9 +101,12 @@ function GuideContent({ exercise, workoutName, showMuscles }: { exercise: GuideE
   return <>
     {exercise.name !== workoutName && <p className="break-words font-bold">{exercise.name}</p>}
     {showMuscles && muscles.length > 0 && <p className="break-words text-soft">{muscles.join(", ")}</p>}
-    {ids.length > 0 ? <ExercisePhotos ids={ids} name={exercise.name} /> : general ? <GeneralReference entry={general} showTechnique={!tech} /> : <p className="flex items-center gap-2 text-xs text-soft"><AppIcon name="image" className="shrink-0" />Sin fotos por ahora.</p>}
+    {ids.length > 0 ? <ExercisePhotos ids={ids} name={exercise.name} /> : general ? <GeneralReference entry={general} showTechnique={!tech} showVideo={!video} /> : <p className="flex items-center gap-2 text-xs text-soft"><AppIcon name="image" className="shrink-0" />Sin fotos por ahora.</p>}
+    {ids.length > 0 && general && !tech && <p className="break-words">{general.technique}</p>}
+    {ids.length > 0 && general && !video && <GeneralVideoLink entry={general} />}
     {tech && <p className="whitespace-pre-wrap break-words">{tech}</p>}
     {video && <a className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-line px-3 font-bold text-accent hover:bg-card" href={video} target="_blank" rel="noopener noreferrer"><AppIcon name="video" />Ver video</a>}
     {!tech && !video && !general && <p className="break-words text-soft">Todavía no hay técnica ni video.</p>}
   </>;
 }
+
