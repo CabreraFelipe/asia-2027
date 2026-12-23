@@ -440,7 +440,8 @@ function Catalog() {
   }
 
   const all = data?.exercises ?? [];
-  const muscles = [...new Map(all.flatMap(x => x.muscles ?? []).map(m => m.trim()).filter(Boolean).map(m => [fold(m), m])).entries()].sort((a, b) => a[1].localeCompare(b[1], "es-UY"));
+  const muscles = [...new Map<string, string>(all.flatMap(x => x.muscles ?? []).map(m => m.trim()).filter(Boolean).map(m => [fold(m), m] as const)).entries()].sort((a, b) => a[1].localeCompare(b[1], "es-UY"));
+  const filters: [string, string][] = [["", "Todos"], ...muscles];
   const list = all.filter(x => (!muscle || x.muscles?.some(m => fold(m.trim()) === muscle)) && fold(`${x.name} ${x.muscles?.join(" ") ?? ""}`).includes(fold(q.trim())));
   return (
     <>
@@ -448,7 +449,7 @@ function Catalog() {
         <h1 className="text-3xl font-extrabold">Ejercicios</h1>
         <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line px-3 text-sm font-bold text-accent hover:bg-card disabled:opacity-50"
           aria-expanded={showAdd} aria-controls={showAdd ? "new-exercise" : undefined} disabled={!data || saving}
-          onClick={() => { setShowAdd(!showAdd); setMsg(null); }}><AppIcon name={showAdd ? "close" : "plus"} />{showAdd ? "Cerrar" : "Nuevo ejercicio"}</button>
+          onClick={() => { setShowAdd(!showAdd); setMsg(null); }}><AppIcon name={showAdd ? "close" : "plus"} />{showAdd ? "Ocultar" : "Nuevo ejercicio"}</button>
       </div>
       {showAdd && <div id="new-exercise" className="metele-motion-enter"><Card title="Nuevo ejercicio">
         <form onSubmit={create} className="grid gap-3">
@@ -468,8 +469,8 @@ function Catalog() {
       <div className="grid min-w-0 gap-2">
         <Field id="ex-q" label="Buscar por nombre o músculo" type="search" value={q} onChange={e => { setQ(e.target.value); setExpanded(null); }} />
         {!!muscles.length && <fieldset aria-label="Filtrar por músculo" className="flex min-w-0 gap-2 overflow-x-auto pb-1">
-          {[["", "Todos"], ...muscles].map(([key, label]) => <button type="button" key={key}
-            aria-pressed={muscle === key} onClick={() => { setMuscle(key!); setExpanded(null); }}
+          {filters.map(([key, label]) => <button type="button" key={key}
+            aria-pressed={muscle === key} onClick={() => { setMuscle(key); setExpanded(null); }}
             className={`min-h-11 shrink-0 rounded-xl border px-3 text-sm font-bold transition-colors ${muscle === key ? "border-accent bg-accent text-night" : "border-line bg-card text-soft hover:bg-line"}`}>{label}</button>)}
         </fieldset>}
       </div>

@@ -1640,7 +1640,7 @@ test("shows private reference photos, technique and video in the catalog and the
   await expect(guide).toContainText("Guía de prueba");
   const image = guide.getByRole("img", { name: /Foto de referencia importada/ });
   await expect(image).toBeVisible();
-  await expect.poll(async () => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  await expect.poll(async () => image.evaluate(el => el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0)).toBe(true);
   const src = await image.getAttribute("src");
   expect(photoIds.some(photo => src === `/api/photos/${photo}`)).toBe(true);
   await visibleAction(guide.getByRole("button", { name: "Foto siguiente" }));
