@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, type RouteObject, useNavigate, useParams, useSearchParams } from "react-router";
 import type { PlanAssignment } from "../../../shared/gym-plan";
 import { GENERAL_EXERCISES, generalExerciseFor } from "../../../shared/gym-reference-library";
-import { ReferenceLibrary } from "./reference-library";
+import { GeneralExerciseImage, ReferenceLibrary } from "./reference-library";
 import { ExerciseGuide, type CatalogExercise as Exercise } from "./guide";
 import { useAccountApi, useAccountId } from "../../account";
 import { useConfirmDialog } from "../../confirm-dialog";
@@ -287,26 +287,46 @@ const toForm = (it: Item): ItemForm => ({ exerciseName: it.exerciseName, exercis
 const blankItem = (): ItemForm => ({ exerciseName: "", exerciseId: null, sets: "3", reps: "8–12", restSec: "90", group: "", note: "" });
 const orNull = (s: string) => s.trim() || null;
 
-// Explicit choices keep identical names distinct. Free text stays unlinked.
+// Personal choices keep catalog identity. General references and free text
+// remain usable directly in a routine without creating a personal record.
 function RoutineExerciseField({index,item,catalog,onChange}:{index:number;item:ItemForm;catalog:Exercise[];onChange:(patch:Partial<ItemForm>)=>void}) {
   const [open,setOpen]=useState(false);
-  const matches=catalog.filter(x=>fold(`${x.name} ${x.muscles?.join(" ")??""}`).includes(fold(item.exerciseName.trim())));
+  const [query,setQuery]=useState("");
+  const search=fold(query.trim());
+  const refText=(entry: typeof GENERAL_EXERCISES[number])=>[entry.name,...entry.aliases,...entry.muscles].join(" ");
+  const matches=catalog.filter(x=>{
+    const reference=generalExerciseFor(x.name);
+    return fold([x.name,...(x.muscles??[]),reference?refText(reference):""].join(" ")).includes(search);
+  });
+  // A saved equivalent takes precedence; distinct personal records still remain selectable.
+  const savedKeys=new Set(matches.flatMap(x=>{const ref=generalExerciseFor(x.name);return ref?[ref.key]:[];}));
+  const general=GENERAL_EXERCISES.filter(x=>!savedKeys.has(x.key)&&fold(refText(x)).includes(search));
   const linked=catalog.find(x=>x.id===item.exerciseId);
   return <div className="grid gap-2 min-w-0">
-    <Field id={`it-${index}-name`} label="Ejercicio (del catálogo o escrito)" required maxLength={200} autoComplete="off" value={item.exerciseName} onChange={e=>{
-      onChange({exerciseName:e.target.value,exerciseId:null});setOpen(true);
+    <Field id={`it-${index}-name`} label="Ejercicio" placeholder="Buscá o escribí un nombre" required maxLength={200} autoComplete="off" value={item.exerciseName} onChange={e=>{
+      onChange({exerciseName:e.target.value,exerciseId:null});setQuery(e.target.value);setOpen(true);
     }} />
-    {(item.exerciseId||catalog.length>0)&&<div className="flex flex-wrap items-center justify-between gap-2">
-      {item.exerciseId&&<span className="text-sm text-soft">Vinculado al catálogo{linked?.muscles?.length?` · ${linked.muscles.join(", ")}`:""}</span>}
-      <Button type="button" variant="ghost" className="px-3 text-sm" aria-expanded={open} aria-controls={open?`exercise-options-${index}`:undefined} onClick={()=>setOpen(!open)}>{open?"Cerrar catálogo":item.exerciseId?"Cambiar ejercicio":"Elegir del catálogo"}</Button>
-      {item.exerciseId&&<Button type="button" variant="ghost" className="px-3 text-sm" onClick={()=>{onChange({exerciseId:null});setOpen(false);}}>Desvincular</Button>}
-    </div>}
-    {open&&catalog.length>0&&<div className="max-h-60 overflow-y-auto rounded-xl border border-line bg-night" id={`exercise-options-${index}`}>
-      {matches.slice(0,30).map(x=><button type="button" key={x.id} className="grid w-full min-h-11 gap-1 border-b border-line px-3 py-2 text-left last:border-b-0 hover:bg-line" onClick={()=>{onChange({exerciseName:x.name,exerciseId:x.id});setOpen(false);}}>
-        <span className="break-words font-bold">{x.name}</span>
-        <span className="break-words text-xs text-soft">{[x.muscles?.join(", "),x.technique?.slice(0,100),x.own?"Personalizado":"Importado"].filter(Boolean).join(" · ")}</span>
-      </button>)}
-      {!matches.length&&<p className="p-3 text-sm text-soft">No hay coincidencias. Podés escribir el ejercicio.</p>}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      {item.exerciseId&&<span className="text-sm text-soft">De mis ejercicios{linked?.muscles?.length?` · ${linked.muscles.join(", ")}`:""}</span>}
+      <Button type="button" variant="ghost" className="px-3 text-sm" aria-expanded={open} aria-controls={open?`exercise-options-${index}`:undefined} onClick={()=>{setOpen(!open);setQuery("");}}><AppIcon name={open?"chevron-up":"chevron-down"} />{open?"Cerrar lista":item.exerciseName?"Cambiar ejercicio":"Elegir ejercicio"}</Button>
+      {item.exerciseId&&<Button type="button" variant="ghost" className="px-3 text-sm" onClick={()=>{onChange({exerciseId:null});setOpen(false);}}>Usar solo el nombre</Button>}
+    </div>
+    {open&&<div className="max-h-72 overflow-y-auto rounded-xl border border-line bg-night" id={`exercise-options-${index}`}>
+      {!!general.length&&<section aria-label="Biblioteca Metele">
+        <h3 className="px-3 py-2 text-xs font-bold text-soft">Biblioteca Metele</h3>
+        {general.map(entry=><button type="button" key={entry.key} aria-label={entry.name} className="flex w-full min-h-11 min-w-0 items-center gap-3 border-t border-line px-3 py-2 text-left hover:bg-line" onClick={()=>{onChange({exerciseName:entry.name,exerciseId:null});setOpen(false);}}>
+          <span className="size-12 shrink-0"><GeneralExerciseImage entry={entry} /></span>
+          <span className="grid min-w-0 flex-1 gap-0.5"><span className="break-words font-bold">{entry.name}</span><span className="break-words text-xs text-soft">{entry.muscles.join(", ")}</span></span>
+        </button>)}
+      </section>}
+      {!!matches.length&&<section aria-label="Mis ejercicios">
+        <h3 className="px-3 py-2 text-xs font-bold text-soft">Mis ejercicios</h3>
+        {matches.slice(0,30).map(x=><button type="button" key={x.id} className="grid w-full min-h-11 gap-1 border-t border-line px-3 py-2 text-left hover:bg-line" onClick={()=>{onChange({exerciseName:x.name,exerciseId:x.id});setOpen(false);}}>
+          <span className="break-words font-bold">{x.name}</span>
+          <span className="break-words text-xs text-soft">{[x.muscles?.join(", "),x.technique?.slice(0,100),x.own?"Personalizado":"Importado"].filter(Boolean).join(" · ")}</span>
+        </button>)}
+      </section>}
+      {!matches.length&&!general.length&&<p className="p-3 text-sm text-soft">No encontramos ejercicios. Podés escribir el nombre.</p>}
       {matches.length>30&&<p className="p-3 text-sm text-soft">Escribí para filtrar más opciones.</p>}
     </div>}
   </div>;

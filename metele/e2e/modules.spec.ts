@@ -44,7 +44,7 @@ test("log a food, a weigh-in and a workout, then see them on Inicio", async ({ p
   await page.goto("/gym");
   await page.getByRole("link", { name: "Crear mi primera rutina" }).click();
   await page.getByLabel("Nombre", { exact: true }).fill("Full body");
-  await page.getByLabel("Ejercicio (del catálogo o escrito)").fill("Sentadilla");
+  await page.getByLabel("Ejercicio", { exact: true }).fill("Sentadilla");
   await page.getByLabel("Series").fill("3");
   await page.getByRole("button", { name: "Guardar rutina" }).click();
   await page.getByRole("button", { name: "Empezar entrenamiento" }).click();
