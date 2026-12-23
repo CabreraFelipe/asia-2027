@@ -3,6 +3,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
+import type { PerformanceDetail, PerformanceOption } from "../../shared/gym-performance";
 import { SESSION_NOTES_KEY, exerciseNotesInput, consistentExerciseNotes, type ExerciseNote, consistentExerciseLinks, createSessionInput, exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput, workoutCompletionIssue } from "../../shared/gym";
 import { sha256Hex } from "../../shared/backup-crypto";
 import { GENERAL_EXERCISES, generalExerciseFor } from "../../shared/gym-reference-library";
@@ -455,4 +456,47 @@ gym.get("/last", async (c) => {
   }
   const [last,lastById]=await Promise.all([Promise.all([...new Set(names.data)].map(n=>lookup(n,false))),Promise.all([...new Set(ids.data)].map(id=>lookup(id,true)))]);
   return c.json({last:Object.fromEntries(last),...(ids.data.length?{lastById:Object.fromEntries(lastById)}:{})});
+});
+
+// ---------------- Performance (read-only) ----------------
+// Same eligibility as the last-set lookup: completed, effective, valid kg/reps.
+// Group by exact ID or literal unlinked name, never by a normalized alias.
+const performanceEligible = and(eq(workoutSets.done,true),eq(workoutSets.kind,"effective"),gte(workoutSets.kg,0),lte(workoutSets.kg,1000),gte(workoutSets.reps,1),lte(workoutSets.reps,1000),sql`${workoutSets.reps} = cast(${workoutSets.reps} as integer)`);
+const performanceName = sql<string>`coalesce(${exercises.name}, ${workoutSets.exerciseName})`;
+const performanceKey = sql<string | null>`case when ${workoutSets.exerciseId} is null then ${workoutSets.exerciseName} else null end`;
+const catalogJoin = and(eq(exercises.id,workoutSets.exerciseId),eq(exercises.userId,workoutSets.userId));
+function performanceSearch(q: string) {
+  if (!q) return undefined;
+  let folded = sql`${performanceName}`;
+  for (const [from,to] of [["á","a"],["Á","a"],["é","e"],["É","e"],["í","i"],["Í","i"],["ó","o"],["Ó","o"],["ú","u"],["Ú","u"],["ü","u"],["Ü","u"],["ñ","n"],["Ñ","n"]] as const) {
+    folded = sql`replace(${folded}, ${from}, ${to})`;
+  }
+  return sql`instr(lower(${folded}), ${foldExerciseSearch(q)}) > 0`;
+}
+gym.get("/performance", async c => {
+  const q = z.string().trim().max(200).safeParse(c.req.query("q") ?? "");
+  if (!q.success) return c.json({error:"La búsqueda es demasiado larga."},400);
+  const d=db(c.env), userId=c.get("userId");
+  const rows=await d.select({exerciseId:workoutSets.exerciseId,name:sql<string>`max(${performanceName})`,technique:sql<string|null>`max(${exercises.technique})`,lastDay:sql<string>`max(${workoutSessions.date})`,maxKg:sql<number>`max(${workoutSets.kg})`})
+    .from(workoutSets).innerJoin(workoutSessions,eq(workoutSessions.id,workoutSets.sessionId)).leftJoin(exercises,catalogJoin)
+    .where(and(eq(workoutSets.userId,userId),eq(workoutSessions.userId,userId),performanceEligible,performanceSearch(q.data)))
+    .groupBy(workoutSets.exerciseId,performanceKey)
+    .orderBy(desc(max(workoutSessions.date)),asc(workoutSets.exerciseId),asc(performanceKey)).limit(51);
+  const options: PerformanceOption[] = rows.slice(0,50).map(row=>({...row,technique:row.technique?.slice(0,80)??null}));
+  return c.json({options,more:rows.length>50});
+});
+gym.get("/performance/detail", async c => {
+  const id=c.req.query("exerciseId"), name=c.req.query("exercise");
+  if ((id===undefined)===(name===undefined) || !z.string().min(1).max(200).safeParse(id??name).success) return c.json({error:"Elegí un ejercicio."},400);
+  const d=db(c.env), userId=c.get("userId");
+  const match=id!==undefined?eq(workoutSets.exerciseId,id):and(isNull(workoutSets.exerciseId),eq(workoutSets.exerciseName,name!));
+  const where=and(eq(workoutSets.userId,userId),eq(workoutSessions.userId,userId),performanceEligible,match);
+  const [overall,history]=await d.batch([
+    d.select({name:sql<string|null>`max(${performanceName})`,maxKg:sql<number|null>`max(${workoutSets.kg})`,days:sql<number>`count(distinct ${workoutSessions.date})`}).from(workoutSets)
+      .innerJoin(workoutSessions,eq(workoutSessions.id,workoutSets.sessionId)).leftJoin(exercises,catalogJoin).where(where),
+    d.select({date:workoutSessions.date,maxKg:sql<number>`max(${workoutSets.kg})`,reps:sql<number>`sum(${workoutSets.reps})`,sets:sql<number>`count(*)`}).from(workoutSets)
+      .innerJoin(workoutSessions,eq(workoutSessions.id,workoutSets.sessionId)).where(where).groupBy(workoutSessions.date).orderBy(desc(workoutSessions.date)).limit(30),
+  ]);
+  const data: PerformanceDetail={name:overall[0]?.name??null,maxKg:overall[0]?.maxKg??null,days:overall[0]?.days??0,history};
+  return c.json(data);
 });

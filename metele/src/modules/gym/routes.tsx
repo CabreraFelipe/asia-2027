@@ -13,6 +13,7 @@ import { EditSession, GymHistory } from "./history";
 import { WorkoutSummary } from "./summary";
 import { draftFromRoutine, draftLockName, fmtRest, type Item, keyFor, loadDraft, type Routine, sameDraft, saveDraft, today } from "./model";
 import { inputCls, Train } from "./train";
+import { GymPerformance } from "./performance";
 import { PlateCalc } from "./plate-calculator";
 import { GymPlanning, PLAN_PATH, type PlanOverview, PlanWeek, planModeLabel, useLocalGymDay, usePlanToday } from "./planning";
 
@@ -160,6 +161,11 @@ function GymHome() {
         <Link to="/gym/rutinas" className="flex min-h-16 min-w-0 items-center gap-3 rounded-card border border-line bg-card p-3 hover:border-accent">
           <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-night text-accent"><AppIcon name="list" /></span>
           <span className="min-w-0 flex-1"><span className="block font-extrabold">Mis rutinas</span>{data && <span className="block text-sm text-soft">{routines.length} {routines.length === 1 ? "rutina" : "rutinas"}</span>}</span>
+          <AppIcon name="chevron-right" className="shrink-0 text-soft" />
+        </Link>
+        <Link to="/gym/rendimiento" className="flex min-h-16 min-w-0 items-center gap-3 rounded-card border border-line bg-card p-3 hover:border-accent">
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-night text-accent"><AppIcon name="chart" /></span>
+          <span className="min-w-0 flex-1 font-extrabold">Rendimiento</span>
           <AppIcon name="chevron-right" className="shrink-0 text-soft" />
         </Link>
         <Link to="/gym/historial" className="flex min-h-16 min-w-0 items-center gap-3 rounded-card border border-line bg-card p-3 hover:border-accent">
@@ -555,6 +561,7 @@ export const routes: RouteObject[] = [
   { path: "rutina/:id/editar", element: <RoutineForm /> },
   { path: "entrenar", element: <Train /> },
   { path: "resumen/:id", element: <WorkoutSummary /> },
+  { path: "rendimiento", element: <GymPerformance /> },
   { path: "historial", element: <GymHistory /> },
   { path: "historial/:id", element: <EditSession /> },
   { path: "ejercicios", element: <Catalog /> },

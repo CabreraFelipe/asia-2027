@@ -2576,3 +2576,27 @@ test("can use the visual library directly in a routine without populating person
   expect((await (await page.request.get("/api/gym/exercises")).json()).exercises).toHaveLength(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
+
+test("gym performance shows only recorded effective exercise loads and reps", async ({page},info)=>{
+  await signIn(page,`performance-${info.project.name}-${Date.now()}@test.example`);
+  const headers={Origin:"http://localhost:5287"};
+  const exerciseName="Curl de bíceps con mancuernas";
+  await page.goto("/gym");
+  await visibleAction(page.getByRole("link",{name:"Rendimiento",exact:true}));
+  await expect(page.getByText("Todavía no tenés series registradas.")).toBeVisible();
+  for(const [date,weight,reps] of [["2026-12-14",12,8],["2026-12-15",15,6]] as const){
+    const set={exerciseName,exerciseId:null,exerciseOrder:0,setOrder:0,kg:weight,reps,rir:null,done:true,kind:"effective"};
+    const r=await page.request.post("/api/gym/sessions",{headers,data:{date,name:"Sesión prueba",durationSec:60,cardio:null,sets:[set,{...set,kg:50,setOrder:1,kind:"warmup"}]}});
+    expect(r.status()).toBe(201);
+  }
+  await page.reload();
+  await page.getByLabel("Buscar ejercicio").fill("biceps");
+  await visibleAction(page.getByRole("button",{name:"Buscar",exact:true}));
+  await visibleAction(page.getByRole("link",{name:/Curl de bíceps con mancuernas/}));
+  await expect(page.getByRole("heading",{name:exerciseName,exact:true})).toBeVisible();
+  await expect(page.getByText("Mayor carga registrada", {exact:true})).toBeVisible();
+  await expect(page.getByRole("img",{name:/12 kg.*15 kg/})).toBeVisible();
+  await expect(page.getByText("1 serie · 6 reps",{exact:true})).toBeVisible();
+  await expect(page.getByText("1 serie · 8 reps",{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
