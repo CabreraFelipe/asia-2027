@@ -38,3 +38,42 @@ export function consistentMeasurements(rows: readonly (MeasuredRow & { exerciseO
     return group.every(validMeasuredRow) && (!mode || (group.every(row => row.measurement?.mode === mode) && new Set(group.map(row => row.setOrder)).size === group.length));
   });
 }
+
+// The editable strings preserve commas, trailing decimals and incomplete typing.
+export type MeasurementField = "seconds" | "meters" | "kg" | "cm" | "attempts" | "successes";
+export type DraftMeasurement = { mode: MeasurementMode; values: Partial<Record<MeasurementField, string>> };
+export const MEASUREMENT_LABELS: Record<MeasurementMode, string> = {
+  "time-distance": "Tiempo y distancia", seconds: "Tiempo", "load-distance": "Peso y distancia",
+  "jump-height": "Altura de salto", "jump-distance": "Distancia de salto", "attempts-successes": "Intentos y aciertos",
+};
+export const MEASUREMENT_FIELDS: Record<MeasurementMode, readonly MeasurementField[]> = {
+  "time-distance": ["meters", "seconds"], seconds: ["seconds"], "load-distance": ["kg", "meters"],
+  "jump-height": ["cm"], "jump-distance": ["cm"], "attempts-successes": ["attempts", "successes"],
+};
+export const FIELD_LABELS: Record<MeasurementField, string> = {
+  seconds: "Tiempo (s)", meters: "Distancia (m)", kg: "Peso (kg)", cm: "Salto (cm)", attempts: "Intentos", successes: "Aciertos",
+};
+export function emptyMeasurement(mode: MeasurementMode): DraftMeasurement {
+  return { mode, values: Object.fromEntries(MEASUREMENT_FIELDS[mode].map(field => [field, ""])) };
+}
+export function draftMeasurement(value: ExerciseMeasurement): DraftMeasurement {
+  const values = Object.fromEntries(Object.entries(value).filter(([field]) => field !== "mode").map(([field, v]) => [field, v === null ? "" : String(v)]));
+  return { mode: value.mode, values };
+}
+export function parseDraftMeasurement(draft: DraftMeasurement): ExerciseMeasurement | null {
+  const fields = MEASUREMENT_FIELDS[draft.mode];
+  if (!fields) return null;
+  const values: Record<string, number | null> = {};
+  for (const field of fields) {
+    const value = draft.values[field] ?? "";
+    if (!value.trim()) { values[field] = null; continue; }
+    // Reject hex and non-numeric input instead of converting it to a blank row.
+    if (!/^(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())) return null;
+    values[field] = Number(value.trim().replace(",", "."));
+  }
+  const result = measurementInput.safeParse({ mode: draft.mode, ...values });
+  if (!result.success) return null;
+  const value = result.data;
+  if (value.mode === "attempts-successes" && value.attempts !== null && value.successes !== null && value.successes > value.attempts) return null;
+  return value;
+}

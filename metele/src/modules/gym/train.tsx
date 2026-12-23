@@ -1,3 +1,4 @@
+import { emptyMeasurement, FIELD_LABELS, MEASUREMENT_FIELDS, type MeasurementField, type MeasurementMode } from "../../../shared/gym-measurements";
 import { validRoutineOriginId } from "../../../shared/gym-routine-origin";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -14,18 +15,32 @@ import { ExerciseGuide } from "./guide";
 import { ExerciseSubstitution } from "./substitution";
 import { Button, Card, Status } from "../../ui";
 import { PlateCalc } from "./plate-calculator";
-import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, keyFor, loadDraft, sameDraft, saveDraft, setText, today, toExerciseNotes, toSets } from "./model";
+import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, isDraftStorageKey, loadDraft, sameDraft, saveDraft, setText, today, toExerciseNotes, toSets } from "./model";
 
 export const inputCls = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-night px-2 text-base text-ink";
 
-function SetRow({ label, set, onChange, rir = true }: { label: string; set: DraftSet; onChange: (s: DraftSet) => void; rir?: boolean }) {
+function measurementGrid(mode: MeasurementMode) {
+  return MEASUREMENT_FIELDS[mode].length === 1
+    ? "grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] sm:grid-cols-[2rem_minmax(0,1fr)_2.75rem]"
+    : "grid-cols-[1.5rem_repeat(2,minmax(0,1fr))_2.75rem] sm:grid-cols-[2rem_repeat(2,minmax(0,1fr))_2.75rem]";
+}
+const strengthGrid = "grid-cols-[1.5rem_repeat(3,minmax(0,1fr))_2.75rem] sm:grid-cols-[2rem_repeat(3,minmax(0,1fr))_2.75rem]";
+function SetRow({ label, set, onChange, rir = true, tracking }: { label: string; set: DraftSet; onChange: (s: DraftSet) => void; rir?: boolean; tracking?: MeasurementMode | null }) {
   const put = (k: "kg" | "reps" | "rir") => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...set, [k]: e.target.value });
+  const measurement = tracking ? set.measurement ?? emptyMeasurement(tracking) : undefined;
+  const putMeasured = (field: MeasurementField, value: string) => {
+    if (measurement) onChange({ ...set, measurement: { ...measurement, values: { ...measurement.values, [field]: value } } });
+  };
   return (
-    <div className={`grid min-w-0 grid-cols-[1.5rem_repeat(3,minmax(0,1fr))_2.75rem] sm:grid-cols-[2rem_repeat(3,minmax(0,1fr))_2.75rem] items-center gap-1.5 ${set.done ? "opacity-70" : ""}`}>
+    <div className={`grid min-w-0 ${tracking ? measurementGrid(tracking) : strengthGrid} items-center gap-1.5 ${set.done ? "opacity-70" : ""}`}>
       <span className="text-sm font-bold text-soft">{label}</span>
-      <input aria-label={`${label} · kg`} inputMode="decimal" className={`${inputCls} text-center`} value={set.kg} onChange={put("kg")} />
-      <input aria-label={`${label} · repeticiones`} inputMode="numeric" className={`${inputCls} text-center`} value={set.reps} onChange={put("reps")} />
-      {rir ? <input aria-label={`${label} · RIR (opcional)`} inputMode="numeric" placeholder="—" className={`${inputCls} text-center`} value={set.rir} onChange={put("rir")} /> : <span />}
+      {tracking ? MEASUREMENT_FIELDS[tracking].map(field =>
+        <input key={field} aria-label={`${label} · ${FIELD_LABELS[field]}`} inputMode={field === "attempts" || field === "successes" ? "numeric" : "decimal"} className={`${inputCls} text-center`} value={measurement?.values[field] ?? ""} onChange={e => putMeasured(field, e.target.value)} />
+      ) : <>
+        <input aria-label={`${label} · kg`} inputMode="decimal" className={`${inputCls} text-center`} value={set.kg} onChange={put("kg")} />
+        <input aria-label={`${label} · repeticiones`} inputMode="numeric" className={`${inputCls} text-center`} value={set.reps} onChange={put("reps")} />
+        {rir ? <input aria-label={`${label} · RIR (opcional)`} inputMode="numeric" placeholder="—" className={`${inputCls} text-center`} value={set.rir} onChange={put("rir")} /> : <span />}
+      </>}
       <label className="relative flex min-h-11 min-w-0 cursor-pointer items-center justify-center">
         <input type="checkbox" aria-label={`${label} · hecha`} className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default" checked={set.done} onChange={(e) => onChange({ ...set, done: e.target.checked })} />
         <span aria-hidden className="pointer-events-none flex size-6 items-center justify-center rounded-md border-2 border-soft text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-night peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card">✓</span>
@@ -34,10 +49,10 @@ function SetRow({ label, set, onChange, rir = true }: { label: string; set: Draf
   );
 }
 
-function SetColumns({ rir = true }: { rir?: boolean }) {
+function SetColumns({ rir = true, tracking }: { rir?: boolean; tracking?: MeasurementMode | null }) {
   return (
-    <div aria-hidden className="grid min-w-0 grid-cols-[1.5rem_repeat(3,minmax(0,1fr))_2.75rem] sm:grid-cols-[2rem_repeat(3,minmax(0,1fr))_2.75rem] gap-1.5 text-center text-xs text-soft">
-      <span /><span>kg</span><span>Reps</span><span>{rir ? "RIR" : ""}</span><span>Hecha</span>
+    <div aria-hidden className={`grid min-w-0 ${tracking ? measurementGrid(tracking) : strengthGrid} gap-1.5 text-center text-xs text-soft`}>
+      <span />{tracking ? MEASUREMENT_FIELDS[tracking].map(field => <span key={field}>{FIELD_LABELS[field]}</span>) : <><span>kg</span><span>Reps</span><span>{rir ? "RIR" : ""}</span></>}<span>Hecha</span>
     </div>
   );
 }
@@ -95,7 +110,7 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, r
   const calculatorDetails = useRef<HTMLDetailsElement>(null);
   const calculatorSummary = useRef<HTMLElement>(null);
   const blocked = warmupApplyBlock(ex);
-  const copy = nextCopy(ex.sets);
+  const copy = ex.tracking ? null : nextCopy(ex.sets);
   const done = ex.sets.filter((s) => s.done).length;
   return (
     <Card>
@@ -104,21 +119,21 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, r
         <span className="text-sm text-soft tabular-nums">{done}/{ex.sets.length} series</span>
       </div>
       <p className="text-sm text-soft">
-        {[ex.reps && `${ex.reps} reps`, ex.restSec !== null && `descanso ${fmtRest(ex.restSec)}`, ex.group && `superserie ${ex.group}`].filter(Boolean).join(" · ")}
+        {[ex.reps && (ex.tracking ? ex.reps : `${ex.reps} reps`), ex.restSec !== null && `descanso ${fmtRest(ex.restSec)}`, ex.group && `superserie ${ex.group}`].filter(Boolean).join(" · ")}
       </p>
       {ex.note && <p className="mt-1 text-sm text-soft">{ex.note}</p>}
       {((showGuide && (ex.exerciseId || generalExerciseFor(ex.name))) || (onReplace && replacementMode)) && <div className="mt-2 flex min-w-0 flex-wrap items-start gap-2">
         {showGuide && (ex.exerciseId ? <ExerciseGuide exerciseId={ex.exerciseId} workoutName={ex.name} /> : <GeneralWorkoutGuide key={ex.name} name={ex.name} />)}
         {onReplace && replacementMode && <ExerciseSubstitution key={`${ex.exerciseId ?? ex.name}:${replacementMode.kind}:${replacementMode.kind === "remaining" ? replacementMode.count : 0}`} exerciseId={ex.exerciseId} remaining={replacementMode.kind === "remaining" ? replacementMode.count : undefined} onChoose={onReplace} />}
       </div>}
-      {last && <LastWorkout last={last} />}
+      {last && !ex.tracking && <LastWorkout last={last} />}
 
       <div className="mt-4 grid min-w-0 gap-2">
-        <SeriesCount label="Aproximaciones" singular="aproximación" count={ex.warmups.length}
+        <SeriesCount label={ex.tracking ? "Calentamiento" : "Aproximaciones"} singular={ex.tracking ? "calentamiento" : "aproximación"} count={ex.warmups.length}
           canAdd={ex.warmups.length < 3} canRemove={ex.warmups.length > 0 && !ex.warmups.at(-1)?.done}
-          onAdd={() => { if (ex.warmups.length < 3) onChange({ ...ex, warmups: [...ex.warmups, emptySet()] }); }}
+          onAdd={() => { if (ex.warmups.length < 3) onChange({ ...ex, warmups: [...ex.warmups, emptySet(ex.tracking)] }); }}
           onRemove={() => { if (ex.warmups.length > 0 && !ex.warmups.at(-1)?.done) onChange({ ...ex, warmups: ex.warmups.slice(0, -1) }); }} />
-        {BAR_NAME.test(ex.name) && (
+        {!ex.tracking && BAR_NAME.test(ex.name) && (
           <details key={ex.exerciseId ? `id:${ex.exerciseId}` : `name:${ex.name}`} ref={calculatorDetails} className="rounded-xl border border-line bg-card px-3">
             <summary ref={calculatorSummary} className="min-h-11 cursor-pointer py-3 text-sm font-bold text-accent">Discos y aproximación</summary>
             <div className="pb-3">
@@ -136,18 +151,18 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, r
         )}
         {ex.warmups.length > 0 && (
           <div className="metele-motion-enter grid min-w-0 gap-1.5">
-            <SetColumns rir={false} />
-            {ex.warmups.map((s, i) => <SetRow key={`w${i}`} label={`A${i + 1}`} set={s} rir={false} onChange={setAt("warmups", i)} />)}
+            <SetColumns rir={false} tracking={ex.tracking} />
+            {ex.warmups.map((s, i) => <SetRow key={`w${i}`} label={`A${i + 1}`} set={s} rir={false} tracking={ex.tracking} onChange={setAt("warmups", i)} />)}
           </div>
         )}
         <div className="mt-1 border-t border-line pt-2">
           <SeriesCount label="Series efectivas" singular="serie" count={ex.sets.length}
             canAdd={true} canRemove={ex.sets.length > 1 && !ex.sets.at(-1)?.done}
-            onAdd={() => onChange({ ...ex, sets: [...ex.sets, emptySet()] })}
+            onAdd={() => onChange({ ...ex, sets: [...ex.sets, emptySet(ex.tracking)] })}
             onRemove={() => { if (ex.sets.length > 1 && !ex.sets.at(-1)?.done) onChange({ ...ex, sets: ex.sets.slice(0, -1) }); }} />
         </div>
-        <SetColumns />
-        {ex.sets.map((s, i) => <SetRow key={`s${i}`} label={`S${i + 1}`} set={s} onChange={setAt("sets", i)} />)}
+        <SetColumns tracking={ex.tracking} />
+        {ex.sets.map((s, i) => <SetRow key={`s${i}`} label={`S${i + 1}`} set={s} tracking={ex.tracking} onChange={setAt("sets", i)} />)}
         {copy && (
           <button type="button" className="min-h-11 w-fit rounded-lg px-2 text-sm font-bold text-accent hover:bg-night" onClick={() => onChange({ ...ex, sets: ex.sets.map((s, j) => (j === copy.index ? { ...s, kg: copy.kg, reps: copy.reps } : s)) })}>
             Copiar S{copy.index} a S{copy.index + 1}
@@ -253,7 +268,7 @@ export function Train() {
       setDraft(current);
     };
     const changed = (event: StorageEvent) => {
-      if (event.key !== keyFor(userId) && event.key !== null) return;
+      if (!isDraftStorageKey(userId, event.key)) return;
       if (lease.current === token && !sameDraft(loadDraft(userId), draftRef.current)) {
         // An older client not participating in the lock may still write. Stop this editor.
         lease.current = null;
@@ -305,7 +320,7 @@ export function Train() {
     return true;
   }
 
-  const lastQuery = new URLSearchParams(draft?.exercises.map((e) => e.exerciseId?["exerciseId",e.exerciseId]:["exercise",e.name]) ?? []).toString();
+  const lastQuery = new URLSearchParams(draft?.exercises.filter(e => !e.tracking).map((e) => e.exerciseId?["exerciseId",e.exerciseId]:["exercise",e.name]) ?? []).toString();
   useEffect(() => {
     if (!lastQuery) return;
     const controller = new AbortController();

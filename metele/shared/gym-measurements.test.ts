@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { measurementInput, completeMeasurement, consistentMeasurements } from "./gym-measurements";
+import { measurementInput, completeMeasurement, consistentMeasurements, parseDraftMeasurement, draftMeasurement } from "./gym-measurements";
 
 describe("sports measurements", () => {
   it("accepts the six explicit modes, fractional timing and zero successes or load", () => {
@@ -21,4 +21,23 @@ describe("sports measurements", () => {
     expect(measurementInput.safeParse({ mode:"seconds", seconds: 0 }).success).toBe(false);
     expect(measurementInput.safeParse({ mode:"jump-height", cm: "40" }).success).toBe(false);
   });
+});
+
+it("round-trips editable values without losing a decimal, zero or blank", () => {
+  const drafts = [
+    { mode: "time-distance", seconds: 3.42, meters: 20 },
+    { mode: "seconds", seconds: null },
+    { mode: "load-distance", kg: 0, meters: 20.5 },
+    { mode: "jump-height", cm: 54.25 },
+    { mode: "jump-distance", cm: 230 },
+    { mode: "attempts-successes", attempts: 10, successes: 0 },
+  ];
+  for (const input of drafts) {
+    const value = measurementInput.parse(input);
+    expect(parseDraftMeasurement(draftMeasurement(value))).toEqual(value);
+  }
+  expect(parseDraftMeasurement({ mode: "time-distance", values: { meters: "20,5", seconds: "3,42" } })).toEqual({ mode: "time-distance", meters: 20.5, seconds: 3.42 });
+  expect(parseDraftMeasurement({ mode: "seconds", values: { seconds: "abc" } })).toBeNull();
+  expect(parseDraftMeasurement({ mode: "attempts-successes", values: { attempts: "4", successes: "5" } })).toBeNull();
+  expect(parseDraftMeasurement({ mode: "attempts-successes", values: { attempts: "4", successes: "1,5" } })).toBeNull();
 });

@@ -98,3 +98,13 @@ describe("rest timer uses the actual action timestamp", () => {
     expect(adjustRest({ end: 315_000, paused: null }, 30, 300_000)).toEqual({ end: 345_000, paused: null });
   });
 });
+
+it("starts measured rests only after complete valid values, including mixed superseries", () => {
+  const strength = { group: "A", restSec: 90, sets: [{ kg: "20", reps: "8", done: true }] };
+  const timed = { group: "A", restSec: 60, sets: [{ kg: "", reps: "", done: false, measurement: { mode: "time-distance" as const, values: { seconds: "", meters: "20" } } }] };
+  const incomplete = { ...timed, sets: [{ ...timed.sets[0]!, done: true }] };
+  expect(restAfterExerciseChange([strength, timed], 1, incomplete)).toBeNull();
+  const complete = { ...incomplete, sets: [{ ...incomplete.sets[0]!, measurement: { mode: "time-distance" as const, values: { seconds: "3,4", meters: "20" } } }] };
+  expect(restAfterExerciseChange([strength, incomplete], 1, complete)).toBe(90);
+  expect(restAfterExerciseChange([strength, complete], 1, complete)).toBeNull();
+});

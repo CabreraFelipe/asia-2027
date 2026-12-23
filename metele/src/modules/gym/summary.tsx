@@ -1,3 +1,4 @@
+import { completeMeasurement, type ExerciseMeasurement } from "../../../shared/gym-measurements";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType, useParams } from "react-router";
 import { clock, lastEffectiveSummary } from "../../../shared/gym";
@@ -6,7 +7,7 @@ import type { LoadRecord } from "../../../shared/gym-records";
 import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { Button, Card, Status } from "../../ui";
-import { fmtDay, fmtKg, type Session, today } from "./model";
+import { fmtDay, fmtKg, measurementText, type Session, today } from "./model";
 
 type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error" } | { kind: "ready"; session: Session; records: LoadRecord[] };
 
@@ -103,10 +104,17 @@ function SummaryContent({ id, userId, feedbackToken }: { id: string; userId: str
 
   const s = state.session;
   // Keep distinct routine positions separate, even when names repeat. Only valid, completed effective sets count.
+  type ExerciseSummary = { key: string; name: string; count: number } & (
+    { kind: "strength"; kgMin: number; kgMax: number; reps: number | null } |
+    { kind: "measured"; measurements: ExerciseMeasurement[] }
+  );
   const exercises = [...Map.groupBy(s.sets.toSorted((a, b) => a.exerciseOrder - b.exerciseOrder || a.setOrder - b.setOrder), (row) => JSON.stringify([row.exerciseOrder, row.exerciseName]))]
-    .flatMap(([key, rows]) => {
+    .flatMap<ExerciseSummary>(([key, rows]) => {
+      const name = rows[0]!.exerciseName;
+      const measurements = rows.flatMap(row => row.measurement && row.kind === "effective" && row.done && completeMeasurement(row.measurement) ? [row.measurement] : []);
+      if (measurements.length) return [{ key, name, kind: "measured", count: measurements.length, measurements }];
       const recorded = lastEffectiveSummary(rows);
-      return recorded ? [{ key, name: rows[0]!.exerciseName, ...recorded }] : [];
+      return recorded ? [{ key, name, kind: "strength", ...recorded }] : [];
     });
   const count = exercises.reduce((n, e) => n + e.count, 0);
   return <>
@@ -135,6 +143,11 @@ function SummaryContent({ id, userId, feedbackToken }: { id: string; userId: str
     {exercises.length > 0 && <Card title="Ejercicios realizados">
       <ul className="divide-y divide-line" data-testid="summary-exercise-list">
         {exercises.map((e) => {
+          if (e.kind === "measured") return <li key={e.key} className="grid gap-1 py-3">
+            <p className="break-words font-bold">{e.name}</p>
+            <p className="text-sm text-soft">{e.count} {e.count === 1 ? "serie" : "series"}</p>
+            <ol className="grid gap-1 text-sm text-soft">{e.measurements.map((m, i) => <li key={i} className="flex justify-between gap-2"><span>S{i + 1}</span><span className="text-right tabular-nums">{measurementText(m)}</span></li>)}</ol>
+          </li>;
           const weight = e.kgMax === 0 ? "Sin carga" : e.kgMin === e.kgMax ? `${fmtKg(e.kgMin)} kg` : `${fmtKg(e.kgMin)}–${fmtKg(e.kgMax)} kg`;
           return <li key={e.key} className="grid gap-1 py-3">
             <p className="break-words font-bold">{e.name}</p>

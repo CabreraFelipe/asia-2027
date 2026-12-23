@@ -1,6 +1,6 @@
 // Gym module: request schemas and pure helpers shared by the worker and the app.
 import { z } from "zod";
-import { measurementModeInput, measurementInput, completeMeasurement } from "./gym-measurements";
+import { measurementModeInput, measurementInput, completeMeasurement, parseDraftMeasurement, type DraftMeasurement, type MeasurementMode } from "./gym-measurements";
 import { validRoutineOriginId } from "./gym-routine-origin";
 import { planAssignmentInput } from "./gym-plan";
 
@@ -229,11 +229,13 @@ export const restOrDefault = (restSec: number | null | undefined) => (restSec &&
 type RestExercise = {
   group: string | null;
   restSec: number | null;
-  sets: { kg: string; reps: string; done: boolean }[];
+  sets: { kg: string; reps: string; done: boolean; measurement?: DraftMeasurement }[];
 };
 
 function completedDraftRow(row: RestExercise["sets"][number] | undefined) {
-  return Boolean(row?.done && hasSetValues({ kg: parseDraftNumber(row.kg), reps: parseDraftNumber(row.reps) }));
+  if (!row?.done) return false;
+  if (row.measurement) { const measurement = parseDraftMeasurement(row.measurement); return measurement !== null && completeMeasurement(measurement); }
+  return hasSetValues({ kg: parseDraftNumber(row.kg), reps: parseDraftNumber(row.reps) });
 }
 
 // V10.6: one rest after all members of the effective-series round complete it.
@@ -277,13 +279,14 @@ type ReplaceableDraftExercise = {
   exerciseId?: string | null;
   note: string | null;
   sessionNote?: string;
-  sets: { kg: string; reps: string; rir: string; done: boolean }[];
-  warmups: { kg: string; reps: string; rir: string; done: boolean }[];
+  tracking?: MeasurementMode | null;
+  sets: { kg: string; reps: string; rir: string; done: boolean; measurement?: DraftMeasurement }[];
+  warmups: { kg: string; reps: string; rir: string; done: boolean; measurement?: DraftMeasurement }[];
 };
 
 // Never move even partially typed values (including zero) onto another exercise.
 function blankDraftSet(s: ReplaceableDraftExercise["sets"][number]) {
-  return !s.done && s.kg === "" && s.reps === "" && s.rir === "";
+  return !s.done && s.kg === "" && s.reps === "" && s.rir === "" && (!s.measurement || Object.values(s.measurement.values).every(v => v === ""));
 }
 export function canReplaceDraftExercise(exercise: ReplaceableDraftExercise) {
   return !exercise.sessionNote && [...exercise.sets, ...exercise.warmups].every(blankDraftSet);
@@ -294,7 +297,7 @@ export type WarmupSuggestion = { kg: number; reps: number };
 // Applying a whole calculated sequence is only safe before any warmup or effective series was performed.
 // Typed target weights/reps in unfinished effective series are preserved exactly.
 export function warmupApplyBlock(exercise: ReplaceableDraftExercise): "warmup" | "effective" | null {
-  if (exercise.sets.some(s => s.done)) return "effective";
+  if (exercise.tracking || exercise.sets.some(s => s.done)) return "effective";
   if (exercise.warmups.length > 3 || exercise.warmups.some(s => !blankDraftSet(s))) return "warmup";
   return null;
 }
@@ -310,7 +313,7 @@ export function applyDraftWarmups<T extends ReplaceableDraftExercise>(exercise: 
 }
 
 export function replaceDraftExercise<T extends ReplaceableDraftExercise>(exercise: T, replacement: { id: string; name: string }): T | null {
-  if (!canReplaceDraftExercise(exercise) || replacement.id === exercise.exerciseId) return null;
+  if (exercise.tracking || !canReplaceDraftExercise(exercise) || replacement.id === exercise.exerciseId) return null;
   // Keep the planned series, rest and round; the old exercise's cues are not transferable.
   return { ...exercise, exerciseId: replacement.id, name: replacement.name, note: null };
 }
@@ -325,6 +328,8 @@ export type DraftReplacementMode = { kind: "replace" } | { kind: "remaining"; co
 export function draftReplacementMode(exercises: readonly OrderedDraftExercise[], index: number): DraftReplacementMode | null {
   if (!Number.isInteger(index) || index < 0 || index >= exercises.length) return null;
   const exercise = exercises[index]!;
+  // Until alternatives carry an explicit measurement mode, never substitute a measured exercise.
+  if (exercise.tracking) return null;
   if (canReplaceDraftExercise(exercise)) return { kind: "replace" };
   if (exercise.group?.trim() || exercises.length >= 60) return null;
   const firstPending = exercise.sets.findIndex(s => !s.done);
