@@ -1,3 +1,4 @@
+import { consistentMeasurements } from "../../shared/gym-measurements";
 import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, max, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
@@ -35,6 +36,8 @@ async function body<T>(c: C, schema: z.ZodType<T>) {
 }
 const notFound = (c: C, what: string) => c.json({ error: `No encontramos ${what}.` }, 404);
 const oldEditor = (c:C) => c.json({error:"Actualizá metele y volvé a abrir el registro para no perder los ejercicios vinculados.",code:"exercise_links_refresh"},409);
+const refreshMeasurements = (c:C) => c.json({error:"Actualizá metele para editar sin perder las mediciones.",code:"exercise_measurements_refresh"},409);
+const wrongMeasurement = (c:C) => c.json({error:"Revisá las mediciones de cada ejercicio.",code:"exercise_measurement_invalid"},422);
 const wrongLink = (c:C) => c.json({error:"Revisá el ejercicio vinculado al catálogo.",code:"exercise_link_invalid"},422);
 async function linksBelong(d:Db,userId:string,rows:readonly {exerciseId?:string|null}[]) {
   const ids=[...new Set(rows.flatMap(r=>r.exerciseId==null?[]:[r.exerciseId]))];
@@ -52,6 +55,14 @@ async function sessionHasLinks(d:Db,userId:string,id:string){
   return Boolean(await d.select({id:workoutSets.id}).from(workoutSets).where(and(eq(workoutSets.userId,userId),eq(workoutSets.sessionId,id),isNotNull(workoutSets.exerciseId))).limit(1).get());
 }
 
+async function routineHasTracking(d:Db,userId:string,id:string){
+  return Boolean(await d.select({id:routineItems.id}).from(routineItems).where(and(eq(routineItems.userId,userId),eq(routineItems.routineId,id),isNotNull(routineItems.tracking))).limit(1).get());
+}
+async function sessionHasMeasurements(d:Db,userId:string,id:string){
+  return Boolean(await d.select({id:workoutSets.id}).from(workoutSets).where(and(eq(workoutSets.userId,userId),eq(workoutSets.sessionId,id),isNotNull(workoutSets.measurement))).limit(1).get());
+}
+const missingMeasurementField=(rows:readonly SetInput[])=>!rows.length||rows.some(r=>r.measurement===undefined);
+
 // ---------------- Routines ----------------
 
 const itemRows = (userId: string, routineId: string, items: RoutineInput["items"]) =>
@@ -65,7 +76,7 @@ async function loadRoutine(d: Db, userId: string, id: string) {
   return { ...publicRoutine(r), items: items.map(publicItem) };
 }
 const publicRoutine = ({ id, name, cardio, source, position, archived }: typeof routines.$inferSelect) => ({ id, name, cardio, source, position, archived });
-const publicItem = ({ exerciseName, exerciseId, sets, reps, restSec, group, note }: typeof routineItems.$inferSelect) => ({ exerciseName, ...(exerciseId===null?{}:{exerciseId}), sets, reps, restSec, group, note });
+const publicItem = ({ exerciseName, exerciseId, tracking, sets, reps, restSec, group, note }: typeof routineItems.$inferSelect) => ({ exerciseName, ...(exerciseId===null?{}:{exerciseId}), ...(tracking===null?{}:{tracking}), sets, reps, restSec, group, note });
 
 gym.get("/routines", async (c) => {
   const d = db(c.env), userId = c.get("userId");
@@ -115,11 +126,13 @@ gym.put("/routines/:id", async (c) => {
   const denied = await editable(c, d, userId, id);
   if (denied) return denied;
   const old=missingLinkField(b.data.items);
+  const oldTracking=b.data.items.some(row=>row.tracking===undefined);
+  if(oldTracking&&await routineHasTracking(d,userId,id))return refreshMeasurements(c);
   if(old&&await routineHasLinks(d,userId,id))return oldEditor(c);
   if(!await linksBelong(d,userId,b.data.items))return wrongLink(c);
   // Abort the entire batch if an old editor races a newer linked routine.
   // routines.name is NOT NULL, so no child deletion can commit in that race.
-  const name=old?sql<string>`CASE WHEN EXISTS (SELECT 1 FROM routine_items WHERE user_id=${userId} AND routine_id=${id} AND exercise_id IS NOT NULL) THEN NULL ELSE ${b.data.name} END`:b.data.name;
+  const name=(old||oldTracking)?sql<string>`CASE WHEN EXISTS (SELECT 1 FROM routine_items WHERE user_id=${userId} AND routine_id=${id} AND ((${Number(old)}=1 AND exercise_id IS NOT NULL) OR (${Number(oldTracking)}=1 AND tracking IS NOT NULL))) THEN NULL ELSE ${b.data.name} END`:b.data.name;
   try {
     await batch(d, [
       d.update(routines).set({ name, cardio: b.data.cardio }).where(and(eq(routines.userId, userId), eq(routines.id, id))),
@@ -127,6 +140,7 @@ gym.put("/routines/:id", async (c) => {
       ...inserts(d, routineItems, itemRows(userId, id, b.data.items)),
     ]);
   } catch(error) {
+    if(oldTracking&&await routineHasTracking(d,userId,id))return refreshMeasurements(c);
     if(old&&await routineHasLinks(d,userId,id))return oldEditor(c);
     throw error;
   }
@@ -207,8 +221,8 @@ gym.post("/exercises", async (c) => {
 // ---------------- Sessions ----------------
 
 const setRows = (userId: string, sessionId: string, sets: SetInput[]) => sets.map((s) => ({ ...s, id: crypto.randomUUID(), userId, sessionId }));
-const publicSet = ({ exerciseName, exerciseId, exerciseOrder, setOrder, kg, reps, rir, done, kind }: typeof workoutSets.$inferSelect) =>
-  ({ exerciseName, ...(exerciseId===null?{}:{exerciseId}), exerciseOrder, setOrder, kg, reps, rir, done, kind });
+const publicSet = ({ exerciseName, exerciseId, exerciseOrder, setOrder, kg, reps, rir, done, kind, measurement }: typeof workoutSets.$inferSelect) =>
+  ({ exerciseName, ...(exerciseId===null?{}:{exerciseId}), exerciseOrder, setOrder, kg, reps, rir, done, kind, ...(measurement===null?{}:{measurement}) });
 const cardioOf = (extra: Record<string, unknown> | null) =>
   typeof extra?.cardio === "string" ? extra.cardio : extra?.cardio === null ? null : extra?.cardioMin != null && extra.cardioMin !== "" ? `${extra.cardioMin} min` : null;
 
@@ -313,6 +327,8 @@ gym.post("/sessions", async (c) => {
   const previous = await replay();
   if (previous) return previous;
   if (routineId !== undefined && !await d.select({ id: routines.id }).from(routines).where(and(eq(routines.userId, userId), eq(routines.id, routineId))).get()) return c.json({ error: "No encontramos la rutina de este entrenamiento.", code: "workout_routine_invalid" }, 422);
+  if(routineId!==undefined&&missingMeasurementField(sets)&&await routineHasTracking(d,userId,routineId))return refreshMeasurements(c);
+  if(!consistentMeasurements(sets))return wrongMeasurement(c);
   if(!consistentExerciseLinks(sets)||!await linksBelong(d,userId,sets))return wrongLink(c);
   if (!consistentExerciseNotes(sets, exerciseNotes)) return wrongNotes(c);
   // Old completed operations must replay even if their payload would no longer qualify as a new workout.
@@ -387,6 +403,8 @@ gym.put("/sessions/:id", async (c) => {
   const denied = await ownApp(c, d, userId, id);
   if (denied) return denied;
   const { sets, cardio, exerciseNotes, ...s } = b.data;
+  if(missingMeasurementField(sets)&&await sessionHasMeasurements(d,userId,id))return refreshMeasurements(c);
+  if(!consistentMeasurements(sets))return wrongMeasurement(c);
   if(missingLinkField(sets)&&await sessionHasLinks(d,userId,id))return oldEditor(c);
   if(!consistentExerciseLinks(sets)||!await linksBelong(d,userId,sets))return wrongLink(c);
   if (!consistentExerciseNotes(sets, exerciseNotes)) return wrongNotes(c);
@@ -413,10 +431,10 @@ gym.put("/sessions/:id", async (c) => {
     database.prepare("UPDATE workout_sessions SET date = ?, name = ?, duration_sec = ?, extra = ?, revision = ? WHERE id = ? AND user_id = ? AND revision = ? AND source = 'app'")
       .bind(s.date, s.name, s.durationSec, extra === null ? null : JSON.stringify(extra), revision, id, userId, expected),
     database.prepare(`DELETE FROM workout_sets WHERE session_id = ? AND user_id = ? AND ${guard}`).bind(id, userId, ...guardArgs),
-    ...chunk(setRows(userId, id, sets), 13).map((part) => {
-      const values = part.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
-      return database.prepare(`WITH incoming(id, user_id, session_id, exercise_name, exercise_order, set_order, kg, reps, rir, done, kind, exercise_id) AS (VALUES ${values}) INSERT INTO workout_sets (id, user_id, session_id, exercise_name, exercise_order, set_order, kg, reps, rir, done, kind, exercise_id) SELECT * FROM incoming WHERE ${guard}`)
-        .bind(...part.flatMap((row) => [row.id, row.userId, row.sessionId, row.exerciseName, row.exerciseOrder, row.setOrder, row.kg, row.reps, row.rir, Number(row.done), row.kind, row.exerciseId??null]), ...guardArgs);
+    ...chunk(setRows(userId, id, sets), 14).map((part) => {
+      const values = part.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
+      return database.prepare(`WITH incoming(id, user_id, session_id, exercise_name, exercise_order, set_order, kg, reps, rir, done, kind, exercise_id, measurement) AS (VALUES ${values}) INSERT INTO workout_sets (id, user_id, session_id, exercise_name, exercise_order, set_order, kg, reps, rir, done, kind, exercise_id, measurement) SELECT * FROM incoming WHERE ${guard}`)
+        .bind(...part.flatMap((row) => [row.id, row.userId, row.sessionId, row.exerciseName, row.exerciseOrder, row.setOrder, row.kg, row.reps, row.rir, Number(row.done), row.kind, row.exerciseId??null, row.measurement==null?null:JSON.stringify(row.measurement)]), ...guardArgs);
     }),
   ];
   const result = await database.batch(queries);
@@ -451,7 +469,7 @@ gym.get("/last", async (c) => {
       .orderBy(desc(workoutSessions.date),desc(workoutSessions.createdAt),desc(workoutSessions.id)).limit(1).get();
     if(!s)return [key,null] as const;
     const sets=await d.select().from(workoutSets)
-      .where(and(eq(workoutSets.userId,userId),eq(workoutSets.sessionId,s.id),match)).orderBy(...(linked?[asc(workoutSets.exerciseOrder),asc(workoutSets.setOrder)]:[asc(workoutSets.setOrder)]));
+      .where(and(eq(workoutSets.userId,userId),eq(workoutSets.sessionId,s.id),match,isNull(workoutSets.measurement))).orderBy(...(linked?[asc(workoutSets.exerciseOrder),asc(workoutSets.setOrder)]:[asc(workoutSets.setOrder)]));
     return [key,{sessionId:s.id,date:s.date,sessionName:s.name,sets:sets.map(({kg,reps,rir,done,kind})=>({kg,reps,rir,done,kind}))}] as const;
   }
   const [last,lastById]=await Promise.all([Promise.all([...new Set(names.data)].map(n=>lookup(n,false))),Promise.all([...new Set(ids.data)].map(id=>lookup(id,true)))]);
@@ -461,7 +479,7 @@ gym.get("/last", async (c) => {
 // ---------------- Performance (read-only) ----------------
 // Same eligibility as the last-set lookup: completed, effective, valid kg/reps.
 // Group by exact ID or literal unlinked name, never by a normalized alias.
-const performanceEligible = and(eq(workoutSets.done,true),eq(workoutSets.kind,"effective"),gte(workoutSets.kg,0),lte(workoutSets.kg,1000),gte(workoutSets.reps,1),lte(workoutSets.reps,1000),sql`${workoutSets.reps} = cast(${workoutSets.reps} as integer)`);
+const performanceEligible = and(isNull(workoutSets.measurement),eq(workoutSets.done,true),eq(workoutSets.kind,"effective"),gte(workoutSets.kg,0),lte(workoutSets.kg,1000),gte(workoutSets.reps,1),lte(workoutSets.reps,1000),sql`${workoutSets.reps} = cast(${workoutSets.reps} as integer)`);
 const performanceName = sql<string>`coalesce(${exercises.name}, ${workoutSets.exerciseName})`;
 const performanceKey = sql<string | null>`case when ${workoutSets.exerciseId} is null then ${workoutSets.exerciseName} else null end`;
 const catalogJoin = and(eq(exercises.id,workoutSets.exerciseId),eq(exercises.userId,workoutSets.userId));

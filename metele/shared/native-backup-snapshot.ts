@@ -1,8 +1,10 @@
+import { measurementModeInput, measurementInput, consistentMeasurements } from "./gym-measurements";
 import { planRoutineIds, snapshotGymPlan } from "./gym-plan";
 import { snapshotRoutineOrigin } from "./gym-routine-origin";
-export const NATIVE_SNAPSHOT_VERSION = "metele-native-snapshot-v3" as const;
+export const NATIVE_SNAPSHOT_VERSION = "metele-native-snapshot-v4" as const;
 const LEGACY_SNAPSHOT_VERSION="metele-native-snapshot-v1";
 const PREVIOUS_SNAPSHOT_VERSION="metele-native-snapshot-v2";
+const LINKED_SNAPSHOT_VERSION="metele-native-snapshot-v3";
 export const MAX_SNAPSHOT_ROWS_PER_TABLE = 20_000;
 export const MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024;
 
@@ -20,13 +22,13 @@ export const NATIVE_SNAPSHOT_TABLES = [
   { table: "legacy_blobs", columns: ["id","import_id","key","value"], owner: "user_id", order: ["id"] },
   { table: "nutrition_plans", columns: ["id","legacy_ref","name","kind","created","review","calories","protein","fat","shares","import_id"], owner: "user_id", order: ["id"] },
   { table: "photos", columns: ["id","date","view","kind","exercise_name","content_type","bytes","sha256","created_at"], owner: "user_id", order: ["id"] },
-  { table: "routine_items", columns: ["id","routine_id","position","exercise_name","sets","reps","rest_sec","group","note","exercise_id"], owner: "user_id", order: ["id"] },
+  { table: "routine_items", columns: ["id","routine_id","position","exercise_name","sets","reps","rest_sec","group","note","exercise_id","tracking"], owner: "user_id", order: ["id"] },
   { table: "routines", columns: ["id","legacy_ref","name","cardio","source","position","archived","import_id"], owner: "user_id", order: ["id"] },
   { table: "saved_foods", columns: ["id","legacy_ref","kind","name","servings","data","import_id"], owner: "user_id", order: ["id"] },
   { table: "user_settings", columns: ["display_name","personal_context","motivation","height_m","baseline_kg","steps_goal","kcal_target","protein_target","prefs","sex","birth_year","activity","goal_direction"], owner: "user_id", order: ["user_id"] },
   { table: "users", columns: ["preferred_name","preferred_steps_goal","avatar_id","avatar_photo"], owner: "id", order: ["id"] },
   { table: "workout_sessions", columns: ["id","date","name","source","legacy_key","duration_sec","extra","import_id","created_at","revision"], owner: "user_id", order: ["id"] },
-  { table: "workout_sets", columns: ["id","session_id","exercise_name","exercise_order","set_order","kg","reps","rir","done","kind","exercise_id"], owner: "user_id", order: ["id"] },
+  { table: "workout_sets", columns: ["id","session_id","exercise_name","exercise_order","set_order","kg","reps","rir","done","kind","exercise_id","measurement"], owner: "user_id", order: ["id"] },
   { table: "workout_receipts", columns: ["id","operation_id","session_id","payload_hash","created_at"], owner: "user_id", order: ["id"] },
   { table: "import_photo_attempts", columns: ["file_sha256","total"], owner: "user_id", order: ["file_sha256"] },
   { table: "import_photo_progress", columns: ["file_sha256","total","position","identity_sha256","photo_id"], owner: "user_id", order: ["file_sha256","position"] },
@@ -65,8 +67,18 @@ function validateLinks(t: NativeSnapshot["tables"]) {
       throw new SnapshotError("Ejercicio vinculado sin referencia válida en la cuenta.");
     }
   }
+  for (const row of t.routine_items) if (row.tracking !== null && !measurementModeInput.safeParse(row.tracking).success) throw new SnapshotError("Medición de rutina no válida.");
   // Group-based training edits need one stable identity throughout a linked exercise.
   for (const group of Map.groupBy(t.workout_sets,row=>JSON.stringify([row.session_id,row.exercise_order])).values()) {
+    const measured = group.map(row => {
+      if (row.measurement === null) return { ...row, exerciseOrder: row.exercise_order, setOrder: row.set_order, kg: row.kg, reps: row.reps, rir: row.rir, done: row.done === 1, measurement: null };
+      let value: unknown;
+      try { value = JSON.parse(typeof row.measurement === "string" ? row.measurement : ""); } catch { throw new SnapshotError("Medición deportiva no válida."); }
+      const parsed = measurementInput.safeParse(value);
+      if (!parsed.success) throw new SnapshotError("Medición deportiva no válida.");
+      return { ...row, exerciseOrder: row.exercise_order, setOrder: row.set_order, kg: row.kg, reps: row.reps, rir: row.rir, done: row.done === 1, measurement: parsed.data };
+    });
+    if (!consistentMeasurements(measured)) throw new SnapshotError("Las mediciones deportivas no coinciden con el grupo.");
     const linked=group.find(row=>row.exercise_id!==null);
     if(linked&&group.some(row=>row.exercise_id!==linked.exercise_id||row.exercise_name!==linked.exercise_name))throw new SnapshotError("Una serie tiene un ejercicio vinculado distinto al resto del grupo.");
   }
@@ -91,12 +103,13 @@ function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]) 
 // Structural validation only: domain constraints and destination remapping are separate restore gates.
 // Do not silently strip extra fields (including credentials), fill missing columns or coerce values.
 export function validateNativeSnapshot(value: unknown): NativeSnapshot {
-  if (!isRecord(value) || !hasExactKeys(value, ["version", "tables"]) || (value.version !== NATIVE_SNAPSHOT_VERSION && value.version !== LEGACY_SNAPSHOT_VERSION && value.version !== PREVIOUS_SNAPSHOT_VERSION) ||
+  if (!isRecord(value) || !hasExactKeys(value, ["version", "tables"]) || (value.version !== NATIVE_SNAPSHOT_VERSION && value.version !== LEGACY_SNAPSHOT_VERSION && value.version !== PREVIOUS_SNAPSHOT_VERSION && value.version !== LINKED_SNAPSHOT_VERSION) ||
       !isRecord(value.tables) || !hasExactKeys(value.tables, NATIVE_SNAPSHOT_TABLES.map((spec) => spec.table))) {
     throw new SnapshotError("El formato del respaldo no coincide.");
   }
   const legacy=value.version===LEGACY_SNAPSHOT_VERSION;
-  const oldExercises=value.version!==NATIVE_SNAPSHOT_VERSION;
+  const oldExercises=legacy||value.version===PREVIOUS_SNAPSHOT_VERSION;
+  const oldMeasurements=value.version!==NATIVE_SNAPSHOT_VERSION;
   const encoder = new TextEncoder();
   let bytes = 0;
   for (const spec of NATIVE_SNAPSHOT_TABLES) {
@@ -106,7 +119,8 @@ export function validateNativeSnapshot(value: unknown): NativeSnapshot {
     // Archive log order and single-row profiles omit their source keys intentionally.
     const columns: readonly string[] = spec.columns.filter(key =>
       !(legacy && spec.table==="goals" && key==="target_weight_kg") &&
-      !(oldExercises && (spec.table==="workout_sets" || spec.table==="routine_items") && key==="exercise_id"));
+      !(oldExercises && (spec.table==="workout_sets" || spec.table==="routine_items") && key==="exercise_id") &&
+      !(oldMeasurements && ((spec.table==="workout_sets" && key==="measurement") || (spec.table==="routine_items" && key==="tracking"))));
     const identity = spec.order.filter((key) => columns.includes(key));
     for (const row of rows) {
       if (!isRecord(row) || !hasExactKeys(row, columns) ||
@@ -126,11 +140,11 @@ export function validateNativeSnapshot(value: unknown): NativeSnapshot {
   }
   // Only the precisely recognized old schema gets an explicit null. No other missing field is accepted.
   const tables = value.tables as unknown as NativeSnapshot["tables"];
-  const snapshot: NativeSnapshot = oldExercises ? {version:NATIVE_SNAPSHOT_VERSION,tables:{
+  const snapshot: NativeSnapshot = oldMeasurements ? {version:NATIVE_SNAPSHOT_VERSION,tables:{
     ...tables,
     ...(legacy ? { goals: tables.goals.map(row=>({...row,target_weight_kg:null})) } : {}),
-    workout_sets: tables.workout_sets.map(row=>({...row,exercise_id:null})),
-    routine_items: tables.routine_items.map(row=>({...row,exercise_id:null})),
+    workout_sets: tables.workout_sets.map(row=>({...row,...(oldExercises?{exercise_id:null}:{}),measurement:null})),
+    routine_items: tables.routine_items.map(row=>({...row,...(oldExercises?{exercise_id:null}:{}),tracking:null})),
   }} : value as unknown as NativeSnapshot;
   if (snapshot.tables.users.length !== 1 || snapshot.tables.user_settings.length > 1) throw new SnapshotError("Cantidad de perfiles no válida.");
   validateLinks(snapshot.tables);

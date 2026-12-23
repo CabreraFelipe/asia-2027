@@ -1,3 +1,4 @@
+import { MEASUREMENT_MODES } from "./gym-measurements";
 import { validateNativeSnapshot, SnapshotError, type NativeSnapshot, type SnapshotRow } from "./native-backup-snapshot";
 import { MAX_PHOTO_BYTES } from "./progress-photo";
 import { NATIVE_PROVENANCE_FORMAT, isNativeProvenanceKey } from "./native-backup-provenance-marker";
@@ -21,10 +22,10 @@ const rules = {
   nutrition_plans: { required: ["id","name"], integers: ["calories","protein","fat"], json: ["shares"], unique: [["legacy_ref"]] },
   photos: { required: ["id","kind","content_type","bytes","sha256","created_at"], integers: ["bytes","created_at"], enums: { kind: ["progress","scale","exercise"], content_type: ["image/png","image/jpeg","image/webp"] } },
   routines: { required: ["id","name","source","position","archived"], integers: ["position","archived"], enums: { source: ["original","custom","pro","app"], archived: [0,1] }, unique: [["legacy_ref"]] },
-  routine_items: { required: ["id","routine_id","position","exercise_name","sets"], integers: ["position","sets","rest_sec"] },
+  routine_items: { required: ["id","routine_id","position","exercise_name","sets"], integers: ["position","sets","rest_sec"], enums: { tracking: MEASUREMENT_MODES } },
   saved_foods: { required: ["id","kind","name","data"], reals: ["servings"], json: ["data"], enums: { kind: ["favorite","recipe"] }, unique: [["legacy_ref"]] },
   workout_sessions: { required: ["id","date","source","revision","created_at"], integers: ["duration_sec","created_at"], json: ["extra"], enums: { source: ["classic","pro","app"] }, unique: [["legacy_key"]] },
-  workout_sets: { required: ["id","session_id","exercise_name","exercise_order","set_order","done","kind"], integers: ["exercise_order","set_order","reps","rir","done"], reals: ["kg"], enums: { done: [0,1], kind: ["effective","warmup"] } },
+  workout_sets: { required: ["id","session_id","exercise_name","exercise_order","set_order","done","kind"], integers: ["exercise_order","set_order","reps","rir","done"], reals: ["kg"], json: ["measurement"], enums: { done: [0,1], kind: ["effective","warmup"] } },
 } satisfies Partial<Record<Table, Rule>>;
 
 const fail = (table: Table, key: string) => new SnapshotError(`El respaldo contiene un valor no válido (${table}.${key}). No se recuperó nada.`);

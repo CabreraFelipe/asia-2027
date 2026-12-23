@@ -115,7 +115,7 @@ describe("native backup payload", () => {
 it("reads a genuinely encrypted v1 archive without inventing a numerical weight and round-trips v3",async()=>{
   const current=fixture();
   current.tables.goals.push(row("goals",{id:"old",title:"Meta anterior",kind:"Peso corporal",target:"Bajar 10 kg",status:"Activa",is_primary:1,created_at:1796083200123}));
-  const old={version:"metele-native-snapshot-v1",tables:{...current.tables,goals:current.tables.goals.map(g=>Object.fromEntries(Object.entries(g).filter(([k])=>k!=="target_weight_kg"))),workout_sets:current.tables.workout_sets.map(({exercise_id,...r})=>r),routine_items:current.tables.routine_items.map(({exercise_id,...r})=>r)}};
+  const old={version:"metele-native-snapshot-v1",tables:{...current.tables,goals:current.tables.goals.map(g=>Object.fromEntries(Object.entries(g).filter(([k])=>k!=="target_weight_kg"))),workout_sets:current.tables.workout_sets.map(({exercise_id,measurement,...r})=>r),routine_items:current.tables.routine_items.map(({exercise_id,tracking,...r})=>r)}};
   const json=new TextEncoder().encode(JSON.stringify(old)),header=new Uint8Array(12);
   header.set(new TextEncoder().encode("METDATA1"));
   new DataView(header.buffer).setUint32(8,json.length);

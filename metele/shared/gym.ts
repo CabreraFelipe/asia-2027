@@ -1,5 +1,6 @@
 // Gym module: request schemas and pure helpers shared by the worker and the app.
 import { z } from "zod";
+import { measurementModeInput, measurementInput, completeMeasurement } from "./gym-measurements";
 import { validRoutineOriginId } from "./gym-routine-origin";
 import { planAssignmentInput } from "./gym-plan";
 
@@ -11,6 +12,7 @@ export const exerciseIdInput = z.string().min(1).max(200).nullable().optional();
 export const routineItemInput = z.object({
   exerciseName: z.string().trim().min(1, "Cada ejercicio necesita un nombre.").max(200),
   exerciseId: exerciseIdInput,
+  tracking: measurementModeInput.nullable().optional(),
   sets: z.number().int().min(1).max(30),
   reps: text(40),
   restSec: z.number().int().min(0).max(3600).nullable(),
@@ -34,6 +36,7 @@ export const setInput = z.object({
   rir: z.number().int().min(0).max(10).nullable(),
   done: z.boolean(),
   kind: z.enum(["effective", "warmup"]),
+  measurement: measurementInput.nullable().optional(),
 });
 
 export const MAX_SESSION_NOTE_LENGTH = 500;
@@ -140,13 +143,13 @@ export function nextCopy(sets: { kg: string; reps: string; done: boolean }[]) {
   return { index, kg: from.kg, reps: from.reps };
 }
 export function hasWorkoutActivity(session: Pick<SessionInput, "sets" | "cardio">) {
-  return Boolean(session.cardio?.trim()) || session.sets.some(isRecordedEffectiveSet);
+  return Boolean(session.cardio?.trim()) || session.sets.some(s => s.measurement == null ? isRecordedEffectiveSet(s) : s.done && s.kind === "effective" && completeMeasurement(s.measurement));
 }
 
 // New saves only: marked rows must be valid, even when other sets or cardio would qualify the workout.
 // Unfinished rows are allowed; history and old idempotent receipts are not reinterpreted.
 export function firstIncompleteMarkedSetIndex(sets: SetInput[]) {
-  return sets.findIndex((s) => s.done && !hasSetValues(s));
+  return sets.findIndex((s) => s.done && (s.measurement == null ? !hasSetValues(s) : !completeMeasurement(s.measurement)));
 }
 export function workoutCompletionIssue(session: Pick<SessionInput, "sets" | "cardio">): string | null {
   const index = firstIncompleteMarkedSetIndex(session.sets);
@@ -154,9 +157,10 @@ export function workoutCompletionIssue(session: Pick<SessionInput, "sets" | "car
     const row = session.sets[index]!;
     const number = session.sets.slice(0, index + 1).filter((s) => s.exerciseOrder === row.exerciseOrder && s.kind === row.kind).length;
     const warmup = row.kind === "warmup";
+    if (row.measurement != null) return `${row.exerciseName} · ${warmup ? "A" : "S"}${number}: completá la medición o desmarcá la serie.`;
     return `${row.exerciseName} · ${warmup ? "A" : "S"}${number}: completá el peso (0 kg si es sin carga) y las repeticiones (al menos 1), o desmarcá la ${warmup ? "aproximación" : "serie"}.`;
   }
-  return hasWorkoutActivity(session) ? null : WORKOUT_COMPLETION_REQUIRED;
+  return hasWorkoutActivity(session) ? null : session.sets.some(s => s.measurement != null) ? "Completá al menos una serie o anotá el cardio realizado." : WORKOUT_COMPLETION_REQUIRED;
 }
 
 // V10.6 default: free bar, unlimited standard pairs, 0.25 kg steps, closest lower load.
