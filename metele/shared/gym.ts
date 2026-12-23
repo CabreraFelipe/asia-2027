@@ -312,6 +312,43 @@ export function replaceDraftExercise<T extends ReplaceableDraftExercise>(exercis
 }
 
 type OrderedDraftExercise = ReplaceableDraftExercise & { group: string | null };
+
+export type DraftReplacementMode = { kind: "replace" } | { kind: "remaining"; count: number };
+
+// Only a completed prefix followed by untouched series can be split. An in-progress
+// superseries has shared round timing, so it must remain a single uninterrupted block.
+// Cap workout positions at the existing last-history query limit (60).
+export function draftReplacementMode(exercises: readonly OrderedDraftExercise[], index: number): DraftReplacementMode | null {
+  if (!Number.isInteger(index) || index < 0 || index >= exercises.length) return null;
+  const exercise = exercises[index]!;
+  if (canReplaceDraftExercise(exercise)) return { kind: "replace" };
+  if (exercise.group?.trim() || exercises.length >= 60) return null;
+  const firstPending = exercise.sets.findIndex(s => !s.done);
+  if (firstPending <= 0 || !exercise.sets.slice(0, firstPending).every(completedDraftRow) ||
+    !exercise.sets.slice(firstPending).every(blankDraftSet)) return null;
+  return { kind: "remaining", count: exercise.sets.length - firstPending };
+}
+
+// The old and new exercise have separate positions: persisted exercise IDs,
+// completed rows, warmups and session notes never migrate to the alternative.
+export function replaceWorkoutExercise<T extends OrderedDraftExercise>(exercises: readonly T[], index: number, replacement: { id: string; name: string }): { exercises: T[]; activeIndex: number } | null {
+  const mode = draftReplacementMode(exercises, index);
+  if (!mode) return null;
+  const original = exercises[index]!;
+  if (replacement.id === original.exerciseId) return null;
+  if (mode.kind === "replace") {
+    const next = replaceDraftExercise(original, replacement);
+    return next ? { exercises: exercises.map((x, i) => i === index ? next : x), activeIndex: index } : null;
+  }
+  const completed = original.sets.length - mode.count;
+  const previous = { ...original, sets: original.sets.slice(0, completed) };
+  const next = {
+    ...original, exerciseId: replacement.id, name: replacement.name, note: null, sessionNote: "", warmups: [],
+    sets: original.sets.slice(completed),
+  };
+  return { exercises: [...exercises.slice(0, index), previous, next, ...exercises.slice(index + 1)], activeIndex: index + 1 };
+}
+
 const workoutGroup = (exercise: OrderedDraftExercise) => exercise.group?.trim() || null;
 
 // A contiguous superseries is one block. Disjoint groups and started blocks stay fixed.
