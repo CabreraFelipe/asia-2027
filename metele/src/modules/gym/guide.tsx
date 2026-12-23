@@ -1,4 +1,6 @@
 import { useEffect, useId, useState } from "react";
+import { generalExerciseFor } from "../../../shared/gym-reference-library";
+import { GeneralExerciseImage, GeneralReference } from "./reference-library";
 import { exerciseVideoUrl } from "../../../shared/gym";
 import { useAccountApi } from "../../account";
 import { ApiError } from "../../api";
@@ -16,6 +18,7 @@ export function ExerciseGuide({ exerciseId, workoutName, catalog }: { exerciseId
 
 function LinkedGuide({ exerciseId, workoutName, catalog }: { exerciseId: string; workoutName: string; catalog?: CatalogRow }) {
   const api = useAccountApi();
+  const general = generalExerciseFor(workoutName);
   const id = useId();
   const [localOpen, setLocalOpen] = useState(false);
   const open = catalog?.open ?? localOpen;
@@ -48,7 +51,7 @@ function LinkedGuide({ exerciseId, workoutName, catalog }: { exerciseId: string;
     {catalog ? (
       <button type="button" className="flex min-h-16 w-full min-w-0 items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-line" aria-label={workoutName}
         aria-expanded={open} aria-controls={open ? id : undefined} onClick={toggle}>
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-night text-accent"><AppIcon name="dumbbell" /></span>
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-night text-accent">{general ? <GeneralExerciseImage key={general.key} entry={general} /> : <AppIcon name="dumbbell" />}</span>
         <span className="grid min-w-0 flex-1 gap-0.5"><span className="break-words font-bold">{workoutName}</span>
           {catalog.muscles?.length ? <span className="break-words text-xs text-soft">{catalog.muscles.join(", ")}</span> : null}</span>
         <AppIcon name={open ? "chevron-up" : "chevron-down"} className="shrink-0 text-soft" />
@@ -94,12 +97,13 @@ function GuideContent({ exercise, workoutName, showMuscles }: { exercise: GuideE
   const tech = typeof exercise.technique === "string" ? exercise.technique.trim() : "";
   const muscles = Array.isArray(exercise.muscles) ? exercise.muscles.filter((m) => typeof m === "string" && m.trim()) : [];
   const ids = exercise.photoIds ?? [];
+  const general = generalExerciseFor(exercise.name);
   return <>
     {exercise.name !== workoutName && <p className="break-words font-bold">{exercise.name}</p>}
     {showMuscles && muscles.length > 0 && <p className="break-words text-soft">{muscles.join(", ")}</p>}
-    {ids.length > 0 ? <ExercisePhotos ids={ids} name={exercise.name} /> : <p className="flex items-center gap-2 text-xs text-soft"><AppIcon name="image" className="shrink-0" />Sin fotos por ahora.</p>}
+    {ids.length > 0 ? <ExercisePhotos ids={ids} name={exercise.name} /> : general ? <GeneralReference entry={general} showTechnique={!tech} /> : <p className="flex items-center gap-2 text-xs text-soft"><AppIcon name="image" className="shrink-0" />Sin fotos por ahora.</p>}
     {tech && <p className="whitespace-pre-wrap break-words">{tech}</p>}
     {video && <a className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-line px-3 font-bold text-accent hover:bg-card" href={video} target="_blank" rel="noopener noreferrer"><AppIcon name="video" />Ver video</a>}
-    {!tech && !video && <p className="break-words text-soft">Todavía no hay técnica ni video.</p>}
+    {!tech && !video && !general && <p className="break-words text-soft">Todavía no hay técnica ni video.</p>}
   </>;
 }

@@ -8,6 +8,8 @@ import { useAccountApi, useAccountId } from "../../account";
 import { ApiError } from "../../api";
 import { useConfirmDialog } from "../../confirm-dialog";
 import { useArrowProtection } from "../../account-navigation";
+import { generalExerciseFor } from "../../../shared/gym-reference-library";
+import { GeneralWorkoutGuide } from "./reference-library";
 import { ExerciseGuide } from "./guide";
 import { ExerciseSubstitution } from "./substitution";
 import { Button, Card, Status } from "../../ui";
@@ -105,8 +107,8 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, r
         {[ex.reps && `${ex.reps} reps`, ex.restSec !== null && `descanso ${fmtRest(ex.restSec)}`, ex.group && `superserie ${ex.group}`].filter(Boolean).join(" · ")}
       </p>
       {ex.note && <p className="mt-1 text-sm text-soft">{ex.note}</p>}
-      {((showGuide && ex.exerciseId) || (onReplace && replacementMode)) && <div className="mt-2 flex min-w-0 flex-wrap items-start gap-2">
-        {showGuide && ex.exerciseId && <ExerciseGuide exerciseId={ex.exerciseId} workoutName={ex.name} />}
+      {((showGuide && (ex.exerciseId || generalExerciseFor(ex.name))) || (onReplace && replacementMode)) && <div className="mt-2 flex min-w-0 flex-wrap items-start gap-2">
+        {showGuide && (ex.exerciseId ? <ExerciseGuide exerciseId={ex.exerciseId} workoutName={ex.name} /> : <GeneralWorkoutGuide key={ex.name} name={ex.name} />)}
         {onReplace && replacementMode && <ExerciseSubstitution key={`${ex.exerciseId ?? ex.name}:${replacementMode.kind}:${replacementMode.kind === "remaining" ? replacementMode.count : 0}`} exerciseId={ex.exerciseId} remaining={replacementMode.kind === "remaining" ? replacementMode.count : undefined} onChoose={onReplace} />}
       </div>}
       {last && <LastWorkout last={last} />}

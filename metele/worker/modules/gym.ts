@@ -4,6 +4,8 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
 import { SESSION_NOTES_KEY, exerciseNotesInput, consistentExerciseNotes, type ExerciseNote, consistentExerciseLinks, createSessionInput, exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput, workoutCompletionIssue } from "../../shared/gym";
+import { sha256Hex } from "../../shared/backup-crypto";
+import { GENERAL_EXERCISES, generalExerciseFor } from "../../shared/gym-reference-library";
 import { foldExerciseSearch } from "../../shared/gym-alternatives";
 import { detectLoadRecords, linkedLoadCandidates, type LoadBaseline, type LoadRecord, plausibleRecordDay } from "../../shared/gym-records";
 import { ROUTINE_ORIGIN_KEY, routineOriginOf } from "../../shared/gym-routine-origin";
@@ -177,6 +179,20 @@ gym.get("/exercises/:id", async (c) => {
     }
   }
   return c.json({ ...publicExercise(row), photoIds });
+});
+
+gym.post("/exercises/library/:key", async (c) => {
+  const entry = GENERAL_EXERCISES.find(x => x.key === c.req.param("key"));
+  if (!entry) return notFound(c, "ese ejercicio");
+  const d = db(c.env), userId = c.get("userId");
+  const rows = await d.select().from(exercises).where(eq(exercises.userId, userId)).orderBy(asc(exercises.id));
+  const existing = rows.find(row => generalExerciseFor(row.name)?.key === entry.key);
+  if (existing) return c.json(publicExercise(existing));
+  const id = `library-${await sha256Hex(JSON.stringify([userId, entry.key]))}`;
+  const [inserted] = await d.insert(exercises).values({ id, userId, name: entry.name, technique: entry.technique, muscles: [...entry.muscles], video: null }).onConflictDoNothing({ target: exercises.id }).returning();
+  if (inserted) return c.json(publicExercise(inserted), 201);
+  const row = await d.select().from(exercises).where(and(eq(exercises.userId, userId), eq(exercises.id, id))).get();
+  return row ? c.json(publicExercise(row)) : notFound(c, "ese ejercicio");
 });
 
 gym.post("/exercises", async (c) => {
