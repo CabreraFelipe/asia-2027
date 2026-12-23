@@ -238,3 +238,91 @@ test("optional numeric weight goal appears in Progreso and Mi meta without a dea
   expect(await noOverflow(page)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("sports routine uses only explicit measurement fields, survives reload and history edit", async ({ page }) => {
+  await freshLogin(page);
+  await page.goto("/gym");
+  await page.getByRole("link", { name: "Crear mi primera rutina" }).click();
+  await page.getByLabel("Nombre", { exact: true }).fill("Velocidad y fuerza");
+  await page.getByLabel("Ejercicio", { exact: true }).fill("Sprint 20 m");
+  await page.getByLabel("Cómo lo registrás", { exact: true }).selectOption("time-distance");
+  await page.getByLabel("Series", { exact: true }).fill("1");
+  await page.getByLabel("Objetivo", { exact: true }).fill("20 m");
+  await page.getByRole("button", { name: "+ Agregar ejercicio" }).click();
+  await page.getByLabel("Ejercicio", { exact: true }).nth(1).fill("Sentadilla");
+  await page.getByLabel("Series", { exact: true }).nth(1).fill("1");
+  await page.getByRole("button", { name: "+ Agregar ejercicio" }).click();
+  await page.getByLabel("Ejercicio", { exact: true }).nth(2).fill("Plancha");
+  await page.getByLabel("Cómo lo registrás", { exact: true }).nth(2).selectOption("seconds");
+  await page.getByLabel("Series", { exact: true }).nth(2).fill("1");
+  await page.getByRole("button", { name: "Guardar rutina" }).click();
+  await expect(page.getByText(/1 serie · 20 m · Tiempo y distancia/)).toBeVisible();
+  await page.getByRole("button", { name: "Empezar entrenamiento" }).click();
+  await page.getByLabel("S1 · Distancia (m)", { exact: true }).fill("20");
+  await page.getByLabel("S1 · Tiempo (s)", { exact: true }).fill("3,42");
+  await expect(page.getByLabel("S1 · kg", { exact: true })).toHaveCount(0);
+  expect(await noOverflow(page)).toBe(true);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("metele-gym-measured-draft:v1:")).length)).toBe(1);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("metele-gym-draft:v2:")).length)).toBe(0);
+  await page.reload();
+  await expect(page.getByLabel("S1 · Tiempo (s)", { exact: true })).toHaveValue("3,42");
+  await page.getByLabel("S1 · hecha", { exact: true }).check();
+  await page.getByRole("button", { name: "Siguiente →", exact: true }).click();
+  await page.getByLabel("S1 · kg", { exact: true }).fill("20");
+  await page.getByLabel("S1 · repeticiones", { exact: true }).fill("8");
+  await page.getByLabel("S1 · hecha", { exact: true }).check();
+  await page.getByRole("button", { name: "Siguiente →", exact: true }).click();
+  await page.getByLabel("S1 · Tiempo (s)", { exact: true }).fill("30");
+  await expect(page.getByLabel("S1 · Distancia (m)", { exact: true })).toHaveCount(0);
+  await page.getByLabel("S1 · hecha", { exact: true }).check();
+  await page.getByRole("button", { name: "Finalizar y guardar" }).click();
+  await page.getByRole("dialog", { name: "¿Finalizar entrenamiento?", exact: true }).getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
+  await expect(page.getByTestId("summary-exercises")).toHaveText("3");
+  await expect(page.getByTestId("summary-sets")).toHaveText("3");
+  await expect(page.getByTestId("summary-exercise-list")).toContainText("20 m · 3,42 s");
+  await expect(page.getByTestId("summary-exercise-list")).toContainText("30 s");
+  const before = (await (await page.request.get("/api/gym/sessions")).json()).sessions[0];
+  expect(before.sets[0]).toMatchObject({ kg: null, reps: null, measurement: { mode: "time-distance", meters: 20, seconds: 3.42 } });
+  expect(before.sets[1]).toMatchObject({ kg: 20, reps: 8 });
+  expect(before.sets[2]).toMatchObject({ measurement: { mode: "seconds", seconds: 30 } });
+  await page.goto(`/gym/historial/${before.id}`);
+  await page.getByLabel("S1 · Tiempo (s)", { exact: true }).first().fill("3,21");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page).toHaveURL(/\/gym\/historial$/);
+  const after = (await (await page.request.get(`/api/gym/sessions/${before.id}`)).json());
+  expect(after.sets[0].measurement).toEqual({ mode: "time-distance", meters: 20, seconds: 3.21 });
+  expect(after.sets[1].kg).toBe(20);
+  expect(after.sets[2].measurement).toEqual({ mode: "seconds", seconds: 30 });
+  expect(await noOverflow(page)).toBe(true);
+});
+
+test("jump, sled and shot drills keep the units and allow zero successful attempts", async ({ page }) => {
+  await freshLogin(page);
+  const modes = [
+    { exerciseName: "Salto vertical", tracking: "jump-height", labels: [["Salto (cm)", "52,5"]], value: { mode: "jump-height", cm: 52.5 } },
+    { exerciseName: "Salto horizontal", tracking: "jump-distance", labels: [["Salto (cm)", "230"]], value: { mode: "jump-distance", cm: 230 } },
+    { exerciseName: "Arrastre de trineo", tracking: "load-distance", labels: [["Peso (kg)", "30"], ["Distancia (m)", "15"]], value: { mode: "load-distance", kg: 30, meters: 15 } },
+    { exerciseName: "Tiros al aro", tracking: "attempts-successes", labels: [["Intentos", "10"], ["Aciertos", "0"]], value: { mode: "attempts-successes", attempts: 10, successes: 0 } },
+  ];
+  const created = await page.request.post("/api/gym/routines", { headers: { Origin: "http://localhost:5287" }, data: { name: "Deporte", cardio: null, items: modes.map(({ exerciseName, tracking }) => ({ exerciseName, tracking, sets: 1, reps: null, restSec: 60, group: null, note: null })) } });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+  await page.goto(`/gym/rutina/${id}`);
+  await page.getByRole("button", { name: "Empezar entrenamiento" }).click();
+  for (const [i, mode] of modes.entries()) {
+    for (const [label, value] of mode.labels) await page.getByLabel(`S1 · ${label}`, { exact: true }).fill(value!);
+    await expect(page.getByLabel("S1 · RIR (opcional)", { exact: true })).toHaveCount(0);
+    await page.getByLabel("S1 · hecha", { exact: true }).check();
+    expect(await noOverflow(page)).toBe(true);
+    if (i < modes.length - 1) await page.getByRole("button", { name: "Siguiente →", exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Finalizar y guardar" }).click();
+  await page.getByRole("dialog", { name: "¿Finalizar entrenamiento?", exact: true }).getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page).toHaveURL(/\/gym\/resumen\/[^/]+$/);
+  await expect(page.getByTestId("summary-sets")).toHaveText("4");
+  await expect(page.getByTestId("summary-exercise-list")).toContainText("52,5 cm de altura");
+  await expect(page.getByTestId("summary-exercise-list")).toContainText("0/10 aciertos");
+  const result = (await (await page.request.get("/api/gym/sessions")).json()).sessions[0];
+  expect(result.sets.map((s: { measurement: unknown }) => s.measurement)).toEqual(modes.map(m => m.value));
+});

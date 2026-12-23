@@ -1,3 +1,4 @@
+import { MEASUREMENT_LABELS, MEASUREMENT_MODES, type MeasurementMode } from "../../../shared/gym-measurements";
 import { useEffect, useRef, useState } from "react";
 import { Link, type RouteObject, useNavigate, useParams, useSearchParams } from "react-router";
 import type { PlanAssignment } from "../../../shared/gym-plan";
@@ -11,7 +12,7 @@ import { AppIcon } from "../../icons";
 import { useArrowProtection } from "../../account-navigation";
 import { EditSession, GymHistory } from "./history";
 import { WorkoutSummary } from "./summary";
-import { draftFromRoutine, draftLockName, fmtRest, type Item, keyFor, loadDraft, type Routine, sameDraft, saveDraft, today } from "./model";
+import { draftFromRoutine, draftLockName, fmtRest, type Item, isDraftStorageKey, loadDraft, type Routine, sameDraft, saveDraft, today } from "./model";
 import { inputCls, Train } from "./train";
 import { GymPerformance } from "./performance";
 import { PlateCalc } from "./plate-calculator";
@@ -49,7 +50,7 @@ function GymHome() {
   useArrowProtection(starting ? "busy" : null);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => {
-    const refresh = (event: StorageEvent) => { if (event.key === keyFor(userId) || event.key === null) setDraft(loadDraft(userId)); };
+    const refresh = (event: StorageEvent) => { if (isDraftStorageKey(userId, event.key)) setDraft(loadDraft(userId)); };
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
   }, [userId]);
@@ -265,7 +266,7 @@ function RoutineDetailContent({ id }: { id: string }) {
           {r.items.map((it, i) => (
             <li key={i} className="py-2">
               <p className="font-bold">{i + 1}. {it.exerciseName}{it.group && <span className="ml-2 rounded-full bg-line px-2 py-0.5 text-xs">Superserie {it.group}</span>}</p>
-              <p className="text-sm text-soft">{it.sets} × {it.reps ?? "—"} · descanso {fmtRest(it.restSec)}</p>
+              <p className="text-sm text-soft">{it.tracking ? `${it.sets} ${it.sets === 1 ? "serie" : "series"} · ${it.reps ? it.reps + " · " : ""}${MEASUREMENT_LABELS[it.tracking]}` : `${it.sets} × ${it.reps ?? "—"}`} · descanso {fmtRest(it.restSec)}</p>
               {it.note && <p className="text-sm text-soft">{it.note}</p>}
             </li>
           ))}
@@ -288,9 +289,9 @@ function RoutineDetailContent({ id }: { id: string }) {
   );
 }
 
-type ItemForm = { exerciseName: string; exerciseId: string | null; sets: string; reps: string; restSec: string; group: string; note: string };
-const toForm = (it: Item): ItemForm => ({ exerciseName: it.exerciseName, exerciseId: it.exerciseId??null, sets: String(it.sets), reps: it.reps ?? "", restSec: it.restSec === null ? "" : String(it.restSec), group: it.group ?? "", note: it.note ?? "" });
-const blankItem = (): ItemForm => ({ exerciseName: "", exerciseId: null, sets: "3", reps: "8–12", restSec: "90", group: "", note: "" });
+type ItemForm = { exerciseName: string; exerciseId: string | null; tracking: MeasurementMode | null; sets: string; reps: string; restSec: string; group: string; note: string };
+const toForm = (it: Item): ItemForm => ({ exerciseName: it.exerciseName, exerciseId: it.exerciseId??null, tracking: it.tracking??null, sets: String(it.sets), reps: it.reps ?? "", restSec: it.restSec === null ? "" : String(it.restSec), group: it.group ?? "", note: it.note ?? "" });
+const blankItem = (): ItemForm => ({ exerciseName: "", exerciseId: null, tracking: null, sets: "3", reps: "8–12", restSec: "90", group: "", note: "" });
 const orNull = (s: string) => s.trim() || null;
 
 // Personal choices keep catalog identity. General references and free text
@@ -371,7 +372,7 @@ function RoutineForm() {
     const body = {
       name: form.name, cardio: orNull(form.cardio),
       items: form.items.map((it) => ({
-        exerciseName: it.exerciseName, exerciseId: it.exerciseId, sets: Number(it.sets), reps: orNull(it.reps),
+        exerciseName: it.exerciseName, exerciseId: it.exerciseId, tracking: it.tracking, sets: Number(it.sets), reps: orNull(it.reps),
         restSec: it.restSec.trim() === "" ? null : Number(it.restSec), group: orNull(it.group), note: orNull(it.note),
       })),
     };
@@ -409,9 +410,19 @@ function RoutineForm() {
               </span>
             </legend>
             <RoutineExerciseField index={i} item={it} catalog={catalog.data?.exercises??[]} onChange={(patch)=>setItem(i,patch)} />
+            <div className="grid gap-1.5 text-sm text-soft">
+              <label htmlFor={`it-${i}-tracking`}>Cómo lo registrás</label>
+              <select id={`it-${i}-tracking`} className="min-h-11 w-full min-w-0 rounded-xl border border-line bg-night px-3 text-base text-ink" value={it.tracking ?? ""} onChange={e => {
+                const tracking = (e.target.value || null) as MeasurementMode | null;
+                setItem(i, { tracking, ...(tracking && !it.tracking && it.reps === "8–12" ? { reps: "" } : {}) });
+              }}>
+                <option value="">Peso y repeticiones</option>
+                {MEASUREMENT_MODES.map(mode => <option key={mode} value={mode}>{MEASUREMENT_LABELS[mode]}</option>)}
+              </select>
+            </div>
             <div className="grid grid-cols-3 gap-2">
               <Field id={`it-${i}-sets`} label="Series" inputMode="numeric" required value={it.sets} onChange={(e) => setItem(i, { sets: e.target.value })} />
-              <Field id={`it-${i}-reps`} label="Reps" maxLength={40} value={it.reps} onChange={(e) => setItem(i, { reps: e.target.value })} />
+              <Field id={`it-${i}-reps`} label={it.tracking ? "Objetivo" : "Reps"} placeholder={it.tracking ? "Opcional" : undefined} maxLength={40} value={it.reps} onChange={(e) => setItem(i, { reps: e.target.value })} />
               <Field id={`it-${i}-rest`} label="Descanso (s)" inputMode="numeric" value={it.restSec} onChange={(e) => setItem(i, { restSec: e.target.value })} />
             </div>
             <div className="grid grid-cols-[6rem_1fr] gap-2">
