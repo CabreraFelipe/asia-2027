@@ -49,11 +49,13 @@ const sports = filterOptions(GENERAL_EXERCISES.flatMap(e => e.sports ?? []));
 const capabilities = filterOptions(GENERAL_EXERCISES.flatMap(e => e.capabilities ?? []));
 
 function LibraryFilter({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: string[] }) {
-  return <label className="grid min-w-0 gap-1 text-sm text-soft">{label}
-    <select value={value} onChange={e => onChange(e.target.value)} className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-night px-2 text-sm text-ink">
+  const id = useId();
+  return <div className="grid min-w-0 gap-1 text-sm text-soft">
+    <label htmlFor={id}>{label}</label>
+    <select id={id} aria-label={label} value={value} onChange={e => onChange(e.target.value)} className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-night px-2 text-sm text-ink">
       <option value="">Todos</option>{options.map(option => <option key={option} value={option}>{option}</option>)}
     </select>
-  </label>;
+  </div>;
 }
 
 export function ReferenceLibrary({ open, onToggle, entries, existing, busy, onAdd }: { open: boolean; onToggle: () => void; entries: readonly GeneralExercise[]; existing: ReadonlySet<string>; busy: string | null; onAdd: (key: string) => void }) {
