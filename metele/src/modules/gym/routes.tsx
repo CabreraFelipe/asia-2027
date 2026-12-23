@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, type RouteObject, useNavigate, useParams, useSearchParams } from "react-router";
 import type { PlanAssignment } from "../../../shared/gym-plan";
-import { GENERAL_EXERCISES, generalExerciseFor } from "../../../shared/gym-reference-library";
+import { GENERAL_EXERCISES, generalExerciseFor, generalExerciseSearchText, matchesExerciseText, matchesGeneralExercise } from "../../../shared/gym-reference-library";
 import { GeneralExerciseImage, ReferenceLibrary } from "./reference-library";
 import { ExerciseGuide, type CatalogExercise as Exercise } from "./guide";
 import { useAccountApi, useAccountId } from "../../account";
@@ -298,15 +298,13 @@ const orNull = (s: string) => s.trim() || null;
 function RoutineExerciseField({index,item,catalog,onChange}:{index:number;item:ItemForm;catalog:Exercise[];onChange:(patch:Partial<ItemForm>)=>void}) {
   const [open,setOpen]=useState(false);
   const [query,setQuery]=useState("");
-  const search=fold(query.trim());
-  const refText=(entry: typeof GENERAL_EXERCISES[number])=>[entry.name,...entry.aliases,...entry.muscles].join(" ");
   const matches=catalog.filter(x=>{
     const reference=generalExerciseFor(x.name);
-    return fold([x.name,...(x.muscles??[]),reference?refText(reference):""].join(" ")).includes(search);
+    return matchesExerciseText([x.name,...(x.muscles??[]),reference?generalExerciseSearchText(reference):""].join(" "),query);
   });
   // A saved equivalent takes precedence; distinct personal records still remain selectable.
   const savedKeys=new Set(matches.flatMap(x=>{const ref=generalExerciseFor(x.name);return ref?[ref.key]:[];}));
-  const general=GENERAL_EXERCISES.filter(x=>!savedKeys.has(x.key)&&fold(refText(x)).includes(search));
+  const general=GENERAL_EXERCISES.filter(x=>!savedKeys.has(x.key)&&matchesGeneralExercise(x,query));
   const linked=catalog.find(x=>x.id===item.exerciseId);
   return <div className="grid gap-2 min-w-0">
     <Field id={`it-${index}-name`} label="Ejercicio" placeholder="Buscá o escribí un nombre" required maxLength={200} autoComplete="off" value={item.exerciseName} onChange={e=>{
@@ -320,10 +318,11 @@ function RoutineExerciseField({index,item,catalog,onChange}:{index:number;item:I
     {open&&<div className="max-h-72 overflow-y-auto rounded-xl border border-line bg-night" id={`exercise-options-${index}`}>
       {!!general.length&&<section aria-label="Biblioteca Metele">
         <h3 className="px-3 py-2 text-xs font-bold text-soft">Biblioteca Metele</h3>
-        {general.map(entry=><button type="button" key={entry.key} aria-label={entry.name} className="flex w-full min-h-11 min-w-0 items-center gap-3 border-t border-line px-3 py-2 text-left hover:bg-line" onClick={()=>{onChange({exerciseName:entry.name,exerciseId:null});setOpen(false);}}>
+        {general.slice(0,12).map(entry=><button type="button" key={entry.key} aria-label={entry.name} className="flex w-full min-h-11 min-w-0 items-center gap-3 border-t border-line px-3 py-2 text-left hover:bg-line" onClick={()=>{onChange({exerciseName:entry.name,exerciseId:null});setOpen(false);}}>
           <span className="size-12 shrink-0"><GeneralExerciseImage entry={entry} /></span>
           <span className="grid min-w-0 flex-1 gap-0.5"><span className="break-words font-bold">{entry.name}</span><span className="break-words text-xs text-soft">{entry.muscles.join(", ")}</span></span>
         </button>)}
+        {general.length>12&&<p className="p-3 text-sm text-soft">Escribí para filtrar más ejercicios.</p>}
       </section>}
       {!!matches.length&&<section aria-label="Mis ejercicios">
         <h3 className="px-3 py-2 text-xs font-bold text-soft">Mis ejercicios</h3>
@@ -488,7 +487,7 @@ function Catalog() {
   const all = data?.exercises ?? [];
   const showLibrary = libraryOpen ?? (all.length === 0);
   const existing = new Set(all.flatMap(x => { const entry = generalExerciseFor(x.name); return entry ? [entry.key] : []; }));
-  const referenceEntries = GENERAL_EXERCISES.filter(entry => (!muscle || entry.muscles.some(m => fold(m) === muscle)) && fold([entry.name, ...entry.aliases, ...entry.muscles].join(" ")).includes(fold(q.trim())));
+  const referenceEntries = GENERAL_EXERCISES.filter(entry => (!muscle || entry.muscles.some(m => fold(m) === muscle)) && matchesGeneralExercise(entry, q));
   const muscles = [...new Map<string, string>([...all.flatMap(x => x.muscles ?? []), ...(showLibrary ? GENERAL_EXERCISES.flatMap(x => x.muscles) : [])].map(m => m.trim()).filter(Boolean).map(m => [fold(m), m] as const)).entries()].sort((a, b) => a[1].localeCompare(b[1], "es-UY"));
   const filters: [string, string][] = [["", "Todos"], ...muscles];
   const list = all.filter(x => (!muscle || x.muscles?.some(m => fold(m.trim()) === muscle)) && fold(`${x.name} ${x.muscles?.join(" ") ?? ""}`).includes(fold(q.trim())));

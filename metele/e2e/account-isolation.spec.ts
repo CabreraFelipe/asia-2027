@@ -2518,11 +2518,12 @@ test("Metele exercise library has opt-in visual references in catalog and workou
   await expect.poll(() => press.evaluate(el => el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0)).toBe(true);
   await page.getByLabel("Buscar por nombre o músculo").fill("banca");
   await expect(library.getByRole("img")).toHaveCount(1);
-  await visibleAction(library.getByRole("button", { name: "Agregar Press banca con barra" }));
+  await visibleAction(library.getByRole("button", { name: "Agregar Press banca con barra", exact: true }));
   await expect(library.getByRole("button", { name: "Press banca con barra agregado" })).toBeDisabled();
   const row = page.getByRole("button", { name: "Press banca con barra", exact: true });
   await visibleAction(row);
   await expect(page.getByTestId("exercise-guide").getByRole("region", { name: "Guía visual Metele" })).toBeVisible();
+  await expect(page.getByTestId("exercise-guide").getByRole("link", { name: "Ver video", exact: true })).toHaveAttribute("href", "https://www.youtube.com/watch?v=uRyOpJkStSI");
   const saved = (await (await page.request.get("/api/gym/exercises")).json()).exercises as { id: string; name: string }[];
   expect(saved).toHaveLength(1);
   const item = (exerciseName: string, exerciseId: string | null) => ({ exerciseId, exerciseName, sets: 1, reps: "8", restSec: 90, group: null, note: null });
@@ -2539,6 +2540,31 @@ test("Metele exercise library has opt-in visual references in catalog and workou
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
+test("expanded library filters sports and previews technique without creating exercises", async ({ page }, info) => {
+  await signIn(page, `expanded-library-${info.project.name}-${Date.now()}@test.example`);
+  await page.goto("/gym/ejercicios");
+  const lib = page.getByRole("region", { name: "Biblioteca Metele" });
+  await expect(lib.getByText("218 ejercicios", { exact: true })).toBeVisible();
+  await visibleAction(lib.getByRole("button", { name: "Ver más", exact: true }));
+  await expect(lib.getByRole("article")).toHaveCount(16);
+  await visibleAction(lib.getByRole("button", { name: "Filtros", exact: true }));
+  await lib.getByLabel("Deporte", { exact: true }).selectOption("Vóleibol");
+  await lib.getByLabel("Capacidad", { exact: true }).selectOption("Salto vertical");
+  const name = "Desplazamiento de bloqueo sin pelota";
+  await visibleAction(lib.getByRole("button", { name: `Ver técnica de ${name}`, exact: true }));
+  const guide = lib.getByRole("region", { name: "Técnica Metele" });
+  await expect(guide).toContainText("Desplazate hacia un lado");
+  const video = guide.getByRole("link", { name: "Buscar video en YouTube", exact: true });
+  await expect(video).toHaveAttribute("href", /youtube\.com\/results\?search_query=/);
+  await expect(video).toHaveAttribute("target", "_blank");
+  await expect(guide.getByRole("img")).toHaveCount(0);
+  expect((await (await page.request.get("/api/gym/exercises")).json()).exercises).toEqual([]);
+  await visibleAction(lib.getByRole("button", { name: "Limpiar filtros" }));
+  await page.getByLabel("Buscar por nombre o músculo").fill("futbol pase");
+  await expect(lib.getByRole("button", { name: "Ver técnica de Control orientado y pase", exact: true })).toBeVisible();
+  await fit(page);
+});
+
 test("can use the visual library directly in a routine without populating personal exercises", async ({ page }, info) => {
   await signIn(page, `routine-library-${info.project.name}-${Date.now()}@test.example`);
   const headers = { Origin: "http://localhost:5287" };
@@ -2546,10 +2572,10 @@ test("can use the visual library directly in a routine without populating person
   await page.getByLabel("Nombre", { exact: true }).fill("Rutina desde biblioteca");
   await visibleAction(page.getByRole("button", { name: "Elegir ejercicio", exact: true }));
   const library = page.getByRole("region", { name: "Biblioteca Metele" });
-  await expect(library.getByRole("button")).toHaveCount(4);
+  await expect(library.getByRole("button")).toHaveCount(12);
   await expect(library.getByRole("img")).toHaveCount(4);
   await page.getByLabel("Ejercicio", { exact: true }).fill("banca");
-  await expect(library.getByRole("button")).toHaveCount(1);
+  await expect(library.getByRole("button", { name: "Press banca con barra", exact: true })).toBeVisible();
   await visibleAction(library.getByRole("button", { name: "Press banca con barra", exact: true }));
   await expect(page.getByLabel("Ejercicio", { exact: true })).toHaveValue("Press banca con barra");
   await visibleAction(page.getByRole("button", { name: "Guardar rutina", exact: true }));
@@ -2565,7 +2591,7 @@ test("can use the visual library directly in a routine without populating person
   const exerciseId = (await personal.json()).id;
   await page.goto(`/gym/rutina/${id}/editar`);
   await page.getByLabel("Ejercicio", { exact: true }).fill("press banca");
-  await expect(library).toHaveCount(0);
+  await expect(library.getByRole("button", {name: "Press banca con barra", exact: true})).toHaveCount(0);
   const mine = page.getByRole("region", { name: "Mis ejercicios" });
   await visibleAction(mine.getByRole("button", { name: /Press de banca con barra.*Mi técnica de prueba/ }));
   await expect(page.getByText(/De mis ejercicios/)).toBeVisible();
