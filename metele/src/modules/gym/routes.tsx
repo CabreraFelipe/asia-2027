@@ -410,8 +410,8 @@ function RoutineForm() {
               </span>
             </legend>
             <RoutineExerciseField index={i} item={it} catalog={catalog.data?.exercises??[]} onChange={(patch)=>setItem(i,patch)} />
-            <label htmlFor={`it-${i}-tracking`} className="grid gap-1.5 text-sm text-soft">
-              Cómo lo registrás
+            <div className="grid gap-1.5 text-sm text-soft">
+              <label htmlFor={`it-${i}-tracking`}>Cómo lo registrás</label>
               <select id={`it-${i}-tracking`} className="min-h-11 w-full min-w-0 rounded-xl border border-line bg-night px-3 text-base text-ink" value={it.tracking ?? ""} onChange={e => {
                 const tracking = (e.target.value || null) as MeasurementMode | null;
                 setItem(i, { tracking, ...(tracking && !it.tracking && it.reps === "8–12" ? { reps: "" } : {}) });
@@ -419,7 +419,7 @@ function RoutineForm() {
                 <option value="">Peso y repeticiones</option>
                 {MEASUREMENT_MODES.map(mode => <option key={mode} value={mode}>{MEASUREMENT_LABELS[mode]}</option>)}
               </select>
-            </label>
+            </div>
             <div className="grid grid-cols-3 gap-2">
               <Field id={`it-${i}-sets`} label="Series" inputMode="numeric" required value={it.sets} onChange={(e) => setItem(i, { sets: e.target.value })} />
               <Field id={`it-${i}-reps`} label={it.tracking ? "Objetivo" : "Reps"} placeholder={it.tracking ? "Opcional" : undefined} maxLength={40} value={it.reps} onChange={(e) => setItem(i, { reps: e.target.value })} />
