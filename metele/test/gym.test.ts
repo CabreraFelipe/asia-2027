@@ -10,6 +10,8 @@ import manifest from "../tools/backup-fixtures/out/manifest.json";
 import { login } from "./helpers";
 import { captureNativeSnapshot } from "../worker/native-backup-snapshot";
 import { restoreInitialNativeRecords, restoreSelectedNativeRecords } from "../worker/native-backup-initial-restore";
+import type { ExerciseMeasurement } from "../shared/gym-measurements";
+import type { MeasuredPerformanceDetail, MeasuredPerformanceOption } from "../shared/gym-performance";
 import { ROUTINE_ORIGIN_KEY } from "../shared/gym-routine-origin";
 
 type Api = Awaited<ReturnType<typeof login>>["api"];
@@ -798,6 +800,11 @@ describe("sport-specific measurements", () => {
     expect(restored.tables.routine_items).toEqual(expect.arrayContaining([expect.objectContaining({tracking:"time-distance"})]));
     expect(restored.tables.workout_sets.filter(row=>row.measurement!==null)).toHaveLength(1);
     expect(JSON.parse(String(restored.tables.workout_sets.find(row=>row.measurement!==null)?.measurement))).toEqual(edited.sets[0]!.measurement);
+    const measuredPath="/api/gym/performance/measured/detail?exercise=Sprint%2020%20m&mode=time-distance";
+    expect(await (await b.api(measuredPath)).json()).toMatchObject({records:1,history:[{measurement:edited.sets[0]!.measurement}]});
+    expect((await a.api(path,{method:"DELETE",headers:{"If-Match":`"${(await (await a.api(path)).json<{revision:string}>()).revision}"`}})).status).toBe(200);
+    expect(await (await a.api(measuredPath)).json()).toEqual({name:null,mode:"time-distance",records:0,history:[]});
+    expect(await (await b.api(measuredPath)).json()).toMatchObject({records:1});
   });
 
   it("rejects incompatible values and modes without accepting an incomplete completed set", async () => {
@@ -813,5 +820,118 @@ describe("sport-specific measurements", () => {
     ];
     for (const sets of badSets) expect((await post(api, "/api/gym/sessions", { ...sprint, sets })).status).toBe(422);
     expect((await post(api, "/api/gym/sessions", { ...sprint, sets: [{ ...base, measurement: { mode: "attempts-successes", attempts: 3, successes: 0 } }] })).status).toBe(201);
+  });
+});
+
+describe("measured exercise performance",()=>{
+  const path="/api/gym/performance/measured";
+  const row=(exerciseName:string,measurement:ExerciseMeasurement,exerciseOrder:number,exerciseId:string|null=null):SessionInput["sets"][number]=>({
+    exerciseName,exerciseId,exerciseOrder,setOrder:0,kg:null,reps:null,rir:null,done:true,kind:"effective",measurement,
+  });
+  const save=async(api:Api,date:string,sets:SessionInput["sets"])=>{
+    const response=await post(api,"/api/gym/sessions",{date,name:"Mediciones",durationSec:90,cardio:null,sets});
+    expect(response.status).toBe(201);
+    return (await response.json<{id:string}>()).id;
+  };
+  const detail=async(api:Api,identity:string,mode:string)=>{
+    const r=await api(`${path}/detail?${identity}&mode=${mode}`);
+    expect(r.status).toBe(200);
+    return r.json<MeasuredPerformanceDetail>();
+  };
+  const options=async(api:Api,q="")=>{
+    const r=await api(`${path}?q=${encodeURIComponent(q)}`);
+    expect(r.status).toBe(200);
+    return r.json<{options:MeasuredPerformanceOption[];more:boolean}>();
+  };
+  it("returns six explicit modes, complete individual pairs and zero successes, in date and set order",async()=>{
+    const {api}=await login("measured-modes");
+    const values:ExerciseMeasurement[]=[
+      {mode:"time-distance",seconds:3.42,meters:20},
+      {mode:"seconds",seconds:40},
+      {mode:"load-distance",kg:0,meters:12},
+      {mode:"jump-height",cm:45},
+      {mode:"jump-distance",cm:184},
+      {mode:"attempts-successes",attempts:5,successes:0},
+    ];
+    const name="Práctica medida";
+    const first=values.map((m,i)=>row(name,m,i));
+    await save(api,"2026-12-10",first);
+    const newer=row(name,{mode:"time-distance",seconds:6.8,meters:40},0);
+    await save(api,"2026-12-11",[newer,{...newer,setOrder:1,measurement:{mode:"time-distance",seconds:3.2,meters:20}},{...newer,setOrder:2,kind:"warmup"},{...newer,setOrder:3,done:false,measurement:{mode:"time-distance",seconds:null,meters:20}}]);
+    const listed=await options(api,"practica");
+    expect(listed.more).toBe(false);
+    expect(listed.options).toHaveLength(6);
+    for(const m of values){
+      const data=await detail(api,`exercise=${encodeURIComponent(name)}`,m.mode);
+      expect(data.name).toBe(name);
+      expect(data.mode).toBe(m.mode);
+      expect(data.records).toBe(m.mode==="time-distance"?3:1);
+      expect(data.history.at(-1)?.measurement).toEqual(m);
+      if(m.mode==="time-distance")expect(data.history.map(x=>x.measurement)).toEqual([{mode:"time-distance",seconds:3.2,meters:20},newer.measurement,m]);
+      expect(listed.options.find(x=>x.mode===m.mode)?.records).toBe(data.records);
+    }
+    expect(await (await api("/api/gym/performance")).json()).toEqual({options:[],more:false});
+  });
+  it("keeps homonyms, linked ids, modes, and strength separate and isolates both session and set ownership",async()=>{
+    const a=await login("measured-person-a"),b=await login("measured-person-b");
+    const name="Salto";
+    const add=async(technique:string)=> (await (await post(a.api,"/api/gym/exercises",{name,technique,video:null,muscles:[]})).json<{id:string}>()).id;
+    const id=await add("Técnica A"),other=await add("Técnica B");
+    const m=(cm:number):ExerciseMeasurement=>({mode:"jump-height",cm});
+    const aSession=await save(a.api,"2026-12-13",[row(name,m(42),0,id),row(name,m(52),1,other),row(name,m(62),2),row(name,{mode:"jump-distance",cm:180},3,id),{...session.sets[1]!,exerciseName:name,exerciseId:id,exerciseOrder:4,measurement:null}]);
+    const bSession=await save(b.api,"2026-12-14",[row(name,m(99),0)]);
+    // Simulate inconsistent historical rows; neither a foreign parent nor a
+    // foreign child nor a foreign catalog join may disclose another account.
+    const d=db(env);
+    await d.batch([
+      d.insert(workoutSets).values({...row(name,m(88),20,id),id:crypto.randomUUID(),userId:a.userId,sessionId:bSession}),
+      d.insert(workoutSets).values({...row(name,m(77),20,id),id:crypto.randomUUID(),userId:b.userId,sessionId:aSession}),
+    ]);
+    const list=await options(a.api,name);
+    expect(list.options).toHaveLength(4);
+    expect(list.options.find(x=>x.exerciseId===id&&x.mode==="jump-height")).toMatchObject({technique:"Técnica A",records:1});
+    expect((await detail(a.api,`exerciseId=${id}`,"jump-height")).history.map(x=>x.measurement)).toEqual([m(42)]);
+    expect((await detail(a.api,`exerciseId=${other}`,"jump-height")).history.map(x=>x.measurement)).toEqual([m(52)]);
+    expect((await detail(a.api,"exercise=Salto","jump-height")).history.map(x=>x.measurement)).toEqual([m(62)]);
+    expect((await detail(a.api,`exerciseId=${id}`,"jump-distance")).history.map(x=>x.measurement)).toEqual([{mode:"jump-distance",cm:180}]);
+    expect(await detail(b.api,`exerciseId=${id}`,"jump-height")).toEqual({name:null,mode:"jump-height",records:0,history:[]});
+    expect((await options(b.api)).options).toHaveLength(1);
+    expect((await detail(b.api,"exercise=Salto","jump-height")).history.map(x=>x.measurement)).toEqual([m(99)]);
+    expect(await (await a.api(`/api/gym/performance/detail?exerciseId=${id}`)).json()).toMatchObject({maxKg:70,history:[{sets:1,reps:8}]});
+    for(const query of ["mode=jump-height","exercise=Salto","exercise=Salto&mode=strength",`exercise=Salto&exerciseId=${id}&mode=jump-height`])expect((await a.api(`${path}/detail?${query}`)).status).toBe(400);
+    expect((await a.api(`${path}?q=${"a".repeat(201)}`)).status).toBe(400);
+  });
+  it("ignores malformed JSON and invalid, incomplete, mixed, warmup and unfinished rows",async()=>{
+    const a=await login("measured-ineligible");
+    const name="Plancha";
+    const id=await save(a.api,"2026-12-10",[row(name,{mode:"seconds",seconds:12},0)]);
+    const invalid=[
+      "{", "null", "[]", '{"mode":"seconds","seconds":"40"}', '{"mode":"seconds","seconds":null}', '{"mode":"seconds","seconds":0}',
+      '{"mode":"seconds","seconds":86401}', '{"mode":"seconds","seconds":50,"other":1}', '{"mode":"attempts-successes","attempts":3,"successes":4}',
+      '{"mode":"attempts-successes","attempts":3.5,"successes":1}', '{"mode":"jump-height","cm":-1}', '{"mode":"unknown","seconds":5}',
+    ];
+    const sql="INSERT INTO workout_sets (id,user_id,session_id,exercise_name,exercise_order,set_order,kg,reps,rir,done,kind,measurement) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)";
+    await env.DB.batch([
+      ...invalid.map((raw,i)=>env.DB.prepare(sql).bind(crypto.randomUUID(),a.userId,id,name,i+1,0,null,null,null,1,"effective",raw)),
+      ...[[1,null,null,1,"effective"],[null,2,null,1,"effective"],[null,null,1,1,"effective"],[null,null,null,1,"warmup"],[null,null,null,0,"effective"]].map(([kg,reps,rir,done,kind],i)=>env.DB.prepare(sql).bind(crypto.randomUUID(),a.userId,id,name,i+30,0,kg,reps,rir,done,kind,'{"mode":"seconds","seconds":45}')),
+    ]);
+    expect((await options(a.api)).options).toMatchObject([{name,mode:"seconds",records:1}]);
+    expect(await detail(a.api,"exercise=Plancha","seconds")).toMatchObject({records:1,history:[{measurement:{mode:"seconds",seconds:12}}]});
+  });
+  it("bounds result size without hiding the total or losing the latest measurement", async()=>{
+    const a=await login("measured-limits");
+    const name="Tiempo largo";
+    const records=Array.from({length:101},(_,i)=>({...row(name,{mode:"seconds",seconds:i+1},0),setOrder:i}));
+    const others=Array.from({length:50},(_,i)=>row(`Prueba ${i}`,{mode:"seconds",seconds:3},i+1));
+    await save(a.api,"2026-12-10",[...records,...others]);
+    const list=await options(a.api);
+    expect(list.options).toHaveLength(50);
+    expect(list.more).toBe(true);
+    expect((await options(a.api,"tiempo largo")).options).toMatchObject([{records:101}]);
+    const data=await detail(a.api,"exercise=Tiempo%20largo","seconds");
+    expect(data.records).toBe(101);
+    expect(data.history).toHaveLength(100);
+    expect(data.history[0]?.measurement).toEqual({mode:"seconds",seconds:101});
+    expect(data.history.at(-1)?.measurement).toEqual({mode:"seconds",seconds:2});
   });
 });

@@ -2695,3 +2695,51 @@ test("catalog suggests measurement only on explicit selection; historic items an
   await expect(page.getByRole("button", { name: "Empezar entrenamiento" })).toBeVisible();
   await fit(page);
 });
+
+test("measured performance shows sport records separately, preserves search and pairs, and fits the screen",async({page},info)=>{
+  await signIn(page,`measured-performance-${info.project.name}-${Date.now()}@test.example`);
+  const headers={Origin:"http://localhost:5287"};
+  await page.goto("/gym/rendimiento");
+  await visibleAction(page.getByRole("link",{name:"Otras mediciones",exact:true}));
+  await expect(page.getByText("Todavía no tenés mediciones registradas.")).toBeVisible();
+  const row=(exerciseName:string,measurement:object,exerciseOrder:number,setOrder=0)=>({exerciseName,exerciseId:null,exerciseOrder,setOrder,kg:null,reps:null,rir:null,done:true,kind:"effective",measurement});
+  const save=async(date:string,sets:object[])=>{
+    expect((await page.request.post("/api/gym/sessions",{headers,data:{date,name:"Mediciones",durationSec:90,cardio:null,sets}})).status()).toBe(201);
+  };
+  await save("2026-12-14",[
+    ...Array.from({length:9},(_,i)=>row("Sprint 20 m",{mode:"time-distance",meters:20,seconds:4+i/10},0,i)),
+    row("Sprint 20 m",{mode:"seconds",seconds:45},1),
+    row("Tiros libres",{mode:"attempts-successes",attempts:5,successes:0},2),
+    {...row("Press banca",{},3),measurement:null,kg:50,reps:8},
+  ]);
+  await save("2026-12-15",[row("Sprint 20 m",{mode:"time-distance",meters:20,seconds:3.2},0)]);
+  await page.reload();
+  await page.getByLabel("Buscar ejercicio").fill("sprint");
+  await visibleAction(page.getByRole("button",{name:"Buscar",exact:true}));
+  const sprint=page.getByRole("link",{name:/Sprint 20 m.*Tiempo y distancia/});
+  await expect(sprint).toBeVisible();
+  await expect(page.getByRole("link",{name:/Sprint 20 m.*Tiempo.*1 registro/})).toBeVisible();
+  await expect(page.getByRole("link",{name:/Tiros libres/})).toHaveCount(0);
+  await visibleAction(sprint);
+  await expect(page.getByRole("heading",{name:"Sprint 20 m",exact:true})).toBeVisible();
+  await expect(page.getByText("20 m · 3,2 s",{exact:true})).toHaveCount(2);
+  await expect(page.getByText("10 registros",{exact:true})).toBeVisible();
+  await expect(page.getByText("20 m · 4 s",{exact:true})).toHaveCount(0);
+  await visibleAction(page.getByRole("button",{name:"Ver más registros",exact:true}));
+  await expect(page.getByText("20 m · 4 s",{exact:true})).toBeVisible();
+  await expect(page.getByText("45 s",{exact:true})).toHaveCount(0);
+  await expect(page.getByText(/Mayor carga|récord/i)).toHaveCount(0);
+  await expect(page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await visibleAction(page.getByRole("link",{name:"Volver a ejercicios",exact:true}));
+  await expect(page.getByLabel("Buscar ejercicio")).toHaveValue("sprint");
+  await expect(sprint).toBeVisible();
+  await page.getByLabel("Buscar ejercicio").fill("tiros");
+  await visibleAction(page.getByRole("button",{name:"Buscar",exact:true}));
+  await visibleAction(page.getByRole("link",{name:/Tiros libres/}));
+  await expect(page.getByText("0/5 aciertos",{exact:true})).toHaveCount(2);
+  await expect(page.getByText("0 % de aciertos",{exact:true})).toHaveCount(2);
+  await page.goto("/gym/rendimiento");
+  await expect(page.getByRole("link",{name:/Press banca/})).toBeVisible();
+  await expect(page.getByRole("link",{name:/Sprint 20 m|Tiros libres/})).toHaveCount(0);
+  await expect(page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
