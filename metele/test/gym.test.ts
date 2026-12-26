@@ -885,8 +885,9 @@ describe("measured exercise performance",()=>{
     const d=db(env);
     await d.batch([
       d.insert(workoutSets).values({...row(name,m(88),20,id),id:crypto.randomUUID(),userId:a.userId,sessionId:bSession}),
-      d.insert(workoutSets).values({...row(name,m(77),20,id),id:crypto.randomUUID(),userId:b.userId,sessionId:aSession}),
+      d.insert(workoutSets).values({...row(name,m(77),20),id:crypto.randomUUID(),userId:b.userId,sessionId:aSession}),
     ]);
+    await expect(env.DB.prepare("INSERT INTO workout_sets (id,user_id,session_id,exercise_name,exercise_id,exercise_order,set_order,kg,reps,rir,done,kind,measurement) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),b.userId,bSession,name,id,21,0,null,null,null,1,"effective",JSON.stringify(m(66))).run()).rejects.toThrow(/exercise reference outside account/);
     const list=await options(a.api,name);
     expect(list.options).toHaveLength(4);
     expect(list.options.find(x=>x.exerciseId===id&&x.mode==="jump-height")).toMatchObject({technique:"Técnica A",records:1});
