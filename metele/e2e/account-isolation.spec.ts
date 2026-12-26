@@ -2729,7 +2729,7 @@ test("measured performance shows sport records separately, preserves search and 
   await expect(page.getByText("20 m · 4 s",{exact:true})).toBeVisible();
   await expect(page.getByText("45 s",{exact:true})).toHaveCount(0);
   await expect(page.getByText(/Mayor carga|récord/i)).toHaveCount(0);
-  await expect(page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await visibleAction(page.getByRole("link",{name:"Volver a ejercicios",exact:true}));
   await expect(page.getByLabel("Buscar ejercicio")).toHaveValue("sprint");
   await expect(sprint).toBeVisible();
@@ -2741,5 +2741,5 @@ test("measured performance shows sport records separately, preserves search and 
   await page.goto("/gym/rendimiento");
   await expect(page.getByRole("link",{name:/Press banca/})).toBeVisible();
   await expect(page.getByRole("link",{name:/Sprint 20 m|Tiros libres/})).toHaveCount(0);
-  await expect(page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
 });
