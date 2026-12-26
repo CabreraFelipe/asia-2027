@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { MEASUREMENT_LABELS } from "../../../shared/gym-measurements";
 import { GENERAL_EXERCISES, generalExerciseFor, generalExerciseVideo, type GeneralExercise } from "../../../shared/gym-reference-library";
 import atlas from "../../assets/exercise-library-v1.webp";
 import { AppIcon } from "../../icons";
@@ -93,7 +94,7 @@ export function ReferenceLibrary({ open, onToggle, entries, existing, busy, onAd
           <div className="flex min-w-0 items-center gap-2">
             <button type="button" aria-label={`Ver técnica de ${entry.name}`} aria-expanded={expanded === entry.key} onClick={() => setExpanded(expanded === entry.key ? null : entry.key)} className="flex min-h-14 min-w-0 flex-1 items-center gap-2 text-left">
               <span className="size-12 shrink-0"><GeneralExerciseImage key={entry.key} entry={entry} /></span>
-              <span className="grid min-w-0 flex-1 gap-0.5"><span className="break-words text-sm font-bold">{entry.name}</span><span className="break-words text-xs text-soft">{entry.muscles.join(" · ")} · {entry.equipment}</span></span>
+              <span className="grid min-w-0 flex-1 gap-0.5"><span className="break-words text-sm font-bold">{entry.name}</span><span className="break-words text-xs text-soft">{entry.muscles.join(" · ")} · {entry.equipment}{entry.tracking?` · ${MEASUREMENT_LABELS[entry.tracking]}`:""}</span></span>
               <AppIcon name={expanded === entry.key ? "chevron-up" : "chevron-down"} className="shrink-0 text-soft" />
             </button>
             <button type="button" disabled={existing.has(entry.key) || busy !== null} aria-label={existing.has(entry.key) ? `${entry.name} agregado` : `Agregar ${entry.name}`} onClick={() => onAdd(entry.key)} className="min-h-11 shrink-0 rounded-lg border border-line px-2 text-sm font-bold text-accent disabled:text-soft">{existing.has(entry.key) ? "Agregado" : busy === entry.key ? "Agregando…" : "Agregar"}</button>
