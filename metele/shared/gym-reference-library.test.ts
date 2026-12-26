@@ -18,20 +18,24 @@ describe("general reference library", () => {
     expect(new Set(GENERAL_EXERCISES.map(x => x.key)).size).toBe(321);
     expect(GENERAL_EXERCISES.flatMap(x => x.tile === undefined ? [] : [x.tile])).toEqual([0, 1, 2, 3]);
     for (const entry of GENERAL_EXERCISES) {
-      expect(exerciseInput.safeParse({ name: entry.name, technique: entry.technique, muscles: [...entry.muscles], video: null }).success).toBe(true);
+      expect(exerciseInput.safeParse({ name: entry.name, technique: entry.technique, muscles: [...entry.muscles], video: entry.video ?? null }).success).toBe(true);
       expect(entry.kind).toBeTruthy();
       expect(entry.equipment).toBeTruthy();
       expect(entry.technique.length).toBeGreaterThan(35);
       for (const name of [entry.name, ...entry.aliases]) expect(generalExerciseFor(name)?.key).toBe(entry.key);
       const link = generalExerciseVideo(entry);
       expect(new URL(link.href).hostname).toBe("www.youtube.com");
-      if (link.direct) expect(new URL(link.href).pathname).toBe("/watch");
+      if (link.direct) {
+        const url = new URL(link.href);
+        expect(url.pathname).toBe("/watch");
+        expect(url.searchParams.get("v")).toMatch(/^[A-Za-z0-9_-]{11}$/);
+      }
       else {
         expect(new URL(link.href).pathname).toBe("/results");
         expect(new URL(link.href).searchParams.get("search_query")).toContain(entry.name);
       }
     }
-    expect(GENERAL_EXERCISES.filter(e => generalExerciseVideo(e).direct)).toHaveLength(44);
+    expect(GENERAL_EXERCISES.filter(e => generalExerciseVideo(e).direct)).toHaveLength(312);
   });
   it("suggests the six explicit recording modes without changing the original catalog", () => {
     const measured = GENERAL_EXERCISES.filter(e => e.tracking);
@@ -47,8 +51,19 @@ describe("general reference library", () => {
     expect(generalExerciseFor("Tiros libres")?.tracking).toBe("attempts-successes");
     expect(generalExerciseFor("Salto horizontal")?.tracking).toBeUndefined();
     expect(generalExerciseVideo(generalExerciseFor("CMJ")!).direct).toBe(true);
-    expect(generalExerciseVideo(generalExerciseFor("Sprint de 40 metros")!).direct).toBe(false);
+    expect(generalExerciseVideo(generalExerciseFor("Sprint de 40 metros")!).direct).toBe(true);
+    expect(generalExerciseVideo(generalExerciseFor("Desplazamiento en estrella")!).direct).toBe(false);
+    expect(generalExerciseFor("Sprint 20 m")?.kind).toBe("Velocidad");
+    expect(generalExerciseFor("Aceleración de 10 metros")?.kind).toBe("Velocidad");
     expect(matchesGeneralExercise(generalExerciseFor("CMJ")!, "voLEIbol salto vertical")).toBe(true);
+  });
+  it("keeps links specific to the movement and preserves searches where no direct technique is selected", () => {
+    expect(generalExerciseVideo(generalExerciseFor("Curl femoral sentado")!)).toEqual({ direct: true, href: "https://www.youtube.com/watch?v=kU6YEyUzPcA" });
+    expect(generalExerciseVideo(generalExerciseFor("Curl femoral tumbado")!)).toEqual({ direct: true, href: "https://www.youtube.com/watch?v=9xbBr5Ytl8c" });
+    expect(generalExerciseVideo(generalExerciseFor("Aducción de cadera en máquina")!).href).not.toBe(generalExerciseVideo(generalExerciseFor("Abducción de cadera en máquina")!).href);
+    expect(generalExerciseVideo(generalExerciseFor("Natación pecho")!).direct).toBe(true);
+    expect(generalExerciseVideo(generalExerciseFor("Desplazamiento en estrella")!).direct).toBe(false);
+    expect(GENERAL_EXERCISES.filter(e => !generalExerciseVideo(e).direct)).toHaveLength(9);
   });
   it("matches sport, capacity and equipment without conflating identities or measured drills", () => {
     const jump = generalExerciseFor("Salto vertical")!;
