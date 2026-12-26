@@ -2120,6 +2120,8 @@ test("explicitly applies attainable warmups to blank rows only, without changing
   await visibleAction(calculator);
   await visibleAction(page.getByRole("button", { name: "Finalizar y guardar", exact: true }));
   await confirmFinish(page);
+  // The dialog closes before the asynchronous save commits. Wait for its confirmed summary.
+  await expect(page.getByTestId("summary-sets")).toHaveText("1");
   const sessions = (await (await page.request.get("/api/gym/sessions")).json()).sessions;
   expect(sessions[0].sets).toMatchObject([
     { kind: "warmup", kg: 20, reps: 8, done: true },
