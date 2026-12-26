@@ -35,7 +35,13 @@ export function WorkoutSummary() {
 function RecordNotice({ records }: { records: LoadRecord[] }) {
   if (!records.length) return null;
   return <section className="rounded-card border border-accent/50 bg-card p-5" aria-labelledby="workout-record-title" data-testid="summary-load-records">
-    <h2 id="workout-record-title" className="text-lg font-extrabold text-accent">{records.length === 1 ? "¡Nuevo récord!" : "¡Nuevos récords!"}</h2>
+    <div className="flex items-center justify-between gap-2">
+      <h2 id="workout-record-title" className="min-w-0 text-lg font-extrabold text-accent">{records.length === 1 ? "¡Nuevo récord!" : "¡Nuevos récords!"}</h2>
+      <span aria-hidden="true" className="metele-record-celebration" data-testid="record-celebration">
+        <span className="metele-record-star">✦</span>
+        {Array.from({ length: 8 }, (_, i) => <span key={i} className="metele-record-particle" />)}
+      </span>
+    </div>
     <ul className="divide-y divide-line">
       {records.map((record) => {
         const { before, after } = recordWeights(record.previousKg, record.kg);
