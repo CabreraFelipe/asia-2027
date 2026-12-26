@@ -1,3 +1,4 @@
+import { distinctMeasuredReferences, measuredReferenceRequest, type MeasuredReferenceResponse } from "../../shared/gym-measured-reference";
 import { completeMeasurement, consistentMeasurements, measurementInput, measurementModeInput, type MeasurementMode } from "../../shared/gym-measurements";
 import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, max, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -583,4 +584,52 @@ gym.get("/performance/measured/detail", async c => {
   });
   const data:MeasuredPerformanceDetail={name:overall[0]?.name??null,mode:mode.data,records:overall[0]?.records??0,history};
   return c.json(data);
+});
+
+// Read-only lookup for the active workout. A single bounded request handles all
+// distinct identities and modes, without a query per exercise or per series.
+gym.post("/last/measured", async c => {
+  const b=await body(c,measuredReferenceRequest);
+  if(b.error)return b.error;
+  const references=distinctMeasuredReferences(b.data.references);
+  const d=db(c.env),userId=c.get("userId");
+  const rows=await d.all<{slot:number;sessionId:string;date:string;total:number;raw:string}>(sql`
+    with requested as (
+      select cast(key as integer) as slot, json_extract(value,'$.exerciseId') as exercise_id,
+        json_extract(value,'$.name') as exercise_name, json_extract(value,'$.mode') as mode
+      from json_each(${JSON.stringify(references)})
+    ), matching as (
+      select requested.slot, ${workoutSessions.id} as session_id, ${workoutSessions.date} as date,
+        ${workoutSets.id} as set_id, ${workoutSets.exerciseOrder} as exercise_order, ${workoutSets.setOrder} as set_order,
+        ${workoutSets.measurement} as raw,
+        dense_rank() over (partition by requested.slot order by ${workoutSessions.date} desc, ${workoutSessions.createdAt} desc, ${workoutSessions.id} desc) as session_rank
+      from requested
+      join ${workoutSets} on (
+        (requested.exercise_id is not null and ${workoutSets.exerciseId}=requested.exercise_id)
+        or (requested.exercise_id is null and ${workoutSets.exerciseId} is null and ${workoutSets.exerciseName}=requested.exercise_name)
+      )
+      join ${workoutSessions} on ${workoutSessions.id}=${workoutSets.sessionId}
+      where ${workoutSets.userId}=${userId} and ${workoutSessions.userId}=${userId}
+        and ${workoutSessions.date}<=${b.data.day} and ${measuredMode}=requested.mode and ${measuredEligible}
+    ), latest as (
+      select slot, session_id, date, raw, count(*) over (partition by slot) as total,
+        row_number() over (partition by slot order by exercise_order desc, set_order desc, set_id desc) as ordinal
+      from matching where session_rank=1
+    )
+    select slot, session_id as "sessionId", date, total, raw from latest where ordinal<=12 order by slot,ordinal
+  `);
+  const groups=Map.groupBy(rows,row=>row.slot);
+  const result:MeasuredReferenceResponse={results:references.map((reference,slot)=>{
+    const group=groups.get(slot)??[],first=group[0];
+    if(!first)return {reference,workout:null};
+    const measurements=group.flatMap(row=>{
+      let value:unknown;
+      try{value=JSON.parse(row.raw);}catch{return [];}
+      const parsed=measurementInput.safeParse(value);
+      return parsed.success&&parsed.data.mode===reference.mode&&completeMeasurement(parsed.data)?[parsed.data]:[];
+    });
+    return {reference,workout:measurements.length===group.length
+      ?{sessionId:first.sessionId,date:first.date,total:first.total,measurements}:null};
+  })};
+  return c.json(result);
 });

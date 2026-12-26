@@ -2120,6 +2120,8 @@ test("explicitly applies attainable warmups to blank rows only, without changing
   await visibleAction(calculator);
   await visibleAction(page.getByRole("button", { name: "Finalizar y guardar", exact: true }));
   await confirmFinish(page);
+  // The dialog closes before the asynchronous save commits. Wait for its confirmed summary.
+  await expect(page.getByTestId("summary-sets")).toHaveText("1");
   const sessions = (await (await page.request.get("/api/gym/sessions")).json()).sessions;
   expect(sessions[0].sets).toMatchObject([
     { kind: "warmup", kg: 20, reps: 8, done: true },
@@ -2742,4 +2744,61 @@ test("measured performance shows sport records separately, preserves search and 
   await expect(page.getByRole("link",{name:/Press banca/})).toBeVisible();
   await expect(page.getByRole("link",{name:/Sprint 20 m|Tiros libres/})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
+
+test("training shows the previous measured workout without filling today's sets or mixing modes and identities",async({page},info)=>{
+  await signIn(page,`measured-reference-${info.project.name}-${Date.now()}@test.example`);
+  const headers={Origin:"http://localhost:5287"},name="Sprint de prueba";
+  const created=await page.request.post("/api/gym/exercises",{headers,data:{name,technique:"Prueba de velocidad",video:null,muscles:[]}});
+  expect(created.status()).toBe(201);
+  const {id}=await created.json();
+  const row=(measurement:object,exerciseOrder:number,setOrder:number,exerciseId:string|null=id,exerciseName=name)=>({exerciseName,exerciseId,exerciseOrder,setOrder,kg:null,reps:null,rir:null,done:true,kind:"effective",measurement});
+  const prior=await page.request.post("/api/gym/sessions",{headers,data:{date:"2000-12-14",name:"Prueba anterior",durationSec:90,cardio:null,sets:[
+    row({mode:"time-distance",meters:20,seconds:4.5},0,0),
+    row({mode:"time-distance",meters:20,seconds:3.25},0,1),
+    {...row({mode:"time-distance",meters:20,seconds:9},0,2),kind:"warmup"},
+    {...row({mode:"time-distance",meters:20,seconds:8},0,3),done:false},
+    row({mode:"seconds",seconds:45},1,0),
+    row({mode:"seconds",seconds:77},2,0,null),
+    row({mode:"attempts-successes",attempts:5,successes:0},3,0,null,"Tiros de prueba"),
+  ]}});
+  expect(prior.status()).toBe(201);
+  const item=(exerciseName:string,tracking:string,exerciseId:string|null)=>({exerciseName,exerciseId,tracking,sets:2,reps:null,restSec:60,group:null,note:null});
+  const routine=await page.request.post("/api/gym/routines",{headers,data:{name:"Rutina de mediciones",cardio:null,items:[
+    item(name,"time-distance",id),item(name,"time-distance",null),item(name,"seconds",id),item("Tiros de prueba","attempts-successes",null),
+  ]}});
+  expect(routine.status()).toBe(201);
+  await page.goto(`/gym/rutina/${(await routine.json()).id}`);
+  await visibleAction(page.getByRole("button",{name:"Empezar entrenamiento",exact:true}));
+  const active=page.getByRole("region",{name:`Ejercicio activo: ${name}`});
+  const reference=active.locator("details").filter({has:page.getByText("Última vez",{exact:true})});
+  await expect(reference.locator("summary")).toContainText("20 m · 3,25 s");
+  await expect(active.getByLabel("S1 · Distancia (m)",{exact:true})).toHaveValue("");
+  await expect(active.getByLabel("S1 · Tiempo (s)",{exact:true})).toHaveValue("");
+  await expect(active.getByLabel("S1 · hecha",{exact:true})).not.toBeChecked();
+  await visibleAction(reference.locator("summary"));
+  await expect(reference.getByRole("listitem")).toHaveText(["20 m · 4,5 s","20 m · 3,25 s"]);
+  await expect(reference.getByText(/20 m · [89] s/)).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await active.getByLabel("S1 · Tiempo (s)",{exact:true}).fill("3,1");
+  await expect(reference.locator("summary")).toContainText("20 m · 3,25 s");
+  const next=page.getByRole("button",{name:"Siguiente →",exact:true});
+  await visibleAction(next);
+  await expect(active.getByRole("heading",{name:`2. ${name}`,exact:true})).toBeVisible();
+  await expect(active.getByText("Última vez",{exact:true})).toHaveCount(0);
+  await expect(active.getByLabel("S1 · Tiempo (s)",{exact:true})).toHaveValue("");
+  await visibleAction(next);
+  await expect(active.getByRole("heading",{name:`3. ${name}`,exact:true})).toBeVisible();
+  await expect(active.getByText("45 s",{exact:true})).toBeVisible();
+  await expect(active.getByText("77 s",{exact:true})).toHaveCount(0);
+  await expect(active.getByLabel("S1 · Tiempo (s)",{exact:true})).toHaveValue("");
+  await visibleAction(next);
+  const shots=page.getByRole("region",{name:"Ejercicio activo: Tiros de prueba"});
+  await expect(shots.getByText("0/5 aciertos",{exact:true})).toBeVisible();
+  await expect(shots.getByLabel("S1 · Aciertos",{exact:true})).toHaveValue("");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await page.reload();
+  // A reload restores the draft, not historical values into editable inputs.
+  await expect(active.getByLabel("S1 · Tiempo (s)",{exact:true})).toHaveValue("3,1");
+  await expect(reference.locator("summary")).toContainText("20 m · 3,25 s");
 });
