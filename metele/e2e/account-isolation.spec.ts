@@ -1521,7 +1521,9 @@ test("chooses the exact catalog exercise, keeps it after reload and saves the li
 });
 
 
-test("new linked load record appears once in the fresh summary, but not after navigation or a tie", async ({ page }, info) => {
+for (const reducedMotion of [false, true]) {
+test(`new linked load record appears once in the fresh summary, but not after navigation or a tie (${reducedMotion ? "reduced motion" : "standard motion"})`, async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: reducedMotion ? "reduce" : "no-preference" });
   await signIn(page, `record-feedback-${info.project.name}-${Date.now()}@test.example`);
   const headers = { Origin: "http://localhost:5287" };
   const exercise = await page.request.post("/api/gym/exercises", { headers, data: { name: "Remo sintético", technique: "Polea", muscles: ["Espalda"], video: null } });
@@ -1541,6 +1543,7 @@ test("new linked load record appears once in the fresh summary, but not after na
     await expect(page.getByTestId("summary-sets")).toHaveText("1");
   };
   const notice = page.getByTestId("summary-load-records");
+  const celebration = page.getByTestId("record-celebration");
   await complete("42");
   await expect(notice).toHaveCount(0);
   await complete("45");
@@ -1549,6 +1552,16 @@ test("new linked load record appears once in the fresh summary, but not after na
   await expect(notice).toContainText("Remo sintético");
   await expect(notice).toContainText("45 kg");
   await expect(notice).toContainText("Antes: 42 kg");
+  await expect(celebration).toHaveAttribute("aria-hidden", "true");
+  await expect(celebration).toHaveCSS("pointer-events", "none");
+  const particles = celebration.locator(".metele-record-particle");
+  await expect(particles).toHaveCount(8);
+  for (const particle of await particles.all()) {
+    await expect(particle).toHaveCSS("animation-name", reducedMotion ? "none" : "metele-record-burst");
+    if (!reducedMotion) await expect(particle).toHaveCSS("animation-iteration-count", "1");
+    await expect(particle).toHaveCSS("opacity", "0");
+  }
+  await expect(celebration.locator(".metele-record-star")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   const savedSummaryUrl = page.url();
   await visibleAction(page.getByRole("link", { name: "Volver a Gym", exact: true }));
@@ -1564,7 +1577,9 @@ test("new linked load record appears once in the fresh summary, but not after na
   await expect(notice).toHaveCount(0);
   await complete("45");
   await expect(notice).toHaveCount(0);
+  await expect(celebration).toHaveCount(0);
 });
+}
 
 test("the active exercise opens only its linked guide and keeps the workout and rest running", async ({ page }, info) => {
   await signIn(page, `exercise-guide-${info.project.name}-${Date.now()}@test.example`);

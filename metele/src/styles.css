@@ -40,6 +40,51 @@ body { margin: 0; font-family: var(--font-sans); -webkit-font-smoothing: antiali
 }
 .metele-motion-collapse[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
 
+/* A small, one-shot burst confined to the confirmed record notice. */
+.metele-record-celebration {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 2rem;
+  flex: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+.metele-record-star {
+  color: var(--color-accent);
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.metele-record-particle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 7px;
+  margin: -3.5px 0 0 -2px;
+  border-radius: 1px;
+  background: var(--color-accent);
+  opacity: 0;
+}
+.metele-record-particle:nth-of-type(2) { --dx: -25px; --dy: -9px; --spin: -100deg; }
+.metele-record-particle:nth-of-type(3) { --dx: -18px; --dy: 10px; --spin: 80deg; background: var(--color-soft); }
+.metele-record-particle:nth-of-type(4) { --dx: -12px; --dy: -12px; --spin: -35deg; background: var(--color-ink); }
+.metele-record-particle:nth-of-type(5) { --dx: 12px; --dy: 12px; --spin: 90deg; }
+.metele-record-particle:nth-of-type(6) { --dx: 17px; --dy: -11px; --spin: 140deg; background: var(--color-ink); }
+.metele-record-particle:nth-of-type(7) { --dx: 25px; --dy: 5px; --spin: 50deg; }
+.metele-record-particle:nth-of-type(8) { --dx: -26px; --dy: 5px; --spin: -65deg; background: var(--color-ink); }
+.metele-record-particle:nth-of-type(9) { --dx: 26px; --dy: -5px; --spin: 100deg; background: var(--color-soft); }
+@keyframes metele-record-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.5); }
+  18% { opacity: 1; }
+  65% { opacity: 0.85; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(0.65); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .metele-record-particle { animation: metele-record-burst 950ms var(--motion-ease) 1 both; }
+}
+
 /* Navigation feedback preserves the existing tab dimensions and touch targets. */
 .metele-tab {
   position: relative;
