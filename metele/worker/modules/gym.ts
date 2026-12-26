@@ -1,10 +1,10 @@
-import { consistentMeasurements } from "../../shared/gym-measurements";
+import { completeMeasurement, consistentMeasurements, measurementInput, measurementModeInput, type MeasurementMode } from "../../shared/gym-measurements";
 import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, max, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
-import type { PerformanceDetail, PerformanceOption } from "../../shared/gym-performance";
+import type { MeasuredPerformanceDetail, MeasuredPerformanceOption, PerformanceDetail, PerformanceOption } from "../../shared/gym-performance";
 import { SESSION_NOTES_KEY, exerciseNotesInput, consistentExerciseNotes, type ExerciseNote, consistentExerciseLinks, createSessionInput, exerciseInput, type RoutineInput, routineInput, type SetInput, sessionInput, workoutCompletionIssue } from "../../shared/gym";
 import { sha256Hex } from "../../shared/backup-crypto";
 import { GENERAL_EXERCISES, generalExerciseFor } from "../../shared/gym-reference-library";
@@ -516,5 +516,71 @@ gym.get("/performance/detail", async c => {
       .innerJoin(workoutSessions,eq(workoutSessions.id,workoutSets.sessionId)).where(where).groupBy(workoutSessions.date).orderBy(desc(workoutSessions.date)).limit(30),
   ]);
   const data: PerformanceDetail={name:overall[0]?.name??null,maxKg:overall[0]?.maxKg??null,days:overall[0]?.days??0,history};
+  return c.json(data);
+});
+
+// Measured performance is independent of strength and remains read-only.
+// Guard every JSON operation, including when older/restored rows contain malformed text.
+const safeMeasurement = sql`case when json_valid(${workoutSets.measurement}) then ${workoutSets.measurement} else null end`;
+const measuredMode = sql<MeasurementMode>`json_extract(${safeMeasurement}, '$.mode')`;
+const measuredSize = sql`(select count(*) from json_each(${safeMeasurement}))`;
+type NumericField = "seconds" | "meters" | "kg" | "cm" | "attempts" | "successes";
+const measurementValue = (field: NumericField) => sql`json_extract(${safeMeasurement}, ${sql.raw("'$."+field+"'")})`;
+function measuredNumber(field: NumericField, upper: number, minimum = 0, inclusive = false, integers = false) {
+  const value = measurementValue(field);
+  const type = sql`json_type(${safeMeasurement}, ${sql.raw("'$."+field+"'")})`;
+  return sql`(${type} in ('integer','real') and ${inclusive ? sql`${value} >= ${minimum}` : sql`${value} > ${minimum}`} and ${value} <= ${upper}${integers ? sql` and ${value} = cast(${value} as integer)` : sql``})`;
+}
+const measuredSeconds = measuredNumber("seconds",86400);
+const measuredMeters = measuredNumber("meters",1000000);
+const jumpCm = measuredNumber("cm",10000);
+// Match the strict shared measurement schema: exact keys, numeric bounds, no
+// partial records, no mixed strength fields, and no more successes than attempts.
+const measuredEligible = and(
+  eq(workoutSets.done,true),eq(workoutSets.kind,"effective"),
+  isNull(workoutSets.kg),isNull(workoutSets.reps),isNull(workoutSets.rir),
+  sql`json_type(${safeMeasurement}) = 'object' and (case ${measuredMode}
+    when 'time-distance' then ${measuredSize} = 3 and ${measuredSeconds} and ${measuredMeters}
+    when 'seconds' then ${measuredSize} = 2 and ${measuredSeconds}
+    when 'load-distance' then ${measuredSize} = 3 and ${measuredNumber("kg",1000,0,true)} and ${measuredMeters}
+    when 'jump-height' then ${measuredSize} = 2 and ${jumpCm}
+    when 'jump-distance' then ${measuredSize} = 2 and ${jumpCm}
+    when 'attempts-successes' then ${measuredSize} = 3 and ${measuredNumber("attempts",10000,1,true,true)} and ${measuredNumber("successes",10000,0,true,true)} and ${measurementValue("successes")} <= ${measurementValue("attempts")}
+    else 0 end)`,
+);
+gym.get("/performance/measured", async c => {
+  const q = z.string().trim().max(200).safeParse(c.req.query("q") ?? "");
+  if (!q.success) return c.json({error:"La búsqueda es demasiado larga."},400);
+  const d=db(c.env),userId=c.get("userId");
+  const rows=await d.select({exerciseId:workoutSets.exerciseId,name:sql<string>`max(${performanceName})`,technique:sql<string|null>`max(${exercises.technique})`,mode:measuredMode,lastDay:sql<string>`max(${workoutSessions.date})`,records:sql<number>`count(*)`})
+    .from(workoutSets).innerJoin(workoutSessions,eq(workoutSessions.id,workoutSets.sessionId)).leftJoin(exercises,catalogJoin)
+    .where(and(eq(workoutSets.userId,userId),eq(workoutSessions.userId,userId),measuredEligible,performanceSearch(q.data)))
+    .groupBy(workoutSets.exerciseId,performanceKey,measuredMode)
+    .orderBy(desc(max(workoutSessions.date)),asc(workoutSets.exerciseId),asc(performanceKey),asc(measuredMode)).limit(51);
+  const options:MeasuredPerformanceOption[]=rows.slice(0,50).map(row=>({...row,technique:row.technique?.slice(0,80)??null}));
+  return c.json({options,more:rows.length>50});
+});
+gym.get("/performance/measured/detail", async c => {
+  const id=c.req.query("exerciseId"), name=c.req.query("exercise");
+  const mode=measurementModeInput.safeParse(c.req.query("mode"));
+  if ((id===undefined)===(name===undefined) || !z.string().min(1).max(200).safeParse(id??name).success || !mode.success) return c.json({error:"Elegí un ejercicio y una medición."},400);
+  const d=db(c.env),userId=c.get("userId");
+  const match=id!==undefined?eq(workoutSets.exerciseId,id):and(isNull(workoutSets.exerciseId),eq(workoutSets.exerciseName,name!));
+  const where=and(eq(workoutSets.userId,userId),eq(workoutSessions.userId,userId),measuredEligible,match,eq(measuredMode,mode.data));
+  const [overall,rows]=await d.batch([
+    d.select({name:sql<string|null>`max(${performanceName})`,records:sql<number>`count(*)`}).from(workoutSets)
+      .innerJoin(workoutSessions,eq(workoutSessions.id,workoutSets.sessionId)).leftJoin(exercises,catalogJoin).where(where),
+    d.select({id:workoutSets.id,date:workoutSessions.date,raw:sql<string>`${workoutSets.measurement}`}).from(workoutSets)
+      .innerJoin(workoutSessions,eq(workoutSessions.id,workoutSets.sessionId)).where(where)
+      .orderBy(desc(workoutSessions.date),desc(workoutSessions.createdAt),desc(workoutSessions.id),desc(workoutSets.exerciseOrder),desc(workoutSets.setOrder),desc(workoutSets.id)).limit(100),
+  ]);
+  const history=rows.flatMap(({raw,...row})=>{
+    // Validate again at the response boundary, without Drizzle decoding untrusted JSON.
+    let value:unknown;
+    try{value=JSON.parse(raw);}catch{return [];}
+    const parsed=measurementInput.safeParse(value);
+    return parsed.success&&parsed.data.mode===mode.data&&completeMeasurement(parsed.data)?[{...row,measurement:parsed.data}]:[];
+  });
+  const data:MeasuredPerformanceDetail={name:overall[0]?.name??null,mode:mode.data,records:overall[0]?.records??0,history};
   return c.json(data);
 });
