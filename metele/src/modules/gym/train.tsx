@@ -1,3 +1,4 @@
+import { distinctMeasuredReferences, measuredReferenceFor, measuredReferenceKey, type MeasuredReferenceResponse, type MeasuredReferenceWorkout } from "../../../shared/gym-measured-reference";
 import { emptyMeasurement, FIELD_LABELS, MEASUREMENT_FIELDS, type MeasurementField, type MeasurementMode } from "../../../shared/gym-measurements";
 import { validRoutineOriginId } from "../../../shared/gym-routine-origin";
 import { useEffect, useId, useRef, useState } from "react";
@@ -15,7 +16,7 @@ import { ExerciseGuide } from "./guide";
 import { ExerciseSubstitution } from "./substitution";
 import { Button, Card, Status } from "../../ui";
 import { PlateCalc } from "./plate-calculator";
-import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, isDraftStorageKey, loadDraft, sameDraft, saveDraft, setText, today, toExerciseNotes, toSets } from "./model";
+import { type Draft, type DraftExercise, type DraftSet, emptySet, fmtKg, fmtRest, invalid, type Last, draftLockName, isDraftStorageKey, loadDraft, measurementText, sameDraft, saveDraft, setText, today, toExerciseNotes, toSets } from "./model";
 
 export const inputCls = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-night px-2 text-base text-ink";
 
@@ -98,10 +99,35 @@ function LastWorkout({ last }: { last: Last }) {
   );
 }
 
+function LastMeasuredWorkout({last}:{last:MeasuredReferenceWorkout}) {
+  const latest=last.measurements[0];
+  if(!latest)return null;
+  const content=<span className="grid min-w-0 flex-1 gap-1">
+    <span className="flex flex-wrap items-baseline gap-x-2 text-xs">
+      <span className="font-bold text-ink">Última vez</span>
+      <span className="text-soft">{new Date(`${last.date}T12:00:00`).toLocaleDateString("es-UY",{day:"numeric",month:"short",year:"numeric"})}</span>
+    </span>
+    <span className="break-words text-sm font-bold text-ink">{measurementText(latest)}</span>
+  </span>;
+  if(last.measurements.length===1)return <div className="mt-3 rounded-xl bg-night px-3 py-2">{content}</div>;
+  return <details className="group mt-3 rounded-xl bg-night">
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
+      {content}
+      <span aria-hidden className="shrink-0 text-soft transition-transform group-open:rotate-180">▾</span>
+    </summary>
+    <div className="border-t border-line px-3 py-3">
+      {last.total>last.measurements.length&&<p className="mb-2 text-xs text-soft">Últimas {last.measurements.length} de {last.total} mediciones.</p>}
+      <ol className="grid gap-2 text-sm text-soft">
+        {last.measurements.toReversed().map((measurement,index)=><li key={index} className="break-words tabular-nums">{measurementText(measurement)}</li>)}
+      </ol>
+    </div>
+  </details>;
+}
+
 const BAR_NAME = /barra/i;
 
-export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, replacementMode, onReplace, onApplyWarmups, showSessionNote = false }: {
-  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; showGuide?: boolean; replacementMode?: DraftReplacementMode | null; onReplace?: (choice: { id: string; name: string }) => boolean; onApplyWarmups?: (suggestions: readonly WarmupSuggestion[]) => boolean; showSessionNote?: boolean;
+export function ExerciseEditor({ ex, index, onChange, last, lastMeasured, showGuide = false, replacementMode, onReplace, onApplyWarmups, showSessionNote = false }: {
+  ex: DraftExercise; index: number; onChange: (e: DraftExercise) => void; last?: Last | null; lastMeasured?: MeasuredReferenceWorkout | null; showGuide?: boolean; replacementMode?: DraftReplacementMode | null; onReplace?: (choice: { id: string; name: string }) => boolean; onApplyWarmups?: (suggestions: readonly WarmupSuggestion[]) => boolean; showSessionNote?: boolean;
 }) {
   const setAt = (key: "sets" | "warmups", i: number) => (s: DraftSet) => {
     onChange({ ...ex, [key]: ex[key].map((x, j) => (j === i ? s : x)) });
@@ -127,6 +153,7 @@ export function ExerciseEditor({ ex, index, onChange, last, showGuide = false, r
         {onReplace && replacementMode && <ExerciseSubstitution key={`${ex.exerciseId ?? ex.name}:${replacementMode.kind}:${replacementMode.kind === "remaining" ? replacementMode.count : 0}`} exerciseId={ex.exerciseId} remaining={replacementMode.kind === "remaining" ? replacementMode.count : undefined} onChoose={onReplace} />}
       </div>}
       {last && !ex.tracking && <LastWorkout last={last} />}
+      {lastMeasured && ex.tracking && <LastMeasuredWorkout key={JSON.stringify([lastMeasured.sessionId,ex.exerciseId??ex.name,ex.tracking])} last={lastMeasured} />}
 
       <div className="mt-4 grid min-w-0 gap-2">
         <SeriesCount label={ex.tracking ? "Calentamiento" : "Aproximaciones"} singular={ex.tracking ? "calentamiento" : "aproximación"} count={ex.warmups.length}
@@ -217,6 +244,7 @@ export function Train() {
   const [lock, setLock] = useState<"checking" | "owned" | "busy" | "interrupted" | "unsupported">("checking");
   const [attempt, setAttempt] = useState(0);
   const [last, setLast] = useState<Record<string, Last | null> | null>(null);
+  const [measuredLast,setMeasuredLast]=useState<{account:string;query:string;values:Map<string,MeasuredReferenceWorkout|null>}|null>(null);
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   useArrowProtection(saving ? "busy" : null);
@@ -332,6 +360,28 @@ export function Train() {
     }, () => { if (!controller.signal.aborted) setLast({}); });
     return () => controller.abort();
   }, [lastQuery, api]);
+
+  const measuredReferences=distinctMeasuredReferences(draft?.exercises.flatMap(exercise=>{
+    const reference=measuredReferenceFor(exercise);
+    return reference?[reference]:[];
+  })??[]);
+  // Keep the request stable while editing values or reordering exercises.
+  const measuredQuery=draft&&!draft.pending&&measuredReferences.length?JSON.stringify({day:draft.date,references:measuredReferences}):"";
+  useEffect(()=>{
+    if(!measuredQuery)return;
+    const controller=new AbortController();
+    api<MeasuredReferenceResponse>("/gym/last/measured",{method:"POST",body:measuredQuery,signal:controller.signal}).then(response=>{
+      if(!controller.signal.aborted)setMeasuredLast({account:userId,query:measuredQuery,values:new Map(response.results.map(({reference,workout})=>[measuredReferenceKey(reference),workout]))});
+    }).catch(()=>{
+      if(!controller.signal.aborted)setMeasuredLast(null);
+    });
+    return ()=>controller.abort();
+  },[api,userId,measuredQuery]);
+  const previousMeasurement=(exercise:DraftExercise)=>{
+    const reference=measuredReferenceFor(exercise);
+    if(!reference||!measuredQuery||measuredLast?.account!==userId||measuredLast.query!==measuredQuery)return null;
+    return measuredLast.values.get(measuredReferenceKey(reference))??null;
+  };
 
   const rest = draft?.rest ?? null;
   const left = restSeconds(rest, now);
@@ -618,6 +668,7 @@ export function Train() {
                 return next !== null && persist({ ...current, exercises: current.exercises.map((x, j) => j === exerciseIndex ? next : x) });
               }}
               last={last ? (last[exercise.exerciseId?`id:${exercise.exerciseId}`:`name:${exercise.name}`] ?? null) : undefined}
+              lastMeasured={previousMeasurement(exercise)}
               onChange={(e) => update((d) => {
                 const sec = restAfterExerciseChange(d.exercises, exerciseIndex, e);
                 const stamp = Date.now();

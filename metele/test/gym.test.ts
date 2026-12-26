@@ -1,3 +1,4 @@
+import { measuredReferenceKey, type MeasuredReference, type MeasuredReferenceResponse } from "../shared/gym-measured-reference";
 import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 import { db } from "../worker/session";
@@ -825,6 +826,12 @@ describe("sport-specific measurements", () => {
 
 describe("measured exercise performance",()=>{
   const path="/api/gym/performance/measured";
+  const previous=async(api:Api,references:MeasuredReference[],day="2026-12-26")=>{
+    const response=await post(api,"/api/gym/last/measured",{day,references});
+    expect(response.status).toBe(200);
+    const {results}=await response.json<MeasuredReferenceResponse>();
+    return new Map(results.map(({reference,workout})=>[measuredReferenceKey(reference),workout]));
+  };
   const row=(exerciseName:string,measurement:ExerciseMeasurement,exerciseOrder:number,exerciseId:string|null=null):SessionInput["sets"][number]=>({
     exerciseName,exerciseId,exerciseOrder,setOrder:0,kg:null,reps:null,rir:null,done:true,kind:"effective",measurement,
   });
@@ -871,6 +878,15 @@ describe("measured exercise performance",()=>{
       expect(listed.options.find(x=>x.mode===m.mode)?.records).toBe(data.records);
     }
     expect(await (await api("/api/gym/performance")).json()).toEqual({options:[],more:false});
+    const refs=values.map(m=>({name,mode:m.mode}));
+    const last=await previous(api,[...refs,refs[0]!]);
+    expect(last.size).toBe(6);
+    for(const m of values){
+      const workout=last.get(measuredReferenceKey({name,mode:m.mode}));
+      expect(workout?.total).toBe(m.mode==="time-distance"?2:1);
+      expect(workout?.date).toBe(m.mode==="time-distance"?"2026-12-11":"2026-12-10");
+      expect(workout?.measurements).toEqual(m.mode==="time-distance"?[{mode:"time-distance",seconds:3.2,meters:20},newer.measurement]:[m]);
+    }
   });
   it("keeps homonyms, linked ids, modes, and strength separate and isolates both session and set ownership",async()=>{
     const a=await login("measured-person-a"),b=await login("measured-person-b");
@@ -898,6 +914,14 @@ describe("measured exercise performance",()=>{
     expect(await detail(b.api,`exerciseId=${id}`,"jump-height")).toEqual({name:null,mode:"jump-height",records:0,history:[]});
     expect((await options(b.api)).options).toHaveLength(1);
     expect((await detail(b.api,"exercise=Salto","jump-height")).history.map(x=>x.measurement)).toEqual([m(99)]);
+    const refs:MeasuredReference[]=[{exerciseId:id,mode:"jump-height"},{exerciseId:other,mode:"jump-height"},{name,mode:"jump-height"},{exerciseId:id,mode:"jump-distance"}];
+    const lastA=await previous(a.api,refs),lastB=await previous(b.api,refs);
+    expect(lastA.get(measuredReferenceKey(refs[0]!))?.measurements).toEqual([m(42)]);
+    expect(lastA.get(measuredReferenceKey(refs[1]!))?.measurements).toEqual([m(52)]);
+    expect(lastA.get(measuredReferenceKey(refs[2]!))?.measurements).toEqual([m(62)]);
+    expect(lastA.get(measuredReferenceKey(refs[3]!))?.measurements).toEqual([{mode:"jump-distance",cm:180}]);
+    for(const ref of [refs[0]!,refs[1]!,refs[3]!])expect(lastB.get(measuredReferenceKey(ref))).toBeNull();
+    expect(lastB.get(measuredReferenceKey(refs[2]!))?.measurements).toEqual([m(99)]);
     expect(await (await a.api(`/api/gym/performance/detail?exerciseId=${id}`)).json()).toMatchObject({maxKg:70,history:[{sets:1,reps:8}]});
     for(const query of ["mode=jump-height","exercise=Salto","exercise=Salto&mode=strength",`exercise=Salto&exerciseId=${id}&mode=jump-height`])expect((await a.api(`${path}/detail?${query}`)).status).toBe(400);
     expect((await a.api(`${path}?q=${"a".repeat(201)}`)).status).toBe(400);
@@ -918,6 +942,9 @@ describe("measured exercise performance",()=>{
     ]);
     expect((await options(a.api)).options).toMatchObject([{name,mode:"seconds",records:1}]);
     expect(await detail(a.api,"exercise=Plancha","seconds")).toMatchObject({records:1,history:[{measurement:{mode:"seconds",seconds:12}}]});
+    const last=await previous(a.api,[{name,mode:"seconds"},{name,mode:"attempts-successes"}]);
+    expect(last.get(measuredReferenceKey({name,mode:"seconds"}))).toMatchObject({total:1,measurements:[{mode:"seconds",seconds:12}]});
+    expect(last.get(measuredReferenceKey({name,mode:"attempts-successes"}))).toBeNull();
   });
   it("bounds result size without hiding the total or losing the latest measurement", async()=>{
     const a=await login("measured-limits");
@@ -934,5 +961,47 @@ describe("measured exercise performance",()=>{
     expect(data.history).toHaveLength(100);
     expect(data.history[0]?.measurement).toEqual({mode:"seconds",seconds:101});
     expect(data.history.at(-1)?.measurement).toEqual({mode:"seconds",seconds:2});
+    const refs:MeasuredReference[]=[{name,mode:"seconds"},...others.map(s=>({name:s.exerciseName,mode:"seconds" as const})),...Array.from({length:9},(_,i)=>({name:`Sin historia ${i}`,mode:"seconds" as const}))];
+    const last=await previous(a.api,refs);
+    expect(last.size).toBe(60);
+    const previousWorkout=last.get(measuredReferenceKey(refs[0]!));
+    expect(previousWorkout?.total).toBe(101);
+    expect(previousWorkout?.measurements).toEqual(Array.from({length:12},(_,i)=>({mode:"seconds",seconds:101-i})));
+    expect(last.get(measuredReferenceKey(refs.at(-1)!))).toBeNull();
+  });
+  it("uses the last eligible session on or before the draft day, not a future or warmup-only session",async()=>{
+    const a=await login("measured-last-day");
+    const name="Sprint";
+    const ref={name,mode:"time-distance"} as const;
+    const base=row(name,{mode:"time-distance",seconds:5,meters:20},0);
+    const first=await save(a.api,"2026-12-10",[base]);
+    const next=await save(a.api,"2026-12-11",[{...base,measurement:{mode:"time-distance",seconds:4,meters:20}}]);
+    const sameDay=await save(a.api,"2026-12-11",[{...base,measurement:{mode:"time-distance",seconds:3,meters:20}}]);
+    // Make the intra-day ordering deterministic even if both saves happened in one millisecond.
+    await env.DB.batch([
+      env.DB.prepare("UPDATE workout_sessions SET created_at=? WHERE id=?").bind(1000,next),
+      env.DB.prepare("UPDATE workout_sessions SET created_at=? WHERE id=?").bind(2000,sameDay),
+    ]);
+    await save(a.api,"2026-12-12",[{...base,kind:"warmup"},row(name,{mode:"seconds",seconds:60},1)]);
+    await save(a.api,"2026-12-13",[{...base,measurement:{mode:"time-distance",seconds:1,meters:20}}]);
+    expect((await previous(a.api,[ref],"2026-12-09")).get(measuredReferenceKey(ref))).toBeNull();
+    expect((await previous(a.api,[ref],"2026-12-10")).get(measuredReferenceKey(ref))).toMatchObject({sessionId:first,measurements:[base.measurement]});
+    expect((await previous(a.api,[ref],"2026-12-12")).get(measuredReferenceKey(ref))).toMatchObject({sessionId:sameDay,date:"2026-12-11",total:1,measurements:[{mode:"time-distance",seconds:3,meters:20}]});
+    expect((await previous(a.api,[ref],"2026-12-13")).get(measuredReferenceKey(ref))?.measurements).toEqual([{mode:"time-distance",seconds:1,meters:20}]);
+    expect((await a.api("/api/gym/performance")).status).toBe(200);
+  });
+  it("rejects invalid dates, missing, oversized and ambiguous requests without mutating workouts",async()=>{
+    const a=await login("measured-last-invalid");
+    const ref={name:"Sprint",mode:"seconds"};
+    for(const data of [
+      {day:"2026-02-30",references:[ref]},
+      {day:"2026-12-26",references:[]},
+      {day:"2026-12-26",references:Array.from({length:61},()=>ref)},
+      {day:"2026-12-26",references:[{...ref,exerciseId:"id"}]},
+      {day:"2026-12-26",references:[{...ref,mode:"strength"}]},
+      {day:"2026-12-26",references:[{...ref,name:" "}]},
+      {day:"2026-12-26",references:[{...ref,name:"x".repeat(201)}]},
+    ])expect((await post(a.api,"/api/gym/last/measured",data)).status).toBe(400);
+    expect(await (await a.api("/api/gym/sessions")).json()).toMatchObject({sessions:[]});
   });
 });
