@@ -3,6 +3,7 @@ import { useAccountApi } from "../../account";
 import { Button, Status } from "../../ui";
 import type { CatalogExercise } from "./guide";
 import { AppIcon } from "../../icons";
+import { generalExerciseFor } from "../../../shared/gym-reference-library";
 import { foldExerciseSearch, suggestExerciseAlternatives } from "../../../shared/gym-alternatives";
 
 type Choice = Pick<CatalogExercise, "id" | "name">;
@@ -27,11 +28,12 @@ export function ExerciseSubstitution({ exerciseId, remaining, onChoose }: { exer
     return () => controller.abort();
   }, [api, open, attempt]);
 
-  const suggestions = state.kind === "ready" ? suggestExerciseAlternatives(exerciseId, state.exercises) : [];
+  const strengthExercises = state.kind === "ready" ? state.exercises.filter(x => !generalExerciseFor(x.name)?.tracking) : [];
+  const suggestions = suggestExerciseAlternatives(exerciseId, strengthExercises);
   const searching = Boolean(query.trim());
   const suggestedIds = new Set(suggestions.map(x => x.exercise.id));
   const choose = (exercise: CatalogExercise) => { if (onChoose({ id: exercise.id, name: exercise.name })) setOpen(false); };
-  const matches = state.kind === "ready" ? state.exercises.filter(x => x.id !== exerciseId && (searching || !suggestedIds.has(x.id)) &&
+  const matches = state.kind === "ready" ? strengthExercises.filter(x => x.id !== exerciseId && (searching || !suggestedIds.has(x.id)) &&
     foldExerciseSearch([x.name, x.muscles?.join(" "), x.technique].filter(Boolean).join(" ")).includes(foldExerciseSearch(query.trim()))) : [];
 
   return <>

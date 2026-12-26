@@ -307,6 +307,11 @@ function RoutineExerciseField({index,item,catalog,onChange}:{index:number;item:I
   const savedKeys=new Set(matches.flatMap(x=>{const ref=generalExerciseFor(x.name);return ref?[ref.key]:[];}));
   const general=GENERAL_EXERCISES.filter(x=>!savedKeys.has(x.key)&&matchesGeneralExercise(x,query));
   const linked=catalog.find(x=>x.id===item.exerciseId);
+  const choose=(exerciseName:string,exerciseId:string|null,tracking:MeasurementMode|null)=>{
+    const patch:Partial<ItemForm>={exerciseName,exerciseId,tracking};
+    if(tracking!==item.tracking)patch.reps=tracking?"":"8–12";
+    onChange(patch);setOpen(false);
+  };
   return <div className="grid gap-2 min-w-0">
     <Field id={`it-${index}-name`} label="Ejercicio" placeholder="Buscá o escribí un nombre" required maxLength={200} autoComplete="off" value={item.exerciseName} onChange={e=>{
       onChange({exerciseName:e.target.value,exerciseId:null});setQuery(e.target.value);setOpen(true);
@@ -319,15 +324,15 @@ function RoutineExerciseField({index,item,catalog,onChange}:{index:number;item:I
     {open&&<div className="max-h-72 overflow-y-auto rounded-xl border border-line bg-night" id={`exercise-options-${index}`}>
       {!!general.length&&<section aria-label="Biblioteca Metele">
         <h3 className="px-3 py-2 text-xs font-bold text-soft">Biblioteca Metele</h3>
-        {general.slice(0,12).map(entry=><button type="button" key={entry.key} aria-label={entry.name} className="flex w-full min-h-11 min-w-0 items-center gap-3 border-t border-line px-3 py-2 text-left hover:bg-line" onClick={()=>{onChange({exerciseName:entry.name,exerciseId:null});setOpen(false);}}>
+        {general.slice(0,12).map(entry=><button type="button" key={entry.key} aria-label={entry.name} className="flex w-full min-h-11 min-w-0 items-center gap-3 border-t border-line px-3 py-2 text-left hover:bg-line" onClick={()=>choose(entry.name,null,entry.tracking??null)}>
           <span className="size-12 shrink-0"><GeneralExerciseImage entry={entry} /></span>
-          <span className="grid min-w-0 flex-1 gap-0.5"><span className="break-words font-bold">{entry.name}</span><span className="break-words text-xs text-soft">{entry.muscles.join(", ")}</span></span>
+          <span className="grid min-w-0 flex-1 gap-0.5"><span className="break-words font-bold">{entry.name}</span><span className="break-words text-xs text-soft">{entry.muscles.join(", ")}{entry.tracking?` · ${MEASUREMENT_LABELS[entry.tracking]}`:""}</span></span>
         </button>)}
         {general.length>12&&<p className="p-3 text-sm text-soft">Escribí para filtrar más ejercicios.</p>}
       </section>}
       {!!matches.length&&<section aria-label="Mis ejercicios">
         <h3 className="px-3 py-2 text-xs font-bold text-soft">Mis ejercicios</h3>
-        {matches.slice(0,30).map(x=><button type="button" key={x.id} className="grid w-full min-h-11 gap-1 border-t border-line px-3 py-2 text-left hover:bg-line" onClick={()=>{onChange({exerciseName:x.name,exerciseId:x.id});setOpen(false);}}>
+        {matches.slice(0,30).map(x=><button type="button" key={x.id} className="grid w-full min-h-11 gap-1 border-t border-line px-3 py-2 text-left hover:bg-line" onClick={()=>{const ref=generalExerciseFor(x.name);choose(x.name,x.id,ref?ref.tracking??null:item.tracking);}}>
           <span className="break-words font-bold">{x.name}</span>
           <span className="break-words text-xs text-soft">{[x.muscles?.join(", "),x.technique?.slice(0,100),x.own?"Personalizado":"Importado"].filter(Boolean).join(" · ")}</span>
         </button>)}

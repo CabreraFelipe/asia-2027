@@ -245,7 +245,8 @@ test("sports routine uses only explicit measurement fields, survives reload and 
   await page.getByRole("link", { name: "Crear mi primera rutina" }).click();
   await page.getByLabel("Nombre", { exact: true }).fill("Velocidad y fuerza");
   await page.getByLabel("Ejercicio", { exact: true }).fill("Sprint 20 m");
-  await page.getByLabel("Cómo lo registrás", { exact: true }).selectOption("time-distance");
+  await page.getByRole("region", { name: "Biblioteca Metele" }).getByRole("button", { name: "Sprint de 20 metros", exact: true }).click();
+  await expect(page.getByLabel("Cómo lo registrás", { exact: true })).toHaveValue("time-distance");
   await page.getByLabel("Series", { exact: true }).fill("1");
   await page.getByLabel("Objetivo", { exact: true }).fill("20 m");
   await page.getByRole("button", { name: "+ Agregar ejercicio" }).click();
@@ -253,7 +254,8 @@ test("sports routine uses only explicit measurement fields, survives reload and 
   await page.getByLabel("Series", { exact: true }).nth(1).fill("1");
   await page.getByRole("button", { name: "+ Agregar ejercicio" }).click();
   await page.getByLabel("Ejercicio", { exact: true }).nth(2).fill("Plancha");
-  await page.getByLabel("Cómo lo registrás", { exact: true }).nth(2).selectOption("seconds");
+  await page.getByRole("region", { name: "Biblioteca Metele" }).getByRole("button", { name: "Plancha frontal", exact: true }).click();
+  await expect(page.getByLabel("Cómo lo registrás", { exact: true }).nth(2)).toHaveValue("seconds");
   await page.getByLabel("Series", { exact: true }).nth(2).fill("1");
   await page.getByRole("button", { name: "Guardar rutina" }).click();
   await expect(page.getByText(/1 serie · 20 m · Tiempo y distancia/)).toBeVisible();

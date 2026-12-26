@@ -1680,6 +1680,8 @@ test("changes an untouched exercise only for this workout, without moving record
     expect(r.status()).toBe(201); return (await r.json()).id;
   };
   const original = await add("Polea baja"), alternative = await add("Mancuerna");
+  const measured = await page.request.post("/api/gym/exercises/library/measured-9", { headers });
+  expect([200, 201]).toContain(measured.status());
   const item = { exerciseId: original, exerciseName: "Remo", sets: 1, reps: "8", restSec: 180, group: null, note: "Usá la polea" };
   const routine = await page.request.post("/api/gym/routines", { headers, data: { name: "Rutina de cambio", cardio: null, items: [item] } });
   expect(routine.status()).toBe(201);
@@ -1702,6 +1704,9 @@ test("changes an untouched exercise only for this workout, without moving record
   const picker = page.getByTestId("exercise-substitution");
   await expect(picker.getByText("Solo cambia en este entrenamiento.")).toBeVisible();
   await expect(picker.getByTestId("exercise-alternatives")).toContainText("No encontramos alternativas claras.");
+  await picker.getByLabel("Buscá otro ejercicio").fill("ergómetro");
+  await expect(picker.getByText("No encontramos coincidencias.", { exact: true })).toBeVisible();
+  await expect(picker.getByRole("button", { name: /Remo ergómetro/ })).toHaveCount(0);
   await picker.getByLabel("Buscá otro ejercicio").fill("mancuerna");
   const choice = picker.getByRole("button", { name: /Remo.*Mancuerna/ });
   await expect(choice).toBeVisible();
@@ -2544,7 +2549,7 @@ test("expanded library filters sports and previews technique without creating ex
   await signIn(page, `expanded-library-${info.project.name}-${Date.now()}@test.example`);
   await page.goto("/gym/ejercicios");
   const lib = page.getByRole("region", { name: "Biblioteca Metele" });
-  await expect(lib.getByText("218 ejercicios", { exact: true })).toBeVisible();
+  await expect(lib.getByText("321 ejercicios", { exact: true })).toBeVisible();
   await visibleAction(lib.getByRole("button", { name: "Ver más", exact: true }));
   await expect(lib.getByRole("article")).toHaveCount(16);
   await visibleAction(lib.getByRole("button", { name: "Filtros", exact: true }));
@@ -2562,6 +2567,10 @@ test("expanded library filters sports and previews technique without creating ex
   await visibleAction(lib.getByRole("button", { name: "Limpiar filtros" }));
   await page.getByLabel("Buscar por nombre o músculo").fill("futbol pase");
   await expect(lib.getByRole("button", { name: "Ver técnica de Control orientado y pase", exact: true })).toBeVisible();
+  await page.getByLabel("Buscar por nombre o músculo").fill("CMJ");
+  await expect(lib.getByText("Altura de salto", { exact: false })).toBeVisible();
+  await visibleAction(lib.getByRole("button", { name: "Ver técnica de Salto vertical medido con contramovimiento (CMJ)", exact: true }));
+  await expect(lib.getByRole("link", { name: "Ver video", exact: true })).toHaveAttribute("href", "https://www.youtube.com/watch?v=Z3c4QscD1UY");
   await fit(page);
 });
 
@@ -2625,4 +2634,55 @@ test("gym performance shows only recorded effective exercise loads and reps", as
   await expect(page.getByText("1 serie · 6 reps",{exact:true})).toBeVisible();
   await expect(page.getByText("1 serie · 8 reps",{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
+
+test("catalog suggests measurement only on explicit selection; historic items and manual overrides are preserved", async ({ page }, info) => {
+  await signIn(page, `measured-library-${info.project.name}-${Date.now()}@test.example`);
+  const headers = { Origin: "http://localhost:5287" };
+  const old = await page.request.post("/api/gym/routines", { headers, data: {
+    name: "Rutina anterior", cardio: null, items: [{ exerciseName: "Sprint de 20 metros", sets: 2, reps: "8", restSec: 90, group: null, note: null }]
+  } });
+  expect(old.status()).toBe(201);
+  const { id } = await old.json();
+  await page.goto(`/gym/rutina/${id}/editar`);
+  const name = page.getByLabel("Ejercicio", { exact: true });
+  const tracking = page.getByLabel("Cómo lo registrás", { exact: true });
+  const lib = page.getByRole("region", { name: "Biblioteca Metele" });
+  await expect(tracking).toHaveValue("");
+  await expect(page.getByLabel("Reps", { exact: true })).toHaveValue("8");
+  await name.fill("Sprint 20 m");
+  await expect(tracking).toHaveValue("");
+  await visibleAction(lib.getByRole("button", { name: "Sprint de 20 metros", exact: true }));
+  await expect(tracking).toHaveValue("time-distance");
+  await expect(page.getByLabel("Objetivo", { exact: true })).toHaveValue("");
+  await page.getByLabel("Objetivo", { exact: true }).fill("20 m");
+  await tracking.selectOption("seconds");
+  await name.fill("Sprint personalizado");
+  await expect(tracking).toHaveValue("seconds");
+
+  const personal = await page.request.post("/api/gym/exercises/library/measured-16", { headers });
+  expect([200, 201]).toContain(personal.status());
+  const personalName = (await personal.json()).name;
+  expect(personalName).toBe("Plancha frontal");
+  await name.fill("Plancha frontal");
+  // Personal exercises are loaded once when the editor opens; reload via navigation after the save.
+  await visibleAction(page.getByRole("button", { name: "Guardar rutina", exact: true }));
+  await expect(page.getByRole("button", { name: "Empezar entrenamiento" })).toBeVisible();
+  const saved = await (await page.request.get(`/api/gym/routines/${id}`)).json();
+  expect(saved.items[0]).toMatchObject({ exerciseName: "Plancha frontal", tracking: "seconds" });
+  await page.goto(`/gym/rutina/${id}/editar`);
+  await expect(tracking).toHaveValue("seconds");
+  await tracking.selectOption("");
+  await name.fill("Plancha");
+  await expect(lib.getByRole("button", { name: "Plancha frontal", exact: true })).toHaveCount(0);
+  await visibleAction(page.getByRole("region", { name: "Mis ejercicios" }).getByRole("button", { name: /Plancha frontal/ }));
+  await expect(tracking).toHaveValue("seconds");
+  await expect(page.getByLabel("Objetivo", { exact: true })).toHaveValue("");
+  await name.fill("Press banca con barra");
+  await visibleAction(lib.getByRole("button", { name: "Press banca con barra", exact: true }));
+  await expect(tracking).toHaveValue("");
+  await expect(page.getByLabel("Reps", { exact: true })).toHaveValue("8–12");
+  await visibleAction(page.getByRole("button", { name: "Guardar rutina", exact: true }));
+  await expect(page.getByRole("button", { name: "Empezar entrenamiento" })).toBeVisible();
+  await fit(page);
 });
